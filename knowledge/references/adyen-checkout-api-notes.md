@@ -6,7 +6,7 @@ tags: [reference, adyen, checkout-api]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-27T18:00:00Z
+  at: 2026-11-28T21:05:00Z
 sources:
   - id: api
     resource: ../../apps/adyen-digital/src/server/requests.ts
@@ -38,10 +38,12 @@ anything outside their schema. The field lists in `@adyen/api-library`'s typings
 | `channel: "Web"`                                                                                    | required    | required     | rejected        | `/payments` fails without it, MIT included                    |
 | `merchantRiskIndicator`                                                                             | rejected    | accepted     | rejected        |                                                               |
 | `deliveryAddress.firstName/lastName`                                                                | accepted    | accepted     | rejected        | Omitted across `adyen-digital` endpoints; still sent on `styling`'s `/sessions` |
+| `allowedPaymentMethods`                                                                             | accepted    | not sent     | not sent        | Sent on `adyen-digital` `/sessions` only when the caller narrows the checkout, after `allowedMethodsFrom` checked the list. Seen on TEST (2026-11-28): the seven card types answered 200 and Drop-in offered the card form alone |
 | `metadata`                                                                                          | accepted    | accepted     | accepted        | Sent on `adyen-digital` `/sessions`, Advanced `/payments` and `/api-only` (2 keys; max 20 pairs, 20-char keys, 80-char values) |
 | `shopperConversionId`                                                                               | rejected    | accepted     | rejected        | Also on `/paymentMethods`; repeat the same id on `/payments`  |
 | `shopperIP`                                                                                         | in typings  | accepted     | not in typings  | Sent on `/payments` only, from the connection, never the body |
 | `storePaymentMethodMode`                                                                            | accepted    | n/a          | n/a             | Advanced uses `enableStoreDetails` + `storePaymentMethod`     |
+| `shopperReference`                                                                                  | sent        | sent         | not sent        | The visitor's own (ADR-026); also on `/paymentMethods`, which lists that reference's stored cards. A link names none, and `/paymentLinks` answered 200 without it. A token charged under another reference: 422 "PaymentDetail not found". Seen on TEST, 2026-11-28 |
 | `lineItems`                                                                                         | accepted    | accepted     | accepted        | Without them BNPL methods (Klarna...) are excluded            |
 | `riskData`, `installments`, `socialSecurityNumber`, `shopperName`, `telephoneNumber`, `dateOfBirth` |             | accepted     |                 | From Adyen Web `state.data`; forward them                     |
 | `clientStateDataIndicator`                                                                          |             | **rejected** |                 | Not in `PaymentRequest` 32; never forward it                  |
@@ -120,7 +122,10 @@ the page's origin, used by the native 3DS2 flow. Both follow the request's own o
 0000`: `preferred` answers `IdentifyShopper` with a `threeDS2` action rendered
 inside the checkout; `disabled` answers `RedirectShopper` with a `redirect` action to Adyen's
 full-page simulator, and the return to `/result` settles through `/payments/details`. Seen for both
-flows on 2026-10-15.
+flows on 2026-10-15. Since 2026-11-28 a Sessions return is submitted by Adyen Web instead: the
+return URL carries `sessionId` and `redirectResult`, and `AdyenCheckout({ session: { id } })`
+then `submitDetails({ details: { redirectResult } })` call `/sessions/{id}/paymentDetails`
+(Adyen's Sessions guide; [ADR-023](../decisions/ADR-023-sessions-redirect-completed-by-adyen-web.md)).
 
 ## Idempotency
 

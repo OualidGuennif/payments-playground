@@ -7,10 +7,12 @@ scope: component-platform
 tags: [component, platform, server]
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-27T18:00:00Z
+  at: 2026-11-28T22:03:00Z
 sources:
   - resource: ../../packages/platform
     title: "The package, its tests next to each module, and its migrations"
+  - resource: ../../packages/platform/shopper.ts
+    title: "shopperReferenceFor: one shopper reference per visitor session (ADR-026)"
   - resource: ../../packages/platform/adyen.ts
     title: "AdyenTestClient, AdyenRequestError and the lazy library load for Bun and Next"
   - resource: ../../packages/platform/base-api.ts
@@ -22,7 +24,7 @@ sources:
   - resource: ../../packages/platform/security.ts
     title: "Session and CSRF cookies, origin checks, rate limit, headers, Basic Auth"
   - resource: ../../packages/platform/profiles.ts
-    title: "The env-backed default profile and AES-256-GCM stored profiles"
+    title: "The env-backed default profile and profiles sealed with a browser key (ADR-024)"
   - resource: ../../packages/platform/lifecycle.ts
     title: "Per-method capabilities and actionPermissions"
   - resource: ../../packages/platform/modifications.ts
@@ -68,9 +70,10 @@ Two boundaries are absolute.
 | Source                                                          | What is read                                                                                                                          | Owner       | Freshness                                                               |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------- |
 | Environment, then `.env` files                                  | Adyen TEST credentials, `PORT`, `PUBLIC_ORIGIN`, `DATABASE_PATH`, `SESSION_SIGNING_SECRET`, `PROFILE_ENCRYPTION_KEY`, Basic Auth pair | operator    | `loadServerConfig()` once per process; a change needs a restart         |
-| SQLite file at `DATABASE_PATH`                                  | The ten tables of [the data model](../architecture/data-model.md)                                                                     | this server | WAL; read and written per request, synchronously                        |
+| SQLite file at `DATABASE_PATH`                                  | The eleven tables of [the data model](../architecture/data-model.md)                                                                  | this server | WAL; read and written per request, synchronously                        |
 | Adyen TEST Checkout API v72                                     | Response JSON, opaque to this package                                                                                                 | Adyen       | per request; 45 s default timeout                                       |
-| Webhook deliveries                                              | Standard notification items and raw bodies                                                                                            | Adyen       | per delivery; verified against every profile's `hmacKey`                |
+| Webhook deliveries                                              | Standard notification items and raw bodies                                                                                            | Adyen       | per delivery; the default profile's `hmacKey`, a stored profile's later |
+| Browser cookie `adyen_key_<appId>_<profileId>`                  | The browser half of a stored profile's sealing key, HttpOnly                                                                          | the browser | per request; never stored by the server                                 |
 | `PAYMENT_METHOD_CAPABILITIES`                                   | What Adyen supports per method, plus this account's capture setting                                                                   | this repo   | checked against Adyen's docs 2026-10-10, reviewed at most 92 days apart |
 | `markets.ts`, `addresses.ts`, `shopper.ts`, `sessionContext.ts` | Country currency, locale and default amount; TEST shopper fixtures                                                                    | this repo   | static                                                                  |
 
@@ -79,8 +82,11 @@ leaves on `--env-file` values, and derives `PUBLIC_ORIGIN`, the database path an
 from what it found. Its `process.cwd()` paths carry `/* turbopackIgnore: true */`, so Next's dev
 server does not watch the data folder. Without `SESSION_SIGNING_SECRET` the signing secret is
 random, one per app per process (kept on `globalThis` under a `Symbol.for` key, so every Next bundle
-in the process signs and verifies with the same one). Profiles added at runtime are encrypted with AES-256-GCM under
-`PROFILE_ENCRYPTION_KEY`, or, locally, a key file generated next to the database.
+in the process signs and verifies with the same one). Profiles added at runtime are sealed with
+AES-256-GCM under a key HKDF-SHA256 derives from a random key only the saving browser holds and
+`PROFILE_ENCRYPTION_KEY` (locally, a key file generated next to the database), so neither the
+database nor the environment opens them
+([ADR-024](../decisions/ADR-024-profiles-sealed-with-a-browser-key.md)).
 
 ## Inputs
 
@@ -97,17 +103,17 @@ answer.
 | Module                                            | Inputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `adyen.ts`                                        | `new AdyenTestClient(ProfileSecrets, httpClient?)`, then one method per endpoint: `sessions`, `paymentMethods`, `payments`, `paymentDetails`, `createPaymentLink`, `getPaymentLink`, `paymentMethodsBalance`, `createOrder`, `cancelOrder`, `capture`, `cancel`, `refund`. Payloads are `Record<string, unknown>` built per endpoint; calls that create or modify take an `idempotencyKey: string`. Query params are supported and unused since `GET /sessions` was dropped. |
-| `base-api.ts`                                     | `createPlatformContext(appId)`; `selectedSecrets(context, request)` reads the non-secret `X-Profile-Id` header, falling back to `default`, and returns `{ id, secrets }`.                                                                                                                                                                                                                                                                                                                                        |
+| `base-api.ts`                                     | `createPlatformContext(appId)`; `selectedSecrets(context, request)` reads the non-secret `X-Profile-Id` header and opens that profile with the request's browser key, falling back to `default`, and returns `{ id, secrets }`; `cookiesOf(request)`.                                                                                                                                                                                                                                                          |
 | `config.ts`                                       | `loadServerConfig(appId)`; `unquoteEnvValue(value)`. Required fields: `apiKey`, `merchantAccount`, `clientKey`. A client key must start with `test_`.                                                                                                                                                                                                                                            |
-| `profiles.ts`                                     | `ProfileStore.save(label, secrets, id?)`; `getSecrets(id)`, `getPublic(id)`, `listPublic()`, `delete(id)`. A label is trimmed to 2–80 characters.                                                                                                                                                                                                                                                                                                                                                                |
-| `storage.ts`, `migrations.ts`, `migrations/`      | `Repository(path)` (`":memory:"` allowed) and its methods: order, session, attempt, payment part, API call, callback, webhook, action, audit and timeline writers, plus the matching readers. For a session renewal: `latestSession(orderId)`, `claimSession(id, from, to)` (true only for the request that moved it), `sessionRefusals(adyenSessionId)` (HMAC-valid refused AUTHORISATION webhooks naming it in `additionalData.checkoutSessionId`, once per PSP reference) and `orderMetadata(id)`. |
-| `security.ts`                                     | `ensureSession(request, jar, signingSecret)`; `ensureCsrfToken(request, jar)` (also used by each app's proxy on page responses). Request cookies `adyen_session`, `adyen_csrf`, `adyen_profile_<appId>`; headers `X-CSRF-Token`, `Origin`, `CF-Connecting-IP`, `X-Forwarded-For`, `Authorization`. `clientAddress(request, remoteAddress?)`, also `shopperIp`; `rateLimiter(maxRequests = 120, windowMs = 60_000)`, keyed by it; `basicAuthChallenge(request)` reads `PLAYGROUND_BASIC_AUTH_USER` and `PLAYGROUND_BASIC_AUTH_PASSWORD`.                                                                                                             |
+| `profiles.ts`                                     | `ProfileStore.save(label, secrets)` returns `{ profile, key }`; `listFor(keys)`, `getSecrets(id, keys)`, `getPublic(id, keys)`, `exists(id)`, `delete(id, keys)`, where `keys` maps a profile id to the browser key a request carried. A label is trimmed to 2–80 characters; a profile needs `apiKey`, `merchantAccount`, a `test_` `clientKey` and a hexadecimal `hmacKey`, and only those four are sealed. `PROFILE_KEY_MAX_AGE_SECONDS` is 400 days.                                                                  |
+| `storage.ts`, `migrations.ts`, `migrations/`      | `Repository(path)` (`":memory:"` allowed) and its methods: order, session, attempt, payment part, API call, callback, webhook, action, audit and timeline writers, plus the matching readers. For a session renewal: `latestSession(orderId)`, `claimSession(id, from, to)` (true only for the request that moved it), `sessionRefusals(adyenSessionId)` (HMAC-valid refused AUTHORISATION webhooks naming it in `additionalData.checkoutSessionId`, once per PSP reference) and `orderMetadata(id)`. For a stored profile's webhooks: `awaitProfileKey(input)` (false at 200 waiting), `awaitingWebhooks(profileId)`, `settleAwaitingWebhook(id, apply)` (takes the item and applies it in one transaction: true once; a throw puts it back) and `forgetAwaitingWebhooks(profileId)`. |
+| `security.ts`                                     | `ensureSession(request, jar, signingSecret)`; `ensureCsrfToken(request, jar)` (also used by each app's proxy on page responses). Request cookies `adyen_session`, `adyen_csrf`, `adyen_profile_<appId>`, `adyen_key_<appId>_<profileId>` (`readProfileKeys(jar, appId)` reads ten at most, `MAX_PROFILES_PER_BROWSER`; `writeProfileKey`, `forgetProfileKey`); headers `X-CSRF-Token`, `Origin`, `CF-Connecting-IP`, `X-Forwarded-For`, `Authorization`. `clientAddress(request, remoteAddress?)`, also `shopperIp`; `rateLimiter(maxRequests = 120, windowMs = 60_000)`, keyed by it; `basicAuthChallenge(request)` reads `PLAYGROUND_BASIC_AUTH_USER` and `PLAYGROUND_BASIC_AUTH_PASSWORD`.                                                                                                             |
 | `hmac.ts`                                         | `standardWebhookSigningString(item)`, `calculateStandardHmac(item, keyHex)`, `verifyStandardHmac(item, keyHex?)`, `verifyHeaderHmac(rawBody, signature, keyHex?)`. Keys are hex; signatures are Base64.                                                                                                                                                                                                                                                                                                          |
 | `sanitize.ts`                                     | `sanitize(value)`, `mask(value)`, `rejectRawCardData(value)`.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `state-machine.ts`                                | `mapAdyenResultCode(resultCode)` and `resolveOrder(input, now = new Date())`, both below.                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `lifecycle.ts`, `payment-methods.ts`              | `PAYMENT_METHOD_CAPABILITIES`, `capabilitiesFor(method)`, `lifecycleSourceAttempt(attempts)`, `emptyLedger(authorised)`, `actionPermissions(state, paymentMethod, ledger)`; `PAYMENT_METHOD_RULES` holds the editable defaults.                                                                                                                                                                                                                                                                                  |
 | `markets.ts`                                      | A country code; returns its currency, locale, a presentable default amount and the zero-decimal currency set. Shared with the styling app.                                                                                                                                                                                                                                                                                                                                                                       |
-| `addresses.ts`, `shopper.ts`, `sessionContext.ts` | TEST shopper data per market: address pairs, `weeklyShopperReference(now?)`, the dummy email, line items, risk fields, card-funding splits.                                                                                                                                                                                                                                                                                                                                                                      |
+| `addresses.ts`, `shopper.ts`, `sessionContext.ts` | TEST shopper data per market: address pairs, `shopperReferenceFor(signingSecret, sessionId)`, the dummy email, line items, risk fields, card-funding splits.                                                                                                                                                                                                                                                                                                                                                                      |
 | `test-only.ts`                                    | `assertTestOnly(input)`, `profileIsTestOnly(secrets)`, `isTestClientKey(value)`.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `types.ts`                                        | The shared types: `AppId`, `Amount`, `OrderState`, `AttemptState`, `OrderAggregate`, `SessionState`, `PaymentSessionAggregate`, `AttemptAggregate`, `TimelineEntry`, `PublicProfile`, `ProfileSecrets`, `LifecycleCapabilities`, `ActionPermissions`, `Modification*`, `Ledger`.                                                                                                                                                                                                                                                                            |
 
@@ -128,8 +134,15 @@ attempts[]           { id, state: AttemptState, value: minor units, pspReference
 `ledgerOf(authorised, modifications)` takes the minor-unit authorised total and that reconciled
 list. `actionPermissions` takes the order state, the Adyen payment method name and the ledger.
 
-`shopperReference` is `playground-shopper-<Monday's date>`, rotating weekly (UTC), and is shared by
-every Sessions and Advanced call; stored cards therefore stay visible for a week.
+`shopperReference` is each visitor's own
+([ADR-026](../decisions/ADR-026-shopper-reference-per-visitor-session.md)):
+`visitorShopperReference(context, request)` takes the session of the request (`ensureSession` on
+the request's shared jar) and returns `shopperReferenceFor(signingSecret, sessionId)`, `shopper-`
+and the first 128 bits, in hexadecimal, of HMAC-SHA256 over `shopper-reference:<session id>`. No
+route reads a reference from a body. The signed `adyen_session` value is `<id>:<minting time, ms>`;
+a session lasts `SESSION_MAX_AGE_SECONDS` (30 days) from its minting, as the cookie's `Max-Age` and
+as the age past which `ensureSession(request, jar, signingSecret, now?)` replaces it, so a
+visitor's stored cards stay listed for 30 days at most, and for that visitor alone.
 
 ## Outputs
 
@@ -160,11 +173,14 @@ every Sessions and Advanced call; stored cards therefore stay visible for a week
   `{ id, duplicate }` for webhook and action inserts. `timeline(correlationId)` merges API calls,
   frontend callbacks, webhooks and actions oldest first.
 - **Profiles.** `PublicProfile` never carries secrets; `getSecrets` returns a copy of the default
-  profile's secrets or the decrypted stored ones. A profile whose ciphertext cannot be decrypted is
-  listed with `missingFields: ["decryptionFailed"]`.
+  profile's secrets or the stored ones the request's browser key opens. A stored profile that key
+  does not open, or that no key names, is neither listed nor used: for that browser it does not
+  exist.
 - **Shared routes.** `/api/health` and `/healthz`; `/api/bootstrap` (session, profile choice,
   publishable `test_` client key, origin, webhook URL, whether an HMAC key exists);
-  `/api/profiles` (list, create 201, preferred 404 on unknown, delete 404 on missing);
+  `/api/profiles` (list for this browser; create 201, which sets the key cookie and makes the
+  profile the one in use; preferred 404 on a profile this browser cannot open; delete 404 likewise,
+  else the key cookie expires and its waiting webhooks go);
   `/api/callbacks` (400 without `correlationId` and `name`, else 201);
   `/api/timeline/:correlationId`.
 
@@ -180,6 +196,8 @@ every Sessions and Advanced call; stored cards therefore stay visible for a week
 | `PROFILE_ENCRYPTION_KEY` absent on a hosted deployment       | `Error` when a custom profile is saved                           |
 | Deleting the environment-backed default profile              | `Error`                                                          |
 | A label shorter than two characters                          | `Error`                                                          |
+| A profile without the four values, a `test_` client key or a hex HMAC key | `Error`                                             |
+| An eleventh profile for one browser                          | 409                                                              |
 | An unhandled route error                                     | 500 `{ error, correlationId }`, written to `audit_log`           |
 
 ## Invariants
@@ -251,10 +269,26 @@ every Sessions and Advanced call; stored cards therefore stay visible for a week
 16. A value quoted by `docker run --env-file` is read without its quotes —
     `packages/platform/config.test.ts` "an env value quoted by `docker run --env-file` is read
     without its quotes".
-17. `shopperReference` is constant within a UTC week, rotates at the Sunday-night/Monday boundary
-    and keeps its readable shape — `packages/platform/shopper.test.ts` the three tests.
+17. A session keeps its `shopperReference` and two sessions never share one; the reference is 32
+    hexadecimal characters that carry no eight characters in a row of the session id, and it
+    changes with the secret — `packages/platform/shopper.test.ts` both tests. A
+    session keeps its id for 30 days from its minting, then is replaced, and a tampered, foreign or
+    undated cookie gets a new one; a visitor keeps one reference across requests and a browser
+    without their cookie gets another — `packages/platform/security.test.ts` "a visitor session
+    keeps its id for 30 days from its minting, then is replaced", "a tampered, foreign or undated
+    session cookie gets a new session", "a visitor keeps one shopper reference, and a browser
+    without their cookie gets another"; `packages/platform/apps.integration.test.ts` "digital
+    gives each visitor their own shopper reference, for 30 days".
 18. Every app answers `/api/health` with `{ status: "ok", environment: "TEST" }` without external
     credentials — `packages/platform/apps.integration.test.ts`.
+19. A stored profile opens only with the key of the browser that saved it, never with the database
+    and the server key alone nor with the browser key and another server key; it needs the four
+    values; only its browser deletes it; profiles sealed under the server key alone are dropped —
+    `packages/platform/profiles.test.ts` the five tests. Only that browser lists, chooses and
+    deletes it, and a waiting webhook is kept once, applied once, kept on a failed apply and goes
+    with its order — `packages/platform/apps.integration.test.ts` "an alias is listed, chosen and
+    deleted only by the browser holding its key", `packages/platform/storage.test.ts` "an alias's
+    waiting webhook is kept once, applied once, kept on a failed apply and goes with its order".
 
 ## Determinism
 

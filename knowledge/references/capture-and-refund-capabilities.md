@@ -7,7 +7,7 @@ status: stable
 stale_after: 2027-01-10
 generated:
   by: claude-code/opus-5.5
-  at: 2026-10-10T15:00:00Z
+  at: 2026-11-28T22:00:00Z
 sources:
   - id: adyen-payment-methods
     resource: https://docs.adyen.com/payment-methods
@@ -49,7 +49,8 @@ Two separate questions, and integrations go wrong when they are confused:
 | Pay by Bank (Europe)                    |        ✗         |        ✗        |             ✗             |       ✓        |            ✓             |
 
 The authoritative copy is `PAYMENT_METHOD_CAPABILITIES` in `packages/platform/lifecycle.ts`; the
-in-app wiki renders it. **Re-check it against https://docs.adyen.com/payment-methods every three
+wiki renders it on `/wiki/technical`, and `/wiki/payments` reads the methods without separate
+capture from it ([ADR-025](../decisions/ADR-025-digital-wiki-guide-notes-and-story.md)). **Re-check it against https://docs.adyen.com/payment-methods every three
 months** and bump `CAPABILITIES_REVIEWED_ON`: a test fails once the review is over 92 days old.
 
 - Multiple partial captures also need Adyen Support to enable them on the merchant account. Without

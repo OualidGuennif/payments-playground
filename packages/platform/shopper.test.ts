@@ -1,22 +1,26 @@
 import { test } from "bun:test";
-import { assertEquals, assertNotEquals } from "../../testing/assert.ts";
-import { weeklyShopperReference } from "./shopper.ts";
+import { assert, assertEquals, assertNotEquals } from "../../testing/assert.ts";
+import { shopperReferenceFor } from "./shopper.ts";
 
-test("shopperReference stays constant within the same week", () => {
-  const monday = new Date("2026-07-27T03:00:00Z");
-  const sundayNight = new Date("2026-08-02T23:59:00Z");
-  assertEquals(weeklyShopperReference(monday), weeklyShopperReference(sundayNight));
-});
+const SECRET = "test-signing-secret";
+const SESSION = "0b6f6c1e-5a0f-4f0e-9c56-0a2b1c3d4e5f";
 
-test("shopperReference rotates at the Sunday-night/Monday UTC boundary", () => {
-  const sundayNight = new Date("2026-08-02T23:59:00Z");
-  const nextMonday = new Date("2026-08-03T00:01:00Z");
-  assertNotEquals(weeklyShopperReference(sundayNight), weeklyShopperReference(nextMonday));
-});
-
-test("shopperReference has a stable, readable shape", () => {
-  assertEquals(
-    weeklyShopperReference(new Date("2026-07-27T12:00:00Z")),
-    "playground-shopper-2026-07-27",
+test("a session keeps its shopper reference, and two sessions never share one", async () => {
+  const reference = await shopperReferenceFor(SECRET, SESSION);
+  assertEquals(await shopperReferenceFor(SECRET, SESSION), reference);
+  assertNotEquals(
+    await shopperReferenceFor(SECRET, "9d2c7a44-1b3e-4c5d-8e6f-7a8b9c0d1e2f"),
+    reference,
   );
+});
+
+test("the reference carries no part of the session id, and follows the secret", async () => {
+  const reference = await shopperReferenceFor(SECRET, SESSION);
+  assert(/^shopper-[0-9a-f]{32}$/.test(reference), reference);
+  // No eight characters in a row of the id, wherever they sit in it.
+  const id = SESSION.replaceAll("-", "");
+  for (let at = 0; at + 8 <= id.length; at += 1) {
+    assert(!reference.includes(id.slice(at, at + 8)), "the id leaks");
+  }
+  assertNotEquals(await shopperReferenceFor("another-secret", SESSION), reference);
 });

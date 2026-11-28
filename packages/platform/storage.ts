@@ -132,6 +132,9 @@ function mapAttempt(row: AttemptRow): AttemptAggregate {
 // so the TEST database doesn't grow unbounded across repeated demo runs.
 const MAX_RETAINED_ORDERS_PER_APP = 70;
 
+// Webhook items one stored profile may have waiting for its browser key (ADR-024).
+const MAX_AWAITING_WEBHOOKS_PER_PROFILE = 200;
+
 export class Repository {
   readonly database: Database;
 
@@ -554,6 +557,70 @@ export class Repository {
         new Date().toISOString(),
       );
     return { id, duplicate: changes === 0 };
+  }
+
+  /**
+   * Keeps a stored profile's webhook item until a request carrying that profile's browser key
+   * verifies it (ADR-024). False when the profile already has its cap waiting: the delivery is
+   * then refused and Adyen retries it later.
+   */
+  awaitProfileKey(input: {
+    appId: AppId;
+    profileId: string;
+    orderId: string;
+    dedupeKey: string;
+    item: unknown;
+  }): boolean {
+    const waiting = this.database
+      .prepare<{ count: number }, Bindings>(
+        "SELECT COUNT(*) AS count FROM webhooks_awaiting_key WHERE profile_id = ?",
+      )
+      .get(input.profileId);
+    if ((waiting?.count ?? 0) >= MAX_AWAITING_WEBHOOKS_PER_PROFILE) return false;
+    this.database
+      .prepare(
+        `INSERT OR IGNORE INTO webhooks_awaiting_key
+         (id, app_id, profile_id, order_id, dedupe_key, item, received_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        crypto.randomUUID(),
+        input.appId,
+        input.profileId,
+        input.orderId,
+        input.dedupeKey,
+        JSON.stringify(input.item),
+        new Date().toISOString(),
+      );
+    return true;
+  }
+
+  /** A profile's waiting webhook items, oldest first. */
+  awaitingWebhooks(profileId: string): Array<{ id: string; item: unknown }> {
+    return this.database
+      .prepare<{ id: string; item: string }, Bindings>(
+        "SELECT id, item FROM webhooks_awaiting_key WHERE profile_id = ? ORDER BY received_at",
+      )
+      .all(profileId)
+      .map((row) => ({ id: row.id, item: parseJson(row.item) }));
+  }
+
+  /**
+   * Takes a waiting item and runs `apply` in the same transaction: true only for the request
+   * that took it, so it is applied once, and a throw in `apply` puts it back to wait.
+   */
+  settleAwaitingWebhook(id: string, apply: () => void): boolean {
+    return this.database.transaction(() => {
+      const taken =
+        this.database.prepare("DELETE FROM webhooks_awaiting_key WHERE id = ?").run(id).changes ===
+        1;
+      if (taken) apply();
+      return taken;
+    })();
+  }
+
+  forgetAwaitingWebhooks(profileId: string): void {
+    this.database.prepare("DELETE FROM webhooks_awaiting_key WHERE profile_id = ?").run(profileId);
   }
 
   recordAction(input: {

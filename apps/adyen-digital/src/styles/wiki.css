@@ -1,43 +1,1268 @@
-/* ---------- Wiki: capability table ---------- */
+/* ---------- Wiki (ADR-025): navigation, the guide's live demo and the technical notes ---------- */
 
-.wiki-table-wrap {
-  margin: 14px 0;
+/* Two columns on every wiki page: the wide column, like a checkout beside its inspector. */
+body:has(.wk-page) {
+  --page-max: var(--page-max-wide);
+}
+
+.wk-nav {
+  display: flex;
+  width: max-content;
+  max-width: 100%;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding: 4px;
   overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface-muted);
+}
+
+.wk-nav a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 16px;
+  border-radius: 9px;
+  color: var(--color-ink-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.wk-nav a:hover {
+  color: var(--color-ink);
+}
+
+.wk-nav a[aria-current="page"] {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-card);
+}
+
+.wk-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 56px;
+  padding: 20px 24px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+}
+
+.wk-next p {
+  margin: 0;
+  color: var(--color-ink);
+  font-weight: 650;
+}
+
+/* The wiki's name over each of its pages, a size up from the shared eyebrow (owner, 2026-11-28).
+   On the guide it is the page's title: the tab already says Guide. */
+.wk-page .eyebrow {
+  font-size: 1rem;
+}
+
+/* ---------- The guide: a live Sessions demo ---------- */
+
+/* The coach beside the checkout, with one top, one bottom and one padding; the
+   inspector runs across the page under both (owner, 2026-11-28: a third of the page each was
+   too narrow on a 15-inch laptop). The first row opens at the height the card form needs, so
+   starting the session does not push the page down. */
+.wk-live {
+  --wk-pane-pad: 24px;
+
+  display: grid;
+  grid-template-areas:
+    "coach checkout"
+    "inspector inspector";
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(742px, auto) 600px;
+  gap: 20px;
+  margin-top: 32px;
+}
+
+.wk-live > .checkout-card {
+  display: flex;
+  flex-direction: column;
+  grid-area: checkout;
+}
+
+.wk-live .checkout-pay {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: var(--wk-pane-pad);
+}
+
+/* A row of its own at a set height: the event list scrolls inside it. */
+.wk-live > .inspector-panel {
+  position: static;
+  max-height: none;
+  grid-area: inspector;
+}
+
+.wk-live .inspector-panel__head {
+  height: calc(var(--wk-pane-pad) + 32px);
+  flex: none;
+  margin-bottom: 16px;
+  padding: var(--wk-pane-pad) var(--wk-pane-pad) 0;
+}
+
+.wk-live .inspector-panel__body {
+  padding: 0 var(--wk-pane-pad) var(--wk-pane-pad);
+}
+
+.wk-live .inspector-panel__foot {
+  padding: 12px var(--wk-pane-pad);
+}
+
+/* Across the page the filters, the search and the tools share one row. */
+.wk-live .tl-toolbar {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+/* The pane the current step is about has a green edge. */
+.wk-live > .checkout-card,
+.wk-live > .inspector-panel {
+  transition: border-color 0.4s ease;
+}
+
+.wk-live.is-live[data-focus="checkout"] > .checkout-card,
+.wk-live.is-live[data-focus="inspector"] > .inspector-panel {
+  border-color: var(--color-green);
+}
+
+.wk-live .notice {
+  margin-bottom: 16px;
+}
+
+/* The coach and the request are Adyen navy in the dark theme, like the story's stage. By day they
+   read like the inspector, white with green accents (owner, 2026-11-28: the navy was hard on the
+   eyes in the light theme): their rules keep the stage tokens, mapped here to the page's own. */
+:root:not([data-theme="dark"]) .wk-live {
+  --color-stage: var(--color-surface);
+  --color-stage-well: var(--color-surface-strong);
+  --color-stage-line: var(--color-border);
+  --color-on-stage: var(--color-ink);
+  --color-on-stage-muted: var(--color-ink-muted);
+  --color-stage-green: var(--color-green-dark);
+  --color-stage-amber: var(--color-amber);
+  --color-stage-blue: var(--color-blue);
+  --color-stage-blue-soft: var(--color-blue-soft);
+  --wk-request-edge: var(--color-border);
+}
+
+.wk-coach {
+  display: flex;
+  flex-direction: column;
+  grid-area: coach;
+  padding: var(--wk-pane-pad);
+  border: 1px solid var(--color-stage-line);
+  border-radius: 22px;
+  background: var(--color-stage);
+  box-shadow: var(--shadow-card);
+  color: var(--color-on-stage);
+}
+
+/* The five steps share the pane's height (owner, 2026-11-28: fill the block): the last one ends at
+   the pane's foot and the rails stretch between the numbers. */
+.wk-coach__steps {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Number, name, then the side right after the name (owner, 2026-11-28), on columns the five
+   steps share. */
+.wk-cstep {
+  position: relative;
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: 28px auto 1fr;
+  align-content: start;
+  align-items: center;
+  gap: 0 12px;
+  padding-bottom: 24px;
+}
+
+.wk-cstep:last-child {
+  flex: none;
+  padding-bottom: 0;
+}
+
+/* The rail from one step to the next. */
+.wk-cstep:not(:last-child)::before {
+  position: absolute;
+  top: 34px;
+  bottom: 6px;
+  left: 13px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--color-stage-line);
+  content: "";
+  transition: background-color 0.5s ease;
+}
+
+.wk-cstep.is-done:not(:last-child)::before {
+  background: var(--color-stage-green);
+}
+
+.wk-cstep__node {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 2px solid var(--color-stage-line);
+  border-radius: 50%;
+  color: var(--color-on-stage-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  transition:
+    border-color 0.3s ease,
+    background-color 0.3s ease;
+}
+
+.wk-cstep.is-current .wk-cstep__node {
+  border-color: var(--color-stage-green);
+  color: var(--color-on-stage);
+}
+
+.wk-cstep.is-done .wk-cstep__node {
+  border-color: var(--color-stage-green);
+  background: var(--color-stage-green);
+  color: var(--color-stage);
+}
+
+.wk-check path {
+  fill: none;
+  stroke: currentColor;
+  stroke-dasharray: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.2;
+}
+
+.wk-cstep__title {
+  margin: 0;
+  color: var(--color-on-stage-muted);
+  font-size: 0.9375rem;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.wk-cstep.is-current .wk-cstep__title,
+.wk-cstep.is-done .wk-cstep__title {
+  color: var(--color-on-stage);
+}
+
+.wk-cstep__fact,
+.wk-cstep__body {
+  grid-column: 2 / -1;
+  margin: 8px 0 0;
+}
+
+.wk-cstep__fact {
+  color: var(--color-stage-green);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.wk-cstep__body {
+  color: var(--color-on-stage-muted);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.wk-cstep.is-current .wk-cstep__body {
+  color: var(--color-on-stage);
+}
+
+/* On one column the checkout comes after the coach: once the script runs, only the step to do
+   keeps its text there. Side by side every step reads in full, the current one brighter. */
+@media (max-width: 899px) {
+  .wk-live.is-live .wk-cstep:not(.is-current) .wk-cstep__body {
+    display: none;
+  }
+}
+
+/* Side by side the coach is as tall as the card form: its steps read a size up. */
+@media (min-width: 900px) {
+  .wk-cstep__title {
+    font-size: 1.0625rem;
+  }
+
+  .wk-cstep__body {
+    font-size: 0.9375rem;
+  }
+}
+
+/* The side that runs the step. */
+.wk-src {
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.wk-cstep > .wk-src {
+  justify-self: start;
+}
+
+.wk-src--back {
+  background: var(--color-stage-blue-soft);
+  color: var(--color-stage-blue);
+}
+
+.wk-src--front {
+  background: var(--color-stage-well);
+  color: var(--color-on-stage-muted);
+}
+
+/* Before the session (owner, 2026-11-28): the request ends with its last line, the button that
+   sends it comes next, and a receipt of what Adyen says of itself takes the space left. */
+.wk-launch {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.wk-request {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  overflow: hidden;
+  /* On the white card of the light theme the request needs an edge of its own. */
+  border: 1px solid var(--wk-request-edge, transparent);
+  border-radius: var(--radius-m);
+  background: var(--color-stage);
+  color: var(--color-on-stage);
+}
+
+.wk-request figcaption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-stage-line);
+  font-size: 0.75rem;
+}
+
+.wk-request__call {
+  color: var(--color-on-stage);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+/* A long return URL wraps inside the pane; it never scrolls the pane sideways. */
+.wk-request pre {
+  position: relative;
+  flex: 1;
+  margin: 0;
+  padding: 16px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--color-on-stage-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.7;
+}
+
+.wk-request__body {
+  font: inherit;
+}
+
+/* One block per line of the body: a value that wraps hangs two characters in from its key. */
+.wk-line {
+  display: block;
+  padding-left: 2ch;
+  text-indent: -2ch;
+}
+
+.wk-line--1 {
+  padding-left: 4ch;
+}
+
+.wk-line--2 {
+  padding-left: 6ch;
+}
+
+.wk-k {
+  color: var(--color-on-stage);
+}
+
+.wk-s {
+  color: var(--color-stage-green);
+}
+
+.wk-n {
+  color: var(--color-stage-amber);
+}
+
+.wk-launch__fine {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+/* A pill with a play mark, a glow and a ring: the full-width bar read as a banner, not as
+   something to press (owner, 2026-11-28). */
+.wk-launch__start {
+  position: relative;
+  align-self: center;
+  min-width: min(100%, 264px);
+  min-height: 52px;
+  gap: 12px;
+  padding: 8px 30px 8px 14px;
+  border-radius: 999px;
+  box-shadow: 0 12px 24px -10px color-mix(in srgb, var(--color-green) 75%, transparent);
+  font-size: 1rem;
+}
+
+.wk-launch__start:hover:not(:disabled) {
+  box-shadow: 0 16px 28px -10px color-mix(in srgb, var(--color-green) 90%, transparent);
+}
+
+.wk-launch__start:disabled {
+  box-shadow: none;
+}
+
+.wk-launch__start::after {
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--color-green);
+  border-radius: inherit;
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wk-launch__play {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-on-green);
+  color: var(--color-green);
+}
+
+.wk-launch__play svg {
+  width: 10px;
+  height: 10px;
+  margin-left: 2px;
+  fill: currentColor;
+}
+
+/* What Adyen says of itself, set as a till receipt after bfcm.adyen.com (owner, 2026-11-28): mono
+   type, dotted leaders, a torn edge. It takes the middle of the space under the button. */
+.wk-receipt {
+  margin-block: auto;
+  perspective: 900px;
+}
+
+.wk-receipt__tilt {
+  filter: drop-shadow(0 8px 12px color-mix(in srgb, var(--backdrop) 40%, transparent));
+}
+
+/* The slot the paper comes out of. */
+.wk-receipt__feed {
+  overflow: hidden;
+  border-top: 2px solid var(--color-border-strong);
+}
+
+.wk-receipt__paper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 14px 18px 22px;
+  /* Opaque in both themes, so the shadow under the paper does not show through it. */
+  background: color-mix(in srgb, var(--color-green) 12%, var(--color-surface));
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.6;
+  /* The torn bottom edge: 12 px teeth cut out of the paper. */
+  mask:
+    conic-gradient(from -45deg at bottom, transparent, black 1deg 89deg, transparent 90deg) 50% /
+    12px 100%;
+}
+
+.wk-receipt__head {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.wk-receipt__shop {
+  margin: 0;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.wk-receipt__title {
+  margin: 2px 0 6px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
+.wk-receipt__line {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+
+.wk-receipt__rows {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 240px;
+  align-content: center;
+  gap: 3px;
+  margin: 0;
+}
+
+.wk-receipt__row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.wk-receipt__row dt {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--color-ink-muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.wk-receipt__row dt::after {
+  flex: 1;
+  border-bottom: 1px dotted var(--color-border-hover);
+  content: "";
+}
+
+/* The value rises into its row, so the row clips it until it has arrived. */
+.wk-receipt__row dd {
+  margin: 0;
+  overflow: hidden;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wk-receipt__row dd span {
+  display: inline-block;
+}
+
+.wk-receipt__foot {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+
+.wk-receipt__barcode {
+  height: 16px;
+  flex: 1;
+  background: repeating-linear-gradient(
+    90deg,
+    currentColor 0 2px,
+    transparent 2px 5px,
+    currentColor 5px 6px,
+    transparent 6px 8px,
+    currentColor 8px 11px,
+    transparent 11px 13px
+  );
+  opacity: 0.5;
+}
+
+.wk-receipt__foot a {
+  color: inherit;
+}
+
+/* The sheet that uncovers the request line by line. At rest it sits under the block, clipped. */
+.wk-request pre::after {
+  position: absolute;
+  inset: 16px 0 0;
+  background: var(--color-stage);
+  content: "";
+  pointer-events: none;
+  transform: translateY(100%);
+}
+
+/* The guide's entrance (owner, 2026-11-28: more effect, after adyen.com and bfcm.adyen.com). It is
+   CSS, so it runs from the first paint and without script. Each rule only says where an element
+   comes from: the markup is the final state, every run ends, and reduced motion gets none. */
+@media (prefers-reduced-motion: no-preference) {
+  .wk-coach,
+  .wk-live > .checkout-card,
+  .wk-live > .inspector-panel {
+    animation: wk-rise 0.8s cubic-bezier(0.19, 1, 0.22, 1) backwards;
+  }
+
+  .wk-live > .checkout-card {
+    animation-delay: 0.08s;
+  }
+
+  .wk-live > .inspector-panel {
+    animation-delay: 0.16s;
+  }
+
+  .wk-cstep {
+    animation: wk-rise 0.7s cubic-bezier(0.19, 1, 0.22, 1) backwards;
+  }
+
+  .wk-cstep:nth-child(1) {
+    animation-delay: 0.2s;
+  }
+
+  .wk-cstep:nth-child(2) {
+    animation-delay: 0.27s;
+  }
+
+  .wk-cstep:nth-child(3) {
+    animation-delay: 0.34s;
+  }
+
+  .wk-cstep:nth-child(4) {
+    animation-delay: 0.41s;
+  }
+
+  .wk-cstep:nth-child(5) {
+    animation-delay: 0.48s;
+  }
+
+  /* Sixteen steps: the fifteen lines of the body, then the space under them. */
+  .wk-request pre::after {
+    animation: wk-print 0.8s steps(16, end) 0.4s backwards;
+  }
+
+  .wk-receipt__paper {
+    animation: wk-feed 1s steps(14, end) 0.9s backwards;
+  }
+
+  .wk-receipt__row dd span {
+    animation: wk-roll 0.7s cubic-bezier(0.19, 1, 0.22, 1) backwards;
+  }
+
+  .wk-receipt__row:nth-child(1) dd span {
+    animation-delay: 1.9s;
+  }
+
+  .wk-receipt__row:nth-child(2) dd span {
+    animation-delay: 1.99s;
+  }
+
+  .wk-receipt__row:nth-child(3) dd span {
+    animation-delay: 2.08s;
+  }
+
+  .wk-receipt__row:nth-child(4) dd span {
+    animation-delay: 2.17s;
+  }
+
+  .wk-receipt__row:nth-child(5) dd span {
+    animation-delay: 2.26s;
+  }
+
+  /* Three rings, then the button rests. */
+  .wk-launch__start:not(:disabled)::after {
+    animation: wk-ring 1.8s ease-out 1.6s 3;
+  }
+
+  .wk-launch__play {
+    transition: transform 0.4s cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .wk-launch__start:hover:not(:disabled) .wk-launch__play {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes wk-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes wk-print {
+  from {
+    transform: translateY(0);
+  }
+}
+
+@keyframes wk-feed {
+  from {
+    transform: translateY(-101%);
+  }
+}
+
+@keyframes wk-roll {
+  from {
+    transform: translateY(120%);
+  }
+}
+
+@keyframes wk-ring {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.12, 1.5);
+  }
+}
+
+/* The result sits in the middle of the space the form left (owner, 2026-11-28). */
+.wk-result {
+  display: grid;
+  flex: 1;
+  align-content: center;
+}
+
+/* Adyen's TEST card above the form it goes into: the result to see, then the values to copy. */
+.wk-testcard {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 20px;
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+}
+
+.wk-testcard__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+.wk-testcard__label {
+  color: var(--color-ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.wk-testcard__switch {
+  flex: 1 1 240px;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.wk-testcard__values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* One height for the three results, so the form under it does not move when the choice does. */
+.wk-testcard__extra {
+  display: flex;
+  min-height: 36px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.8125rem;
+}
+
+/* The value and the tick share one cell: copying does not change the chip's width. */
+.wk-copy {
+  display: inline-grid;
+  min-height: 36px;
+  place-items: center;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-s);
+  background: var(--color-surface-muted);
+  color: var(--color-ink);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.wk-copy:hover {
+  border-color: var(--color-border-strong);
+}
+
+/* The three card values fill their row, edge to edge like the switch above them. */
+.wk-testcard__values .wk-copy {
+  flex: 1 1 auto;
+}
+
+.wk-copy__value,
+.wk-copy__done {
+  grid-area: 1 / 1;
+}
+
+.wk-copy__done {
+  display: grid;
+  visibility: hidden;
+  color: var(--color-green-dark);
+}
+
+.wk-copy.is-copied {
+  border-color: var(--color-green);
+}
+
+.wk-copy.is-copied .wk-copy__value {
+  visibility: hidden;
+}
+
+.wk-copy.is-copied .wk-copy__done {
+  visibility: visible;
+}
+
+/* ---------- The guide: where to go next ---------- */
+
+.wk-more {
+  margin-top: clamp(56px, 8vw, 96px);
+}
+
+.wk-more__title {
+  margin: 0 0 16px;
+  font-size: 1.375rem;
+  letter-spacing: -0.02em;
+}
+
+.wk-more__list {
+  margin: 0;
+  padding: 0;
   border-top: 1px solid var(--color-border);
+  list-style: none;
+}
+
+/* The demo's two columns again: the name under the coach, its line under the checkout. */
+.wk-more__row {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 4px 20px;
+  min-height: 72px;
+  padding: 16px 0;
   border-bottom: 1px solid var(--color-border);
 }
 
-.wiki-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.78rem;
+.wk-more__name {
+  margin: 0;
+  font-size: 1.0625rem;
+  letter-spacing: -0.01em;
 }
 
-.wiki-table th,
-.wiki-table td {
-  padding: 8px 10px;
+.wk-more__go {
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+/* The whole row is the link's target. */
+.wk-more__go::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.wk-more__body {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  padding-right: 40px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.wk-more__arrow {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  color: var(--color-ink-subtle);
+  font-size: 1.05rem;
+}
+
+.wk-more__row:hover .wk-more__go,
+.wk-more__row:hover .wk-more__arrow {
+  color: var(--color-green-dark);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wk-more__arrow {
+    transition: transform 0.5s cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .wk-more__row:hover .wk-more__arrow {
+    transform: translateX(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wk-live > .checkout-card,
+  .wk-live > .inspector-panel,
+  .wk-cstep::before,
+  .wk-cstep__node {
+    transition: none;
+  }
+}
+
+/* ---------- Technical notes ---------- */
+
+.wk-notes {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 56px);
+  margin-top: 28px;
+}
+
+.wk-toc {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+}
+
+.wk-toc ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border-left: 2px solid var(--color-border);
+  list-style: none;
+}
+
+.wk-toc a {
+  display: block;
+  margin-left: -2px;
+  padding: 7px 12px;
+  border-left: 2px solid transparent;
+  color: var(--color-ink-muted);
+  font-size: 0.82rem;
+  text-decoration: none;
+}
+
+.wk-toc a:hover {
+  border-left-color: var(--color-border-strong);
+  color: var(--color-ink);
+}
+
+.wk-notes__body {
+  min-width: 0;
+  max-width: 780px;
+}
+
+.wk-note-section {
+  margin-bottom: 36px;
+  padding-bottom: 36px;
+  border-bottom: 1px solid var(--color-border);
+  scroll-margin-top: 24px;
+}
+
+.wk-note-section:last-child {
+  border-bottom: 0;
+}
+
+.wk-note-section h2 {
+  margin-bottom: 12px;
+  font-size: 1.3rem;
+}
+
+.wk-note-section p,
+.wk-checklist li {
+  max-width: var(--measure);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.wk-note-section strong {
+  color: var(--color-ink);
+}
+
+.wk-notes__body code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--color-code-inline);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+}
+
+.wk-doc-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wk-doc-links a {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 99px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 0.8rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.wk-doc-links a:hover {
+  border-color: var(--color-green);
+  color: var(--color-green-dark);
+}
+
+.wk-checklist {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 1.1em;
+  color: var(--color-ink-muted);
+}
+
+.wk-table-wrap {
+  margin: 18px 0 10px;
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+}
+
+.wk-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.wk-table th,
+.wk-table td {
+  padding: 10px 12px;
   border-bottom: 1px solid var(--color-border);
   text-align: center;
   white-space: nowrap;
 }
 
-.wiki-table thead th {
+.wk-table thead th {
   background: var(--color-surface-raised);
   color: var(--color-ink-muted);
   font-size: 0.72rem;
   font-weight: 700;
+  vertical-align: bottom;
   white-space: normal;
 }
 
-.wiki-table tbody th {
+/* A row's method name is a name, not a column label: the shared th look stays on the header. */
+.wk-table tbody th {
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 0.84rem;
+  letter-spacing: normal;
   text-align: left;
+  text-transform: none;
 }
 
-.wiki-table tbody tr:last-child > * {
+.wk-table tbody th a {
+  color: var(--color-ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.wk-table tbody th a:hover {
+  text-decoration: underline;
+}
+
+.wk-notes__body .wk-table tbody th code {
+  display: block;
+  margin-top: 2px;
+  padding: 0;
+  background: none;
+  color: var(--color-ink-subtle);
+  font-size: 0.72rem;
+}
+
+.wk-table tbody tr:last-child > * {
   border-bottom: 0;
 }
 
-.wiki-source {
+.wk-yes {
+  color: var(--color-green-dark);
+  font-weight: 800;
+}
+
+.wk-no {
+  color: var(--color-ink-subtle);
+}
+
+.wk-source {
   color: var(--color-ink-muted);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
+}
+
+@media (max-width: 899px) {
+  .wk-live {
+    --wk-pane-pad: 18px;
+
+    grid-template-areas:
+      "coach"
+      "checkout"
+      "inspector";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 520px;
+  }
+
+  /* A narrow panel: the filters, then the search, then the three tools sharing a row. */
+  .wk-live .tl-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .wk-live .tl-search {
+    flex-basis: 100%;
+  }
+
+  .wk-live .tl-tool {
+    flex: 1;
+  }
+
+  /* One column: the name and its arrow, then the line under them. */
+  .wk-more__row {
+    grid-template-columns: minmax(0, 1fr) 24px;
+  }
+
+  .wk-more__body {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-right: 0;
+  }
+
+  .wk-more__arrow {
+    grid-column: 2;
+  }
+
+  .wk-nav a {
+    padding: 0 13px;
+  }
+
+  .wk-notes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wk-toc {
+    position: static;
+  }
+
+  .wk-toc ol {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    border-left: 0;
+  }
+
+  .wk-toc a {
+    display: flex;
+    min-height: 40px;
+    align-items: center;
+    margin: 0;
+    border: 1px solid var(--color-border);
+    border-radius: 99px;
+    background: var(--color-surface);
+    white-space: nowrap;
+  }
+}
+
+/* Phones: the capability table becomes one card per method. */
+@media (max-width: 699px) {
+  .wk-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .wk-table,
+  .wk-table tbody,
+  .wk-table tr,
+  .wk-table th,
+  .wk-table td {
+    display: block;
+  }
+
+  .wk-table tr {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .wk-table tbody th {
+    padding: 0 0 8px;
+    border: 0;
+  }
+
+  .wk-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    border: 0;
+    text-align: right;
+    white-space: normal;
+  }
+
+  .wk-table td::before {
+    color: var(--color-ink-muted);
+    content: attr(data-label);
+    text-align: left;
+  }
+}
+
+/* The shared cards round to 18px on a phone: the coach follows. */
+@media (max-width: 760px) {
+  .wk-coach {
+    border-radius: 18px;
+  }
+}
+
+/* A 360px phone still shows the number, the date and the code on one row. */
+@media (max-width: 480px) {
+  .wk-testcard__values {
+    gap: 6px;
+  }
+
+  .wk-copy {
+    padding: 0 8px;
+    font-size: 0.75rem;
+  }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .wk-testcard__switch {
+    min-height: 56px;
+  }
+
+  .wk-copy {
+    min-height: 44px;
+  }
 }

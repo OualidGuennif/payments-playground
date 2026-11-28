@@ -19,6 +19,8 @@ export function methodsConfiguration(input: {
   });
   const styles = securedFieldStyles(input.theme);
   const cardOptions = {
+    // The name comes first, above the card number (owner, 2026-11-28).
+    positionHolderNameOnTop: true,
     onBinLookup: (data: unknown) => input.addCallback("onBinLookup", data),
     onBinValue: (data: unknown) => input.addCallback("onBinValue", data),
     onBrand: (data: unknown) => input.addCallback("onBrand", data),

@@ -6,7 +6,7 @@ tags: [decision, ui, theme, dark-mode]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T10:00:00Z
+  at: 2026-11-28T22:00:00Z
 sources:
   - id: theme
     resource: ../../packages/ui/theme.ts
@@ -42,7 +42,11 @@ only.
   already in the right theme. The same script handles the toggle by event delegation, so it works
   before React hydrates, and announces changes with `playground-themechange`.
 - `packages/ui/styles.css` defines every colour as a token in a light set (`:root`) and a dark set
-  (`:root[data-theme="dark"]`). Light values are the ones the playground had before.
+  (`:root[data-theme="dark"]`). Light values are the ones the playground had before. Amended
+  2026-11-28: the `--color-stage*` tokens are a third case, a drawing stage that is dark in both
+  themes (Adyen navy, a shade deeper in dark), declared in the light set with only the background
+  overridden in the dark set (the digital wiki's story,
+  [ADR-025](ADR-025-digital-wiki-guide-notes-and-story.md)).
 - Digital's checkout follows the theme: dark `--adyen-sdk-*` tokens on `.checkout-pay`,
   secured-field `styles` from `securedFieldStyles(theme)`, and a remount when the theme changes.
   Amended 2026-10-16: those `styles` go to every method typed into secured fields (card, stored

@@ -3,18 +3,23 @@ import { Elysia, status } from "elysia";
 import type { AppId, ProfileSecrets } from "./types.ts";
 import { loadServerConfig, type ServerConfig } from "./config.ts";
 import { Repository } from "./storage.ts";
-import { ProfileStore } from "./profiles.ts";
+import { PROFILE_KEY_MAX_AGE_SECONDS, ProfileStore } from "./profiles.ts";
 import {
   applySecurityHeaders,
   basicAuthChallenge,
   CookieJar,
   csrfRejection,
   ensureSession,
+  forgetProfileKey,
+  MAX_PROFILES_PER_BROWSER,
   rateLimiter,
   readPreferredProfile,
+  readProfileKeys,
   writePreferredProfile,
+  writeProfileKey,
 } from "./security.ts";
 import { sanitize } from "./sanitize.ts";
+import { shopperReferenceFor } from "./shopper.ts";
 
 export interface PlatformContext {
   appId: AppId;
@@ -47,128 +52,151 @@ export function createPlatformApi(context: PlatformContext) {
   const { appId } = context;
   // The context is read inside each handler: it opens its database on first use, not when an
   // app's API module loads, so `next build` workers never open the file at the same time.
-  return new Elysia()
-    .onError(({ code, error, request }) => {
-      if (code === "NOT_FOUND") return Response.json({ error: "Not found." }, { status: 404 });
-      if (code === "PARSE") return Response.json({ error: "Invalid JSON body." }, { status: 400 });
-      const correlationId = request.headers.get("x-correlation-id") ?? crypto.randomUUID();
-      const message = errorMessage(error);
-      context.repository.audit({
-        appId,
-        correlationId,
-        action: `${request.method} ${new URL(request.url).pathname}`,
-        outcome: "error",
-        payload: { message },
-      });
-      return Response.json(
-        { error: message || "Unexpected server error.", correlationId },
-        { status: 500 },
-      );
-    })
-    .get("/api/health", () => ({
-      status: "ok",
-      app: appId,
-      environment: "TEST",
-      versions: {
-        next: "16.4.6",
-        elysia: "1.4.30",
-        adyenWeb: "6.48.1",
-        checkoutApi: "v72",
-        adyenNode: "32.3.0",
-      },
-      now: new Date().toISOString(),
-    }))
-    .get("/healthz", () => ({ status: "ok", app: appId }))
-    .get("/api/bootstrap", async ({ request }) => {
-      const jar = cookiesOf(request);
-      await ensureSession(request, jar, context.config.signingSecret);
-      const available = await context.profiles.listPublic();
-      const preferred = await readPreferredProfile(jar, appId, context.config.signingSecret);
-      const selected = available.find((profile) => profile.id === preferred) ?? available[0];
-      const secrets = await context.profiles.getSecrets(selected.id);
-      return {
-        appId,
-        environment: "TEST" as const,
-        warning:
-          "TEST ENVIRONMENT ONLY, Do not enter or upload production credentials. All variables, endpoints and payment flows are exclusively for Adyen TEST.",
-        profile: selected,
-        profiles: available,
-        // Adyen client keys are publishable by design and are required by Web
-        // Components. API/HMAC/basic-auth secrets never leave the server.
-        clientKey: secrets?.clientKey?.startsWith("test_") ? secrets.clientKey : null,
-        publicOrigin: context.config.publicOrigin,
-        webhookUrl: `${context.config.publicOrigin}/webhook`,
-        // Only whether a key exists, so settings can say if webhooks will verify.
-        webhookHmacConfigured: Boolean(secrets?.hmacKey),
-      };
-    })
-    .get("/api/profiles", async () => ({ profiles: await context.profiles.listPublic() }))
-    .post("/api/profiles", async ({ body }) => {
-      const input = body as RequestBody;
-      const label = typeof input?.label === "string" ? input.label : "";
-      const secrets = (input?.secrets ?? {}) as ProfileSecrets;
-      const profile = await context.profiles.save(label, secrets);
-      context.repository.audit({
-        appId,
-        correlationId: profile.id,
-        action: "profile.create",
-        outcome: "success",
-        payload: { profileId: profile.id, label: profile.label },
-      });
-      return status(201, { profile });
-    })
-    .post("/api/profiles/preferred", async ({ body, request }) => {
-      const input = body as RequestBody;
-      const profileId = typeof input?.profileId === "string" ? input.profileId : undefined;
-      const profile = profileId ? await context.profiles.getPublic(profileId) : undefined;
-      if (!profile) return status(404, { error: "Unknown profile." });
-      await writePreferredProfile(
-        request,
-        cookiesOf(request),
-        appId,
-        profile.id,
-        context.config.signingSecret,
-      );
-      context.repository.audit({
-        appId,
-        correlationId: profile.id,
-        action: "profile.preferred",
-        outcome: "success",
-        payload: { profileId: profile.id },
-      });
-      return { profile };
-    })
-    .delete("/api/profiles/:id", ({ params }) => {
-      const id = params.id;
-      const deleted = context.profiles.delete(id);
-      context.repository.audit({
-        appId,
-        correlationId: id,
-        action: "profile.delete",
-        outcome: deleted ? "success" : "not_found",
-        payload: { profileId: id },
-      });
-      return deleted ? { deleted: true } : status(404, { error: "Profile not found." });
-    })
-    .post("/api/callbacks", ({ body }) => {
-      const input = body as RequestBody;
-      const correlationId = typeof input?.correlationId === "string" ? input.correlationId : "";
-      const name = typeof input?.name === "string" ? input.name : "";
-      if (!correlationId || !name) {
-        return status(400, { error: "correlationId and name are required." });
-      }
-      const id = context.repository.recordCallback({
-        appId,
-        correlationId,
-        name,
-        payload: sanitize(input?.payload),
-        occurredAt: typeof input?.occurredAt === "string" ? input.occurredAt : undefined,
-      });
-      return status(201, { id });
-    })
-    .get("/api/timeline/:correlationId", ({ params }) => ({
-      entries: context.repository.timeline(params.correlationId),
-    }));
+  return (
+    new Elysia()
+      .onError(({ code, error, request }) => {
+        if (code === "NOT_FOUND") return Response.json({ error: "Not found." }, { status: 404 });
+        if (code === "PARSE")
+          return Response.json({ error: "Invalid JSON body." }, { status: 400 });
+        const correlationId = request.headers.get("x-correlation-id") ?? crypto.randomUUID();
+        const message = errorMessage(error);
+        context.repository.audit({
+          appId,
+          correlationId,
+          action: `${request.method} ${new URL(request.url).pathname}`,
+          outcome: "error",
+          payload: { message },
+        });
+        return Response.json(
+          { error: message || "Unexpected server error.", correlationId },
+          { status: 500 },
+        );
+      })
+      .get("/api/health", () => ({
+        status: "ok",
+        app: appId,
+        environment: "TEST",
+        versions: {
+          next: "16.4.6",
+          elysia: "1.4.30",
+          adyenWeb: "6.48.1",
+          checkoutApi: "v72",
+          adyenNode: "32.3.0",
+        },
+        now: new Date().toISOString(),
+      }))
+      .get("/healthz", () => ({ status: "ok", app: appId }))
+      .get("/api/bootstrap", async ({ request }) => {
+        const jar = cookiesOf(request);
+        await ensureSession(request, jar, context.config.signingSecret);
+        const keys = readProfileKeys(jar, appId);
+        const available = await context.profiles.listFor(keys);
+        const preferred = await readPreferredProfile(jar, appId, context.config.signingSecret);
+        const selected = available.find((profile) => profile.id === preferred) ?? available[0];
+        const secrets = await context.profiles.getSecrets(selected.id, keys);
+        return {
+          appId,
+          environment: "TEST" as const,
+          warning:
+            "TEST ENVIRONMENT ONLY, Do not enter or upload production credentials. All variables, endpoints and payment flows are exclusively for Adyen TEST.",
+          profile: selected,
+          profiles: available,
+          // Adyen client keys are publishable by design and are required by Web
+          // Components. API/HMAC/basic-auth secrets never leave the server.
+          clientKey: secrets?.clientKey?.startsWith("test_") ? secrets.clientKey : null,
+          publicOrigin: context.config.publicOrigin,
+          webhookUrl: `${context.config.publicOrigin}/webhook`,
+          // Only whether a key exists, so settings can say if webhooks will verify.
+          webhookHmacConfigured: Boolean(secrets?.hmacKey),
+        };
+      })
+      // A stored profile is listed, chosen, used and deleted only by the browser holding its key
+      // (ADR-024); for any other browser it does not exist, and the default profile answers.
+      .get("/api/profiles", async ({ request }) => ({
+        profiles: await context.profiles.listFor(readProfileKeys(cookiesOf(request), appId)),
+      }))
+      .post("/api/profiles", async ({ body, request }) => {
+        const jar = cookiesOf(request);
+        if (readProfileKeys(jar, appId).size >= MAX_PROFILES_PER_BROWSER) {
+          return status(409, {
+            error: `This browser already holds ${MAX_PROFILES_PER_BROWSER} profiles; delete one first.`,
+          });
+        }
+        const input = body as RequestBody;
+        const label = typeof input?.label === "string" ? input.label : "";
+        const secrets = (input?.secrets ?? {}) as ProfileSecrets;
+        const { profile, key } = await context.profiles.save(label, secrets);
+        writeProfileKey(request, jar, appId, profile.id, key, PROFILE_KEY_MAX_AGE_SECONDS);
+        // The new profile is the one in use, as after choosing it.
+        await writePreferredProfile(request, jar, appId, profile.id, context.config.signingSecret);
+        context.repository.audit({
+          appId,
+          correlationId: profile.id,
+          action: "profile.create",
+          outcome: "success",
+          payload: { profileId: profile.id, label: profile.label },
+        });
+        return status(201, { profile });
+      })
+      .post("/api/profiles/preferred", async ({ body, request }) => {
+        const input = body as RequestBody;
+        const profileId = typeof input?.profileId === "string" ? input.profileId : undefined;
+        const keys = readProfileKeys(cookiesOf(request), appId);
+        const profile = profileId ? await context.profiles.getPublic(profileId, keys) : undefined;
+        if (!profile) return status(404, { error: "Unknown profile." });
+        await writePreferredProfile(
+          request,
+          cookiesOf(request),
+          appId,
+          profile.id,
+          context.config.signingSecret,
+        );
+        context.repository.audit({
+          appId,
+          correlationId: profile.id,
+          action: "profile.preferred",
+          outcome: "success",
+          payload: { profileId: profile.id },
+        });
+        return { profile };
+      })
+      .delete("/api/profiles/:id", async ({ params, request }) => {
+        const id = params.id;
+        const jar = cookiesOf(request);
+        const deleted = await context.profiles.delete(id, readProfileKeys(jar, appId));
+        if (deleted) {
+          forgetProfileKey(request, jar, appId, id);
+          context.repository.forgetAwaitingWebhooks(id);
+        }
+        context.repository.audit({
+          appId,
+          correlationId: id,
+          action: "profile.delete",
+          outcome: deleted ? "success" : "not_found",
+          payload: { profileId: id },
+        });
+        return deleted ? { deleted: true } : status(404, { error: "Profile not found." });
+      })
+      .post("/api/callbacks", ({ body }) => {
+        const input = body as RequestBody;
+        const correlationId = typeof input?.correlationId === "string" ? input.correlationId : "";
+        const name = typeof input?.name === "string" ? input.name : "";
+        if (!correlationId || !name) {
+          return status(400, { error: "correlationId and name are required." });
+        }
+        const id = context.repository.recordCallback({
+          appId,
+          correlationId,
+          name,
+          payload: sanitize(input?.payload),
+          occurredAt: typeof input?.occurredAt === "string" ? input.occurredAt : undefined,
+        });
+        return status(201, { id });
+      })
+      .get("/api/timeline/:correlationId", ({ params }) => ({
+        entries: context.repository.timeline(params.correlationId),
+      }))
+  );
 }
 
 export function createPlatformContext(appId: AppId): PlatformContext {
@@ -234,16 +262,32 @@ function finish(response: Response, cookies: string[]): Response {
   return answer;
 }
 
+/**
+ * The shopperReference of the visitor a request comes from (ADR-026): its session's, never a value
+ * the request names. serveSecurely has made the session by then; a request that reaches a route
+ * without it (a test calling the app directly) is given a session here.
+ */
+export async function visitorShopperReference(
+  context: { readonly config: { signingSecret: string } },
+  request: Request,
+): Promise<string> {
+  const { signingSecret } = context.config;
+  const session = await ensureSession(request, cookiesOf(request), signingSecret);
+  return shopperReferenceFor(signingSecret, session.id);
+}
+
 export async function selectedSecrets(
   context: PlatformContext,
   request: Request,
 ): Promise<{ id: string; secrets: ProfileSecrets }> {
-  let id = "default";
   // The bootstrap response resolves the signed HttpOnly preference cookie.
-  // Subsequent same-origin calls repeat that non-secret profile id explicitly.
+  // Subsequent same-origin calls repeat that non-secret profile id explicitly; a stored
+  // profile opens only with this browser's key, else the default profile answers.
+  const keys = readProfileKeys(cookiesOf(request), context.appId);
   const requested = request.headers.get("x-profile-id");
-  if (requested && (await context.profiles.getPublic(requested))) id = requested;
-  const secrets = await context.profiles.getSecrets(id);
+  const stored = requested ? await context.profiles.getSecrets(requested, keys) : undefined;
+  if (requested && stored) return { id: requested, secrets: stored };
+  const secrets = await context.profiles.getSecrets("default", keys);
   if (!secrets) throw new Error("Selected profile is unavailable.");
-  return { id, secrets };
+  return { id: "default", secrets };
 }

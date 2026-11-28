@@ -105,6 +105,13 @@ captures automatically, capture is still offered. Without a webhook reaching the
 order stops at "authorised". The dated, evidence-backed list is
 [knowledge/current/digital-status.md](../knowledge/current/digital-status.md).
 
+A saved card belongs to the visitor session that saved it: it is listed for 30 days at most,
+counted from that session's first API call, and only in the browser holding its cookie. Clearing
+cookies, another browser, or a restart without `SESSION_SIGNING_SECRET` ends the session, and the
+card is listed for nobody. Its token stays in the Adyen TEST account: the playground does not delete
+it. The Back Office still shows every order to every visitor
+([ADR-026](../knowledge/decisions/ADR-026-shopper-reference-per-visitor-session.md)).
+
 ## Styling
 
 The `styles` object reaches the secured fields, which render in Adyen-hosted iframes. **CSS cannot

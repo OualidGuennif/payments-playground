@@ -1,13 +1,13 @@
 ---
 type: Architecture
-title: "Data model: one SQLite file per app, ten tables, idempotency by constraint"
-description: "Where each app stores its data, the ten tables, which unique constraints make redelivery and double clicks harmless, the per-app retention cap, profile encryption, and what the timeline view merges."
+title: "Data model: one SQLite file per app, eleven tables, idempotency by constraint"
+description: "Where each app stores its data, the eleven tables, which unique constraints make redelivery and double clicks harmless, the per-app retention cap, profile encryption, and what the timeline view merges."
 tags: [architecture, sqlite, storage, idempotency]
 status: stable
 scope: data-model
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-27T18:00:00Z
+  at: 2026-11-28T16:00:00Z
 sources:
   - id: schema
     resource: ../../packages/platform/migrations/001_initial.sql
@@ -17,7 +17,7 @@ sources:
     title: Repository, retention cap, timeline
   - id: profiles
     resource: ../../packages/platform/profiles.ts
-    title: Encrypted profiles
+    title: Profiles sealed with a browser key
 ---
 
 # Data model
@@ -33,7 +33,7 @@ directory: `apps/<app>/data/` for the app's dev server, the repository's `data/`
 
 | Table                | Holds                                                              | Uniqueness                   |
 | -------------------- | ------------------------------------------------------------------ | ---------------------------- |
-| `profiles`           | Extra TEST merchant profiles, encrypted (AES-256-GCM)              | id                           |
+| `sealed_profiles`    | Merchants' own TEST profiles: alias in clear, the rest sealed (AES-256-GCM, [ADR-024](../decisions/ADR-024-profiles-sealed-with-a-browser-key.md)) | id                           |
 | `orders`             | One per checkout: flow, amount, state, paid value, expiry, link id | `reference`                  |
 | `payment_sessions`   | The Adyen sessions of a Sessions order: the one in use (`created`, `renewing` while claimed), earlier ones `replaced` ([ADR-022](../decisions/ADR-022-sessions-renewal-decided-by-the-server.md)) |                              |
 | `attempts`           | One per authorisation try, with PSP reference and refusal reason   |                              |
@@ -41,6 +41,7 @@ directory: `apps/<app>/data/` for the app's dev server, the repository's `data/`
 | `api_calls`          | Every Checkout API request and response, redacted, with duration   |                              |
 | `frontend_callbacks` | Adyen Web callbacks the workbench reported                         |                              |
 | `webhooks`           | Every notification item, with its HMAC verdict                     | `dedupe_key`                 |
+| `webhooks_awaiting_key` | A stored profile's items, unverified until its browser brings the key; purged with the order | `dedupe_key`        |
 | `lifecycle_actions`  | Capture, cancel and refund requests                                | `idempotency_key`            |
 | `audit_log`          | Session creation, profile changes, unhandled errors                |                              |
 
@@ -65,7 +66,11 @@ merges both.
 
 ## Profiles
 
-The default profile comes from environment variables only and cannot be deleted. Profiles added in
-Settings are encrypted with `PROFILE_ENCRYPTION_KEY`, or, locally, a key file generated next to the
-database. The key is required on a hosted deployment. Rotating it means recreating every stored
-profile.
+The default profile comes from environment variables only and cannot be deleted. A profile added in
+Settings is sealed under a key derived from two halves: a random key only the saving browser holds
+(HttpOnly cookie) and `PROFILE_ENCRYPTION_KEY`, or, locally, a key file generated next to the
+database. The server key is required on a hosted deployment; the browser key is never stored, so
+the database and the environment together open nothing. Rotating the server key, or losing the
+cookie, means recreating the profile. Rows older than the cookie's 400 days are removed when a
+profile is saved, and the old `profiles` table (sealed under the server key alone) is dropped at
+start.

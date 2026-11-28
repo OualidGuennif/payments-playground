@@ -64,7 +64,7 @@ export default function ProfileManager() {
       setMerchantAccount("");
       setClientKey("");
       setHmacKey("");
-      setMessage("Profile encrypted and stored on the server.");
+      setMessage("Saved and encrypted. Only this browser can open it, and it is now in use.");
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Save failed.");
@@ -141,9 +141,26 @@ export default function ProfileManager() {
           <p className="muted">Loading…</p>
         )}
         <p className="settings-note">
-          Point a TEST standard webhook at this URL and put its HMAC key in the profile. API and
-          HMAC keys stay on the server: they are encrypted at rest and never sent to the browser.
+          Point a TEST standard webhook at this URL and put its HMAC key in your profile. The
+          playground checks every webhook against that key; for a profile you added, it does so the
+          next time this browser opens the order. API and HMAC keys are never sent back to your
+          browser.
         </p>
+        <div className="notice" role="note">
+          <div>
+            <strong>In production, add OAuth to your webhooks</strong>
+            <p>
+              Adyen recommends OAuth 2.0 on your webhook endpoint as well as the HMAC signature.{" "}
+              <a
+                href="https://docs.adyen.com/development-resources/webhooks/secure-webhooks"
+                target="_blank"
+                rel="noreferrer"
+              >
+                How to secure webhooks
+              </a>
+            </p>
+          </div>
+        </div>
       </section>
 
       <section className="settings-card">
@@ -156,10 +173,13 @@ export default function ProfileManager() {
               <span className="profile-item__main">
                 <strong>{profile.label}</strong>
                 <small>
-                  {profile.isDefault ? "From environment variables · " : ""}
-                  {profile.isConfigured
-                    ? "Ready for Adyen TEST"
-                    : `Missing ${profile.missingFields.join(", ")}`}
+                  {profile.isDefault
+                    ? `The playground's own TEST account · ${
+                        profile.isConfigured
+                          ? "Ready"
+                          : `Missing ${profile.missingFields.join(", ")}`
+                      }`
+                    : "Yours · only this browser can open it"}
                 </small>
               </span>
               <span className="profile-item__actions">
@@ -189,18 +209,49 @@ export default function ProfileManager() {
         </ul>
 
         <details className="settings-add">
-          <summary>Add a TEST profile</summary>
+          <summary className="button button--primary button--block">
+            Add your own TEST credentials
+          </summary>
           <form className="settings-form" onSubmit={save}>
-            <Field label="Name" htmlFor="profile-label">
+            <div className="notice" role="note">
+              <div>
+                <strong>How your credentials are stored</strong>
+                <p>
+                  The server encrypts them with AES-256-GCM. The key has two halves: the server
+                  holds one, and only this browser holds the other, in a cookie that page scripts
+                  cannot read. Someone holding both the database and the server's settings still
+                  cannot decrypt them.
+                </p>
+                <p>
+                  <strong>
+                    Only this browser can see or use this profile. Clear its cookies and the profile
+                    is gone for good: you would have to add it again. When your browser supports it,
+                    your connection to the playground uses post-quantum key exchange
+                    (X25519MLKEM768).
+                  </strong>
+                </p>
+              </div>
+            </div>
+            <Field
+              label="Alias"
+              htmlFor="profile-label"
+              hint='Use a nickname only you will recognise, like "i-love-crumbles". Avoid your company name.'
+            >
               <input
                 id="profile-label"
                 required
                 minLength={2}
+                maxLength={80}
+                autoComplete="off"
                 value={label}
                 onChange={(event) => setLabel(event.currentTarget.value)}
               />
             </Field>
-            <Field label="Merchant account" htmlFor="merchant-account">
+            <Field
+              label="Merchant account"
+              htmlFor="merchant-account"
+              hint="In the Customer Area, the account name at the top left"
+            >
               <input
                 id="merchant-account"
                 required
@@ -212,7 +263,7 @@ export default function ProfileManager() {
             <Field
               label="API key"
               htmlFor="api-key"
-              hint="Customer Area, Developers, API credentials"
+              hint="Customer Area > Developers > API credentials"
             >
               <input
                 id="api-key"
@@ -223,7 +274,11 @@ export default function ProfileManager() {
                 onChange={(event) => setApiKey(event.currentTarget.value)}
               />
             </Field>
-            <Field label="Client key" htmlFor="client-key" hint="Starts with test_">
+            <Field
+              label="Client key"
+              htmlFor="client-key"
+              hint="Same API credential, under Client settings. It starts with test_"
+            >
               <input
                 id="client-key"
                 type="password"
@@ -236,11 +291,12 @@ export default function ProfileManager() {
             <Field
               label="Webhook HMAC key"
               htmlFor="hmac-key"
-              hint="Optional; needed to accept webhooks"
+              hint="Developers > Webhooks > your standard webhook. The playground checks every webhook with it"
             >
               <input
                 id="hmac-key"
                 type="password"
+                required
                 autoComplete="new-password"
                 value={hmacKey}
                 onChange={(event) => setHmacKey(event.currentTarget.value)}
@@ -251,10 +307,10 @@ export default function ProfileManager() {
               type="submit"
               disabled={saving}
             >
-              {saving ? "Encrypting…" : "Save profile"}
+              {saving ? "Sealing…" : "Save profile"}
             </button>
             <p className="settings-note">
-              TEST values only: LIVE client keys and LIVE endpoints are rejected.
+              TEST values only. The playground rejects LIVE client keys and LIVE endpoints.
             </p>
           </form>
         </details>

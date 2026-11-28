@@ -9,11 +9,11 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 
 - Owner decision: 2026-11-28, in chat, with a screenshot: "c'est une catastrophe la page 3DS sur
   fond noir" (Sessions, Drop-in, Adyen's TEST Mastercard); "Oui, release" after the screenshots.
-- State: fixed on develop, checked locally on TEST: white panel in dark, light unchanged, 375 px and
-  desktop; Sessions Drop-in, Advanced Components and API only Authorised after the challenge.
-- Next: release v0.17.0 and check the live stylesheet (who: agent).
+- State: v0.17.0 live (main `1d7f28f`, tag v0.17.0, CI green); the rules are in the served
+  stylesheet; the challenge itself paid locally on TEST only (three flows, 375 px and desktop).
+- Next: in prod, dark theme, a challenge on the iPhone and in Safari (who: owner).
 - Blocker: none.
-- Evidence: CHANGELOG.md 0.17.0; ADR-010 (amended 2026-11-28).
+- Evidence: knowledge/current/digital-status.md (v0.17.0 deploy row); GitHub release v0.17.0.
 
 ## Page width on large screens, three apps — WAITING-OWNER
 
@@ -25,16 +25,16 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.16.0 deploy row); GitHub release v0.16.0.
 
-## Digital: the server decides a Sessions renewal (ADR-022) — WAITING-OWNER
+## Digital v0.18.0: ADR-023 redirect, ADR-024 profiles, ADR-025 wiki, ADR-026 shopper — WAITING-OWNER
 
-- Owner decision: 2026-11-27, in chat: "Oui, vas-y" to the plan; count refusals by the webhook's
-  `checkoutSessionId` ("on aura bien l'info").
-- State: v0.15.0 live (main `e987965`, tag v0.15.0, CI green); the renewal route answers in prod;
-  renewal and redirect after a refusal checked locally on TEST.
-- Next: on Render, five `DECLINED` in one session, then Try again: confirm each refused
-  AUTHORISATION carries `checkoutSessionId` and the new session opens on the same order (who: owner).
+- Owner decision: 2026-11-28: Sessions redirect through Adyen Web, Refused only; own TEST
+  credentials sealed, HMAC required; the wiki as three pages ("Oui, vas-y"); "Oui, fusionne".
+- State: release 0.18.0 cut on `develop`, PR #33 is its pull request; checked locally on TEST; the
+  guide's entrance not seen moving; ADR-026 (shopper reference per visitor) checked on TEST.
+- Next: merge PR #33, tag v0.18.0, read the deploy (who: agent); then on Render: webhook step, own
+  profile payment, five `DECLINED` on an order, the wiki's look (who: owner).
 - Blocker: none.
-- Evidence: ADR-022; knowledge/current/digital-status.md (v0.15.0 deploy row); release v0.15.0.
+- Evidence: ADR-022 to ADR-026; PR #33; knowledge/current/digital-status.md; story.test.ts.
 
 ## v0.14.0: Personal Shopper tone, chat Add to bag, page transitions — WAITING-OWNER
 

@@ -1,0 +1,586 @@
+/* ---------- Wiki story, "How a payment travels" (ADR-025) ---------- */
+
+.wk-story {
+  display: grid;
+  grid-template-areas: "text stage";
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: clamp(28px, 4vw, 64px);
+  margin-top: 28px;
+}
+
+.wk-story__stage {
+  position: sticky;
+  top: clamp(16px, calc(50vh - 290px), 110px);
+  grid-area: stage;
+  align-self: start;
+}
+
+.wk-story__text {
+  min-width: 0;
+  grid-area: text;
+}
+
+/* The stage is Adyen navy in both themes; its tokens do not flip with the page. */
+.wk-stage-card {
+  overflow: hidden;
+  border: 1px solid var(--color-stage-line);
+  border-radius: var(--radius-l);
+  background: var(--color-stage);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-on-stage);
+}
+
+.wk-stage-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 0 16px;
+}
+
+.wk-chapters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  color: var(--color-on-stage-muted);
+  font-size: 0.66rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  list-style: none;
+  text-transform: uppercase;
+}
+
+.wk-chapters li {
+  padding: 6px 10px;
+  border-radius: 99px;
+  transition:
+    background-color 0.3s ease,
+    color 0.3s ease;
+}
+
+.wk-chapters li.is-current {
+  background: var(--color-stage-green-soft);
+  color: var(--color-stage-green);
+}
+
+.wk-replay {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--color-stage-line);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--color-on-stage);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.wk-replay:hover {
+  background: var(--color-stage-well);
+}
+
+.wk-replay:focus-visible {
+  outline: 2px solid var(--color-stage-green);
+  outline-offset: 2px;
+}
+
+.wk-stage-card__step {
+  margin: 0;
+  padding: 0 18px 14px;
+  color: var(--color-on-stage-muted);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- The steps ---------- */
+
+.wk-chapter__title {
+  margin: 0;
+  padding-top: 16vh;
+  font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+  letter-spacing: -0.03em;
+}
+
+.wk-chapter:first-child .wk-chapter__title {
+  padding-top: 0;
+}
+
+.wk-chapter__title span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--color-green-dark);
+  font-size: 0.7rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.wk-story__steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wk-sstep {
+  display: flex;
+  min-height: 80vh;
+  flex-direction: column;
+  justify-content: center;
+  padding: 32px 0;
+}
+
+.wk-chapter:first-child .wk-sstep:first-child {
+  min-height: 62vh;
+  justify-content: flex-start;
+  padding-top: 24px;
+}
+
+.wk-sstep h3 {
+  margin-bottom: 10px;
+  font-size: clamp(1.15rem, 1.8vw, 1.4rem);
+  letter-spacing: -0.02em;
+}
+
+.wk-sstep h3::before {
+  display: block;
+  width: 44px;
+  height: 3px;
+  margin-bottom: 14px;
+  border-radius: 3px;
+  background: var(--color-border-strong);
+  content: "";
+  transform: scaleX(0.55);
+  transform-origin: left center;
+  transition:
+    transform 0.3s ease,
+    background-color 0.3s ease;
+}
+
+.wk-sstep.is-active h3::before {
+  background: var(--color-green);
+  transform: scaleX(1);
+}
+
+.wk-sstep p {
+  max-width: 50ch;
+  margin-bottom: 12px;
+  font-size: 0.98rem;
+  line-height: 1.65;
+}
+
+.wk-sstep p strong {
+  color: var(--color-ink);
+}
+
+/* What the drawing shows, in words: always read by screen readers; on screen only while the
+   drawing cannot follow (scripts off). */
+.wk-drawing-note {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--color-green);
+  border-radius: 0 8px 8px 0;
+  background: var(--color-surface);
+  font-size: 0.86rem;
+}
+
+.wk-sstep .wk-drawing-note {
+  font-size: 0.86rem;
+}
+
+.wk-drawing-note span {
+  color: var(--color-ink);
+  font-weight: 750;
+}
+
+.wk-story.is-live .wk-drawing-note {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.wk-sstep__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.wk-sstep__links a:not(.button) {
+  color: var(--color-green-dark);
+  font-weight: 700;
+}
+
+.wk-capture {
+  display: grid;
+  max-width: 440px;
+  gap: 12px;
+  margin: 4px 0 8px;
+}
+
+.wk-capture .segmented-control {
+  min-height: 46px;
+}
+
+.wk-capture .segmented-control button {
+  font-size: 0.8rem;
+}
+
+.wk-capture__row {
+  display: flex;
+  min-height: 44px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.wk-capture__or {
+  color: var(--color-ink-subtle);
+  font-size: 0.84rem;
+  font-style: italic;
+}
+
+.wk-sstep .wk-capture__status {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 0.88rem;
+}
+
+/* ---------- The drawing ---------- */
+
+.wk-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.wk-svg text {
+  fill: var(--color-on-stage);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  text-anchor: middle;
+}
+
+.wk-svg .wk-start,
+.wk-svg .wk-tag,
+.wk-svg .wk-field,
+.wk-svg .wk-method__name {
+  text-anchor: start;
+}
+
+.wk-svg .wk-endx {
+  text-anchor: end;
+}
+
+/* A part shows only in the scenes `data-on` lists. */
+.wk-svg [data-on] {
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.wk-svg[data-scene="s1"] [data-on~="s1"],
+.wk-svg[data-scene="s2"] [data-on~="s2"],
+.wk-svg[data-scene="s3"] [data-on~="s3"],
+.wk-svg[data-scene="s4"] [data-on~="s4"],
+.wk-svg[data-scene="s5"] [data-on~="s5"],
+.wk-svg[data-scene="s6"] [data-on~="s6"],
+.wk-svg[data-scene="s7"] [data-on~="s7"],
+.wk-svg[data-scene="s8"] [data-on~="s8"],
+.wk-svg[data-scene="s9"] [data-on~="s9"],
+.wk-svg[data-scene="s10"] [data-on~="s10"],
+.wk-svg[data-scene="s11"] [data-on~="s11"],
+.wk-svg[data-scene="s12"] [data-on~="s12"] {
+  opacity: 1;
+}
+
+.wk-svg .wk-col {
+  fill: var(--color-stage-raised);
+  stroke: var(--color-stage-line);
+}
+
+.wk-svg .wk-col--adyen {
+  fill: var(--color-stage-green-soft);
+}
+
+.wk-svg .wk-col__title {
+  font-size: 20px;
+  font-weight: 750;
+}
+
+.wk-svg .wk-col__sub,
+.wk-svg .wk-note,
+.wk-svg .wk-end,
+.wk-svg .wk-sub,
+.wk-svg .wk-field {
+  fill: var(--color-on-stage-muted);
+}
+
+.wk-svg .wk-col__sub,
+.wk-svg .wk-field {
+  font-size: 13px;
+}
+
+.wk-svg .wk-note,
+.wk-svg .wk-end {
+  font-size: 14px;
+}
+
+.wk-svg .wk-chip rect {
+  fill: var(--color-stage);
+  stroke: var(--color-stage-line);
+}
+
+.wk-svg .wk-chip text {
+  font-weight: 650;
+}
+
+.wk-svg .wk-chip--ok rect {
+  fill: var(--color-stage-green-soft);
+  stroke: var(--color-stage-green);
+}
+
+.wk-svg .wk-chip--ok text,
+.wk-svg .wk-note--green,
+.wk-svg .wk-sub--green,
+.wk-svg .wk-tag {
+  fill: var(--color-stage-green);
+}
+
+.wk-svg .wk-chip--code rect {
+  fill: var(--color-stage-blue-soft);
+  stroke: var(--color-stage-blue);
+}
+
+.wk-svg .wk-chip--code text,
+.wk-svg .wk-flow__label {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.wk-svg .wk-note--amber,
+.wk-svg .wk-sub--amber,
+.wk-svg .wk-bar-label--amber {
+  fill: var(--color-stage-amber);
+}
+
+.wk-svg .wk-note--blue {
+  fill: var(--color-stage-blue);
+}
+
+.wk-svg .wk-panel {
+  fill: var(--color-stage);
+  stroke: var(--color-stage-line);
+}
+
+.wk-svg .wk-tag {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.wk-svg .wk-frame {
+  fill: var(--color-stage-well);
+  stroke: var(--color-stage-green);
+  stroke-dasharray: 4 4;
+}
+
+.wk-svg .wk-pay {
+  fill: var(--color-stage-green);
+}
+
+.wk-svg .wk-pay__text,
+.wk-svg .wk-bar-label--ink {
+  fill: var(--color-stage);
+  font-weight: 800;
+}
+
+.wk-svg .wk-lock {
+  fill: none;
+  stroke: var(--color-stage-green);
+  stroke-linecap: round;
+  stroke-width: 5;
+}
+
+.wk-svg .wk-lock__body {
+  fill: var(--color-stage-green);
+}
+
+.wk-svg .wk-arrow {
+  fill: none;
+  stroke-linecap: round;
+  stroke-width: 2.5;
+}
+
+.wk-svg .wk-flow--request .wk-arrow {
+  stroke: var(--color-stage-blue);
+}
+
+.wk-svg .wk-flow--answer .wk-arrow {
+  stroke: var(--color-stage-green);
+}
+
+.wk-svg .wk-head--request {
+  fill: var(--color-stage-blue);
+}
+
+.wk-svg .wk-head--answer {
+  fill: var(--color-stage-green);
+}
+
+/* A halo in the stage's colour keeps a label legible where it crosses a line. */
+.wk-svg .wk-flow__label {
+  paint-order: stroke;
+  stroke: var(--color-stage-raised);
+  stroke-linejoin: round;
+  stroke-width: 6px;
+}
+
+.wk-svg .wk-packet {
+  fill: var(--color-on-stage);
+  opacity: 0;
+}
+
+.wk-svg .wk-amount {
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.wk-svg .wk-heading {
+  font-size: 22px;
+  font-weight: 750;
+}
+
+.wk-svg .wk-track {
+  fill: var(--color-stage-well);
+  stroke: var(--color-stage-line);
+}
+
+.wk-svg .wk-reserved {
+  fill: var(--color-stage-amber-soft);
+  stroke: var(--color-stage-amber);
+  stroke-dasharray: 7 6;
+  stroke-width: 1.5;
+}
+
+.wk-svg .wk-bar-label {
+  font-weight: 750;
+}
+
+.wk-svg .wk-captured {
+  fill: var(--color-stage-green);
+  transform: scaleX(0);
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+  transition: transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.35s;
+}
+
+.wk-svg[data-scene="s9"][data-captured="yes"] .wk-captured {
+  transform: scaleX(1);
+}
+
+.wk-svg .wk-when-waiting {
+  transition: opacity 0.2s ease;
+}
+
+.wk-svg .wk-when-captured {
+  transition: opacity 0.3s ease 0.9s;
+}
+
+.wk-svg[data-captured="no"] .wk-when-captured,
+.wk-svg[data-captured="yes"] .wk-when-waiting {
+  opacity: 0;
+}
+
+.wk-svg .wk-method {
+  fill: var(--color-stage-raised);
+  stroke: var(--color-stage-line);
+}
+
+.wk-svg .wk-method__name {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.wk-svg .wk-mini {
+  fill: var(--color-stage-well);
+}
+
+.wk-svg .wk-mini__fill,
+.wk-svg .wk-part {
+  fill: var(--color-stage-green);
+}
+
+.wk-svg .wk-released {
+  fill: var(--color-stage-well);
+  stroke: var(--color-on-stage-muted);
+  stroke-dasharray: 3 5;
+}
+
+.wk-svg .wk-refund {
+  fill: var(--color-stage-blue);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wk-replay {
+    display: none;
+  }
+
+  /* The shared stylesheet shortens every transition but keeps its delay: without these the bar
+     and its labels would still change late. */
+  .wk-svg [data-on],
+  .wk-svg .wk-captured,
+  .wk-svg .wk-when-waiting,
+  .wk-svg .wk-when-captured {
+    transition: none;
+  }
+}
+
+@media (max-width: 899px) {
+  .wk-story {
+    grid-template-areas:
+      "stage"
+      "text";
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .wk-story__stage {
+    z-index: 2;
+    top: 0;
+    padding: 8px 0 14px;
+    background: linear-gradient(var(--color-surface-muted) 82%, transparent);
+  }
+
+  .wk-stage-card__head {
+    padding: 8px 8px 0 12px;
+  }
+
+  .wk-chapters li:not(.is-current),
+  .wk-stage-card__step {
+    display: none;
+  }
+
+  .wk-chapter__title {
+    padding-top: 10vh;
+  }
+
+  .wk-sstep,
+  .wk-chapter:first-child .wk-sstep:first-child {
+    min-height: 66vh;
+    justify-content: flex-start;
+    padding-top: 28px;
+  }
+}

@@ -2,15 +2,13 @@
 import { Field } from "@suite/ui/components.tsx";
 import type { RecurringModel, StoredMethod } from "../../checkout/flow-helpers.ts";
 
-/** Picks a card Adyen stored for this week's shopper and the recurring model to charge it with. */
+/** Picks a card this visitor saved (ADR-026) and the recurring model to charge it with. */
 export function MitPanel(props: {
   storedMethods: StoredMethod[] | null;
   storedPaymentMethodId: string;
   onStoredPaymentMethodId(id: string): void;
   recurringModel: RecurringModel;
   onRecurringModel(model: RecurringModel): void;
-  shopperReference: string;
-  onShopperReference(reference: string): void;
   amountText: string;
   loading: boolean;
   canCharge: boolean;
@@ -32,7 +30,7 @@ export function MitPanel(props: {
       <fieldset className="choice-list">
         <legend>Saved payment method</legend>
         {storedMethods === null ? (
-          <p className="muted">Looking up this week's saved cards…</p>
+          <p className="muted">Looking up your saved cards…</p>
         ) : storedMethods.length ? (
           storedMethods.map((method) => (
             <label className="choice" key={method.id}>
@@ -55,7 +53,7 @@ export function MitPanel(props: {
           ))
         ) : (
           <p className="muted">
-            No saved card for this week's shopper yet. Pay once in{" "}
+            You have no saved card yet. Pay once in{" "}
             <a href="/advanced?integration=dropin">Advanced</a> with “Save for my next payment”
             ticked, then come back.
           </p>
@@ -84,19 +82,16 @@ export function MitPanel(props: {
       </div>
       <details className="more">
         <summary>Use another token</summary>
-        <Field label="storedPaymentMethodId" htmlFor="stored-id" hint="Adyen token, never a PAN">
+        <Field
+          label="storedPaymentMethodId"
+          htmlFor="stored-id"
+          hint="An Adyen token of a card you saved here, never a PAN"
+        >
           <input
             id="stored-id"
             autoComplete="off"
             value={storedPaymentMethodId}
             onChange={(event) => props.onStoredPaymentMethodId(event.currentTarget.value)}
-          />
-        </Field>
-        <Field label="Shopper reference" htmlFor="shopper-ref" hint="Must not contain PII">
-          <input
-            id="shopper-ref"
-            value={props.shopperReference}
-            onChange={(event) => props.onShopperReference(event.currentTarget.value)}
           />
         </Field>
       </details>

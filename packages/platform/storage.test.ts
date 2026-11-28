@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assertEquals, assertExists } from "../../testing/assert.ts";
+import { assertEquals, assertExists, assertThrows } from "../../testing/assert.ts";
 import { Repository } from "./storage.ts";
 
 test("webhooks and lifecycle actions are deduplicated idempotently", () => {
@@ -241,6 +241,51 @@ test("a session is claimed for renewal once, and the newest session is the one i
     assertEquals(repository.latestSession(order.id)?.adyenSessionId, "CS2");
     assertEquals(repository.orderMetadata(order.id).profileId, "default");
     assertEquals(repository.orderMetadata("order-unknown"), {});
+  } finally {
+    repository.close();
+  }
+});
+
+test("an alias's waiting webhook is kept once, applied once, kept on a failed apply and goes with its order", () => {
+  const repository = new Repository(":memory:");
+  try {
+    const order = repository.createOrder({
+      appId: "digital",
+      flow: "sessions-dropin",
+      amount: { value: 1000, currency: "EUR" },
+    });
+    const waiting = {
+      appId: "digital" as const,
+      profileId: "profile-1",
+      orderId: order.id,
+      dedupeKey: "PSP-1::AUTHORISATION:true",
+      item: { pspReference: "PSP-1", additionalData: { hmacSignature: "sig" } },
+    };
+    assertEquals(repository.awaitProfileKey(waiting), true);
+    assertEquals(repository.awaitProfileKey(waiting), true);
+    const [first, ...rest] = repository.awaitingWebhooks("profile-1");
+    assertEquals(rest.length, 0);
+    assertEquals(first.item, waiting.item);
+    assertThrows(() =>
+      repository.settleAwaitingWebhook(first.id, () => {
+        throw new Error("apply failed");
+      }),
+    );
+    assertEquals(repository.awaitingWebhooks("profile-1").length, 1);
+    let applied = 0;
+    assertEquals(
+      repository.settleAwaitingWebhook(first.id, () => applied++),
+      true,
+    );
+    assertEquals(
+      repository.settleAwaitingWebhook(first.id, () => applied++),
+      false,
+    );
+    assertEquals(applied, 1);
+
+    repository.awaitProfileKey({ ...waiting, dedupeKey: "PSP-2::AUTHORISATION:true" });
+    repository.database.prepare("DELETE FROM orders WHERE id = ?").run(order.id);
+    assertEquals(repository.awaitingWebhooks("profile-1").length, 0);
   } finally {
     repository.close();
   }

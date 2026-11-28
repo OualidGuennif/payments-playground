@@ -5,6 +5,62 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-11-28
+
+- Saved cards are each visitor's own (ADR-026). Digital and styling used one shopper reference for
+  every visitor, renewed each week, so a card one visitor saved was offered to the next. The
+  server now derives the reference from the visitor's session cookie, which lasts 30 days: you see
+  and charge only the cards you saved, for 30 days at most, on New payment, in the Sessions and
+  Advanced checkouts, in the wiki's guide (which now shows the reference in its request and lists
+  your saved card above the card form) and in MIT, whose shopper reference field is gone. A
+  payment link names no shopper. Cards saved before this change are no longer listed.
+
+- Digital wiki, rebuilt as three pages (ADR-025). The Guide is a live demo: you read the main
+  fields of the `/sessions` request, with the merchant account of the profile in use, start a real
+  TEST session (France, €42.00, cards only), pay with Adyen's test card for the result you choose
+  (Authorised, 3D Secure, Refused), and a coach ticks five steps as the real API call, Adyen Web
+  callbacks and webhook arrive in the inspector, which runs across the page under the two panes.
+  The panes open at the card form's height, so the page keeps its length when the session starts;
+  the five steps fill their pane, and "Start a session" is a pill with a play mark under the
+  request, above a "Did you know?" receipt of Adyen's own figures (adyen.com, 2026-11-28). The
+  page arrives with a short entrance, off under reduced motion. The guide has
+  no page title, pane headers or Back Office button on its result; "Wiki" over the tabs is larger.
+  "Where to go next" adds Adyen's Test Cards extension on the Chrome Web Store. In the light
+  theme the steps and the request are white with green accents, navy in the dark one; each step's
+  side sits right after its name.
+  Each step is a name, the side that runs it (Front-end or Back-end) and a sentence or two.
+  Payment story follows one €42.00 order from the browser to your server, Adyen and your account,
+  with an Immediate/Manual capture switch and the methods that capture at once by design, read
+  from the capability table. Technical notes keep a few plain lines per topic and link to Adyen's
+  docs. UI work now follows the Apple HIG, Chrome's Modern Web Guidance, GSAP and humanizer by
+  default.
+- Technical notes: the callbacks note said encrypted fields and `sessionData` were removed
+  before storage. They are kept, as TEST debug data; API keys, passwords and authorisation
+  headers are what is redacted.
+- Inspector on a phone: the filters and the tools stay inside the panel.
+- Digital card forms ask for the name on the card first, above the card number.
+- Digital Settings: "Add your own TEST credentials" is a full-width button, the note on how they
+  are stored says in bold that only this browser can open them, and the hints read more plainly.
+- Settings (digital, styling): your own TEST credentials are sealed under a key with two halves,
+  the server's and one only your browser holds in an HttpOnly cookie, so the database and the
+  server's settings together cannot open them (ADR-024). Only that browser lists, uses or deletes
+  the profile; every other browser keeps the default, now called Standard. A profile needs an
+  alias (a pseudonym), a merchant account, an API key, a TEST client key and the webhook HMAC key;
+  its webhooks are verified and applied when its browser next opens the order. Settings recommends
+  OAuth 2.0 for webhooks in production. Profiles saved before are removed at the next start: add
+  them again; orders made under them keep their last state.
+- Digital `/result`: a Sessions redirect (iDEAL, Klarna, a 3DS redirect) is completed by Adyen Web,
+  as Adyen's Sessions guide says: `AdyenCheckout` from the return's `sessionId`, then
+  `submitDetails` with the `redirectResult`; the server no longer calls `/payments/details` for it
+  (409 for a Sessions order) and the order follows its webhook. Advanced keeps `/payments/details`
+  (ADR-023). A reload of `/result` shows Adyen Web's answer again, never an older refusal of the
+  same order.
+- Digital workbench: after a failed payment the result card has one button. "Try again" stays on
+  the order (same session, or the server's renewal after five refusals); "Start a new checkout"
+  appears only once the session expired or the server refused a renewal. Only an `onPaymentFailed`
+  with `resultCode` `Refused` counts toward the five.
+- Digital inspector: `onActionHandled` is recorded for Sessions and Advanced, like `beforeSubmit`.
+
 ## [0.17.0] - 2026-11-28
 
 - Digital, 3DS challenge: in the dark theme the issuer's challenge page sits on a white panel, where

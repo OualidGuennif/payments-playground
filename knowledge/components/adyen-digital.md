@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-28T10:00:00Z
+  at: 2026-11-28T21:05:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -52,7 +52,7 @@ in the [README](../../README.md) since 2026-10-10 (commit `8678cc9`); what is ve
 | Adyen TEST Checkout API v72 (`packages/platform/adyen.ts`)                              | session, payment methods, payment, details, order, balance, payment-link and modification answers            | Adyen      | per request              |
 | Standard webhooks, `POST /webhook`                                                      | AUTHORISATION, CAPTURE, CAPTURE_FAILED, CANCELLATION, REFUND, REFUND_FAILED, REFUNDED_REVERSED, ORDER_CLOSED | Adyen      | asynchronous, on arrival |
 | SQLite at `DATABASE_PATH` (default `./data/digital.sqlite`)                             | orders, sessions, attempts, parts, API calls, callbacks, webhooks, actions, audit                            | this app   | immediate, WAL           |
-| Environment and stored profiles                                                         | TEST credentials, `PUBLIC_ORIGIN`, profile encryption key                                                    | operator   | boot, on profile change  |
+| Environment and stored profiles                                                         | TEST credentials, `PUBLIC_ORIGIN`, profile encryption key; a stored profile's browser key (HttpOnly cookie)  | operator   | boot, on profile change  |
 | `packages/platform/markets.ts`                                                          | 36 markets: currency, locale, default amount; zero-decimal currencies                                        | repository | static                   |
 | `packages/platform/payment-methods.ts`, `lifecycle.ts`, `packages/ui/paymentMethods.ts` | per-method capabilities, link and partial-order validity, installment countries                              | repository | static                   |
 | Browser (Adyen Web 6.48.1 and the client components)                                   | shopper choices, Adyen Web callbacks, `redirectResult`                                                       | browser    | per event                |
@@ -67,8 +67,8 @@ in the [README](../../README.md) since 2026-10-10 (commit `8678cc9`); what is ve
 | `/`                                                           | nothing; flow tiles grouped as checkout and beyond checkout (`checkout/flows.ts`)                                             |
 | `/sessions`, `/advanced`, `/api-only`, `/mit`, `/pay-by-link` | the flow id in the path; `?integration=dropin` (default) or `component` on the two flows that offer both; any other flow is 404 |
 | `/back-office`                                                | `?orderId=<order id>`, which selects that order in the list                                                                     |
-| `/settings`, `/wiki`, `/disclaimer`                           | nothing                                                                                                                         |
-| `/result`                                                     | `?orderId=<order id>` and optionally `?redirectResult=...`; it is the `returnUrl` of every payment                              |
+| `/settings`, `/wiki`, `/wiki/payments`, `/wiki/technical`, `/disclaimer` | nothing                                                                                                                         |
+| `/result`                                                     | `?orderId=<order id>` and optionally `?redirectResult=...` (Sessions: also Adyen's `?sessionId=...`); the `returnUrl` of every payment |
 
 **API requests.** Shared routes from `packages/platform/base-api.ts`: `GET /api/health`,
 `GET /healthz`, `GET /api/bootstrap`, `GET /api/profiles`, `POST /api/profiles`
@@ -85,7 +85,8 @@ in the [README](../../README.md) since 2026-10-10 (commit `8678cc9`); what is ve
 | `POST /api/digital/payments/details`                                  | `correlationId`, `details`, `paymentData`                                                                                              | `/payments/details`                              |
 | `POST /api/digital/orders/:id/redirect-result`                        | `redirectResult`                                                                                                                       | `/payments/details`                              |
 | `POST /api/digital/api-only`                                          | same as `/payments`, after the raw-card and encrypted-value check                                                                      | via `/api/digital/payments`                      |
-| `POST /api/digital/mit`                                               | `amount`, `storedPaymentMethodId`, `shopperReference`, `recurringProcessingModel`                                                      | `/payments` (`ContAuth`)                         |
+| `POST /api/digital/mit`                                               | `amount`, `storedPaymentMethodId`, `recurringProcessingModel`                                                                          | `/payments` (`ContAuth`)                         |
+| `GET /api/digital/shopper`                                            | none: answers `{ shopperReference }`, the visitor's own, with `Cache-Control: no-store`                                                | none                                             |
 | `POST /api/digital/payment-links`                                     | `amount`, `countryCode`, `shopperLocale`, `validityHours`, `reusable`, `description`, `requiredShopperFields`                          | `/paymentLinks`                                  |
 | `GET /api/digital/payment-links/:orderId`                             | the order id in the path                                                                                                               | `GET /paymentLinks/{id}`                         |
 | `POST /api/digital/gift-card-balance`                                 | `correlationId`, `amount`, `paymentMethod`                                                                                             | `/paymentMethods/balance`                        |
@@ -109,6 +110,10 @@ Shapes the routes rely on:
 - `order` is Adyen's `{orderData, pspReference}` pair; only those two fields are trusted, and a
   payment into it may not exceed the order (400 "A partial payment cannot exceed its order."). After
   a partial payment, `/payment-methods` takes it too.
+- `allowedPaymentMethods`, when sent, is a list of 1 to 40 payment method types (letters, digits
+  and `_`, 50 characters at most): `/sessions` sends exactly that list. Anything else is refused
+  before the order is created (`allowedMethodsFrom`), never dropped, since a dropped list would
+  open the checkout to every method. The wiki's demo sends the seven card brands.
 - `nativeThreeDS` is on unless it is exactly `false`; then both `/sessions` and `/payments` send
   `nativeThreeDS: "disabled"` and the scenario chip reads "3DS redirect" (owner, 2026-10-15).
 - `POST /payments` forwards only an allowlist of `state.data` beside the payment method: `riskData`,
@@ -119,17 +124,23 @@ Shapes the routes rely on:
   `requiredShopperFields` defaults to `["shopperEmail", "billingAddress", "deliveryAddress"]`.
 - The workbench labels orders `sessions-<integration>`, `advanced-<integration>` and `api-only-pci`;
   the server adds `pay-by-link`, `mit` and `partial-payment`.
-- `storedPaymentMethodId` and the `shopperReference` the card was stored under (at least 3
-  characters) are required for MIT; `recurringProcessingModel` is `Subscription` or
-  `UnscheduledCardOnFile`.
+- `storedPaymentMethodId` is required for MIT (400 "storedPaymentMethodId is required.");
+  `recurringProcessingModel` is `Subscription` or `UnscheduledCardOnFile`.
+- `shopperReference` is never read from a body. `/sessions` (creation and renewal),
+  `/paymentMethods` and `/payments` (Advanced, API only, MIT) send the visitor's own, which the
+  server derives from the signed session cookie (`visitorShopperReference`, 30 days from the
+  session's minting), so Drop-in and the MIT panel list only the cards that visitor saved, and a
+  token is charged only under the reference of the visitor asking. `/paymentLinks` sends none: a
+  link is paid by whoever opens it
+  ([ADR-026](../decisions/ADR-026-shopper-reference-per-visitor-session.md)).
 - `redirectResult` is a single-use string; `details` is Adyen's action payload.
 - An action's `amount` is an integer from 1 to what the permission allows, and the full amount when
   the method does not support partials.
 
-**Browser callbacks.** The workbench sends Adyen Web callbacks to `POST /api/callbacks` under the
+**Browser callbacks.** The workbench, and the wiki's demo for its Sessions run, send Adyen Web callbacks to `POST /api/callbacks` under the
 current run's correlation id: `onChange`, `onSubmit`, `beforeSubmit`, `onAdditionalDetails`,
-`onPaymentCompleted`, `onPaymentFailed`, `onOrderUpdated`, `onError`, `onBinLookup`, `onBinValue`,
-`onBrand`; Advanced also reports `onBalanceCheck`, `onOrderRequest`, `onOrderCancel` and
+`onActionHandled` (Sessions and Advanced, shown only), `onPaymentCompleted`, `onPaymentFailed`,
+`onOrderUpdated`, `onError`, `onBinLookup`, `onBinValue`, `onBrand`; Advanced also reports `onBalanceCheck`, `onOrderRequest`, `onOrderCancel` and
 `onPaymentMethodsRequest`, and the API-only Custom Card reports `onLoad`, `onConfigSuccess`,
 `onBrand` and `onValidationError`. Gift-card details arrive encrypted, and `/paymentMethods/balance`
 is Advanced's `onBalanceCheck`. Card callbacks are configured on `card`, `scheme` and `storedCard`,
@@ -139,11 +150,13 @@ its own responses (`sessionCreated`, `backendPaymentResponse`, `paymentLinkCreat
 **Scenario fields.** The settings sheet edits country (36 markets), locale, currency, amount (shown
 in major units, sent in minor units), the integration (Drop-in or Components), Native 3DS for
 Sessions and Advanced, and the credential profile; Pay by Link adds validity (1 h, 24 h, 7 d, 30 d,
-70 d) and reusable, MIT adds the saved method, the recurring model and an optional token or shopper
-reference. Installments are offered by market (BR, MX, JP), not by a switch.
+70 d) and reusable, MIT adds the saved method (the visitor's own cards), the recurring model and an
+optional token. Installments are offered by market (BR, MX, JP), not by a switch.
 
 Every mutation under `/api/*` needs the CSRF double-submit token (`packages/ui/client.ts` adds it)
-and, when several profiles exist, `X-Profile-Id`. `returnUrl` and the 3DS `origin` follow the
+and, when several profiles exist, `X-Profile-Id`, which names a stored profile only for the browser
+holding its key; any other browser gets the default profile
+([ADR-024](../decisions/ADR-024-profiles-sealed-with-a-browser-key.md)). `returnUrl` and the 3DS `origin` follow the
 browser's same-host `Origin`
 ([ADR-008](../decisions/ADR-008-redirects-follow-the-browser-origin.md)).
 
@@ -156,9 +169,11 @@ browser's same-host `Origin`
 | `/`                                                           | only the flow tiles, grouped as checkout and beyond checkout, on the page column (1140 px at most, UI policy page width), centred between header and footer                                                      |
 | `/sessions`, `/advanced`, `/api-only`, `/mit`, `/pay-by-link` | `src/app/[flow]/page.tsx` answers the bootstrap in-process; `FlowWorkbench` renders in the browser only, its first market coming from the browser                                                               |
 | `/back-office`                                                | orders in plain words, search and filters, detail with capture/cancel/refund and the reason an action is refused                                                                                                 |
-| `/settings`                                                   | the Connection card (profile, merchant account, client key, webhook HMAC key set or not, webhook URL to copy) and the TEST profiles                                                                              |
-| `/wiki`                                                       | in-app notes on each flow                                                                                                                                                                                        |
-| `/result`                                                     | `RedirectReturn`: with a `redirectResult` it submits it, settles the order and shows the result; without one it polls the order (10 times, 3 s apart); `redirectResult` and `sessionId` are removed from the URL |
+| `/settings`                                                   | the Connection card (profile, merchant account, client key, webhook HMAC key set or not, webhook URL to copy, a note recommending OAuth 2.0 for webhooks in production), then Standard and this browser's own profiles, and a full-width "Add your own TEST credentials" button that opens the form: alias (a pseudonym), merchant account, API key, client key, HMAC key (all required), each with where to find it, under a note on how they are sealed whose last paragraph (browser-only, lost with its cookies, post-quantum key exchange) is in bold |
+| `/wiki`                                                       | the guide ([ADR-025](../decisions/ADR-025-digital-wiki-guide-notes-and-story.md)): a live Sessions demo the reader starts (`components/wiki/LiveDemo.tsx`, `demo.ts`). "Start a session" creates one order and a session for France, €42.00, Drop-in, `allowedPaymentMethods` `cartebancaire, visa, mc, amex, discover, diners, cup`; nothing starts on load, and Adyen Web is imported only then (`demoCheckout.ts`). The page's `h1` is the green "Wiki" over the tabs, a size up on the three wiki pages; the guide has no other title or lead. Two panes side by side, with one top, one bottom and one padding, and no header row (their names and the count of steps done stay for screen readers), and the inspector across the page under both (one column under 900 px); side by side the panes open at the card form's height (742 px), so starting a session does not lengthen the page, and the inspector is 600 px tall: a coach of five steps (session, card, Pay, result, webhook), each a name, right after it the side that runs it (Front-end or Back-end), and one or two short sentences; the coach and the request are white with green accents in the light theme, like the inspector, and Adyen navy in the dark one (the stage tokens, mapped to the page's own by day); the five sharing the pane's height (on one column, once the script runs, only the current step keeps its text), ticked by its real event with what Adyen answered (`demoProgress`; after Try again the callbacks already listed stop counting, by id; the last step is ticked by the AUTHORISATION webhook that answers the attempt, read from what the webhook says and not from when it arrived: the success one for a paid attempt, and for a failed attempt the refusal after those of the session's earlier failed attempts, in the order Adyen dates them (`eventDate`), since two refusals can be delivered out of order; a webhook stamped before the current `/sessions` call is ignored); the workbench's checkout card, which before the start shows the main fields of the `/sessions` body, uncovered line by line (`demoRequest`: the merchant account of the profile in use, the amount, the reference and the return URL on the page's own origin, both ending in an ellipsis until the order exists, the visitor's own `shopperReference`, which the page asks `GET /api/digital/shopper` for once loaded (its only call before the start, ADR-026) and shows as `shopper-…` until then, the country and the seven brands), under its last line the "Start a session" button, a pill with a play mark and three rings, and under that a till receipt of what Adyen says of itself (`AdyenFacts.tsx`, `ADYEN_FACTS`: uptime, volume, currencies, local payment methods, banking licences and two lines, each read on adyen.com's home page on 2026-11-28, which the receipt links to; "Adyen" is set in type, not as a logo); once the session starts, Adyen's TEST card with a switch for the result to see (Authorised, 3D Secure, Refused) and its values to copy, Drop-in with the cards this visitor saved listed above the card form, which stays the one open, then the workbench's `ResultCard` in the middle of the pane (same Try again and renewal as the workbench, without its "Open in Back Office" button); and the workbench's `FlowInspector`, which cannot be closed here and shows no progress pills. The pane the current step is about has a green edge. When the webhook URL is local the webhook step says Adyen cannot reach it. Under it, "Where to go next": six rows on the same two columns (Home, Sessions, Adyen's test cards, Adyen's Test Cards Chrome extension on the Chrome Web Store, the Back Office, Settings). The page answers the bootstrap in-process and passes only the profile, the client key and the webhook URL to the browser. Without scripts every step's text shows and the demo says it needs JavaScript |
+| `/wiki/payments`                                              | "How a payment travels": twelve steps in three chapters (front end, back end, after the payment) beside a sticky SVG on an Adyen navy stage (`components/wiki/story.ts`, `StoryStage.tsx`); an Immediate/Manual switch and a "Capture €42.00" shortcut in the capture step; the methods without separate capture and those this account captures at once are read from `PAYMENT_METHOD_CAPABILITIES` on the server; each step's "In the drawing" text is for screen readers, and shows on screen when scripts are off |
+| `/wiki/technical`                                             | short notes (flows, callbacks, webhooks, lifecycle, partial, pbl, mit, pci, troubleshooting, each an anchor) with links to docs.adyen.com, and the capability table from `PAYMENT_METHOD_CAPABILITIES` |
+| `/result`                                                     | `RedirectReturn`: with a `redirectResult` and a `sessionId` (Sessions) it creates AdyenCheckout from that session id and calls `submitDetails`, showing `onPaymentCompleted`/`onPaymentFailed` while the order waits for its webhook ([ADR-023](../decisions/ADR-023-sessions-redirect-completed-by-adyen-web.md)); a reload shows that answer again from the tab's `sessionStorage` until a newer settled attempt is stored; with a `redirectResult` alone (Advanced) the server submits it to `/payments/details` and settles the order; without one it polls the order (10 times, 3 s apart); `redirectResult` and `sessionId` are removed from the URL |
 | `/disclaimer`                                                 | the TEST-only disclaimer                                                                                                                                                                                         |
 
 `FlowWorkbench` is one row on top: the flow as a rounded badge (the page's `h1`) and a scenario chip
@@ -180,11 +195,14 @@ recorded and, with Components, shows a "Partial payment … paid · … left to 
 the card for the rest (Drop-in shows its own); Advanced also implements `onBalanceCheck`,
 `onOrderRequest`, `onOrderCancel` and `onPaymentMethodsRequest`, and sends each payment's share
 (`checkout/partial.ts`: a gift card pays what its balance covers, the next method the rest). After
-a refused, cancelled or failed payment the result card offers "Try again": it remounts on the same
-AdyenCheckout instance, so the session (with its latest `sessionData`) and any gift card order
-survive; "New payment" starts a new order and session, and so does a retry once the session expired
-(`14_0423`, or past its expiry; the card says so). After the fifth refusal in a session or a
-`14_0422` answer, "Try again" asks the server for a new session on the same order
+a refused, cancelled or failed payment the result card has one button, with no "New payment"
+beside it (a new order from the browser would go round the server's renewal decision): "Try again"
+remounts on the same AdyenCheckout instance, so the session (with its latest `sessionData`) and any
+gift card order survive; once the session expired (`14_0423`, or past its expiry) or the server
+refused a renewal (409), it reads "Start a new checkout" and starts a new order and session. Only an
+`onPaymentFailed` whose `resultCode` is `Refused` counts toward the five a session takes
+(`countsAsRefusal`); after the fifth, or a `14_0422` answer, "Try again" asks the server for a new
+session on the same order
 (`POST /api/digital/orders/:id/sessions`, [ADR-022](../decisions/ADR-022-sessions-renewal-decided-by-the-server.md)):
 while it answers 202 the checkout shows "Waiting for Adyen to confirm the refusals (n/5)" and asks
 again every 2 s; a 201 mounts the new session, a 409 shows the server's reason, and after 60 s
@@ -203,7 +221,7 @@ shopper pays only what is left. The entry is dropped once the payment completes,
 closes or expires, nothing is left part paid when the page is left, the settings change, "New
 payment" is chosen, or the restore fails (a new session then starts). The inspector
 is open from the start (owner, 2026-10-10), polls the timeline every 2.5 s ("Live") and follows new
-events unless the reader scrolled up.
+events until the reader scrolls up; a burst of events that makes the list taller does not stop it.
 
 `BackOffice` shows metrics (Authorised, Captured, Refused, Not paid), search by reference or PSP
 reference, state filters, orders nobody tried to pay hidden by default, 12 per page with "Show
@@ -212,7 +230,21 @@ the method manually, the ledger (authorised, captured, refunded, pending), captu
 an editable amount where partial is allowed, a disabled "Waiting for the ... webhook" button while
 one is awaited, why the other actions are refused, and every capture, cancel and refund with its
 outcome, PSP reference and Idempotency-Key. `ProfileManager` is the Connection card, then add,
-select and delete TEST profiles. `RedirectReturn` is the `/result` client component.
+select and delete this browser's TEST profiles; saving one makes it the profile in use, and the
+choice follows the browser across pages until Standard is chosen again. `RedirectReturn` is the `/result` client component.
+
+The wiki's motion is GSAP (`components/wiki/gsap.ts`). The story uses `useActiveStep.ts` (one
+ScrollTrigger per step, the reading line at 52 % of the window, 78 % under 900 px): CSS alone
+shows the right part of the drawing, and GSAP adds entrances (rise, pop, grow, an arrow drawn
+while a packet travels it) and the Replay button. The guide has a CSS entrance (owner, 2026-11-28,
+after adyen.com and bfcm.adyen.com; keyframes in `wiki.css`, so it runs from the first paint and
+without script): the panes and the steps rise, the request is uncovered line by line, the receipt
+feeds out of its slot and its figures roll in, and the button rings three times; every run ends
+and reduced motion gets none. Script motion answers the reader: a ticked step pops and draws its
+check, the next step's text and the form or the result card rise in, and the receipt tilts under
+a mouse. `useReveal.ts` hides, then raises on scroll, only the rows
+still below the window when the script runs, and measures again when the page's height changes.
+Entrances ease with expo-out. With reduced motion or before hydration nothing is hidden.
 
 **JSON responses.**
 
@@ -229,7 +261,8 @@ select and delete TEST profiles. `RedirectReturn` is the `/result` client compon
   `{order, attempts, timeline, ledger, modifications, capabilities, permissions}`; `/config`
   `{countries, paymentMethodRules, capabilities}`; `/webhooks/:correlationId` `{waiting, entries}`.
 - `202`: `/orders/:id/actions/:action` `{actionId, idempotencyKey, result}`; `/webhook`
-  `[accepted]`; `/orders/:id/sessions` `{waiting: true, refusals, limit: 5}` while fewer than five
+  `[accepted]`, also when an item for an order made under a stored profile is kept to be verified
+  later; `/orders/:id/sessions` `{waiting: true, refusals, limit: 5}` while fewer than five
   refusals of the current session have arrived, or while another request is renewing it.
 
 `/sessions` creates the order and its session row; `/orders/:id/sessions` adds a session row to the
@@ -239,12 +272,12 @@ MIT also an attempt; `/orders` lists each order with its attempts and permission
 
 `resolution` is the derived `{state, paidValue}` of the order; `session` is Adyen's session object,
 and the order and its session row both expire after 25 minutes (`expiresAt`, owner, 2026-10-16).
-`/payments/details` settles the attempt `/payments` left pending, and `/redirect-result` settles or
-creates one: the attempt `/payments` left waiting, else the one the payment's webhook already
-stored, else a new one (a Sessions order's attempt comes from the session result, which a redirect
-skips). Only a reload of the same `redirectResult` answers `alreadySettled`, from the stored outcome,
-without resubmitting; the order's older settled attempts (a renewed session's refusals) never answer
-for a new redirect (`src/server/redirect-return.test.ts`). A `GET /payment-links/:orderId` re-derives the order from the link status.
+`/payments/details` settles the attempt `/payments` left pending, and `/redirect-result` (Advanced
+only: a Sessions order is refused, its redirect is Adyen Web's to submit) settles or creates one:
+the attempt `/payments` left waiting, else the one the payment's webhook already stored, else a new
+one. Only a reload of the same `redirectResult` answers `alreadySettled`, from the stored outcome,
+without resubmitting; the order's older settled attempts never answer for a new redirect
+(`src/server/redirect-return.test.ts`). A `GET /payment-links/:orderId` re-derives the order from the link status.
 `/partial-orders` is Advanced's `onOrderRequest`: it creates the server order every payment of the
 split goes into. `/partial-orders/:id/cancel` is Advanced's `onOrderCancel` (Drop-in's "Supprimer"
 on a paid gift card).
@@ -252,11 +285,12 @@ on a paid gift card).
 **Refusals.** 400 for a bad amount or currency, an unsupported action, an amount outside the
 permission, a partial amount on a method that takes only the full one, raw card data, a missing
 `redirectResult`, a missing `order` pair, a missing MIT token or reference, and an API-only body
-without Adyen-encrypted values or a token. 401 for a webhook item whose HMAC matches no profile (the
-whole delivery is refused so Adyen retries). 403 for a CSRF failure or a cross-origin request. 404
+without Adyen-encrypted values or a token. 401 for a webhook item whose HMAC does not match the
+default profile's key and whose order was not made under a stored profile, or whose stored profile
+already has 200 items waiting (the whole delivery is refused so Adyen retries). 403 for a CSRF failure or a cross-origin request. 404
 for an unknown order, correlation id or payment link, and for an unknown flow page. 409 for a
 duplicate action still in flight, no authorised payment, a refused permission (the reason is in
-`error`), a redirect that belongs to another order, and a session renewal for an order that is not
+`error`), a redirect that belongs to another order or to a Sessions order, and a session renewal for an order that is not
 a Sessions order, was made under another profile, has no session, or is paid, pending, part paid,
 cancelled or expired. 429 above 120 requests per minute. 500 is
 `{error, correlationId}` and writes an audit row.
@@ -314,6 +348,11 @@ the set. Markets are 36 countries with their own currency, locale and default am
 7. **Only HMAC-valid webhook items are processed; one invalid item refuses the delivery.**
    `packages/platform/hmac.test.ts` ("standard webhook HMAC accepts the signed item and rejects
    mutation"); `apps/adyen-digital/src/server/routes/webhooks.ts` returns 401 and records the verdict.
+   An item for an order made under a stored profile waits, unapplied, until a `/api/digital/*`
+   request from the browser holding that profile's key verifies it with the profile's HMAC key
+   (`settleAwaitingWebhooks` in `src/server/webhook-items.ts`, run first by `src/server/api.ts`) —
+   `packages/platform/apps.integration.test.ts` ("an alias's webhook waits, unapplied, until its
+   browser brings the key").
 8. **A capture, cancel or refund is idempotent per key, and a request awaiting its webhook blocks
    another of its kind.** `packages/platform/lifecycle.test.ts` ("a received capture blocks the next
    one until its webhook arrives"); `apps/adyen-digital/src/server/routes/back-office.ts` returns 409 or the stored request.
@@ -339,7 +378,8 @@ the set. Markets are 36 countries with their own currency, locale and default am
     for renewal once, and the newest session is the one in use");
     `packages/platform/apps.integration.test.ts` ("digital refuses to renew the session of an
     unknown order"). The browser's wait ends in an error, never a session, after 60 s —
-    `apps/adyen-digital/src/checkout/session-renewal.test.ts` (its three tests).
+    `apps/adyen-digital/src/checkout/session-renewal.test.ts`, which also pins that only a
+    `Refused` `onPaymentFailed` counts and when the one button renews or starts over.
 
 ## Determinism
 
@@ -360,8 +400,10 @@ python3 tools/knowledge/doc-links
 ```
 
 The build fails on a type or import error; `packages/platform/apps.integration.test.ts` answers
-`/api/health` without credentials, refuses a POST without the CSRF token with no cookie issued, and
-refuses a webhook whose HMAC matches no profile with 401, all through the exported `handle`.
+`/api/health` without credentials, refuses a POST without the CSRF token with no cookie issued,
+refuses a webhook whose HMAC matches no profile with 401, shows a stored profile only to the
+browser holding its key, and keeps a stored profile's webhook until that browser comes back, all
+through the exported `handle`.
 
 Not automated: the browser paths. A person runs `bun run dev:digital` (:8001) with TEST credentials
 and completes Sessions (Drop-in and Components), Advanced with a 3DS challenge, a redirect method
@@ -379,4 +421,7 @@ in [current/digital-status.md](../current/digital-status.md).
 - Chargebacks and disputes: no workflow; the ledger covers capture, cancel and refund events only.
 - `GET /sessions/{id}` polling: never called, because Adyen does not update the status it returns.
 - Renewing the session of an expired or part-paid Sessions order: a new checkout starts instead.
-- User accounts, roles or per-user data: one shared profile set behind optional Basic Auth.
+- User accounts and roles: a merchant's own profile belongs to the browser that saved it
+  ([ADR-024](../decisions/ADR-024-profiles-sealed-with-a-browser-key.md)); the Back Office lists
+  every order, whoever made it.
+- Webhooks authenticated with OAuth 2.0: Settings recommends it for production only.

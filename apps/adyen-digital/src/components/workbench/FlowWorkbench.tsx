@@ -7,7 +7,6 @@ import {
   defaultAmountForCurrency,
   localeForCountry,
 } from "@suite/platform/markets.ts";
-import { weeklyShopperReference } from "@suite/platform/shopper.ts";
 import { INSTALLMENT_COUNTRIES, isNonFatalWalletError } from "@suite/ui/paymentMethods.ts";
 import "@suite/ui/registerPaymentMethods.ts";
 import { currentTheme, type Theme, THEME_CHANGE_EVENT } from "@suite/ui/theme.ts";
@@ -55,6 +54,7 @@ import {
   tabStore,
   withLatestSessionData,
 } from "../../checkout/session-restore.ts";
+import { countsAsRefusal, RenewalRefused, retryModeFor } from "../../checkout/session-renewal.ts";
 import {
   createSession,
   reapplyRestoredOrder,
@@ -132,7 +132,6 @@ export default function FlowWorkbench({
   const [linkState, setLinkState] = useState<string | null>(null);
   const [storedMethods, setStoredMethods] = useState<StoredMethod[] | null>(null);
   const [storedPaymentMethodId, setStoredPaymentMethodId] = useState("");
-  const [shopperReference, setShopperReference] = useState(() => weeklyShopperReference());
   const [recurringModel, setRecurringModel] = useState<RecurringModel>("UnscheduledCardOnFile");
   const [validityHours, setValidityHours] = useState(24);
   const [reusable, setReusable] = useState(false);
@@ -253,7 +252,7 @@ export default function FlowWorkbench({
   }, [amount, currency, country, locale, integration, profileId, theme, nativeThreeDS]);
 
   // MIT charges a card saved earlier: list the ones Adyen holds for this
-  // week's shopper, instead of asking for a token by hand.
+  // visitor (ADR-026), instead of asking for a token by hand.
   // biome-ignore lint/correctness/useExhaustiveDependencies: flow is fixed per page, and the amount or locale does not change which cards Adyen stores.
   useEffect(() => {
     if (flow !== "mit" || !bootstrap?.clientKey) return;
@@ -368,6 +367,11 @@ export default function FlowWorkbench({
       analytics: { enabled: false },
       showPayButton: true,
       onChange: (state: unknown) => addCallback("onChange", state),
+      // Shown in the inspector only: Adyen Web reports the action (3DS challenge, redirect, QR
+      // code) it has just put on screen; nothing here depends on it.
+      ...(flow === "sessions" || flow === "advanced"
+        ? { onActionHandled: (data: unknown) => addCallback("onActionHandled", data) }
+        : {}),
       onPaymentCompleted: (result: unknown) => {
         addCallback("onPaymentCompleted", result);
         if (flow === "sessions") forgetSession(tabStore());
@@ -375,7 +379,7 @@ export default function FlowWorkbench({
       },
       onPaymentFailed: (result: unknown) => {
         addCallback("onPaymentFailed", result);
-        if (field(result, "resultCode") === "Refused") sessionRefusalsRef.current += 1;
+        if (countsAsRefusal(result)) sessionRefusalsRef.current += 1;
         if (closesSession(result)) {
           sessionClosedRef.current = true;
           sessionExpiredRef.current = expiredSession(result);
@@ -484,14 +488,16 @@ export default function FlowWorkbench({
   // server's to renew on the same order, once Adyen's webhooks say so
   // (ADR-022): the counter here only says when to ask.
   function retryMode(): RetryMode {
-    if (flow !== "sessions") return "same";
     const expired =
       sessionExpiresAtRef.current !== null && Date.now() >= sessionExpiresAtRef.current;
-    if (expired || sessionExpiredRef.current) return "new";
-    if (sessionClosedRef.current || sessionRefusalsRef.current >= SESSION_REFUSAL_LIMIT) {
-      return "renew";
-    }
-    return "same";
+    return retryModeFor({
+      flow,
+      expired: expired || sessionExpiredRef.current,
+      renewalRefused: renewal?.phase === "failed" && renewal.refused,
+      refusals: sessionRefusalsRef.current,
+      closed: sessionClosedRef.current,
+      limit: SESSION_REFUSAL_LIMIT,
+    });
   }
 
   function retry() {
@@ -553,6 +559,7 @@ export default function FlowWorkbench({
       setRenewal({
         phase: "failed",
         message: cause instanceof Error ? cause.message : "The server opened no new session.",
+        refused: cause instanceof RenewalRefused,
       });
     }
   }
@@ -732,7 +739,6 @@ export default function FlowWorkbench({
       amount,
       currency,
       storedPaymentMethodId,
-      shopperReference,
       recurringModel,
     });
     updateCorrelation(response.correlationId);
@@ -851,8 +857,6 @@ export default function FlowWorkbench({
           onStoredPaymentMethodId={setStoredPaymentMethodId}
           recurringModel={recurringModel}
           onRecurringModel={setRecurringModel}
-          shopperReference={shopperReference}
-          onShopperReference={setShopperReference}
           amountText={amountText}
           loading={loading}
           canCharge={Boolean(selectedProfile?.isConfigured)}

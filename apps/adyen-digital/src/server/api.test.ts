@@ -1,7 +1,7 @@
 import { test } from "bun:test";
-import { assert, assertEquals } from "../../../../testing/assert.ts";
+import { assert, assertEquals, assertThrows } from "../../../../testing/assert.ts";
 import type { OrderAggregate, ProfileSecrets } from "@suite/platform/types.ts";
-import { buildPaymentRequest, buildSessionRequest } from "./requests.ts";
+import { buildPaymentRequest, buildSessionRequest, requestBase } from "./requests.ts";
 
 const ORDER: OrderAggregate = {
   id: "order-test-1",
@@ -20,6 +20,39 @@ const SECRETS: ProfileSecrets = {
   apiKey: "test-api-key",
   clientKey: "test_client_key",
 };
+
+// The route's own value, from the visitor's session; the builders only place it.
+const SHOPPER = "shopper-0123456789abcdef0123456789abcdef";
+
+test("a session and a payment name the visitor's shopper, and no body can name another", () => {
+  const body = { countryCode: "FR", shopperReference: "shopper-of-somebody-else" };
+  const base = { body, secrets: SECRETS, order: ORDER, origin: "http://localhost:8001" };
+  const session = buildSessionRequest({
+    ...base,
+    shopperReference: SHOPPER,
+    expiresAt: "2026-11-16T01:00:00.000Z",
+  });
+  const payment = buildPaymentRequest({
+    ...base,
+    shopperReference: SHOPPER,
+    paymentMethod: { type: "scheme" },
+    metadataFlow: "advanced",
+    amount: ORDER.amount,
+  });
+  assertEquals(session.shopperReference, SHOPPER);
+  assertEquals(payment.shopperReference, SHOPPER);
+});
+
+test("a payment link names no shopper, so Adyen's page lists nobody's saved cards", () => {
+  const link = requestBase({
+    body: { countryCode: "FR", shopperReference: SHOPPER },
+    secrets: SECRETS,
+    order: ORDER,
+    origin: "http://localhost:8001",
+    context: "paymentLinks",
+  });
+  assertEquals("shopperReference" in link, false);
+});
 
 function assertValidMetadata(metadata: unknown, expectedFlow: string) {
   const entries = Object.entries(metadata as Record<string, string>);
@@ -43,6 +76,7 @@ test("sessions sends two-key metadata and omits names from deliveryAddress", () 
     secrets: SECRETS,
     order: ORDER,
     origin: "http://localhost:8001",
+    shopperReference: SHOPPER,
     expiresAt: "2026-11-16T01:00:00.000Z",
   });
 
@@ -62,6 +96,7 @@ test("advanced payments sends two-key metadata and omits names from deliveryAddr
     secrets: SECRETS,
     order: { ...ORDER, flow: "advanced-dropin" },
     origin: "http://localhost:8001",
+    shopperReference: SHOPPER,
     paymentMethod: { type: "scheme" },
     amount: ORDER.amount,
     metadataFlow: "advanced",
@@ -83,6 +118,7 @@ test("api-only payments sends two-key metadata and omits names from deliveryAddr
     secrets: SECRETS,
     order: { ...ORDER, flow: "api-only-pci" },
     origin: "http://localhost:8001",
+    shopperReference: SHOPPER,
     paymentMethod: { type: "scheme" },
     amount: ORDER.amount,
     metadataFlow: "api-only",
@@ -107,6 +143,7 @@ test("a payment into an Adyen order asks for its own share, not the order's tota
     secrets: SECRETS,
     order,
     origin: "http://localhost:8001",
+    shopperReference: SHOPPER,
     paymentMethod: { type: "giftcard" },
     metadataFlow: "advanced",
     adyenOrder,
@@ -123,6 +160,7 @@ test("a payment outside an Adyen order asks for the order's amount", () => {
     secrets: SECRETS,
     order: ORDER,
     origin: "http://localhost:8001",
+    shopperReference: SHOPPER,
     paymentMethod: { type: "scheme" },
     metadataFlow: "advanced",
     // Another amount than the order's, so the test fails if the builder sent it.
@@ -131,4 +169,31 @@ test("a payment outside an Adyen order asks for the order's amount", () => {
 
   assertEquals(request.amount, ORDER.amount);
   assertEquals("order" in request, false);
+});
+
+function sessionRequestWith(allowedPaymentMethods: unknown) {
+  return buildSessionRequest({
+    body: { countryCode: "FR", allowedPaymentMethods },
+    secrets: SECRETS,
+    order: ORDER,
+    origin: "http://localhost:8001",
+    shopperReference: SHOPPER,
+    expiresAt: "2026-11-16T01:00:00.000Z",
+  });
+}
+
+test("a session narrowed to payment method types sends exactly that list", () => {
+  const cards = ["cartebancaire", "visa", "mc", "amex", "discover", "diners", "cup"];
+  assertEquals(sessionRequestWith(cards).allowedPaymentMethods, cards);
+  assertEquals("allowedPaymentMethods" in sessionRequestWith(undefined), false);
+});
+
+test("a session refuses a list that is not payment method types, never opening every method", () => {
+  for (const bad of ["visa", [], ["visa", 7], ["visa mc"], [{ type: "visa" }], ["x".repeat(51)]]) {
+    assertThrows(
+      () => sessionRequestWith(bad),
+      Error,
+      "allowedPaymentMethods must be a list of payment method types.",
+    );
+  }
 });

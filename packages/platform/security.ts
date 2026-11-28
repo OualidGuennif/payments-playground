@@ -87,6 +87,11 @@ export class CookieJar {
     return this.#values.get(name);
   }
 
+  /** Every cookie the request carried (and this jar set since), by name. */
+  entries(): Array<[string, string]> {
+    return [...this.#values.entries()];
+  }
+
   set(name: string, value: string, options: CookieOptions): void {
     this.#values.set(name, value);
     const attributes = [
@@ -114,19 +119,37 @@ function isSecure(request: Request): boolean {
   return new URL(request.url).protocol === "https:";
 }
 
+/**
+ * How long a visitor session lasts, counted from its minting and never extended: the cookie's
+ * Max-Age for the browser, and the age past which the server replaces it (ADR-026).
+ */
+export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
+
+// The signed value is "<id>:<minted, epoch ms>". A value without a minting time, as sessions had
+// before ADR-026, has no age to check and is replaced like an expired one.
+function liveSessionId(value: string | undefined, now: number): string | undefined {
+  const [id, minted, ...rest] = (value ?? "").split(":");
+  if (!id || rest.length || !/^\d{1,15}$/.test(minted ?? "")) return undefined;
+  return now - Number(minted) < SESSION_MAX_AGE_SECONDS * 1000 ? id : undefined;
+}
+
 export async function ensureSession(
   request: Request,
   jar: CookieJar,
   signingSecret: string,
+  now = Date.now(),
 ): Promise<SessionContext> {
   const secure = isSecure(request);
-  let sessionId = await verifySignedValue(signingSecret, jar.get("adyen_session"));
+  let sessionId = liveSessionId(
+    await verifySignedValue(signingSecret, jar.get("adyen_session")),
+    now,
+  );
   if (!sessionId) {
     sessionId = crypto.randomUUID();
-    jar.set("adyen_session", await signedValue(signingSecret, sessionId), {
+    jar.set("adyen_session", await signedValue(signingSecret, `${sessionId}:${now}`), {
       httpOnly: true,
       secure,
-      maxAge: 60 * 60 * 24 * 30,
+      maxAge: SESSION_MAX_AGE_SECONDS,
     });
   }
   return { id: sessionId, csrfToken: ensureCsrfToken(request, jar) };
@@ -276,6 +299,58 @@ export async function writePreferredProfile(
     httpOnly: true,
     secure: isSecure(request),
     maxAge: 60 * 60 * 24 * 365,
+  });
+}
+
+// ADR-024: one HttpOnly cookie per stored profile holds the browser key that opens it. Script on
+// the page never reads it, and the server never keeps it.
+const PROFILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** At most this many stored profiles per browser: each costs a cookie and a decryption. */
+export const MAX_PROFILES_PER_BROWSER = 10;
+
+function profileKeyCookieName(appId: string, profileId: string): string {
+  return `adyen_key_${appId}_${profileId}`;
+}
+
+/** The browser keys a request carried, by profile id; anything malformed is ignored. */
+export function readProfileKeys(jar: CookieJar, appId: string): Map<string, string> {
+  const prefix = profileKeyCookieName(appId, "");
+  const keys = new Map<string, string>();
+  for (const [name, value] of jar.entries()) {
+    const profileId = name.startsWith(prefix) ? name.slice(prefix.length) : "";
+    if (!PROFILE_ID.test(profileId) || !value) continue;
+    keys.set(profileId, value);
+    if (keys.size === MAX_PROFILES_PER_BROWSER) break;
+  }
+  return keys;
+}
+
+export function writeProfileKey(
+  request: Request,
+  jar: CookieJar,
+  appId: string,
+  profileId: string,
+  key: string,
+  maxAge: number,
+): void {
+  jar.set(profileKeyCookieName(appId, profileId), key, {
+    httpOnly: true,
+    secure: isSecure(request),
+    maxAge,
+  });
+}
+
+export function forgetProfileKey(
+  request: Request,
+  jar: CookieJar,
+  appId: string,
+  profileId: string,
+): void {
+  jar.set(profileKeyCookieName(appId, profileId), "", {
+    httpOnly: true,
+    secure: isSecure(request),
+    maxAge: 0,
   });
 }
 

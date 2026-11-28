@@ -1,102 +1,55 @@
 // Spec: knowledge/components/adyen-digital.md
 // Adyen's standard webhooks in, and what arrived for an order out.
 import { verifyStandardHmac } from "@suite/platform/hmac.ts";
-import { sanitize } from "@suite/platform/sanitize.ts";
 import type { JsonValue } from "@suite/platform/types.ts";
 import { status } from "elysia";
 import { context } from "../context.ts";
-import { object } from "../input.ts";
-import { resolveAndStore } from "../orders.ts";
 import {
-  hmacSecrets,
-  webhookItems,
+  applyWebhookItem,
   correlateWebhook,
-  MODIFICATION_EVENTS,
+  storedProfileOf,
+  webhookDedupeKey,
+  webhookEventType,
+  webhookItems,
 } from "../webhook-items.ts";
 import { Elysia } from "elysia";
 
 export const webhookRoutes = new Elysia()
   .post(
     "/webhook",
-    async ({ body: rawBody }) => {
-      const payload = rawBody;
-      const secrets = await hmacSecrets();
-      const items = webhookItems(payload);
+    async ({ body: payload }) => {
+      // Only the default profile's HMAC key opens without a browser (ADR-024).
+      const hmacKey = context.config.defaultSecrets.hmacKey;
       let invalid = false;
 
-      for (const item of items) {
-        let hmacValid = false;
-        for (const profile of secrets) {
-          if (await verifyStandardHmac(item, profile.hmacKey)) {
-            hmacValid = true;
-            break;
-          }
-        }
-        const order = correlateWebhook(item);
-        const correlationId = order?.id ?? String(item.merchantReference ?? "unmatched");
-        const eventType = String(item.eventCode ?? object(payload).type ?? "UNKNOWN");
-        const dedupeKey = [item.pspReference, item.originalReference, eventType, item.success].join(
-          ":",
-        );
-        context.repository.recordWebhook({
-          appId: "digital",
-          dedupeKey,
-          correlationId,
-          eventType,
-          pspReference: item.pspReference,
-          hmacValid,
-          payload: sanitize(item),
-        });
-
-        if (!hmacValid) {
-          invalid = true;
+      for (const item of webhookItems(payload)) {
+        if (await verifyStandardHmac(item, hmacKey)) {
+          applyWebhookItem(item, true, payload);
           continue;
         }
-        if (!order) continue;
-
-        const success = String(item.success).toLowerCase() === "true";
-        if (eventType === "AUTHORISATION") {
-          let attempt = context.repository
-            .listAttempts(order.id)
-            .find((value) => value.pspReference === item.pspReference);
-          if (!attempt) {
-            attempt = context.repository.createAttempt({
-              orderId: order.id,
-              amount: {
-                value: Number(item.amount?.value ?? order.amount.value),
-                currency: String(item.amount?.currency ?? order.amount.currency),
-              },
-              paymentMethod: String(item.paymentMethod ?? "unknown"),
-              pspReference: item.pspReference,
-              state: success ? "authorised" : "refused",
-              refusalReason: success ? undefined : String(item.reason ?? "Refused"),
-            });
-          } else {
-            context.repository.updateAttempt(attempt.id, {
-              state: success ? "authorised" : "refused",
-              pspReference: item.pspReference,
-              refusalReason: success ? undefined : String(item.reason ?? "Refused"),
-            });
-          }
-          if (success) {
-            context.repository.recordPaymentPart({
-              orderId: order.id,
-              attemptId: attempt.id,
-              pspReference: item.pspReference,
-              amount: {
-                value: Number(item.amount?.value ?? order.amount.value),
-                currency: String(item.amount?.currency ?? order.amount.currency),
-              },
-              state: "authorised",
-            });
-          }
+        // An order made under a stored profile: its item waits, unapplied, for that profile's
+        // browser to bring the key that opens its HMAC key.
+        const order = correlateWebhook(item);
+        const profileId = storedProfileOf(order);
+        if (
+          order &&
+          profileId &&
+          context.repository.awaitProfileKey({
+            appId: "digital",
+            profileId,
+            orderId: order.id,
+            // The signature is part of the key, so a forged copy arriving first cannot keep
+            // the genuine item out.
+            dedupeKey: `${webhookDedupeKey(item, webhookEventType(item, payload))}:${
+              item.additionalData?.hmacSignature ?? ""
+            }`,
+            item,
+          })
+        ) {
+          continue;
         }
-
-        const modification = MODIFICATION_EVENTS[eventType];
-        resolveAndStore(order, {
-          orderClosedWebhook: eventType === "ORDER_CLOSED" ? { success } : undefined,
-          modificationWebhook: modification ? { kind: modification, success } : undefined,
-        });
+        applyWebhookItem(item, false, payload);
+        invalid = true;
       }
 
       if (invalid) return status(401, { error: "Invalid or missing HMAC signature." });

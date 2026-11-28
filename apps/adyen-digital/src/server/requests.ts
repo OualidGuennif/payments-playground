@@ -7,9 +7,8 @@ import {
   resolveShopperEmail,
   sessionRiskFields,
 } from "@suite/platform/sessionContext.ts";
-import { weeklyShopperReference } from "@suite/platform/shopper.ts";
 import type { Amount, OrderAggregate, ProfileSecrets } from "@suite/platform/types.ts";
-import { conversionIdFrom, countryFrom } from "./input.ts";
+import { allowedMethodsFrom, conversionIdFrom, countryFrom } from "./input.ts";
 
 // What Adyen Web puts in state.data beside paymentMethod and /payments accepts
 // (checked against PaymentRequest in api-library 32). Dropping them lost the
@@ -42,15 +41,25 @@ export function playgroundMetadata(
   };
 }
 
-export function requestBase(input: {
-  body: Record<string, unknown>;
-  secrets: ProfileSecrets;
-  order: OrderAggregate;
-  origin: string;
-  // "payments" gets merchantRiskIndicator too; /sessions and /paymentLinks
-  // reject it outright ("contains the following unknown fields").
-  context: "sessions" | "payments" | "paymentLinks";
-}): Record<string, unknown> {
+export function requestBase(
+  input: {
+    body: Record<string, unknown>;
+    secrets: ProfileSecrets;
+    order: OrderAggregate;
+    origin: string;
+  } & (
+    | {
+        // "payments" gets merchantRiskIndicator too; /sessions and /paymentLinks
+        // reject it outright ("contains the following unknown fields").
+        context: "sessions" | "payments";
+        /** The visitor's own, from their session (`visitorShopperReference`), never the body. */
+        shopperReference: string;
+      }
+    // A link is paid by whoever opens it, and Adyen's page lists the stored cards of the
+    // reference a link names: it names none, so its maker's cards stay out of it (ADR-026).
+    | { context: "paymentLinks" }
+  ),
+): Record<string, unknown> {
   const countryCode = countryFrom(input.body.countryCode);
   const addresses = buildCheckoutAddresses({
     countryCode,
@@ -77,7 +86,7 @@ export function requestBase(input: {
     ...(input.context === "paymentLinks" ? {} : { channel: "Web" }),
     countryCode,
     shopperLocale: String(input.body.shopperLocale ?? "en-US"),
-    shopperReference: weeklyShopperReference(),
+    ...(input.context === "paymentLinks" ? {} : { shopperReference: input.shopperReference }),
     shopperEmail: resolveShopperEmail(input.body.shopperEmail),
     // Required for line-item-aware methods (Klarna and other BNPL) to be
     // considered eligible at all, without it they're silently excluded.
@@ -109,14 +118,17 @@ export function buildSessionRequest(input: {
   secrets: ProfileSecrets;
   order: OrderAggregate;
   origin: string;
+  shopperReference: string;
   expiresAt: string;
 }): Record<string, unknown> {
+  const allowedPaymentMethods = allowedMethodsFrom(input.body.allowedPaymentMethods);
   return {
     ...requestBase({
       body: input.body,
       secrets: input.secrets,
       order: input.order,
       origin: input.origin,
+      shopperReference: input.shopperReference,
       context: "sessions",
     }),
     expiresAt: input.expiresAt,
@@ -124,9 +136,7 @@ export function buildSessionRequest(input: {
     ...(input.body.installments === true
       ? { installmentOptions: { card: { values: [2, 3, 4], preselectedValue: 2 } } }
       : {}),
-    ...(Array.isArray(input.body.allowedPaymentMethods)
-      ? { allowedPaymentMethods: input.body.allowedPaymentMethods }
-      : {}),
+    ...(allowedPaymentMethods ? { allowedPaymentMethods } : {}),
   };
 }
 
@@ -136,6 +146,7 @@ export function buildPaymentRequest(input: {
   secrets: ProfileSecrets;
   order: OrderAggregate;
   origin: string;
+  shopperReference: string;
   paymentMethod: Record<string, unknown>;
   metadataFlow: "advanced" | "api-only";
   ip?: string;
@@ -150,6 +161,7 @@ export function buildPaymentRequest(input: {
       secrets: input.secrets,
       order: input.order,
       origin: input.origin,
+      shopperReference: input.shopperReference,
       context: "payments",
     }),
     ...forwardedStateData(input.body),

@@ -61,6 +61,22 @@ export function countryFrom(value: unknown): string {
   return country;
 }
 
+/**
+ * /sessions' allowedPaymentMethods, when the caller narrows the checkout: Adyen's payment method
+ * types, a short list of short names. Anything else is refused, never passed on or dropped: a
+ * list dropped in silence would open the checkout to every method.
+ */
+export function allowedMethodsFrom(value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  const valid =
+    Array.isArray(value) &&
+    value.length >= 1 &&
+    value.length <= 40 &&
+    value.every((type) => typeof type === "string" && /^[A-Za-z0-9_]{1,50}$/.test(type));
+  if (!valid) throw new Error("allowedPaymentMethods must be a list of payment method types.");
+  return value as string[];
+}
+
 export function resultField(result: unknown, field: string): unknown {
   return object(result)[field];
 }

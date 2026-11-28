@@ -5,7 +5,7 @@ import { unwrap } from "@suite/ui/client.ts";
 import { type RefObject, useEffect } from "react";
 import { api, type CallbackActions } from "./client.ts";
 import { type OrderProgress, orderProgress } from "./partial.ts";
-import { pollRenewal, type RenewalWait } from "./session-renewal.ts";
+import { pollRenewal, RenewalRefused, type RenewalWait } from "./session-renewal.ts";
 import {
   forgetSession,
   readSavedSession,
@@ -28,6 +28,8 @@ export async function createSession(input: {
   locale: string;
   installments: boolean;
   nativeThreeDS: boolean;
+  /** Narrows the checkout to these payment method types; left out, Adyen offers them all. */
+  allowedPaymentMethods?: readonly string[];
 }): Promise<NewSession> {
   return unwrap(
     await api(input.profileId).api.digital.sessions.post({
@@ -37,8 +39,13 @@ export async function createSession(input: {
       shopperLocale: input.locale,
       installments: input.installments,
       nativeThreeDS: input.nativeThreeDS,
+      ...allowedMethods(input.allowedPaymentMethods),
     }),
   ) as NewSession;
+}
+
+function allowedMethods(types?: readonly string[]): { allowedPaymentMethods?: string[] } {
+  return types ? { allowedPaymentMethods: [...types] } : {};
 }
 
 /**
@@ -54,23 +61,34 @@ export async function renewSession(
     locale: string;
     installments: boolean;
     nativeThreeDS: boolean;
+    /** The renewed session keeps the list the first one was made with. */
+    allowedPaymentMethods?: readonly string[];
   },
   onWait: (wait: RenewalWait) => void,
   stale: () => boolean,
 ): Promise<NewSession | null> {
   return pollRenewal<NewSession>({
-    ask: async () =>
-      unwrap(
-        await api(input.profileId)
-          .api.digital.orders({ id: input.orderId })
-          .sessions.post({
-            flow: `sessions-${input.integration}`,
-            countryCode: input.country,
-            shopperLocale: input.locale,
-            installments: input.installments,
-            nativeThreeDS: input.nativeThreeDS,
-          }),
-      ) as NewSession | RenewalWait,
+    ask: async () => {
+      const result = await api(input.profileId)
+        .api.digital.orders({ id: input.orderId })
+        .sessions.post({
+          flow: `sessions-${input.integration}`,
+          countryCode: input.country,
+          shopperLocale: input.locale,
+          installments: input.installments,
+          nativeThreeDS: input.nativeThreeDS,
+          ...allowedMethods(input.allowedPaymentMethods),
+        });
+      try {
+        return unwrap(result) as NewSession | RenewalWait;
+      } catch (error) {
+        // 409 is the server's no for this order; anything else may pass on a new ask.
+        if (result.status === 409 && error instanceof Error) {
+          throw new RenewalRefused(error.message);
+        }
+        throw error;
+      }
+    },
     onWait,
     stale,
   });

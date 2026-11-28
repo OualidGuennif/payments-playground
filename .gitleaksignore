@@ -6,3 +6,7 @@ a3f76f74c2b609ee4de10afe93e9d6bdf53843e4:demo/codex/journal/evidence/03-quality-
 b79c74e32020e7b5720c846d43396f4f38b94452:apps/adyen-agentic-commerce/src/server/testing/preload.ts:generic-api-key:12
 # A made-up session id (a UUID typed for the test) passed after a constant named SECRET, not a credential.
 a241142f70f63ca4936a9730d8061a4ce0d90a4d:packages/platform/shopper.test.ts:generic-api-key:12
+# A test's HMAC key for a made-up profile: the literal 0123456789abcdef repeated four times.
+1605c5e65356e67da46c81c0528170267d609e95:packages/platform/apps.integration.test.ts:generic-api-key:89
+# A fixture profile's HMAC key (00112233..EEFF twice), beside "fake-test-api-key": it signs nothing real.
+1605c5e65356e67da46c81c0528170267d609e95:packages/platform/profiles.test.ts:generic-api-key:36

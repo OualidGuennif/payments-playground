@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-25T13:00:00Z
+  at: 2026-11-28T19:30:00Z
 sources:
   - id: tasks
     resource: ../../package.json
@@ -92,7 +92,8 @@ or `plugin/atelier-velune`, since a test compares the recorded hash with the sou
 with the platform's dotenv reader and marks it loaded for Next: Next's own loader expands `$name`
 inside values, which cut an Adyen key containing `$` and gave 401s. `start:all` does the same with
 `next start` on the last build. The agentic store's `bun test` preload sets fixed settings and a fake
-Adyen client. Suites import `testing/assert.ts`, a small `@std/assert`-shaped helper on `bun:test`.
+Adyen client; the root one, `testing/preload.ts`, points both playgrounds at an in-memory database.
+Suites import `testing/assert.ts`, a small `@std/assert`-shaped helper on `bun:test`.
 
 Per app: `bun run --cwd apps/<app> <dev|build|start|test|typecheck>`.
 

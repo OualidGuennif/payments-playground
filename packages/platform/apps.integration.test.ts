@@ -24,6 +24,10 @@ afterAll(() => {
   }
 });
 
+test("the suite writes to an in-memory database, not the developer's", () => {
+  assertEquals(digitalContext.config.databasePath, ":memory:");
+});
+
 for (const [name, handle] of [
   ["digital", digitalHandle],
   ["styling", stylingHandle],

@@ -16,7 +16,8 @@ type Send = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 /**
  * A page's first API call goes alone. Its answer may carry the visitor's session cookie, and calls
  * sent before that answer would each be given a session of their own: a card saved through one of
- * them would then be listed for none (ADR-026). The calls made meanwhile follow the answer.
+ * them would then be listed for none (ADR-026). The calls made meanwhile follow its OK answer;
+ * after a refusal or a failure the next call leads, one at a time, until one is answered OK.
  */
 export function firstCallAlone(send: Send): Send {
   let answered = false;
@@ -26,8 +27,11 @@ export function firstCallAlone(send: Send): Send {
     if (leading) return leading.then(() => gated(input, init));
     const call = send(input, init);
     leading = call.then(
-      () => {
-        answered = true;
+      (response) => {
+        // A refusal can come before the server makes a session (rate limit, Basic Auth, CSRF)
+        // and then carries no cookie: only an OK answer ends the wait.
+        if (response.ok) answered = true;
+        else leading = undefined;
       },
       // No answer, no cookie: the next call leads instead, and the others wait for that one.
       () => {

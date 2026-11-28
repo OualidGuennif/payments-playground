@@ -4,13 +4,13 @@ import { firstCallAlone } from "./client.ts";
 /** A sender whose answers the test releases by hand, and the order the calls left in. */
 function manualSender() {
   const sent: string[] = [];
-  const pending = new Map<string, { resolve(): void; reject(): void }>();
+  const pending = new Map<string, { resolve(status?: number): void; reject(): void }>();
   const send = (input: RequestInfo | URL) => {
     const path = String(input);
     sent.push(path);
     return new Promise<Response>((resolve, reject) => {
       pending.set(path, {
-        resolve: () => resolve(new Response(path)),
+        resolve: (status = 200) => resolve(new Response(path, { status })),
         reject: () => reject(new TypeError("Failed to fetch")),
       });
     });
@@ -66,4 +66,24 @@ test("a first call that failed lets the next one lead", async () => {
   expect(sent).toEqual(["/api/bootstrap", "/api/digital/shopper", "/api/digital/sessions"]);
   pending.get("/api/digital/sessions")?.resolve();
   await next;
+});
+
+test("a first call refused before a session exists lets the next one lead", async () => {
+  const { send, sent, pending } = manualSender();
+  const gated = firstCallAlone(send);
+  const first = gated("/api/bootstrap");
+  const waiting = gated("/api/digital/shopper");
+  const other = gated("/api/digital/sessions");
+  // The rate limit, Basic Auth and the CSRF check answer before the server makes a session.
+  pending.get("/api/bootstrap")?.resolve(429);
+  expect((await first).status).toBe(429);
+  await settled();
+  // One waiting call left, not both: sent together they would each be given a session.
+  expect(sent).toEqual(["/api/bootstrap", "/api/digital/shopper"]);
+  pending.get("/api/digital/shopper")?.resolve();
+  await waiting;
+  await settled();
+  expect(sent).toEqual(["/api/bootstrap", "/api/digital/shopper", "/api/digital/sessions"]);
+  pending.get("/api/digital/sessions")?.resolve();
+  await other;
 });

@@ -6,7 +6,7 @@ tags: [decision, security, sessions, tokenization, cookies]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-28T21:05:00Z
+  at: 2026-11-28T21:23:00Z
 sources:
   - id: session
     resource: ../../packages/platform/security.ts
@@ -60,8 +60,9 @@ payment, and never another visitor's.
   session exists. The guide's Drop-in lists the visitor's saved cards
   above the card form, which stays the one open (`openFirstStoredPaymentMethod: false`).
 - In the browser a page's first API call goes alone, and the calls made meanwhile wait for its
-  answer (`firstCallAlone`, used by `apiClient` and `apiFetch`). The first `/api/*` answer sets the
-  session cookie; the workbench sent its bootstrap call and its first `/sessions` together, so on a
+  OK answer (`firstCallAlone`, used by `apiClient` and `apiFetch`); after a failure or a refusal,
+  which can come before a session is made, the next call leads. The first `/api/*` answer a route gives sets
+  the session cookie; the workbench sent its bootstrap call and its first `/sessions` together, so on a
   first visit each was given a session and the card was saved under the one the browser dropped.
 
 **Not chosen.** A reference made in the browser or kept in `localStorage`: the owner ruled it out,

@@ -14,9 +14,13 @@ test("a session keeps its shopper reference, and two sessions never share one", 
   );
 });
 
-test("the reference shows neither the session id nor the secret, and follows the secret", async () => {
+test("the reference carries no part of the session id, and follows the secret", async () => {
   const reference = await shopperReferenceFor(SECRET, SESSION);
   assert(/^shopper-[0-9a-f]{32}$/.test(reference), reference);
-  assert(!reference.includes(SESSION.replaceAll("-", "").slice(0, 8)), "the id leaks");
+  // No eight characters in a row of the id, wherever they sit in it.
+  const id = SESSION.replaceAll("-", "");
+  for (let at = 0; at + 8 <= id.length; at += 1) {
+    assert(!reference.includes(id.slice(at, at + 8)), "the id leaks");
+  }
   assertNotEquals(await shopperReferenceFor("another-secret", SESSION), reference);
 });

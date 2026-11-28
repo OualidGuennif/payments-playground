@@ -652,7 +652,7 @@ body:has(.wk-page) {
     animation-delay: 0.48s;
   }
 
-  /* Fifteen steps: the fourteen lines of the body, then the space under them. */
+  /* Sixteen steps: the fifteen lines of the body, then the space under them. */
   .wk-request pre::after {
     animation: wk-print 0.8s steps(16, end) 0.4s backwards;
   }

@@ -29,12 +29,12 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 
 - Owner decision: 2026-11-28: Sessions redirect through Adyen Web, Refused only; own TEST
   credentials sealed, HMAC required; the wiki as three pages ("Oui, vas-y").
-- State: on `develop`, checked locally on TEST; the guide cut three times (receipt, pill button,
-  CSS entrance), entrance not seen moving; ADR-026 (shopper reference per visitor) checked on TEST.
-- Next: the wiki's visual yes and whether to release (a deploy drops prod's profile); then on
-  Render the demo's webhook step, an own profile's payment, five `DECLINED` on one order (owner).
+- State: on `develop`, PR #33 open to `main` with no version bump; checked locally on TEST; the
+  guide's entrance not seen moving; ADR-026 (shopper reference per visitor) checked on TEST.
+- Next: the wiki's visual yes and whether to release PR #33 (a deploy drops prod's profile and
+  sessions); then on Render: webhook step, own profile payment, five `DECLINED` on an order (owner).
 - Blocker: none.
-- Evidence: ADR-022 to ADR-025; knowledge/current/digital-status.md; story.test.ts.
+- Evidence: ADR-022 to ADR-026; PR #33; knowledge/current/digital-status.md; story.test.ts.
 
 ## v0.14.0: Personal Shopper tone, chat Add to bag, page transitions — WAITING-OWNER
 

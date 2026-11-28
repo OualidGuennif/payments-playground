@@ -7,7 +7,7 @@ scope: component-platform
 tags: [component, platform, server]
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T21:05:00Z
+  at: 2026-11-28T22:03:00Z
 sources:
   - resource: ../../packages/platform
     title: "The package, its tests next to each module, and its migrations"
@@ -269,8 +269,9 @@ visitor's stored cards stay listed for 30 days at most, and for that visitor alo
 16. A value quoted by `docker run --env-file` is read without its quotes —
     `packages/platform/config.test.ts` "an env value quoted by `docker run --env-file` is read
     without its quotes".
-17. A session keeps its `shopperReference` and two sessions never share one; the reference shows
-    neither the session id nor the secret — `packages/platform/shopper.test.ts` both tests. A
+17. A session keeps its `shopperReference` and two sessions never share one; the reference is 32
+    hexadecimal characters that carry no eight characters in a row of the session id, and it
+    changes with the secret — `packages/platform/shopper.test.ts` both tests. A
     session keeps its id for 30 days from its minting, then is replaced, and a tampered, foreign or
     undated cookie gets a new one; a visitor keeps one reference across requests and a browser
     without their cookie gets another — `packages/platform/security.test.ts` "a visitor session

@@ -7,7 +7,6 @@ import {
   defaultAmountForCurrency,
   localeForCountry,
 } from "@suite/platform/markets.ts";
-import { weeklyShopperReference } from "@suite/platform/shopper.ts";
 import { INSTALLMENT_COUNTRIES, isNonFatalWalletError } from "@suite/ui/paymentMethods.ts";
 import "@suite/ui/registerPaymentMethods.ts";
 import { currentTheme, type Theme, THEME_CHANGE_EVENT } from "@suite/ui/theme.ts";
@@ -133,7 +132,6 @@ export default function FlowWorkbench({
   const [linkState, setLinkState] = useState<string | null>(null);
   const [storedMethods, setStoredMethods] = useState<StoredMethod[] | null>(null);
   const [storedPaymentMethodId, setStoredPaymentMethodId] = useState("");
-  const [shopperReference, setShopperReference] = useState(() => weeklyShopperReference());
   const [recurringModel, setRecurringModel] = useState<RecurringModel>("UnscheduledCardOnFile");
   const [validityHours, setValidityHours] = useState(24);
   const [reusable, setReusable] = useState(false);
@@ -254,7 +252,7 @@ export default function FlowWorkbench({
   }, [amount, currency, country, locale, integration, profileId, theme, nativeThreeDS]);
 
   // MIT charges a card saved earlier: list the ones Adyen holds for this
-  // week's shopper, instead of asking for a token by hand.
+  // visitor (ADR-026), instead of asking for a token by hand.
   // biome-ignore lint/correctness/useExhaustiveDependencies: flow is fixed per page, and the amount or locale does not change which cards Adyen stores.
   useEffect(() => {
     if (flow !== "mit" || !bootstrap?.clientKey) return;
@@ -741,7 +739,6 @@ export default function FlowWorkbench({
       amount,
       currency,
       storedPaymentMethodId,
-      shopperReference,
       recurringModel,
     });
     updateCorrelation(response.correlationId);
@@ -860,8 +857,6 @@ export default function FlowWorkbench({
           onStoredPaymentMethodId={setStoredPaymentMethodId}
           recurringModel={recurringModel}
           onRecurringModel={setRecurringModel}
-          shopperReference={shopperReference}
-          onShopperReference={setShopperReference}
           amountText={amountText}
           loading={loading}
           canCharge={Boolean(selectedProfile?.isConfigured)}

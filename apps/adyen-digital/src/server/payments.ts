@@ -1,5 +1,6 @@
 // Spec: knowledge/components/adyen-digital.md
 // One /payments call, shared by the Advanced and API-only routes.
+import { visitorShopperReference } from "@suite/platform/base-api.ts";
 import { rejectRawCardData } from "@suite/platform/sanitize.ts";
 import { requestOrigin, shopperIp } from "@suite/platform/security.ts";
 import { status } from "elysia";
@@ -57,6 +58,7 @@ export async function createPayment(
     secrets,
     order,
     origin,
+    shopperReference: await visitorShopperReference(context, http),
     paymentMethod,
     metadataFlow,
     ip,

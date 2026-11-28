@@ -1,6 +1,7 @@
 // Spec: knowledge/components/adyen-digital.md
 // Sessions flow: the server creates the session, and decides alone when an order gets a new one
 // (ADR-022); Adyen Web does the rest.
+import { visitorShopperReference } from "@suite/platform/base-api.ts";
 import { requestOrigin } from "@suite/platform/security.ts";
 import { status } from "elysia";
 import { context, profileClient } from "../context.ts";
@@ -17,6 +18,7 @@ export const sessionsRoutes = new Elysia()
     // Refused before the order exists: a bad list must not leave an order with no session.
     allowedMethodsFrom(body.allowedPaymentMethods);
     const { client, secrets, id: profileId } = await profileClient(http);
+    const shopperReference = await visitorShopperReference(context, http);
     const expiresAt = new Date(Date.now() + SESSION_VALIDITY_MS).toISOString();
     const order = context.repository.createOrder({
       appId: "digital",
@@ -27,7 +29,14 @@ export const sessionsRoutes = new Elysia()
     });
     const idempotencyKey = crypto.randomUUID();
     const origin = requestOrigin(http, context.config.publicOrigin);
-    const request = buildSessionRequest({ body, secrets, order, origin, expiresAt });
+    const request = buildSessionRequest({
+      body,
+      secrets,
+      order,
+      origin,
+      shopperReference,
+      expiresAt,
+    });
     const result = await recordedCall({
       correlationId: order.id,
       name: "Checkout API /sessions",
@@ -82,7 +91,14 @@ export const sessionsRoutes = new Elysia()
     const expiresAt = order.expiresAt ?? new Date(Date.now() + SESSION_VALIDITY_MS).toISOString();
     // Built before the claim: a body it refuses (a bad countryCode) must not leave the session
     // claimed with nobody renewing it.
-    const request = buildSessionRequest({ body, secrets, order, origin, expiresAt });
+    const request = buildSessionRequest({
+      body,
+      secrets,
+      order,
+      origin,
+      shopperReference: await visitorShopperReference(context, http),
+      expiresAt,
+    });
     // Two requests can both find the renewal due; only the one that claims the session renews it.
     if (!context.repository.claimSession(session.id, "created", "renewing")) {
       return status(202, waiting);

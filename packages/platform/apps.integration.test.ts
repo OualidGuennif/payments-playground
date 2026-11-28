@@ -3,6 +3,8 @@ import { assertEquals } from "../../testing/assert.ts";
 import { handle as digitalHandle } from "../../apps/adyen-digital/src/server/api.ts";
 import { context as digitalContext } from "../../apps/adyen-digital/src/server/context.ts";
 import { calculateStandardHmac, type StandardWebhookItem } from "./hmac.ts";
+import { SESSION_MAX_AGE_SECONDS, signedValue } from "./security.ts";
+import { shopperReferenceFor } from "./shopper.ts";
 import { handle as stylingHandle } from "../../apps/adyen-v6-styling/src/server/api.ts";
 
 // A local Basic Auth pair would answer 401 before the checks these tests pin.
@@ -203,4 +205,40 @@ test("an alias's webhook waits, unapplied, until its browser brings the key", as
     .sort();
   assertEquals(verdicts, ["hmac-invalid", "hmac-valid"]);
   assertEquals((await deleteAlias(id, cookie)).status, 200);
+});
+
+test("digital gives each visitor their own shopper reference, for 30 days", async () => {
+  const ask = async (cookie?: string) => {
+    const response = await digitalHandle(
+      new Request("http://localhost/api/digital/shopper", { headers: cookie ? { cookie } : {} }),
+    );
+    assertEquals(response.status, 200);
+    // One visitor's answer must never be served to another from a cache.
+    assertEquals(response.headers.get("cache-control"), "no-store");
+    const session = response.headers
+      .getSetCookie()
+      .map((line) => line.split(";")[0])
+      .find((pair) => pair.startsWith("adyen_session="));
+    return { reference: (await response.json()).shopperReference as string, session };
+  };
+
+  const visitor = await ask();
+  assertEquals(/^shopper-[0-9a-f]{32}$/.test(visitor.reference), true);
+  assertEquals(typeof visitor.session, "string");
+  assertEquals((await ask(visitor.session)).reference, visitor.reference);
+  assertEquals((await ask()).reference === visitor.reference, false);
+
+  // A session the server itself signed, one second past its 30 days: its reference is gone.
+  const secret = digitalContext.config.signingSecret;
+  const id = "0b6f6c1e-5a0f-4f0e-9c56-0a2b1c3d4e5f";
+  const minted = Date.now() - SESSION_MAX_AGE_SECONDS * 1000;
+  const cookieFor = async (at: number) =>
+    `adyen_session=${encodeURIComponent(await signedValue(secret, `${id}:${at}`))}`;
+  const old = await ask(await cookieFor(minted - 1000));
+  assertEquals(old.reference === (await shopperReferenceFor(secret, id)), false);
+  assertEquals(typeof old.session, "string");
+  // The control: the same session a minute before its end still answers with its own reference.
+  const live = await ask(await cookieFor(minted + 60_000));
+  assertEquals(live.reference, await shopperReferenceFor(secret, id));
+  assertEquals(live.session, undefined);
 });

@@ -6,7 +6,7 @@ tags: [reference, adyen, checkout-api]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T23:30:00Z
+  at: 2026-11-28T21:05:00Z
 sources:
   - id: api
     resource: ../../apps/adyen-digital/src/server/requests.ts
@@ -43,6 +43,7 @@ anything outside their schema. The field lists in `@adyen/api-library`'s typings
 | `shopperConversionId`                                                                               | rejected    | accepted     | rejected        | Also on `/paymentMethods`; repeat the same id on `/payments`  |
 | `shopperIP`                                                                                         | in typings  | accepted     | not in typings  | Sent on `/payments` only, from the connection, never the body |
 | `storePaymentMethodMode`                                                                            | accepted    | n/a          | n/a             | Advanced uses `enableStoreDetails` + `storePaymentMethod`     |
+| `shopperReference`                                                                                  | sent        | sent         | not sent        | The visitor's own (ADR-026); also on `/paymentMethods`, which lists that reference's stored cards. A link names none, and `/paymentLinks` answered 200 without it. A token charged under another reference: 422 "PaymentDetail not found". Seen on TEST, 2026-11-28 |
 | `lineItems`                                                                                         | accepted    | accepted     | accepted        | Without them BNPL methods (Klarna...) are excluded            |
 | `riskData`, `installments`, `socialSecurityNumber`, `shopperName`, `telephoneNumber`, `dateOfBirth` |             | accepted     |                 | From Adyen Web `state.data`; forward them                     |
 | `clientStateDataIndicator`                                                                          |             | **rejected** |                 | Not in `PaymentRequest` 32; never forward it                  |

@@ -6,6 +6,7 @@ import {
   createPlatformContext,
   selectedSecrets,
   serveSecurely,
+  visitorShopperReference,
 } from "@suite/platform/base-api.ts";
 import {
   currencyForCountry,
@@ -18,7 +19,6 @@ import {
   resolveShopperEmail,
   sessionRiskFields,
 } from "@suite/platform/sessionContext.ts";
-import { weeklyShopperReference } from "@suite/platform/shopper.ts";
 import { INSTALLMENT_COUNTRIES } from "@suite/ui/paymentMethods.ts";
 import { status } from "elysia";
 
@@ -93,7 +93,8 @@ const app = createPlatformApi(context)
       reference: order.reference,
       countryCode,
       shopperLocale,
-      shopperReference: weeklyShopperReference(),
+      // The visitor's own (ADR-026): the cards a visitor saves here are listed for them alone.
+      shopperReference: await visitorShopperReference(context, http),
       shopperEmail: resolveShopperEmail(),
       // Required for line-item-aware methods (Klarna and other BNPL) to be
       // considered eligible at all, without it they're silently excluded.

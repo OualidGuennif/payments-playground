@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-28T22:00:00Z
+  at: 2026-11-28T21:05:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -123,6 +123,13 @@ on anything but `GET`/`HEAD`, and `X-Profile-Id` when a profile id is given, alw
   `X-Profile-Id`, read per call; `parseDate: false` keeps timestamps the strings the server sent
   (Eden's Date objects broke the timeline sort). `unwrap(result)` returns `data` or throws like
   `apiFetch`, and rethrows fetch's own `TypeError` when no answer arrived (Eden reports it as 503).
+- **First call alone.** `firstCallAlone(send)` wraps the fetch that `apiClient` (as Eden's
+  `fetcher`) and `apiFetch` use: a page's first API call goes alone, the calls made before its
+  answer wait for it, and after that every call leaves at once. The first `/api/*` answer sets the
+  visitor's session cookie, and calls sent together without it would each be given a session, so
+  a card saved through one of them would be listed for none
+  ([ADR-026](../decisions/ADR-026-shopper-reference-per-visitor-session.md)). A first call that
+  never answered lets the next one lead, and the others wait for that one.
 - **`apiFetch`.** The parsed body as `T`. A non-OK answer throws `Error` with the server's `error`
   string, else `Request failed (<status>).`; an unparseable body becomes
   `{ error: "Invalid server response." }`, thrown when the answer was also non-OK.
@@ -151,8 +158,8 @@ on anything but `GET`/`HEAD`, and `X-Profile-Id` when a profile id is given, alw
 
 ## Invariants
 
-This package's only test file is `testData.test.ts` (invariant 6). Each invariant names the check
-that actually holds it, and says when only one half is covered.
+This package's test files are `testData.test.ts` (invariant 6) and `client.test.ts` (invariant 7).
+Each invariant names the check that actually holds it, and says when only one half is covered.
 
 1. Every app's rendered page contains a `<main>` element and the TEST marker —
    `bun run ssr:assert` (`tools/build/assert-built-ssr.ts`, run per app).
@@ -174,6 +181,10 @@ that actually holds it, and says when only one half is covered.
    kept apart because that image carries no package source) holds only cards of `TEST_CARDS`,
    value for value — `packages/ui/testData.test.ts`. Whether `TEST_CARDS` itself is current is
    not checked.
+7. A page's first API call goes alone and the calls made meanwhile follow its answer; a first call
+   that never answered lets the next one lead — `packages/ui/client.test.ts` both tests. Seen in a
+   browser on 2026-11-28: on `/sessions` the checkout's `/api/digital/sessions` call left when
+   `/api/bootstrap` had answered.
 
 ## Determinism
 

@@ -10,6 +10,7 @@ import { advancedRoutes } from "./routes/advanced.ts";
 import { partialPaymentRoutes } from "./routes/partial-payments.ts";
 import { payByLinkRoutes } from "./routes/pay-by-link.ts";
 import { mitRoutes } from "./routes/mit.ts";
+import { shopperRoutes } from "./routes/shopper.ts";
 import { apiOnlyRoutes } from "./routes/api-only.ts";
 import { webhookRoutes } from "./routes/webhooks.ts";
 import { settleAwaitingWebhooks } from "./webhook-items.ts";
@@ -21,6 +22,7 @@ const app = createPlatformApi(context)
   .use(partialPaymentRoutes)
   .use(payByLinkRoutes)
   .use(mitRoutes)
+  .use(shopperRoutes)
   .use(apiOnlyRoutes)
   .use(webhookRoutes);
 

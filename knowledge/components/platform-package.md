@@ -7,10 +7,12 @@ scope: component-platform
 tags: [component, platform, server]
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T19:00:00Z
+  at: 2026-11-28T21:05:00Z
 sources:
   - resource: ../../packages/platform
     title: "The package, its tests next to each module, and its migrations"
+  - resource: ../../packages/platform/shopper.ts
+    title: "shopperReferenceFor: one shopper reference per visitor session (ADR-026)"
   - resource: ../../packages/platform/adyen.ts
     title: "AdyenTestClient, AdyenRequestError and the lazy library load for Bun and Next"
   - resource: ../../packages/platform/base-api.ts
@@ -111,7 +113,7 @@ answer.
 | `state-machine.ts`                                | `mapAdyenResultCode(resultCode)` and `resolveOrder(input, now = new Date())`, both below.                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `lifecycle.ts`, `payment-methods.ts`              | `PAYMENT_METHOD_CAPABILITIES`, `capabilitiesFor(method)`, `lifecycleSourceAttempt(attempts)`, `emptyLedger(authorised)`, `actionPermissions(state, paymentMethod, ledger)`; `PAYMENT_METHOD_RULES` holds the editable defaults.                                                                                                                                                                                                                                                                                  |
 | `markets.ts`                                      | A country code; returns its currency, locale, a presentable default amount and the zero-decimal currency set. Shared with the styling app.                                                                                                                                                                                                                                                                                                                                                                       |
-| `addresses.ts`, `shopper.ts`, `sessionContext.ts` | TEST shopper data per market: address pairs, `weeklyShopperReference(now?)`, the dummy email, line items, risk fields, card-funding splits.                                                                                                                                                                                                                                                                                                                                                                      |
+| `addresses.ts`, `shopper.ts`, `sessionContext.ts` | TEST shopper data per market: address pairs, `shopperReferenceFor(signingSecret, sessionId)`, the dummy email, line items, risk fields, card-funding splits.                                                                                                                                                                                                                                                                                                                                                                      |
 | `test-only.ts`                                    | `assertTestOnly(input)`, `profileIsTestOnly(secrets)`, `isTestClientKey(value)`.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `types.ts`                                        | The shared types: `AppId`, `Amount`, `OrderState`, `AttemptState`, `OrderAggregate`, `SessionState`, `PaymentSessionAggregate`, `AttemptAggregate`, `TimelineEntry`, `PublicProfile`, `ProfileSecrets`, `LifecycleCapabilities`, `ActionPermissions`, `Modification*`, `Ledger`.                                                                                                                                                                                                                                                                            |
 
@@ -132,8 +134,15 @@ attempts[]           { id, state: AttemptState, value: minor units, pspReference
 `ledgerOf(authorised, modifications)` takes the minor-unit authorised total and that reconciled
 list. `actionPermissions` takes the order state, the Adyen payment method name and the ledger.
 
-`shopperReference` is `playground-shopper-<Monday's date>`, rotating weekly (UTC), and is shared by
-every Sessions and Advanced call; stored cards therefore stay visible for a week.
+`shopperReference` is each visitor's own
+([ADR-026](../decisions/ADR-026-shopper-reference-per-visitor-session.md)):
+`visitorShopperReference(context, request)` takes the session of the request (`ensureSession` on
+the request's shared jar) and returns `shopperReferenceFor(signingSecret, sessionId)`, `shopper-`
+and the first 128 bits, in hexadecimal, of HMAC-SHA256 over `shopper-reference:<session id>`. No
+route reads a reference from a body. The signed `adyen_session` value is `<id>:<minting time, ms>`;
+a session lasts `SESSION_MAX_AGE_SECONDS` (30 days) from its minting, as the cookie's `Max-Age` and
+as the age past which `ensureSession(request, jar, signingSecret, now?)` replaces it, so a
+visitor's stored cards stay listed for 30 days at most, and for that visitor alone.
 
 ## Outputs
 
@@ -260,8 +269,15 @@ every Sessions and Advanced call; stored cards therefore stay visible for a week
 16. A value quoted by `docker run --env-file` is read without its quotes —
     `packages/platform/config.test.ts` "an env value quoted by `docker run --env-file` is read
     without its quotes".
-17. `shopperReference` is constant within a UTC week, rotates at the Sunday-night/Monday boundary
-    and keeps its readable shape — `packages/platform/shopper.test.ts` the three tests.
+17. A session keeps its `shopperReference` and two sessions never share one; the reference shows
+    neither the session id nor the secret — `packages/platform/shopper.test.ts` both tests. A
+    session keeps its id for 30 days from its minting, then is replaced, and a tampered, foreign or
+    undated cookie gets a new one; a visitor keeps one reference across requests and a browser
+    without their cookie gets another — `packages/platform/security.test.ts` "a visitor session
+    keeps its id for 30 days from its minting, then is replaced", "a tampered, foreign or undated
+    session cookie gets a new session", "a visitor keeps one shopper reference, and a browser
+    without their cookie gets another"; `packages/platform/apps.integration.test.ts` "digital
+    gives each visitor their own shopper reference, for 30 days".
 18. Every app answers `/api/health` with `{ status: "ok", environment: "TEST" }` without external
     credentials — `packages/platform/apps.integration.test.ts`.
 19. A stored profile opens only with the key of the browser that saved it, never with the database

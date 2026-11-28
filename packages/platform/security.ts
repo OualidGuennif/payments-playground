@@ -119,19 +119,37 @@ function isSecure(request: Request): boolean {
   return new URL(request.url).protocol === "https:";
 }
 
+/**
+ * How long a visitor session lasts, counted from its minting and never extended: the cookie's
+ * Max-Age for the browser, and the age past which the server replaces it (ADR-026).
+ */
+export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
+
+// The signed value is "<id>:<minted, epoch ms>". A value without a minting time, as sessions had
+// before ADR-026, has no age to check and is replaced like an expired one.
+function liveSessionId(value: string | undefined, now: number): string | undefined {
+  const [id, minted, ...rest] = (value ?? "").split(":");
+  if (!id || rest.length || !/^\d{1,15}$/.test(minted ?? "")) return undefined;
+  return now - Number(minted) < SESSION_MAX_AGE_SECONDS * 1000 ? id : undefined;
+}
+
 export async function ensureSession(
   request: Request,
   jar: CookieJar,
   signingSecret: string,
+  now = Date.now(),
 ): Promise<SessionContext> {
   const secure = isSecure(request);
-  let sessionId = await verifySignedValue(signingSecret, jar.get("adyen_session"));
+  let sessionId = liveSessionId(
+    await verifySignedValue(signingSecret, jar.get("adyen_session")),
+    now,
+  );
   if (!sessionId) {
     sessionId = crypto.randomUUID();
-    jar.set("adyen_session", await signedValue(signingSecret, sessionId), {
+    jar.set("adyen_session", await signedValue(signingSecret, `${sessionId}:${now}`), {
       httpOnly: true,
       secure,
-      maxAge: 60 * 60 * 24 * 30,
+      maxAge: SESSION_MAX_AGE_SECONDS,
     });
   }
   return { id: sessionId, csrfToken: ensureCsrfToken(request, jar) };

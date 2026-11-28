@@ -19,6 +19,7 @@ import {
   writeProfileKey,
 } from "./security.ts";
 import { sanitize } from "./sanitize.ts";
+import { shopperReferenceFor } from "./shopper.ts";
 
 export interface PlatformContext {
   appId: AppId;
@@ -259,6 +260,20 @@ function finish(response: Response, cookies: string[]): Response {
   for (const cookie of cookies) answer.headers.append("Set-Cookie", cookie);
   applySecurityHeaders(answer.headers);
   return answer;
+}
+
+/**
+ * The shopperReference of the visitor a request comes from (ADR-026): its session's, never a value
+ * the request names. serveSecurely has made the session by then; a request that reaches a route
+ * without it (a test calling the app directly) is given a session here.
+ */
+export async function visitorShopperReference(
+  context: { readonly config: { signingSecret: string } },
+  request: Request,
+): Promise<string> {
+  const { signingSecret } = context.config;
+  const session = await ensureSession(request, cookiesOf(request), signingSecret);
+  return shopperReferenceFor(signingSecret, session.id);
 }
 
 export async function selectedSecrets(

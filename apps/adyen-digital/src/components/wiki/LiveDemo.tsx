@@ -103,6 +103,7 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
   const [checkoutMounted, setCheckoutMounted] = useState(false);
   // On one column, once the script runs, only the current step keeps its text (wiki.css).
   const [live, setLive] = useState(false);
+  const [shopperReference, setShopperReference] = useState<string | null>(null);
 
   const scope = useRef<HTMLElement>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -333,6 +334,12 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once; mountDropin is rebuilt every render and reads only refs.
   useEffect(() => {
     setLive(true);
+    // The request shown before the start names the visitor's own shopper (ADR-026). Only the
+    // server knows it, and no payment is made by asking.
+    api(profile.id)
+      .api.digital.shopper.get()
+      .then((result) => setShopperReference(unwrap(result).shopperReference))
+      .catch(() => undefined);
     // Secured fields take their colours at mount only: a theme change mounts the form again.
     const remount = () => {
       if (mounted.current && !outcomeRef.current) mountDropin();
@@ -509,7 +516,12 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
           {view === "launch" ? (
             <div className="wk-launch">
               <RequestPreview
-                request={demoRequest(profile.merchantAccount, bootstrap.webhookUrl, pageOrigin)}
+                request={demoRequest(
+                  profile.merchantAccount,
+                  bootstrap.webhookUrl,
+                  pageOrigin,
+                  shopperReference,
+                )}
               />
               <button
                 className="button button--primary wk-launch__start"
@@ -645,6 +657,9 @@ function RequestPreview(props: { request: DemoRequest }) {
           </span>
           <span className="wk-line wk-line--1">
             {key("returnUrl")}: {text(request.returnUrl)},
+          </span>
+          <span className="wk-line wk-line--1">
+            {key("shopperReference")}: {text(request.shopperReference)},
           </span>
           <span className="wk-line wk-line--1">
             {key("countryCode")}: {text(DEMO.country)},

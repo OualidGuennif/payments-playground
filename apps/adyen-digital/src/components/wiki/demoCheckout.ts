@@ -51,8 +51,8 @@ export async function createDemoCheckout(input: {
 }
 
 /**
- * Drop-in on the card form. Stored cards are left out: the demo walks through typing one, and the
- * week's shopper may already hold some.
+ * Drop-in on the card form. A card the visitor saved in an earlier payment is listed above it
+ * (their own, ADR-026), and the form stays the one open: the demo walks through typing a card.
  */
 export function mountDemoDropin(
   checkout: Core,
@@ -68,7 +68,7 @@ export function mountDemoDropin(
       addCallback: input.addCallback,
     }),
     openFirstPaymentMethod: true,
-    showStoredPaymentMethods: false,
+    openFirstStoredPaymentMethod: false,
   });
   component.mount(host);
   return component as MountedComponent;

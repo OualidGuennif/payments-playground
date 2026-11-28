@@ -8,7 +8,7 @@ scope: digital-status
 stale_after: 2026-12-15
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T16:00:00Z
+  at: 2026-11-28T21:05:00Z
 sources:
   - id: api
     resource: ../../apps/adyen-digital/src/server/api.ts
@@ -24,8 +24,8 @@ verified:
     check: "v0.7.2 on Render (main 2daf80e, CI 45572176026 green, deployed 07:59:33 UTC): health, public pages and read routes 200; static chunks of digital /sessions, styling / and the two changed features match the release build. No payment run."
   - at: 2026-11-25
     check: "After the code reorganization (dev :8001, TEST): Sessions Components Givex 50.00 > reload > same session CS78DA5D1AEA14E1BEAECB288, Pay 59,99 € > card Authorised; Advanced Givex + card Authorised; API only Custom Card, Pay by Link create and refresh, MIT on a stored Visa Authorised."
-  - at: 2026-11-24
-    check: "Sessions part-paid order survives a reload (dev :8001, Adyen Web 6.48.1): Components Givex 50.00 > reload > same session CSE59FE2DAAC08B23710C323D, Pay 59,99 € > card Authorised into order CZT2ZTCK285GW7V5; Drop-in restore and Supprimer-then-reload both checked."
+  - at: 2026-11-28
+    check: "ADR-026 on dev :8001, TEST: Visa 4111 saved in the guide, New payment and /mit list it, MIT Authorised; a second visitor (curl) got another reference, no stored card, and 422 charging the first one's token; a link made without shopperReference. Not checked: styling, Render."
 ---
 
 # adyen-digital: what is verified, and what is still open

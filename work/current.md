@@ -29,8 +29,8 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 
 - Owner decision: 2026-11-28: Sessions redirect through Adyen Web, Refused only; own TEST
   credentials sealed, HMAC required; the wiki as three pages ("Oui, vas-y").
-- State: on `develop`, checked locally on TEST; the guide cut three times on the owner's reviews
-  (receipt, pill button, CSS entrance): paid at 1710 px, seen at 375 px, entrance not seen moving.
+- State: on `develop`, checked locally on TEST; the guide cut three times (receipt, pill button,
+  CSS entrance), entrance not seen moving; ADR-026 (shopper reference per visitor) checked on TEST.
 - Next: the wiki's visual yes and whether to release (a deploy drops prod's profile); then on
   Render the demo's webhook step, an own profile's payment, five `DECLINED` on one order (owner).
 - Blocker: none.

@@ -305,7 +305,9 @@ export default function WikiTechnicalPage() {
                 stored under, <code>shopperInteraction: ContAuth</code> and a{" "}
                 <code>recurringProcessingModel</code> of <code>Subscription</code> or{" "}
                 <code>UnscheduledCardOnFile</code>. Keep personal data out of{" "}
-                <code>shopperReference</code>.
+                <code>shopperReference</code>. Here each visitor has their own: the server derives
+                it from the visitor's session cookie, which lasts 30 days, so you see and charge
+                only the cards you saved.
               </p>
             </Note>
 

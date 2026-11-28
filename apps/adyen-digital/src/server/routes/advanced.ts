@@ -1,7 +1,7 @@
 // Spec: knowledge/components/adyen-digital.md
 // Advanced flow: /paymentMethods, /payments, /payments/details and the redirect return.
+import { visitorShopperReference } from "@suite/platform/base-api.ts";
 import { resolveShopperEmail, splitsCardFundingSources } from "@suite/platform/sessionContext.ts";
-import { weeklyShopperReference } from "@suite/platform/shopper.ts";
 import { status } from "elysia";
 import { context, profileClient } from "../context.ts";
 import {
@@ -37,7 +37,8 @@ export const advancedRoutes = new Elysia()
       channel: "Web",
       shopperLocale: String(body.shopperLocale ?? "en-US"),
       shopperEmail: resolveShopperEmail(body.shopperEmail),
-      shopperReference: weeklyShopperReference(),
+      // The stored cards Adyen lists are this visitor's own (ADR-026).
+      shopperReference: await visitorShopperReference(context, http),
       shopperConversionId,
       splitCardFundingSources: splitsCardFundingSources(countryCode),
       // After a partial payment Adyen Web asks again with the order, for the

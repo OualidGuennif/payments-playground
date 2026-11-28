@@ -23,18 +23,22 @@ export interface DemoRequest {
   merchantAccount: string;
   reference: string;
   returnUrl: string;
+  shopperReference: string;
 }
 
 /**
  * The fields of the demo's /sessions body that the account and the host decide (owner,
  * 2026-11-28: show Adyen's required fields). The merchant account is the one of the profile in
  * use, chosen in Settings. The server builds the return URL on the origin the browser posts from
- * (`requestOrigin`): `pageOrigin` once the page runs in a browser, the public origin before.
+ * (`requestOrigin`): `pageOrigin` once the page runs in a browser, the public origin before. The
+ * shopper reference is the visitor's own (ADR-026), which the server derives from their session:
+ * the page asks for it once loaded, and shows a gap until then.
  */
 export function demoRequest(
   merchantAccount: string | undefined,
   webhookUrl: string,
   pageOrigin?: string | null,
+  shopperReference?: string | null,
 ): DemoRequest {
   let origin = pageOrigin ?? "";
   if (!pageOrigin) {
@@ -48,6 +52,7 @@ export function demoRequest(
     merchantAccount: merchantAccount || NOT_YET,
     reference: `digital-${NOT_YET}`,
     returnUrl: `${origin}/result?orderId=${NOT_YET}`,
+    shopperReference: shopperReference || `shopper-${NOT_YET}`,
   };
 }
 

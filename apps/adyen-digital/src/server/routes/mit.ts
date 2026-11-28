@@ -1,5 +1,6 @@
 // Spec: knowledge/components/adyen-digital.md
 // Merchant-initiated transactions on a card stored earlier.
+import { visitorShopperReference } from "@suite/platform/base-api.ts";
 import { rejectRawCardData } from "@suite/platform/sanitize.ts";
 import { status } from "elysia";
 import { context, profileClient } from "../context.ts";
@@ -13,12 +14,10 @@ export const mitRoutes = new Elysia().post(
     const body = object(rawBody);
     rejectRawCardData(body);
     const token = String(body.storedPaymentMethodId ?? "");
-    const shopperReference = String(body.shopperReference ?? "");
-    if (!token || shopperReference.length < 3) {
-      return status(400, {
-        error: "storedPaymentMethodId and a non-PII shopperReference are required.",
-      });
-    }
+    if (!token) return status(400, { error: "storedPaymentMethodId is required." });
+    // A token is charged under the reference of the visitor asking, never one the body names:
+    // Adyen refuses a token stored under another reference, so nobody charges another's card.
+    const shopperReference = await visitorShopperReference(context, http);
     const amount = amountFrom(body.amount);
     const { client, secrets, id: profileId } = await profileClient(http);
     const order = context.repository.createOrder({

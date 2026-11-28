@@ -5,7 +5,7 @@ description: "One architecture decision record per durable choice."
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-27T16:00:00Z
+  at: 2026-11-28T21:05:00Z
 ---
 
 # Decisions
@@ -40,3 +40,4 @@ Each ADR states its context, the decision and its consequences. Supersede an ADR
 | [ADR-023: Adyen Web completes a Sessions redirect](ADR-023-sessions-redirect-completed-by-adyen-web.md) | stable | 2026-11-28               |
 | [ADR-024: A stored profile opens only with its browser's key](ADR-024-profiles-sealed-with-a-browser-key.md) | stable | 2026-11-28               |
 | [ADR-025: The digital wiki is a guide, technical notes and a payment story](ADR-025-digital-wiki-guide-notes-and-story.md) | stable | 2026-11-28               |
+| [ADR-026: Each visitor session has its own shopper reference](ADR-026-shopper-reference-per-visitor-session.md) | stable | 2026-11-28               |

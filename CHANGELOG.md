@@ -5,6 +5,14 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Saved cards are each visitor's own (ADR-026). Digital and styling used one shopper reference for
+  every visitor, renewed each week, so a card one visitor saved was offered to the next. The
+  server now derives the reference from the visitor's session cookie, which lasts 30 days: you see
+  and charge only the cards you saved, for 30 days at most, on New payment, in the Sessions and
+  Advanced checkouts, in the wiki's guide (which now shows the reference in its request and lists
+  your saved card above the card form) and in MIT, whose shopper reference field is gone. A
+  payment link names no shopper. Cards saved before this change are no longer listed.
+
 - Digital wiki, rebuilt as three pages (ADR-025). The Guide is a live demo: you read the main
   fields of the `/sessions` request, with the merchant account of the profile in use, start a real
   TEST session (France, €42.00, cards only), pay with Adyen's test card for the result you choose

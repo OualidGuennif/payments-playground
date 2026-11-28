@@ -654,7 +654,7 @@ body:has(.wk-page) {
 
   /* Fifteen steps: the fourteen lines of the body, then the space under them. */
   .wk-request pre::after {
-    animation: wk-print 0.8s steps(15, end) 0.4s backwards;
+    animation: wk-print 0.8s steps(16, end) 0.4s backwards;
   }
 
   .wk-receipt__paper {

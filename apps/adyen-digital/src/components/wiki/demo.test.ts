@@ -57,7 +57,8 @@ test("the demo session offers exactly the owner's seven card brands", () => {
 });
 
 test("the request preview shows what the server sends for this account and host", () => {
-  const preview = demoRequest("TestMerchant", "http://localhost:8001/webhook");
+  const shopper = "shopper-0123456789abcdef0123456789abcdef";
+  const preview = demoRequest("TestMerchant", "http://localhost:8001/webhook", null, shopper);
   // A real order row, so the reference and the return URL are the server's own, not a fixture's.
   const repository = new Repository(":memory:");
   const order = repository.createOrder({
@@ -71,9 +72,11 @@ test("the request preview shows what the server sends for this account and host"
     secrets: { merchantAccount: "TestMerchant", apiKey: "test-api-key", clientKey: "test_key" },
     order,
     origin: "http://localhost:8001",
+    shopperReference: shopper,
     expiresAt: "2026-11-28T13:00:00.000Z",
   });
   expect(sent.merchantAccount).toBe(preview.merchantAccount);
+  expect(sent.shopperReference).toBe(preview.shopperReference);
   expect(sent.returnUrl).toBe(preview.returnUrl.replace(NOT_YET, order.id));
   expect(String(sent.reference).startsWith(preview.reference.replace(NOT_YET, ""))).toBe(true);
   expect(sent.amount).toEqual(DEMO.amount);
@@ -95,6 +98,8 @@ test("the preview leaves a gap for a missing merchant account and for a webhook 
     merchantAccount: NOT_YET,
     reference: `digital-${NOT_YET}`,
     returnUrl: `/result?orderId=${NOT_YET}`,
+    // Until the server has said whose shopper this visitor is.
+    shopperReference: `shopper-${NOT_YET}`,
   });
 });
 

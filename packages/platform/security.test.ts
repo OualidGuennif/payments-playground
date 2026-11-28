@@ -1,8 +1,17 @@
 import { test } from "bun:test";
 import { assertEquals } from "../../testing/assert.ts";
 import { Elysia } from "elysia";
-import { serveSecurely } from "./base-api.ts";
-import { basicAuthChallenge, rateLimiter, requestOrigin, shopperIp } from "./security.ts";
+import { serveSecurely, visitorShopperReference } from "./base-api.ts";
+import {
+  basicAuthChallenge,
+  CookieJar,
+  ensureSession,
+  rateLimiter,
+  requestOrigin,
+  SESSION_MAX_AGE_SECONDS,
+  shopperIp,
+  signedValue,
+} from "./security.ts";
 
 const PUBLIC_ORIGIN = "http://127.0.0.1:8001";
 const OPTIONS = { config: { signingSecret: "test-secret", publicOrigin: PUBLIC_ORIGIN } };
@@ -184,4 +193,105 @@ test("a rejected POST issues no cookies, so it cannot replace bootstrap's CSRF t
     issued.some((cookie) => cookie.startsWith("adyen_session=")),
     true,
   );
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function withCookies(cookies: string[]): Request {
+  return new Request("http://127.0.0.1:8001/api/x", { headers: { cookie: cookies.join("; ") } });
+}
+
+/** The name=value pairs a jar issued, as a browser would send them back. */
+function pairs(jar: CookieJar): string[] {
+  return jar.issued.map((cookie) => cookie.split(";")[0]);
+}
+
+test("a visitor session keeps its id for 30 days from its minting, then is replaced", async () => {
+  const minted = Date.parse("2026-11-01T00:00:00Z");
+  const first = new CookieJar(withCookies([]));
+  const session = await ensureSession(withCookies([]), first, "test-secret", minted);
+  const cookie = first.issued.find((line) => line.startsWith("adyen_session="));
+  assertEquals(cookie?.includes(`Max-Age=${SESSION_MAX_AGE_SECONDS}`), true);
+  assertEquals(cookie?.includes("HttpOnly"), true);
+  assertEquals(SESSION_MAX_AGE_SECONDS, 30 * 24 * 60 * 60);
+
+  // The same request asking again gets the session it was just given, with no second cookie.
+  assertEquals((await ensureSession(withCookies([]), first, "test-secret", minted)).id, session.id);
+
+  const visit = async (at: number) => {
+    const request = withCookies(pairs(first));
+    const jar = new CookieJar(request);
+    const again = await ensureSession(request, jar, "test-secret", at);
+    return { id: again.id, replaced: jar.issued.some((c) => c.startsWith("adyen_session=")) };
+  };
+  assertEquals(await visit(minted + 29 * DAY_MS), { id: session.id, replaced: false });
+  const late = await visit(minted + 30 * DAY_MS);
+  assertEquals(late.replaced, true);
+  assertEquals(late.id === session.id, false);
+});
+
+test("a tampered, foreign or undated session cookie gets a new session", async () => {
+  const now = Date.parse("2026-11-28T12:00:00Z");
+  const id = "0b6f6c1e-5a0f-4f0e-9c56-0a2b1c3d4e5f";
+  const good = await signedValue("test-secret", `${id}:${now}`);
+  const [encoded, signature] = good.split(".");
+  const forgedId = btoa(`9d2c7a44-1b3e-4c5d-8e6f-7a8b9c0d1e2f:${now}`).replaceAll("=", "");
+  const cases = {
+    "another id under the same signature": `${forgedId}.${signature}`,
+    "a signature cut short": `${encoded}.${signature.slice(0, -2)}`,
+    "another server's secret": await signedValue("another-secret", `${id}:${now}`),
+    "no minting time, as before ADR-026": await signedValue("test-secret", id),
+    "a minting time that is not a number": await signedValue("test-secret", `${id}:soon`),
+    "a third part": await signedValue("test-secret", `${id}:${now}:1`),
+  };
+  for (const [name, value] of Object.entries(cases)) {
+    const request = withCookies([`adyen_session=${value}`]);
+    const jar = new CookieJar(request);
+    const session = await ensureSession(request, jar, "test-secret", now);
+    assertEquals(session.id === id, false, name);
+    assertEquals(
+      jar.issued.some((cookie) => cookie.startsWith("adyen_session=")),
+      true,
+      name,
+    );
+  }
+  // The untouched cookie is the control: it is the one case that keeps its session.
+  const request = withCookies([`adyen_session=${good}`]);
+  assertEquals((await ensureSession(request, new CookieJar(request), "test-secret", now)).id, id);
+});
+
+test("a visitor keeps one shopper reference, and a browser without their cookie gets another", async () => {
+  const app = serveSecurely(
+    new Elysia().get("/api/shopper", async ({ request }) => ({
+      // Asked twice, as a route and the builder under it may: one request, one reference.
+      first: await visitorShopperReference(OPTIONS, request),
+      second: await visitorShopperReference(OPTIONS, request),
+    })),
+    OPTIONS,
+  );
+  const ask = async (cookies: string[]) => {
+    const response = await app(
+      new Request("http://127.0.0.1:8001/api/shopper", { headers: { cookie: cookies.join("; ") } }),
+    );
+    const issued = response.headers.getSetCookie().map((cookie) => cookie.split(";")[0]);
+    return { body: (await response.json()) as { first: string; second: string }, issued };
+  };
+
+  const visit = await ask([]);
+  assertEquals(visit.body.first, visit.body.second);
+  assertEquals(/^shopper-[0-9a-f]{32}$/.test(visit.body.first), true);
+  const session = visit.issued.filter((cookie) => cookie.startsWith("adyen_session="));
+  assertEquals(session.length, 1);
+
+  const back = await ask(session);
+  assertEquals(back.body.first, visit.body.first);
+  assertEquals(
+    back.issued.some((cookie) => cookie.startsWith("adyen_session=")),
+    false,
+  );
+
+  const stranger = await ask([]);
+  assertEquals(stranger.body.first === visit.body.first, false);
+  const tampered = await ask([`${session[0].slice(0, -3)}abc`]);
+  assertEquals(tampered.body.first === visit.body.first, false);
 });

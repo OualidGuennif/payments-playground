@@ -1,6 +1,5 @@
 // Spec: knowledge/components/adyen-digital.md
 // The wiki's guide (ADR-025): a live Sessions demo the reader runs, then where to go next.
-import { PageHeader } from "@suite/ui/components.tsx";
 import { headers } from "next/headers";
 import type { Bootstrap } from "@/checkout/flow-helpers.ts";
 import { DigitalLayout } from "@/components/Layout.tsx";
@@ -16,11 +15,11 @@ export default async function WikiGuidePage() {
   return (
     <DigitalLayout path="/wiki">
       <div className="wk-page">
-        <PageHeader
-          eyebrow="Wiki"
-          title="Guide"
-          description="Run one TEST payment and read every message it sends."
-        />
+        {/* The owner's cut (2026-11-28): the tab already says Guide, so the page's title is the
+            wiki's name alone. */}
+        <header className="page-header">
+          <h1 className="eyebrow">Wiki</h1>
+        </header>
         <WikiNav current="/wiki" />
         <LiveDemo bootstrap={{ profile, clientKey, webhookUrl }} />
         <GuideNext />

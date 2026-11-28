@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, gsap, ui]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T17:47:00Z
+  at: 2026-11-28T17:57:00Z
 sources:
   - id: wiki
     resource: ../../apps/adyen-digital/src/app/wiki
@@ -37,17 +37,21 @@ in [the UI policy](../policies/ui-ux.md), so no agent needs telling again.
   owner found it ugly and asked for a real session the reader starts and pays (2026-11-28), with
   `allowedPaymentMethods` `cartebancaire, visa, mc, amex, discover, diners, cup`. A coach names
   five steps (session, card, Pay, result, webhook) and ticks each when its real event arrives,
-  beside the workbench's own checkout card and inspector; five rows then send the reader to the
-  full workbench. Nothing starts on load: each start creates a TEST order. The owner found that
+  beside the workbench's own checkout card and inspector; rows under it then send the reader to
+  the full workbench, Adyen's test cards and Adyen's Test Cards Chrome extension. Nothing starts on load: each start creates a TEST order. The owner found that
   version misaligned and wordy, its titles slogans (2026-11-28): the coach and the checkout now
-  share a row (one top, one bottom, one padding, one header row) and the inspector runs across
+  share a row (one top, one bottom, one padding) and the inspector runs across
   the page under them, which reads better on a 15-inch laptop than three narrow columns; the
   panes open at the card form's height, so the page keeps its length when the session starts, the
   coach's five steps share that height and the button that starts the session sits on top of the
   card pane; a step or a row is a name and one or two short sentences, each step says which side
   runs it (Front-end or Back-end), a switch picks the test card's result, and before the start the
   card pane shows the main fields of the `/sessions` body, with the merchant account of the
-  profile in use.
+  profile in use. A second cut the same day removed what repeated the page: the guide's title and
+  lead (the green "Wiki" over the tabs is its `h1`, a size up), the panes' header rows and the
+  result card's Back Office button. The coach and the request were Adyen navy in both themes; the
+  owner liked that by night and found it hard on the eyes by day, so in the light theme they are
+  white with green accents, like the inspector.
 - `/wiki/technical` keeps one short section per topic, each with links to Adyen's docs, and the
   capability table rendered from `PAYMENT_METHOD_CAPABILITIES`.
 - `/wiki/payments` follows one order through three chapters (front end, back end, after the

@@ -441,15 +441,14 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
       ref={scope}
     >
       <div className="wk-coach">
-        <div className="wk-pane-head">
-          <h2 id="wk-live-title" className="wk-pane-title">
-            Live demo
-          </h2>
-          <p className="wk-coach__count" role="status">
-            {doneCount} of {DEMO_STEPS.length}
-            <span className="sr-only"> steps done</span>
-          </p>
-        </div>
+        {/* The panes have no header row (owner, 2026-11-28: it said nothing the steps and the
+            form do not): their names and the count stay for screen readers. */}
+        <h2 id="wk-live-title" className="sr-only">
+          Live demo
+        </h2>
+        <p className="sr-only" role="status">
+          {doneCount} of {DEMO_STEPS.length} steps done
+        </p>
         <ol className="wk-coach__steps">
           {DEMO_STEPS.map((step, index) => {
             const done = progress.done[index];
@@ -484,10 +483,7 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
 
       <div className="checkout-card wk-live__checkout">
         <section className="checkout-pay" aria-busy={phase === "starting"}>
-          <div className="wk-pane-head">
-            <h2 className="wk-pane-title">Payment</h2>
-            <p className="wk-live__meta">{DEMO_AMOUNT_TEXT} · France · cards only</p>
-          </div>
+          <h2 className="sr-only">Payment</h2>
           {!clientKey ? (
             <div className="notice notice--warning" role="note">
               <div>
@@ -532,7 +528,9 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
               <ResultCard
                 outcome={outcome}
                 amountText={DEMO_AMOUNT_TEXT}
-                orderId={correlationId}
+                // No "Open in Back Office" here (owner, 2026-11-28): the Back Office is a row
+                // under the demo.
+                orderId={null}
                 onRestart={start}
                 onRetry={retry}
                 retryMode={retryMode()}
@@ -618,7 +616,6 @@ function RequestPreview(props: { request: DemoRequest }) {
       <figcaption>
         <span className="wk-src wk-src--back">{SIDE_LABEL.back}</span>
         <code className="wk-request__call">POST /sessions</code>
-        <span className="wk-request__note">Main fields</span>
       </figcaption>
       <pre>
         <code className="wk-request__body">

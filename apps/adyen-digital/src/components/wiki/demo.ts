@@ -264,6 +264,14 @@ export const GUIDE_NEXT: GuideLink[] = [
     href: "https://docs.adyen.com/development-resources/test-cards-and-credentials/test-card-numbers",
   },
   {
+    // Adyen's own extension (github.com/adyen-examples/adyen-testcards-extension); the owner asked
+    // for the Chrome Web Store page (2026-11-28).
+    id: "test-cards-extension",
+    title: "Chrome extension",
+    body: "Adyen Test Cards copies a test card, or fills Drop-in with it in one click.",
+    href: "https://chromewebstore.google.com/detail/adyen-test-cards/icllkfleeahmemjgoibajcmeoehkeoag",
+  },
+  {
     id: "back-office",
     title: "Back Office",
     body: "Capture, refund or cancel each order.",

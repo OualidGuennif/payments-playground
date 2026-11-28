@@ -11,7 +11,11 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   (Authorised, 3D Secure, Refused), and a coach ticks five steps as the real API call, Adyen Web
   callbacks and webhook arrive in the inspector, which runs across the page under the two panes.
   The panes open at the card form's height, so the page keeps its length when the session starts;
-  the button that starts it sits on top of its pane and the five steps fill theirs.
+  the button that starts it sits on top of its pane and the five steps fill theirs. The guide has
+  no page title, pane headers or Back Office button on its result; "Wiki" over the tabs is larger.
+  "Where to go next" adds Adyen's Test Cards extension on the Chrome Web Store. In the light
+  theme the steps and the request are white with green accents, navy in the dark one; each step's
+  side sits right after its name.
   Each step is a name, the side that runs it (Front-end or Back-end) and a sentence or two.
   Payment story follows one €42.00 order from the browser to your server, Adyen and your account,
   with an Immediate/Manual capture switch and the methods that capture at once by design, read

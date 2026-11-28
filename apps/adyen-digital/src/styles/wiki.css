@@ -60,9 +60,15 @@ body:has(.wk-page) {
   font-weight: 650;
 }
 
+/* The wiki's name over each of its pages, a size up from the shared eyebrow (owner, 2026-11-28).
+   On the guide it is the page's title: the tab already says Guide. */
+.wk-page .eyebrow {
+  font-size: 1rem;
+}
+
 /* ---------- The guide: a live Sessions demo ---------- */
 
-/* The coach beside the checkout, with one top, one bottom, one padding and one header row; the
+/* The coach beside the checkout, with one top, one bottom and one padding; the
    inspector runs across the page under both (owner, 2026-11-28: a third of the page each was
    too narrow on a 15-inch laptop). The first row opens at the height the card form needs, so
    starting the session does not push the page down. */
@@ -74,24 +80,9 @@ body:has(.wk-page) {
     "coach checkout"
     "inspector inspector";
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: minmax(790px, auto) 600px;
+  grid-template-rows: minmax(742px, auto) 600px;
   gap: 20px;
   margin-top: 32px;
-}
-
-/* The same row opens each pane: its name on the left, one short fact on the right. */
-.wk-pane-head {
-  display: flex;
-  min-height: 32px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.wk-pane-title {
-  margin: 0;
-  font-size: 1rem;
 }
 
 .wk-live > .checkout-card {
@@ -147,17 +138,26 @@ body:has(.wk-page) {
   border-color: var(--color-green);
 }
 
-.wk-live__meta {
-  margin: 0;
-  color: var(--color-ink-muted);
-  font-size: 0.75rem;
-}
-
 .wk-live .notice {
   margin-bottom: 16px;
 }
 
-/* The coach: Adyen navy in both themes, like the story's stage. */
+/* The coach and the request are Adyen navy in the dark theme, like the story's stage. By day they
+   read like the inspector, white with green accents (owner, 2026-11-28: the navy was hard on the
+   eyes in the light theme): their rules keep the stage tokens, mapped here to the page's own. */
+:root:not([data-theme="dark"]) .wk-live {
+  --color-stage: var(--color-surface);
+  --color-stage-well: var(--color-surface-strong);
+  --color-stage-line: var(--color-border);
+  --color-on-stage: var(--color-ink);
+  --color-on-stage-muted: var(--color-ink-muted);
+  --color-stage-green: var(--color-green-dark);
+  --color-stage-amber: var(--color-amber);
+  --color-stage-blue: var(--color-blue);
+  --color-stage-blue-soft: var(--color-blue-soft);
+  --wk-request-edge: var(--color-border);
+}
+
 .wk-coach {
   display: flex;
   flex-direction: column;
@@ -168,17 +168,6 @@ body:has(.wk-page) {
   background: var(--color-stage);
   box-shadow: var(--shadow-card);
   color: var(--color-on-stage);
-}
-
-.wk-coach .wk-pane-title {
-  color: var(--color-on-stage);
-}
-
-.wk-coach__count {
-  margin: 0;
-  color: var(--color-on-stage-muted);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
 }
 
 /* The five steps share the pane's height (owner, 2026-11-28: fill the block): the last one ends at
@@ -192,12 +181,13 @@ body:has(.wk-page) {
   list-style: none;
 }
 
-/* Number, name, side: three columns shared by the five steps. */
+/* Number, name, then the side right after the name (owner, 2026-11-28), on columns the five
+   steps share. */
 .wk-cstep {
   position: relative;
   display: grid;
   flex: 1 1 0;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
+  grid-template-columns: 28px auto 1fr;
   align-content: start;
   align-items: center;
   gap: 0 12px;
@@ -328,6 +318,10 @@ body:has(.wk-page) {
   white-space: nowrap;
 }
 
+.wk-cstep > .wk-src {
+  justify-self: start;
+}
+
 .wk-src--back {
   background: var(--color-stage-blue-soft);
   color: var(--color-stage-blue);
@@ -352,6 +346,8 @@ body:has(.wk-page) {
   flex-direction: column;
   margin: 0;
   overflow: hidden;
+  /* On the white card of the light theme the request needs an edge of its own. */
+  border: 1px solid var(--wk-request-edge, transparent);
   border-radius: var(--radius-m);
   background: var(--color-stage);
   color: var(--color-on-stage);
@@ -370,11 +366,6 @@ body:has(.wk-page) {
   color: var(--color-on-stage);
   font-family: var(--font-mono);
   font-weight: 700;
-}
-
-.wk-request__note {
-  margin-left: auto;
-  color: var(--color-on-stage-muted);
 }
 
 /* A long return URL wraps inside the pane; it never scrolls the pane sideways. */

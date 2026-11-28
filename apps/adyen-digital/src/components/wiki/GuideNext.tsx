@@ -1,7 +1,7 @@
 "use client";
 // Spec: knowledge/components/adyen-digital.md
-// Where the guide sends the reader once the demo has run (ADR-025): five places, each a name and
-// one line, on one grid. The rows rise as they scroll into view.
+// Where the guide sends the reader once the demo has run (ADR-025): each place a name and one
+// line, on one grid. The rows rise as they scroll into view.
 import { useRef } from "react";
 import { GUIDE_NEXT } from "./demo.ts";
 import { useReveal } from "./useReveal.ts";
@@ -26,7 +26,9 @@ export function GuideNext() {
                   {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
                 >
                   {item.title}
-                  {external ? <span className="sr-only"> (docs.adyen.com, new tab)</span> : null}
+                  {external ? (
+                    <span className="sr-only"> ({new URL(item.href).hostname}, new tab)</span>
+                  ) : null}
                 </a>
               </h3>
               <p className="wk-more__body">{item.body}</p>

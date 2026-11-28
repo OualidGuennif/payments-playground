@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assert, assertEquals } from "../../../../testing/assert.ts";
+import { assert, assertEquals, assertThrows } from "../../../../testing/assert.ts";
 import type { OrderAggregate, ProfileSecrets } from "@suite/platform/types.ts";
 import { buildPaymentRequest, buildSessionRequest } from "./requests.ts";
 
@@ -131,4 +131,30 @@ test("a payment outside an Adyen order asks for the order's amount", () => {
 
   assertEquals(request.amount, ORDER.amount);
   assertEquals("order" in request, false);
+});
+
+function sessionRequestWith(allowedPaymentMethods: unknown) {
+  return buildSessionRequest({
+    body: { countryCode: "FR", allowedPaymentMethods },
+    secrets: SECRETS,
+    order: ORDER,
+    origin: "http://localhost:8001",
+    expiresAt: "2026-11-16T01:00:00.000Z",
+  });
+}
+
+test("a session narrowed to payment method types sends exactly that list", () => {
+  const cards = ["cartebancaire", "visa", "mc", "amex", "discover", "diners", "cup"];
+  assertEquals(sessionRequestWith(cards).allowedPaymentMethods, cards);
+  assertEquals("allowedPaymentMethods" in sessionRequestWith(undefined), false);
+});
+
+test("a session refuses a list that is not payment method types, never opening every method", () => {
+  for (const bad of ["visa", [], ["visa", 7], ["visa mc"], [{ type: "visa" }], ["x".repeat(51)]]) {
+    assertThrows(
+      () => sessionRequestWith(bad),
+      Error,
+      "allowedPaymentMethods must be a list of payment method types.",
+    );
+  }
 });

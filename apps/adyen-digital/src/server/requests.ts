@@ -9,7 +9,7 @@ import {
 } from "@suite/platform/sessionContext.ts";
 import { weeklyShopperReference } from "@suite/platform/shopper.ts";
 import type { Amount, OrderAggregate, ProfileSecrets } from "@suite/platform/types.ts";
-import { conversionIdFrom, countryFrom } from "./input.ts";
+import { allowedMethodsFrom, conversionIdFrom, countryFrom } from "./input.ts";
 
 // What Adyen Web puts in state.data beside paymentMethod and /payments accepts
 // (checked against PaymentRequest in api-library 32). Dropping them lost the
@@ -111,6 +111,7 @@ export function buildSessionRequest(input: {
   origin: string;
   expiresAt: string;
 }): Record<string, unknown> {
+  const allowedPaymentMethods = allowedMethodsFrom(input.body.allowedPaymentMethods);
   return {
     ...requestBase({
       body: input.body,
@@ -124,9 +125,7 @@ export function buildSessionRequest(input: {
     ...(input.body.installments === true
       ? { installmentOptions: { card: { values: [2, 3, 4], preselectedValue: 2 } } }
       : {}),
-    ...(Array.isArray(input.body.allowedPaymentMethods)
-      ? { allowedPaymentMethods: input.body.allowedPaymentMethods }
-      : {}),
+    ...(allowedPaymentMethods ? { allowedPaymentMethods } : {}),
   };
 }
 

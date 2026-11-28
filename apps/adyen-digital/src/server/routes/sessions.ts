@@ -4,7 +4,7 @@
 import { requestOrigin } from "@suite/platform/security.ts";
 import { status } from "elysia";
 import { context, profileClient } from "../context.ts";
-import { object, amountFrom, resultField } from "../input.ts";
+import { allowedMethodsFrom, amountFrom, object, resultField } from "../input.ts";
 import { recordedCall, resolveAndStore } from "../orders.ts";
 import { SESSION_VALIDITY_MS, buildSessionRequest } from "../requests.ts";
 import { SESSION_REFUSAL_LIMIT, renewalDecision } from "../session-renewal.ts";
@@ -14,6 +14,8 @@ export const sessionsRoutes = new Elysia()
   .post("/api/digital/sessions", async ({ body: rawBody, request: http }) => {
     const body = object(rawBody);
     const amount = amountFrom(body.amount);
+    // Refused before the order exists: a bad list must not leave an order with no session.
+    allowedMethodsFrom(body.allowedPaymentMethods);
     const { client, secrets, id: profileId } = await profileClient(http);
     const expiresAt = new Date(Date.now() + SESSION_VALIDITY_MS).toISOString();
     const order = context.repository.createOrder({

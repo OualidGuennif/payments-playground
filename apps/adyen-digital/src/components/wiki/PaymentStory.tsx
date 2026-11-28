@@ -27,10 +27,11 @@ function playScene(root: HTMLElement, scene: string, from: string | null) {
   const entering = from
     ? inScene.filter((element) => !element.matches(`[data-on~="${from}"]`))
     : inScene;
-  const timeline = gsap.timeline({ defaults: { ease: "power2.out" } });
+  // Expo-out: a part arrives fast and settles slowly, the same feel as the guide's demo.
+  const timeline = gsap.timeline({ defaults: { ease: "expo.out" } });
 
   const rise = within(entering, ".wk-rise");
-  if (rise.length) timeline.fromTo(rise, { y: 12 }, { y: 0, duration: 0.55, stagger: 0.08 }, 0);
+  if (rise.length) timeline.fromTo(rise, { y: 18 }, { y: 0, duration: 0.8, stagger: 0.08 }, 0);
 
   const flows = entering.filter((element) => element.matches(".wk-flow"));
   flows.forEach((flow, index) => {
@@ -42,16 +43,16 @@ function playScene(root: HTMLElement, scene: string, from: string | null) {
       timeline.fromTo(
         arrow,
         { strokeDasharray: "1 1", strokeDashoffset: 1 },
-        { strokeDashoffset: 0, duration: 0.6, ease: "power1.inOut" },
+        { strokeDashoffset: 0, duration: 0.6, ease: "power2.inOut" },
         at,
       );
     }
     if (label)
-      timeline.fromTo(label, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.4 }, at + 0.2);
+      timeline.fromTo(label, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.6 }, at + 0.2);
     if (packet) {
       const dx = Number(packet.dataset.dx ?? 0);
       timeline
-        .fromTo(packet, { opacity: 1, x: 0 }, { x: dx, duration: 0.6, ease: "power1.inOut" }, at)
+        .fromTo(packet, { opacity: 1, x: 0 }, { x: dx, duration: 0.6, ease: "power2.inOut" }, at)
         .to(packet, { opacity: 0, duration: 0.2 }, at + 0.6);
     }
   });
@@ -61,7 +62,7 @@ function playScene(root: HTMLElement, scene: string, from: string | null) {
     timeline.fromTo(
       grow,
       { scaleX: 0 },
-      { scaleX: 1, transformOrigin: "0% 50%", duration: 0.8, ease: "power2.inOut", stagger: 0.6 },
+      { scaleX: 1, transformOrigin: "0% 50%", duration: 0.9, ease: "expo.inOut", stagger: 0.6 },
       0.2,
     );
   }
@@ -75,8 +76,8 @@ function playScene(root: HTMLElement, scene: string, from: string | null) {
         opacity: 1,
         scale: 1,
         transformOrigin: "50% 50%",
-        duration: 0.45,
-        ease: "back.out(2)",
+        duration: 0.6,
+        ease: "back.out(1.6)",
         stagger: 0.28,
       },
       flows.length ? 0.15 + Math.min(flows.length, 2) * 0.5 : grow.length ? 0.6 : 0.15,

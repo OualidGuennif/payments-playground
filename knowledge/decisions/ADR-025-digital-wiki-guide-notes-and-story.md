@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, gsap, ui]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T21:00:00Z
+  at: 2026-11-28T23:30:00Z
 sources:
   - id: wiki
     resource: ../../apps/adyen-digital/src/app/wiki
@@ -33,10 +33,12 @@ in [the UI policy](../policies/ui-ux.md), so no agent needs telling again.
 
 **Decision.**
 
-- `/wiki` is the guide: one annotated Sessions workbench and eight steps (pick a flow, set the
-  scenario, pay with a test card, read the Adyen Web callbacks, the API calls and the webhook, act
-  on the order in the Back Office, bring your own TEST account); the step in view lights its part
-  of the drawing.
+- `/wiki` is the guide: a live Sessions demo. The first version drew the workbench by hand; the
+  owner found it ugly and asked for a real session the reader starts and pays (2026-11-28), with
+  `allowedPaymentMethods` `cartebancaire, visa, mc, amex, discover, diners, cup`. A coach names
+  five steps (session, card, Pay, result, webhook) and ticks each when its real event arrives,
+  beside the workbench's own checkout card and inspector; five rows then send the reader to the
+  full workbench. Nothing starts on load: each start creates a TEST order.
 - `/wiki/technical` keeps one short section per topic, each with links to Adyen's docs, and the
   capability table rendered from `PAYMENT_METHOD_CAPABILITIES`.
 - `/wiki/payments` follows one order through three chapters (front end, back end, after the
@@ -48,10 +50,15 @@ in [the UI policy](../policies/ui-ux.md), so no agent needs telling again.
 - The digital app takes `gsap` 3.15.1 and `@gsap/react` 2.1.2, the versions the store already pins
   in the root `bun.lock` (ADR-019), so nothing new is downloaded.
 
-**Not chosen.** CSS scroll-driven animations alone: Baseline only since 2026-10-27 and the owner
+**Not chosen.** A drawing of the workbench: it showed an invented screen where the real one was
+a click away. Copying adyen.com's pages, which the owner named for their motion and scrolling:
+only the ideas are taken (expo-out entrances, a sticky heading beside rows that rise, generous
+type). CSS scroll-driven animations alone: Baseline only since 2026-10-27 and the owner
 asked for GSAP; they stay the choice for simple reveals. Copying Ai2's drawings or wording: the
 story is our own, about payments.
 
-**Consequences.** Every wiki page reads in full without JavaScript and under reduced motion. The
+**Consequences.** Every wiki page reads in full without JavaScript and under reduced motion; the
+demo itself needs scripts and says so, while its steps stay readable. `POST /api/digital/sessions`
+now refuses an `allowedPaymentMethods` that is not a short list of method types. The
 story's claims about capture come from the same table as the Back Office, so a capability change
 updates both. Links to the old anchors (`/wiki#lifecycle` and others) land on the guide's top.

@@ -5,8 +5,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
-- Digital wiki, rebuilt as three pages (ADR-025). The Guide walks through one Sessions payment in
-  eight steps beside a drawing of the workbench that lights what each step points at. Payment story
+- Digital wiki, rebuilt as three pages (ADR-025). The Guide is a live demo: you start a real TEST
+  session (France, €42.00, cards only), pay with Adyen's test card, and a coach ticks five steps
+  as the real API call, Adyen Web callbacks and webhook arrive in the inspector beside it. Payment story
   follows one €42.00 order from the browser to your server, Adyen and your account, with an
   Immediate/Manual capture switch and the methods that capture at once by design, read from the
   capability table. Technical notes keep a few plain lines per topic and link to Adyen's docs. UI

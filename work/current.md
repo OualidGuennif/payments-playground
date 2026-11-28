@@ -29,10 +29,10 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 
 - Owner decision: 2026-11-28: Sessions redirect through Adyen Web, Refused only; own TEST
   credentials sealed, HMAC required; the wiki as three pages ("Oui, vas-y").
-- State: on `develop` (reviews OK), checked locally on TEST; the wiki at 375, 1440 and 1710 px,
-  light and dark, motion seen only at the pane's 2 frames a second. A deploy drops prod's profile.
-- Next: the wiki's visual yes and whether to release; then on Render an own profile's payment and
-  webhook, and five `DECLINED` then Try again on one order (who: owner).
+- State: on `develop` (reviews OK), checked locally on TEST; the wiki's live demo paid and refused
+  at 1440 px, seen at 375 and 1710 px, motion only at the pane's 2 frames a second.
+- Next: the wiki's visual yes and whether to release (a deploy drops prod's profile); then on
+  Render the demo's webhook step, an own profile's payment, five `DECLINED` on one order (owner).
 - Blocker: none.
 - Evidence: ADR-022 to ADR-025; knowledge/current/digital-status.md; story.test.ts.
 

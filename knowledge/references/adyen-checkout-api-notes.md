@@ -6,7 +6,7 @@ tags: [reference, adyen, checkout-api]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T10:15:00Z
+  at: 2026-11-28T23:30:00Z
 sources:
   - id: api
     resource: ../../apps/adyen-digital/src/server/requests.ts
@@ -38,6 +38,7 @@ anything outside their schema. The field lists in `@adyen/api-library`'s typings
 | `channel: "Web"`                                                                                    | required    | required     | rejected        | `/payments` fails without it, MIT included                    |
 | `merchantRiskIndicator`                                                                             | rejected    | accepted     | rejected        |                                                               |
 | `deliveryAddress.firstName/lastName`                                                                | accepted    | accepted     | rejected        | Omitted across `adyen-digital` endpoints; still sent on `styling`'s `/sessions` |
+| `allowedPaymentMethods`                                                                             | accepted    | not sent     | not sent        | Sent on `adyen-digital` `/sessions` only when the caller narrows the checkout, after `allowedMethodsFrom` checked the list. Seen on TEST (2026-11-28): the seven card types answered 200 and Drop-in offered the card form alone |
 | `metadata`                                                                                          | accepted    | accepted     | accepted        | Sent on `adyen-digital` `/sessions`, Advanced `/payments` and `/api-only` (2 keys; max 20 pairs, 20-char keys, 80-char values) |
 | `shopperConversionId`                                                                               | rejected    | accepted     | rejected        | Also on `/paymentMethods`; repeat the same id on `/payments`  |
 | `shopperIP`                                                                                         | in typings  | accepted     | not in typings  | Sent on `/payments` only, from the connection, never the body |

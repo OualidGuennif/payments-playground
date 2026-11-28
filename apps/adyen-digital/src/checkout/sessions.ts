@@ -28,6 +28,8 @@ export async function createSession(input: {
   locale: string;
   installments: boolean;
   nativeThreeDS: boolean;
+  /** Narrows the checkout to these payment method types; left out, Adyen offers them all. */
+  allowedPaymentMethods?: readonly string[];
 }): Promise<NewSession> {
   return unwrap(
     await api(input.profileId).api.digital.sessions.post({
@@ -37,8 +39,13 @@ export async function createSession(input: {
       shopperLocale: input.locale,
       installments: input.installments,
       nativeThreeDS: input.nativeThreeDS,
+      ...allowedMethods(input.allowedPaymentMethods),
     }),
   ) as NewSession;
+}
+
+function allowedMethods(types?: readonly string[]): { allowedPaymentMethods?: string[] } {
+  return types ? { allowedPaymentMethods: [...types] } : {};
 }
 
 /**
@@ -54,6 +61,8 @@ export async function renewSession(
     locale: string;
     installments: boolean;
     nativeThreeDS: boolean;
+    /** The renewed session keeps the list the first one was made with. */
+    allowedPaymentMethods?: readonly string[];
   },
   onWait: (wait: RenewalWait) => void,
   stale: () => boolean,
@@ -68,6 +77,7 @@ export async function renewSession(
           shopperLocale: input.locale,
           installments: input.installments,
           nativeThreeDS: input.nativeThreeDS,
+          ...allowedMethods(input.allowedPaymentMethods),
         });
       try {
         return unwrap(result) as NewSession | RenewalWait;

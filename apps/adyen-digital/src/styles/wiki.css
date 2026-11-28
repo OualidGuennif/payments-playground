@@ -1,4 +1,4 @@
-/* ---------- Wiki (ADR-025): navigation, the guide and the technical notes ---------- */
+/* ---------- Wiki (ADR-025): navigation, the guide's live demo and the technical notes ---------- */
 
 /* Two columns on every wiki page: the wide column, like a checkout beside its inspector. */
 body:has(.wk-page) {
@@ -60,498 +60,556 @@ body:has(.wk-page) {
   font-weight: 650;
 }
 
-/* ---------- The guide ---------- */
+/* ---------- The guide: a live Sessions demo ---------- */
 
-.wk-tour {
+/* The coach, the workbench's checkout card and its inspector, side by side. */
+.wk-live {
   display: grid;
-  grid-template-areas: "steps stage";
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  gap: clamp(28px, 4vw, 64px);
+  grid-template-areas: "coach checkout inspector";
+  grid-template-columns: minmax(280px, 0.86fr) minmax(0, 1.14fr) minmax(340px, 1fr);
+  align-items: start;
+  gap: 18px;
   margin-top: 28px;
 }
 
-.wk-tour__stage {
-  position: sticky;
-  top: clamp(16px, calc(50vh - 260px), 120px);
-  display: grid;
-  grid-area: stage;
-  align-self: start;
-  justify-items: center;
-  gap: 10px;
+.wk-live > .checkout-card {
+  grid-area: checkout;
 }
 
-.wk-tour__steps {
-  grid-area: steps;
+.wk-live > .inspector-panel {
+  grid-area: inspector;
+  align-self: stretch;
+  min-height: 420px;
+  max-height: min(720px, calc(100vh - 32px));
+}
+
+/* The pane the current step is about wears a green edge. */
+.wk-live > .checkout-card,
+.wk-live > .inspector-panel {
+  transition:
+    border-color 0.5s ease,
+    box-shadow 0.5s ease;
+}
+
+.wk-live.is-live[data-focus="checkout"] > .checkout-card,
+.wk-live.is-live[data-focus="inspector"] > .inspector-panel {
+  border-color: var(--color-green);
+  box-shadow:
+    0 0 0 4px var(--color-green-soft),
+    var(--shadow-card);
+}
+
+.wk-live .checkout-pay {
+  padding: 24px 24px 28px;
+}
+
+.wk-live__meta {
   margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.wk-live .notice {
+  margin-bottom: 14px;
+}
+
+/* The coach: Adyen navy in both themes, like the story's stage. */
+.wk-coach {
+  position: sticky;
+  top: 16px;
+  grid-area: coach;
+  padding: 26px 24px 24px;
+  border-radius: 22px;
+  background: radial-gradient(130% 90% at 0% 0%, var(--color-stage-raised), var(--color-stage) 62%);
+  box-shadow: var(--shadow-card);
+  color: var(--color-on-stage);
+}
+
+.wk-coach__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--color-on-stage-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.wk-coach__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-stage-green);
+  box-shadow: 0 0 0 4px var(--color-stage-green-soft);
+}
+
+.wk-coach__title {
+  margin: 12px 0 14px;
+  color: var(--color-on-stage);
+  font-size: clamp(1.45rem, 2.1vw, 1.8rem);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.wk-coach__count {
+  margin: 0 0 8px;
+  color: var(--color-on-stage-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.wk-coach__bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--color-stage-well);
+}
+
+.wk-coach__bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-stage-green);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.wk-coach__bar span[data-done="1"] {
+  transform: scaleX(0.2);
+}
+
+.wk-coach__bar span[data-done="2"] {
+  transform: scaleX(0.4);
+}
+
+.wk-coach__bar span[data-done="3"] {
+  transform: scaleX(0.6);
+}
+
+.wk-coach__bar span[data-done="4"] {
+  transform: scaleX(0.8);
+}
+
+.wk-coach__bar span[data-done="5"] {
+  transform: scaleX(1);
+}
+
+.wk-coach__steps {
+  margin: 24px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.wk-step {
+.wk-cstep {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 0 14px;
+  padding-bottom: 18px;
+}
+
+.wk-cstep:last-child {
+  padding-bottom: 0;
+}
+
+/* The rail from one step to the next. */
+.wk-cstep:not(:last-child)::before {
+  position: absolute;
+  top: 36px;
+  bottom: 4px;
+  left: 15px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--color-stage-line);
+  content: "";
+  transition: background-color 0.5s ease;
+}
+
+.wk-cstep.is-done:not(:last-child)::before {
+  background: var(--color-stage-green);
+}
+
+.wk-cstep__node {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 2px solid var(--color-stage-line);
+  border-radius: 50%;
+  color: var(--color-on-stage-muted);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  transition:
+    border-color 0.3s ease,
+    background-color 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+.wk-cstep.is-current .wk-cstep__node {
+  border-color: var(--color-stage-green);
+  box-shadow: 0 0 0 5px var(--color-stage-green-soft);
+  color: var(--color-on-stage);
+}
+
+.wk-cstep.is-done .wk-cstep__node {
+  border-color: var(--color-stage-green);
+  background: var(--color-stage-green);
+  color: var(--color-stage);
+}
+
+.wk-check path {
+  fill: none;
+  stroke: currentColor;
+  stroke-dasharray: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.2;
+}
+
+.wk-cstep__title {
   display: flex;
-  min-height: 72vh;
-  flex-direction: column;
-  justify-content: center;
-  padding: 28px 0 28px 24px;
-  border-left: 2px solid var(--color-border);
-  scroll-margin-top: 15vh;
-  transition: border-color 0.2s ease;
+  min-height: 32px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+  color: var(--color-on-stage-muted);
+  font-size: 0.98rem;
+  letter-spacing: -0.01em;
 }
 
-.wk-step:first-child {
-  min-height: 60vh;
-  justify-content: flex-start;
-  padding-top: 12px;
+.wk-cstep.is-current .wk-cstep__title,
+.wk-cstep.is-done .wk-cstep__title {
+  color: var(--color-on-stage);
 }
 
-.wk-step.is-active {
-  border-left-color: var(--color-green);
+.wk-cstep__fact {
+  margin: 0 0 2px;
+  color: var(--color-stage-green);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.5;
 }
 
-.wk-step__num {
+.wk-cstep__body p {
+  margin: 8px 0 0;
+  color: var(--color-on-stage-muted);
+  font-size: 0.86rem;
+  line-height: 1.6;
+}
+
+.wk-cstep__body .wk-cstep__hint {
+  padding-left: 12px;
+  border-left: 2px solid var(--color-stage-green);
+  color: var(--color-on-stage);
+}
+
+.wk-cstep__tips {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--color-stage-green);
+  color: var(--color-on-stage);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  list-style: none;
+}
+
+/* Once the script runs, only the step to do shows its text; before, every step reads in full. */
+.wk-live.is-live .wk-cstep:not(.is-current) .wk-cstep__body {
+  display: none;
+}
+
+.wk-coach__after {
+  margin: 20px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-stage-line);
+  color: var(--color-on-stage);
+  font-size: 0.86rem;
+  line-height: 1.6;
+}
+
+/* Who speaks, in the inspector's colours. */
+.wk-src {
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.wk-src--api {
+  background: var(--color-stage-blue-soft);
+  color: var(--color-stage-blue);
+}
+
+.wk-src--sdk {
+  background: var(--color-stage-well);
+  color: var(--color-on-stage-muted);
+}
+
+.wk-src--webhook {
+  background: var(--color-stage-green-soft);
+  color: var(--color-stage-green);
+}
+
+/* Before the session: the request, and the one button that sends it. */
+.wk-launch {
+  display: grid;
+  gap: 14px;
+}
+
+.wk-request {
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--radius-m);
+  background: var(--color-stage);
+  color: var(--color-on-stage);
+}
+
+.wk-request figcaption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-stage-line);
+  font-size: 0.76rem;
+}
+
+.wk-request__call {
+  color: var(--color-on-stage);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.wk-request pre {
+  margin: 0;
+  padding: 14px 16px 16px;
+  overflow-x: auto;
+  color: var(--color-on-stage-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.7;
+}
+
+.wk-request__body {
+  font: inherit;
+}
+
+.wk-k {
+  color: var(--color-on-stage);
+}
+
+.wk-s {
+  color: var(--color-stage-green);
+}
+
+.wk-n {
+  color: var(--color-stage-amber);
+}
+
+.wk-launch__note,
+.wk-launch__fine {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+.wk-launch__fine {
+  font-size: 0.74rem;
+  text-align: center;
+}
+
+.wk-launch__start {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 12px;
+  font-size: 0.92rem;
+}
+
+/* Adyen's TEST card, beside the form it goes into. */
+.wk-testcard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 0 14px;
+  padding: 8px 10px 8px 12px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-s);
+  background: var(--color-surface-muted);
+}
+
+.wk-testcard__label {
+  margin-right: 2px;
+  color: var(--color-ink-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.wk-copy {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 99px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+  font-size: 0.76rem;
+}
+
+.wk-copy:hover {
+  border-color: var(--color-border-strong);
+}
+
+.wk-copy__state:not(:empty) {
+  color: var(--color-green-dark);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+/* ---------- The guide: where to go next ---------- */
+
+.wk-more {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: clamp(28px, 5vw, 80px);
+  margin-top: clamp(72px, 10vw, 128px);
+}
+
+.wk-more__intro {
+  position: sticky;
+  top: clamp(24px, 14vh, 128px);
+  align-self: start;
+}
+
+.wk-more__title {
+  margin: 10px 0 16px;
+  font-size: clamp(1.9rem, 3.6vw, 3rem);
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.wk-more__lede {
+  max-width: 36ch;
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.wk-more__list {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--color-border);
+  list-style: none;
+}
+
+.wk-more__row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 0 16px;
+  padding: 28px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.wk-more__num {
+  padding-top: 0.5em;
   color: var(--color-ink-subtle);
   font-family: var(--font-mono);
-  font-size: 0.74rem;
+  font-size: 0.76rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
 }
 
-.wk-step.is-active .wk-step__num {
-  color: var(--color-green-dark);
+.wk-more__name {
+  margin: 0 0 8px;
+  font-size: clamp(1.2rem, 2vw, 1.55rem);
+  letter-spacing: -0.025em;
+  transition: color 0.2s ease;
 }
 
-.wk-step h2 {
-  margin: 6px 0 10px;
-  font-size: clamp(1.25rem, 2vw, 1.6rem);
-  letter-spacing: -0.02em;
-}
-
-.wk-step p {
-  max-width: 52ch;
-  margin-bottom: 10px;
+.wk-more__body {
+  max-width: 58ch;
+  margin: 0;
   font-size: 0.95rem;
   line-height: 1.6;
 }
 
-.wk-step__link {
+.wk-more__go {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
-  align-self: flex-start;
-  gap: 0.35em;
+  gap: 0.4em;
+  margin-top: 6px;
   color: var(--color-green-dark);
   font-size: 0.9rem;
   font-weight: 700;
   text-decoration: none;
 }
 
-.wk-step__link:hover {
+/* The whole row is the link's target. */
+.wk-more__go::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.wk-more__go span {
+  transition: transform 0.5s cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+.wk-more__row:hover .wk-more__name {
+  color: var(--color-green-dark);
+}
+
+.wk-more__row:hover .wk-more__go {
   text-decoration: underline;
 }
 
-.wk-dots {
-  display: flex;
-}
-
-.wk-dots a {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  place-items: center;
-}
-
-.wk-dots a::before {
-  width: 8px;
-  height: 8px;
-  border-radius: 99px;
-  background: var(--color-border-strong);
-  content: "";
-  transition:
-    transform 0.2s ease,
-    background-color 0.2s ease;
-}
-
-.wk-dots a:hover::before {
-  background: var(--color-ink-subtle);
-}
-
-.wk-dots a[aria-current="step"]::before {
-  background: var(--color-green);
-  transform: scale(1.5);
-}
-
-/* The workbench drawing: sized from its own width (container units), so it is the same picture
-   at every size. Colours are the page tokens: it is a picture of this app, in this theme. */
-.wk-stage {
-  width: 100%;
-  container-type: inline-size;
-}
-
-.wk-mock {
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-l);
-  background: var(--color-surface-muted);
-  box-shadow: var(--shadow-raised);
-  color: var(--color-ink);
-  font-size: clamp(6px, 1.9cqi, 13px);
-  line-height: 1.35;
-}
-
-.wk-mock__chrome {
-  display: flex;
-  align-items: center;
-  gap: 0.45em;
-  padding: 0.7em 1em;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
-}
-
-.wk-mock__chrome span {
-  width: 0.75em;
-  height: 0.75em;
-  border-radius: 50%;
-  background: var(--color-border-strong);
-}
-
-.wk-mock__chrome em {
-  overflow: hidden;
-  flex: 1;
-  margin-left: 0.8em;
-  padding: 0.25em 0.9em;
-  border-radius: 99em;
-  background: var(--color-surface-strong);
-  color: var(--color-ink-muted);
-  font-size: 0.9em;
-  font-style: normal;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wk-mock__top {
-  display: flex;
-  align-items: center;
-  gap: 1.2em;
-  padding: 0.8em 1.2em;
-  color: var(--color-ink-muted);
-  font-size: 0.95em;
-}
-
-.wk-mock__top strong {
-  margin-right: auto;
-  color: var(--color-ink);
-}
-
-.wk-mock__gear {
-  padding: 0.2em 0.7em;
-  border: 1px solid var(--color-border);
-  border-radius: 99em;
-}
-
-.wk-mock__bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6em;
-  padding: 0 1.2em 0.9em;
-}
-
-.wk-mock__flow {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45em;
-  padding: 0.4em 0.9em;
-  border-radius: 99em;
-  background: var(--color-ink);
-  color: var(--color-on-ink);
-  font-weight: 750;
-}
-
-.wk-mock__flow i {
-  width: 0.7em;
-  height: 0.7em;
-  border-radius: 50%;
-  background: var(--color-green);
-}
-
-.wk-mock__chip,
-.wk-mock__pill {
-  padding: 0.4em 0.9em;
-  border: 1px solid var(--color-border);
-  border-radius: 99em;
-  background: var(--color-surface);
-  font-weight: 650;
-}
-
-.wk-mock__pill {
-  color: var(--color-ink-muted);
-}
-
-.wk-mock__chip + .wk-mock__pill {
-  margin-left: auto;
-}
-
-.wk-mock__pill.is-on {
-  border-color: var(--color-ink);
-  color: var(--color-ink);
-}
-
-.wk-mock__body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  gap: 0.9em;
-  padding: 0 1.2em 1.2em;
-}
-
-.wk-mock__checkout {
-  position: relative;
-  display: grid;
-  min-height: 19em;
-  padding: 1.1em;
-  border: 1px solid var(--color-border);
-  border-radius: 1em;
-  background: var(--color-surface);
-}
-
-.wk-mock__form {
-  display: grid;
-  align-content: start;
-  gap: 0.6em;
-}
-
-.wk-mock__field {
-  display: block;
-  padding: 0.65em 0.8em;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 0.55em;
-  color: var(--color-ink-muted);
-  font-family: var(--font-mono);
-  font-size: 0.92em;
-}
-
-.wk-mock__split {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.6em;
-}
-
-.wk-mock__pay,
-.wk-mock__open {
-  display: block;
-  padding: 0.75em;
-  border-radius: 0.6em;
-  background: var(--color-ink);
-  color: var(--color-on-ink);
-  font-weight: 750;
-  text-align: center;
-}
-
-.wk-mock__result {
-  position: absolute;
-  display: grid;
-  inset: 0;
-  place-content: center;
-  justify-items: center;
-  gap: 0.4em;
-  border-radius: 1em;
-  background: var(--color-surface);
-  opacity: 0;
-  text-align: center;
-  transition: opacity 0.3s ease;
-}
-
-.wk-mock[data-active="result"] .wk-mock__result {
-  opacity: 1;
-}
-
-.wk-mock__result > span:not([class]) {
-  color: var(--color-ink-muted);
-  font-size: 0.9em;
-}
-
-.wk-mock__tick {
-  display: grid;
-  width: 2.4em;
-  height: 2.4em;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--color-green-soft);
-  color: var(--color-green-dark);
-  font-size: 1.2em;
-  font-weight: 800;
-}
-
-.wk-mock__open {
-  margin-top: 0.4em;
-  padding: 0.5em 1em;
-}
-
-.wk-mock__inspector {
-  display: grid;
-  align-content: start;
-  gap: 0.5em;
-  padding: 1em;
-  border: 1px solid var(--color-border);
-  border-radius: 1em;
-  background: var(--color-surface);
-}
-
-.wk-mock__ihead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.wk-mock__live {
-  padding: 0.1em 0.6em;
-  border-radius: 99em;
-  background: var(--color-green-soft);
-  color: var(--color-green-dark);
-  font-size: 0.85em;
-  font-weight: 750;
-}
-
-.wk-mock__progress {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.3em;
-  color: var(--color-ink-muted);
-  font-size: 0.78em;
-}
-
-.wk-mock__progress span {
-  padding-top: 0.45em;
-  border-top: 0.25em solid var(--color-green);
-}
-
-.wk-mock__filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3em;
-  padding: 0.25em;
-  border-radius: 0.6em;
-  background: var(--color-surface-muted);
-  font-size: 0.85em;
-}
-
-.wk-mock__filters span {
-  padding: 0.25em 0.6em;
-  border-radius: 0.45em;
-  color: var(--color-ink-muted);
-  font-weight: 650;
-}
-
-.wk-mock__filters .is-on {
-  background: var(--color-surface);
-  color: var(--color-ink);
-  box-shadow: var(--shadow-card);
-}
-
-.wk-row {
-  display: grid;
-  grid-template-columns: 0.6em minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.6em;
-  padding: 0.45em 0.6em;
-  border-radius: 0.5em;
-  background: var(--color-surface-muted);
-  transition: background-color 0.25s ease;
-}
-
-.wk-row i {
-  width: 0.6em;
-  height: 0.6em;
-  border-radius: 50%;
-  background: var(--color-ink-subtle);
-}
-
-.wk-row[data-kind="api"] i {
-  background: var(--color-blue);
-}
-
-.wk-row[data-kind="webhook"] i {
-  background: var(--color-green);
-}
-
-.wk-row code {
-  overflow: hidden;
-  font-family: var(--font-mono);
-  font-size: 0.92em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wk-row small {
-  color: var(--color-ink-muted);
-  font-size: 0.82em;
-}
-
-.wk-mock__curl {
-  justify-self: end;
-  padding: 0.3em 0.8em;
-  border: 1px solid var(--color-border);
-  border-radius: 0.5em;
-  color: var(--color-ink-muted);
-  font-size: 0.85em;
-}
-
-/* The lit region: a green ring, nothing else moves. */
-.wk-mock [data-region] {
-  transition:
-    outline-color 0.25s ease,
-    box-shadow 0.25s ease;
-  outline: 0.2em solid transparent;
-  outline-offset: 0.22em;
-}
-
-.wk-mock[data-active="flow"] [data-region~="flow"],
-.wk-mock[data-active="scenario"] [data-region~="scenario"],
-.wk-mock[data-active="pay"] [data-region~="pay"],
-.wk-mock[data-active="sdk"] [data-region~="sdk"],
-.wk-mock[data-active="api"] [data-region~="api"],
-.wk-mock[data-active="webhook"] [data-region~="webhook"],
-.wk-mock[data-active="result"] [data-region~="result"],
-.wk-mock[data-active="settings"] [data-region~="settings"] {
-  position: relative;
-  z-index: 1;
-  outline-color: var(--color-green);
-  box-shadow: 0 0 0 0.75em var(--color-green-soft);
-}
-
-.wk-mock[data-active="sdk"] .wk-row[data-kind="sdk"],
-.wk-mock[data-active="api"] .wk-row[data-kind="api"],
-.wk-mock[data-active="webhook"] .wk-row[data-kind="webhook"] {
-  background: var(--color-green-soft);
-}
-
-/* A narrow drawing shows one panel: the inspector for its three steps, the checkout otherwise. */
-@container (max-width: 520px) {
-  .wk-mock {
-    font-size: 2.55cqi;
+@media (prefers-reduced-motion: no-preference) {
+  .wk-coach__bar span {
+    transition: transform 0.9s cubic-bezier(0.19, 1, 0.22, 1);
   }
 
-  .wk-mock__chrome {
-    display: none;
+  .wk-more__row:hover .wk-more__go span {
+    transform: translateX(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wk-live > .checkout-card,
+  .wk-live > .inspector-panel,
+  .wk-cstep::before,
+  .wk-cstep__node {
+    transition: none;
+  }
+}
+
+/* Two columns: the coach keeps its place while the checkout and the inspector stack. */
+@media (max-width: 1180px) {
+  .wk-live {
+    grid-template-areas:
+      "coach checkout"
+      "coach inspector";
+    grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.2fr);
   }
 
-  .wk-mock__body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .wk-mock__checkout {
-    min-height: 15em;
-  }
-
-  .wk-mock__inspector,
-  .wk-mock:is([data-active="sdk"], [data-active="api"], [data-active="webhook"])
-    .wk-mock__checkout {
-    display: none;
-  }
-
-  .wk-mock:is([data-active="sdk"], [data-active="api"], [data-active="webhook"])
-    .wk-mock__inspector {
-    display: grid;
+  .wk-live > .inspector-panel {
+    position: static;
   }
 }
 
@@ -750,35 +808,33 @@ body:has(.wk-page) {
 }
 
 @media (max-width: 899px) {
-  .wk-tour {
+  .wk-live {
     grid-template-areas:
-      "stage"
-      "steps";
+      "coach"
+      "checkout"
+      "inspector";
     grid-template-columns: minmax(0, 1fr);
-    gap: 0;
   }
 
-  .wk-tour__stage {
-    z-index: 2;
-    top: 0;
-    padding: 8px 0 14px;
-    background: linear-gradient(var(--color-surface-muted) 82%, transparent);
+  .wk-coach {
+    position: static;
+    padding: 22px 18px 20px;
   }
 
-  .wk-dots {
-    display: none;
+  .wk-live .checkout-pay {
+    padding: 20px 16px 24px;
+  }
+
+  .wk-more {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wk-more__intro {
+    position: static;
   }
 
   .wk-nav a {
     padding: 0 13px;
-  }
-
-  .wk-step,
-  .wk-step:first-child {
-    min-height: 62vh;
-    justify-content: flex-start;
-    padding: 24px 0 24px 16px;
-    scroll-margin-top: 48vh;
   }
 
   .wk-notes {
@@ -851,5 +907,16 @@ body:has(.wk-page) {
     color: var(--color-ink-muted);
     content: attr(data-label);
     text-align: left;
+  }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .wk-testcard__label {
+    flex-basis: 100%;
+  }
+
+  .wk-copy {
+    min-height: 44px;
+    border-radius: 12px;
   }
 }

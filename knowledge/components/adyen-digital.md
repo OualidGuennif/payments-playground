@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-28T22:00:00Z
+  at: 2026-11-28T23:30:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -109,6 +109,10 @@ Shapes the routes rely on:
 - `order` is Adyen's `{orderData, pspReference}` pair; only those two fields are trusted, and a
   payment into it may not exceed the order (400 "A partial payment cannot exceed its order."). After
   a partial payment, `/payment-methods` takes it too.
+- `allowedPaymentMethods`, when sent, is a list of 1 to 40 payment method types (letters, digits
+  and `_`, 50 characters at most): `/sessions` sends exactly that list. Anything else is refused
+  before the order is created (`allowedMethodsFrom`), never dropped, since a dropped list would
+  open the checkout to every method. The wiki's demo sends the seven card brands.
 - `nativeThreeDS` is on unless it is exactly `false`; then both `/sessions` and `/payments` send
   `nativeThreeDS: "disabled"` and the scenario chip reads "3DS redirect" (owner, 2026-10-15).
 - `POST /payments` forwards only an allowlist of `state.data` beside the payment method: `riskData`,
@@ -126,7 +130,7 @@ Shapes the routes rely on:
 - An action's `amount` is an integer from 1 to what the permission allows, and the full amount when
   the method does not support partials.
 
-**Browser callbacks.** The workbench sends Adyen Web callbacks to `POST /api/callbacks` under the
+**Browser callbacks.** The workbench, and the wiki's demo for its Sessions run, send Adyen Web callbacks to `POST /api/callbacks` under the
 current run's correlation id: `onChange`, `onSubmit`, `beforeSubmit`, `onAdditionalDetails`,
 `onActionHandled` (Sessions and Advanced, shown only), `onPaymentCompleted`, `onPaymentFailed`,
 `onOrderUpdated`, `onError`, `onBinLookup`, `onBinValue`, `onBrand`; Advanced also reports `onBalanceCheck`, `onOrderRequest`, `onOrderCancel` and
@@ -159,7 +163,7 @@ browser's same-host `Origin`
 | `/sessions`, `/advanced`, `/api-only`, `/mit`, `/pay-by-link` | `src/app/[flow]/page.tsx` answers the bootstrap in-process; `FlowWorkbench` renders in the browser only, its first market coming from the browser                                                               |
 | `/back-office`                                                | orders in plain words, search and filters, detail with capture/cancel/refund and the reason an action is refused                                                                                                 |
 | `/settings`                                                   | the Connection card (profile, merchant account, client key, webhook HMAC key set or not, webhook URL to copy, a note recommending OAuth 2.0 for webhooks in production), then Standard and this browser's own profiles, and a full-width "Add your own TEST credentials" button that opens the form: alias (a pseudonym), merchant account, API key, client key, HMAC key (all required), each with where to find it, under a note on how they are sealed whose last paragraph (browser-only, lost with its cookies, post-quantum key exchange) is in bold |
-| `/wiki`                                                       | the guide ([ADR-025](../decisions/ADR-025-digital-wiki-guide-notes-and-story.md)): eight steps through one Sessions payment (`components/wiki/guide.ts`) beside a sticky, `aria-hidden` drawing of the workbench whose part for the step in view gets a green ring; on a narrow drawing only the checkout or the inspector shows |
+| `/wiki`                                                       | the guide ([ADR-025](../decisions/ADR-025-digital-wiki-guide-notes-and-story.md)): a live Sessions demo the reader starts (`components/wiki/LiveDemo.tsx`, `demo.ts`). "Start a TEST session" creates one order and a session for France, €42.00, Drop-in, `allowedPaymentMethods` `cartebancaire, visa, mc, amex, discover, diners, cup`; nothing starts on load, and Adyen Web is imported only then (`demoCheckout.ts`). Three panes: a navy coach of five steps (session, card, Pay, result, webhook), each ticked by its real event with what Adyen answered (`demoProgress`); the workbench's checkout card, with the request shown before it is sent, Adyen's TEST card to copy, Drop-in without stored cards, then the workbench's `ResultCard` (same Try again and renewal as the workbench); and the workbench's `FlowInspector`, which cannot be closed here. The pane the current step is about has a green edge. When the webhook URL is local the webhook step says Adyen cannot reach it. Under it, five rows send the reader to Home, Sessions, Adyen's test cards, the Back Office and Settings. The page answers the bootstrap in-process and passes only the profile, the client key and the webhook URL to the browser. Without scripts every step's text shows and the demo says it needs JavaScript |
 | `/wiki/payments`                                              | "How a payment travels": twelve steps in three chapters (front end, back end, after the payment) beside a sticky SVG on an Adyen navy stage (`components/wiki/story.ts`, `StoryStage.tsx`); an Immediate/Manual switch and a "Capture €42.00" shortcut in the capture step; the methods without separate capture and those this account captures at once are read from `PAYMENT_METHOD_CAPABILITIES` on the server; each step's "In the drawing" text is for screen readers, and shows on screen when scripts are off |
 | `/wiki/technical`                                             | short notes (flows, callbacks, webhooks, lifecycle, partial, pbl, mit, pci, troubleshooting, each an anchor) with links to docs.adyen.com, and the capability table from `PAYMENT_METHOD_CAPABILITIES` |
 | `/result`                                                     | `RedirectReturn`: with a `redirectResult` and a `sessionId` (Sessions) it creates AdyenCheckout from that session id and calls `submitDetails`, showing `onPaymentCompleted`/`onPaymentFailed` while the order waits for its webhook ([ADR-023](../decisions/ADR-023-sessions-redirect-completed-by-adyen-web.md)); a reload shows that answer again from the tab's `sessionStorage` until a newer settled attempt is stored; with a `redirectResult` alone (Advanced) the server submits it to `/payments/details` and settles the order; without one it polls the order (10 times, 3 s apart); `redirectResult` and `sessionId` are removed from the URL |
@@ -210,7 +214,7 @@ shopper pays only what is left. The entry is dropped once the payment completes,
 closes or expires, nothing is left part paid when the page is left, the settings change, "New
 payment" is chosen, or the restore fails (a new session then starts). The inspector
 is open from the start (owner, 2026-10-10), polls the timeline every 2.5 s ("Live") and follows new
-events unless the reader scrolled up.
+events until the reader scrolls up; a burst of events that makes the list taller does not stop it.
 
 `BackOffice` shows metrics (Authorised, Captured, Refused, Not paid), search by reference or PSP
 reference, state filters, orders nobody tried to pay hidden by default, 12 per page with "Show
@@ -222,10 +226,14 @@ outcome, PSP reference and Idempotency-Key. `ProfileManager` is the Connection c
 select and delete this browser's TEST profiles; saving one makes it the profile in use, and the
 choice follows the browser across pages until Standard is chosen again. `RedirectReturn` is the `/result` client component.
 
-The wiki's motion is GSAP (`components/wiki/gsap.ts`, `useActiveStep.ts`: one ScrollTrigger per
-step, the reading line at 52 % of the window, 78 % under 900 px). CSS alone shows the right part of
-each drawing, so with reduced motion or before hydration nothing is hidden; GSAP only adds
-entrances (rise, pop, grow, an arrow drawn while a packet travels it) and the story's Replay button.
+The wiki's motion is GSAP (`components/wiki/gsap.ts`). The story uses `useActiveStep.ts` (one
+ScrollTrigger per step, the reading line at 52 % of the window, 78 % under 900 px): CSS alone
+shows the right part of the drawing, and GSAP adds entrances (rise, pop, grow, an arrow drawn
+while a packet travels it) and the Replay button. The guide's demo loads still and moves only
+after something the reader did: a ticked step pops and draws its check, the next step's text and
+the form or the result card rise in. `useReveal.ts` hides, then raises on scroll, only the rows
+still below the window when the script runs, and measures again when the page's height changes.
+Entrances ease with expo-out. With reduced motion or before hydration nothing is hidden.
 
 **JSON responses.**
 

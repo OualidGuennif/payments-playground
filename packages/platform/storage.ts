@@ -605,11 +605,18 @@ export class Repository {
       .map((row) => ({ id: row.id, item: parseJson(row.item) }));
   }
 
-  /** True only for the request that took the waiting item, so it is applied once. */
-  claimAwaitingWebhook(id: string): boolean {
-    return (
-      this.database.prepare("DELETE FROM webhooks_awaiting_key WHERE id = ?").run(id).changes === 1
-    );
+  /**
+   * Takes a waiting item and runs `apply` in the same transaction: true only for the request
+   * that took it, so it is applied once, and a throw in `apply` puts it back to wait.
+   */
+  settleAwaitingWebhook(id: string, apply: () => void): boolean {
+    return this.database.transaction(() => {
+      const taken =
+        this.database.prepare("DELETE FROM webhooks_awaiting_key WHERE id = ?").run(id).changes ===
+        1;
+      if (taken) apply();
+      return taken;
+    })();
   }
 
   forgetAwaitingWebhooks(profileId: string): void {

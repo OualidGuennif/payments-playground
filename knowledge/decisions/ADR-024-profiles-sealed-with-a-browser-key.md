@@ -6,7 +6,7 @@ tags: [decision, security, profiles, webhooks, encryption]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T16:00:00Z
+  at: 2026-11-28T19:00:00Z
 sources:
   - id: profiles
     resource: ../../packages/platform/profiles.ts
@@ -72,4 +72,8 @@ the merchant adds it again. The browser key reaches the server inside that brows
 someone running code on the live server while the merchant uses the playground could read the
 keys in use; what is stored stays sealed. A stored profile's webhooks change nothing until its
 browser asks for the order, its list or its webhooks again, which `/result` and the Back Office do
-by polling. The Back Office still lists every order, whoever made it.
+by polling. The Back Office still lists every order, whoever made it. Anyone can name such an
+order in forged webhooks: they fill the profile's 200 waiting slots, and until its browser settles
+them its genuine webhooks are refused (401, Adyen retries); like the 70 orders kept, accepted
+without accounts. An order whose profile is gone (deleted, or removed at this upgrade) keeps its
+last state, since its webhooks no longer verify; adding the profile again gives a new id.

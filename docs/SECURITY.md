@@ -145,6 +145,13 @@ Stated plainly, so you can decide whether it matters for your fork:
   UI needs a different design.
 - **There is no authentication model beyond optional Basic Auth.** Anyone who can reach the URL can
   use the playground with its default profile, and the Back Office lists every order.
+- **Anyone can crowd the shared store.** New orders push older ones out of the 70 kept per
+  playground. Forged webhooks naming an order made under a stored profile fill that profile's 200
+  waiting slots; until its browser comes back and settles them (the forged ones are recorded as
+  invalid), its genuine webhooks are refused and Adyen retries them.
+- **Orders made under a profile that is gone keep their last state.** Once a profile is deleted, or
+  was removed at the upgrade to ADR-024, its webhooks cannot be verified and are recorded as
+  invalid; adding it again creates a new profile, not the old one.
 
 None of this is a reason to point it at LIVE credentials, including if you find a way around a
 control listed above.

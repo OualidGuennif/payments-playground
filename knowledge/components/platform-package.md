@@ -7,7 +7,7 @@ scope: component-platform
 tags: [component, platform, server]
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T16:00:00Z
+  at: 2026-11-28T19:00:00Z
 sources:
   - resource: ../../packages/platform
     title: "The package, its tests next to each module, and its migrations"
@@ -104,7 +104,7 @@ answer.
 | `base-api.ts`                                     | `createPlatformContext(appId)`; `selectedSecrets(context, request)` reads the non-secret `X-Profile-Id` header and opens that profile with the request's browser key, falling back to `default`, and returns `{ id, secrets }`; `cookiesOf(request)`.                                                                                                                                                                                                                                                          |
 | `config.ts`                                       | `loadServerConfig(appId)`; `unquoteEnvValue(value)`. Required fields: `apiKey`, `merchantAccount`, `clientKey`. A client key must start with `test_`.                                                                                                                                                                                                                                            |
 | `profiles.ts`                                     | `ProfileStore.save(label, secrets)` returns `{ profile, key }`; `listFor(keys)`, `getSecrets(id, keys)`, `getPublic(id, keys)`, `exists(id)`, `delete(id, keys)`, where `keys` maps a profile id to the browser key a request carried. A label is trimmed to 2–80 characters; a profile needs `apiKey`, `merchantAccount`, a `test_` `clientKey` and a hexadecimal `hmacKey`, and only those four are sealed. `PROFILE_KEY_MAX_AGE_SECONDS` is 400 days.                                                                  |
-| `storage.ts`, `migrations.ts`, `migrations/`      | `Repository(path)` (`":memory:"` allowed) and its methods: order, session, attempt, payment part, API call, callback, webhook, action, audit and timeline writers, plus the matching readers. For a session renewal: `latestSession(orderId)`, `claimSession(id, from, to)` (true only for the request that moved it), `sessionRefusals(adyenSessionId)` (HMAC-valid refused AUTHORISATION webhooks naming it in `additionalData.checkoutSessionId`, once per PSP reference) and `orderMetadata(id)`. For a stored profile's webhooks: `awaitProfileKey(input)` (false at 200 waiting), `awaitingWebhooks(profileId)`, `claimAwaitingWebhook(id)` (true once) and `forgetAwaitingWebhooks(profileId)`. |
+| `storage.ts`, `migrations.ts`, `migrations/`      | `Repository(path)` (`":memory:"` allowed) and its methods: order, session, attempt, payment part, API call, callback, webhook, action, audit and timeline writers, plus the matching readers. For a session renewal: `latestSession(orderId)`, `claimSession(id, from, to)` (true only for the request that moved it), `sessionRefusals(adyenSessionId)` (HMAC-valid refused AUTHORISATION webhooks naming it in `additionalData.checkoutSessionId`, once per PSP reference) and `orderMetadata(id)`. For a stored profile's webhooks: `awaitProfileKey(input)` (false at 200 waiting), `awaitingWebhooks(profileId)`, `settleAwaitingWebhook(id, apply)` (takes the item and applies it in one transaction: true once; a throw puts it back) and `forgetAwaitingWebhooks(profileId)`. |
 | `security.ts`                                     | `ensureSession(request, jar, signingSecret)`; `ensureCsrfToken(request, jar)` (also used by each app's proxy on page responses). Request cookies `adyen_session`, `adyen_csrf`, `adyen_profile_<appId>`, `adyen_key_<appId>_<profileId>` (`readProfileKeys(jar, appId)` reads ten at most, `MAX_PROFILES_PER_BROWSER`; `writeProfileKey`, `forgetProfileKey`); headers `X-CSRF-Token`, `Origin`, `CF-Connecting-IP`, `X-Forwarded-For`, `Authorization`. `clientAddress(request, remoteAddress?)`, also `shopperIp`; `rateLimiter(maxRequests = 120, windowMs = 60_000)`, keyed by it; `basicAuthChallenge(request)` reads `PLAYGROUND_BASIC_AUTH_USER` and `PLAYGROUND_BASIC_AUTH_PASSWORD`.                                                                                                             |
 | `hmac.ts`                                         | `standardWebhookSigningString(item)`, `calculateStandardHmac(item, keyHex)`, `verifyStandardHmac(item, keyHex?)`, `verifyHeaderHmac(rawBody, signature, keyHex?)`. Keys are hex; signatures are Base64.                                                                                                                                                                                                                                                                                                          |
 | `sanitize.ts`                                     | `sanitize(value)`, `mask(value)`, `rejectRawCardData(value)`.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -268,10 +268,10 @@ every Sessions and Advanced call; stored cards therefore stay visible for a week
     and the server key alone nor with the browser key and another server key; it needs the four
     values; only its browser deletes it; profiles sealed under the server key alone are dropped —
     `packages/platform/profiles.test.ts` the five tests. Only that browser lists, chooses and
-    deletes it, and a waiting webhook is kept once, claimed once and goes with its order —
-    `packages/platform/apps.integration.test.ts` "an alias is listed, chosen and deleted only by
-    the browser holding its key", `packages/platform/storage.test.ts` "an alias's waiting webhook
-    is kept once, claimed once and goes with its order".
+    deletes it, and a waiting webhook is kept once, applied once, kept on a failed apply and goes
+    with its order — `packages/platform/apps.integration.test.ts` "an alias is listed, chosen and
+    deleted only by the browser holding its key", `packages/platform/storage.test.ts` "an alias's
+    waiting webhook is kept once, applied once, kept on a failed apply and goes with its order".
 
 ## Determinism
 

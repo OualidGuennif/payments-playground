@@ -25,15 +25,16 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.16.0 deploy row); GitHub release v0.16.0.
 
-## Digital: Sessions renewal by the server, redirect by Adyen Web (ADR-022, ADR-023) — WAITING-OWNER
+## Digital on develop, not released: ADR-023 redirect, ADR-024 sealed profiles — WAITING-OWNER
 
-- Owner decision: 2026-11-27 "Oui, vas-y" (renewal on webhooks); 2026-11-28: one result button,
-  count only Refused, a Sessions redirect through Adyen Web `submitDetails` ("respect la doc").
-- State: ADR-022 live in v0.15.0; ADR-023 and the one button on `develop`, checked locally on TEST.
-- Next: on Render, five `DECLINED` in one session, then Try again: confirm each refused
-  AUTHORISATION carries `checkoutSessionId` and the new session opens on the same order (who: owner).
+- Owner decision: 2026-11-28: a Sessions redirect through Adyen Web, one result button, Refused
+  only; then "fait le taff": own TEST credentials sealed beyond a server intruder, HMAC required.
+- State: on `develop`, checked locally on TEST (ADR-023 pushed; ADR-024 committed, in review);
+  ADR-022 live in v0.15.0. A deploy drops the one profile stored in prod (owner told).
+- Next: say whether to release; then on Render a payment under an own profile and its webhook,
+  and five `DECLINED` then Try again on one order (who: owner).
 - Blocker: none.
-- Evidence: ADR-022; knowledge/current/digital-status.md (v0.15.0 deploy row); release v0.15.0.
+- Evidence: ADR-022, ADR-023, ADR-024; knowledge/current/digital-status.md.
 
 ## v0.14.0: Personal Shopper tone, chat Add to bag, page transitions — WAITING-OWNER
 

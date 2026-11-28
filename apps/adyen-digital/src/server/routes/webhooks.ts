@@ -38,7 +38,11 @@ export const webhookRoutes = new Elysia()
             appId: "digital",
             profileId,
             orderId: order.id,
-            dedupeKey: webhookDedupeKey(item, webhookEventType(item, payload)),
+            // The signature is part of the key, so a forged copy arriving first cannot keep
+            // the genuine item out.
+            dedupeKey: `${webhookDedupeKey(item, webhookEventType(item, payload))}:${
+              item.additionalData?.hmacSignature ?? ""
+            }`,
             item,
           })
         ) {

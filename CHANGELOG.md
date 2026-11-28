@@ -12,7 +12,7 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   alias (a pseudonym), a merchant account, an API key, a TEST client key and the webhook HMAC key;
   its webhooks are verified and applied when its browser next opens the order. Settings recommends
   OAuth 2.0 for webhooks in production. Profiles saved before are removed at the next start: add
-  them again.
+  them again; orders made under them keep their last state.
 - Digital `/result`: a Sessions redirect (iDEAL, Klarna, a 3DS redirect) is completed by Adyen Web,
   as Adyen's Sessions guide says: `AdyenCheckout` from the return's `sessionId`, then
   `submitDetails` with the `redirectResult`; the server no longer calls `/payments/details` for it

@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assertEquals, assertExists } from "../../testing/assert.ts";
+import { assertEquals, assertExists, assertThrows } from "../../testing/assert.ts";
 import { Repository } from "./storage.ts";
 
 test("webhooks and lifecycle actions are deduplicated idempotently", () => {
@@ -246,7 +246,7 @@ test("a session is claimed for renewal once, and the newest session is the one i
   }
 });
 
-test("an alias's waiting webhook is kept once, claimed once and goes with its order", () => {
+test("an alias's waiting webhook is kept once, applied once, kept on a failed apply and goes with its order", () => {
   const repository = new Repository(":memory:");
   try {
     const order = repository.createOrder({
@@ -266,8 +266,22 @@ test("an alias's waiting webhook is kept once, claimed once and goes with its or
     const [first, ...rest] = repository.awaitingWebhooks("profile-1");
     assertEquals(rest.length, 0);
     assertEquals(first.item, waiting.item);
-    assertEquals(repository.claimAwaitingWebhook(first.id), true);
-    assertEquals(repository.claimAwaitingWebhook(first.id), false);
+    assertThrows(() =>
+      repository.settleAwaitingWebhook(first.id, () => {
+        throw new Error("apply failed");
+      }),
+    );
+    assertEquals(repository.awaitingWebhooks("profile-1").length, 1);
+    let applied = 0;
+    assertEquals(
+      repository.settleAwaitingWebhook(first.id, () => applied++),
+      true,
+    );
+    assertEquals(
+      repository.settleAwaitingWebhook(first.id, () => applied++),
+      false,
+    );
+    assertEquals(applied, 1);
 
     repository.awaitProfileKey({ ...waiting, dedupeKey: "PSP-2::AUTHORISATION:true" });
     repository.database.prepare("DELETE FROM orders WHERE id = ?").run(order.id);

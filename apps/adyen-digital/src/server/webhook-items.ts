@@ -138,8 +138,20 @@ export async function settleAwaitingWebhooks(request: Request): Promise<void> {
     if (!secrets?.hmacKey) continue;
     for (const { id, item } of waiting) {
       const valid = await verifyStandardHmac(item as StandardWebhookItem, secrets.hmacKey);
-      if (context.repository.claimAwaitingWebhook(id)) {
-        applyWebhookItem(item as StandardWebhookItem, valid);
+      try {
+        context.repository.settleAwaitingWebhook(id, () =>
+          applyWebhookItem(item as StandardWebhookItem, valid),
+        );
+      } catch (error) {
+        // Adyen was already answered 202, so the item stays waiting for the next request
+        // instead of failing the one the browser made.
+        context.repository.audit({
+          appId: "digital",
+          correlationId: id,
+          action: "webhook.settle",
+          outcome: "error",
+          payload: { message: error instanceof Error ? error.message : String(error) },
+        });
       }
     }
   }

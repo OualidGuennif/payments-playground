@@ -29,8 +29,8 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 
 - Owner decision: 2026-11-28: a Sessions redirect through Adyen Web, one result button, Refused
   only; then "fait le taff": own TEST credentials sealed beyond a server intruder, HMAC required.
-- State: on `develop`, checked locally on TEST (ADR-023 pushed; ADR-024 committed, in review);
-  ADR-022 live in v0.15.0. A deploy drops the one profile stored in prod (owner told).
+- State: on `develop` (pushed to 7589ae5, reviews OK), checked locally on TEST; ADR-022 live in
+  v0.15.0. A deploy drops the one profile stored in prod (owner told).
 - Next: say whether to release; then on Render a payment under an own profile and its webhook,
   and five `DECLINED` then Try again on one order (who: owner).
 - Blocker: none.

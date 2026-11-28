@@ -129,40 +129,77 @@ function payloadField(entry: TimelineEntry | undefined, key: string): unknown {
     : undefined;
 }
 
-const NO_EVENTS: ReadonlySet<string> = new Set();
+/** Where an attempt starts from: set when the reader presses Try again. */
+export interface DemoAttempt {
+  /** The ids of the callbacks already listed: they stay in the inspector and tick nothing. */
+  earlier: ReadonlySet<string>;
+  /** The payments of this session that failed before this attempt. */
+  failedBefore: number;
+}
+
+export const FIRST_ATTEMPT: DemoAttempt = { earlier: new Set(), failedBefore: 0 };
 
 function isSessionCall(entry: TimelineEntry): boolean {
   return entry.kind === "api_call" && entry.name.endsWith("/sessions");
+}
+
+/** Adyen sends `success` as the text "true" or "false". Anything else is unknown. */
+function webhookSuccess(entry: TimelineEntry): boolean | undefined {
+  const text = String(payloadField(entry, "success")).toLowerCase();
+  if (text === "true") return true;
+  return text === "false" ? false : undefined;
+}
+
+/**
+ * The AUTHORISATION webhook that answers the attempt's result. The webhook of a refused payment
+ * often arrives after the reader pressed Try again, so neither its arrival nor the poll that
+ * brought it says which payment it is for; what it says does. A paid attempt is answered by the
+ * session's success webhook. A failed attempt is answered by a refusal webhook, as was each
+ * failed attempt before it: its own is the one after theirs. If an earlier failure never gets a
+ * webhook, a later failed attempt keeps waiting, which is the safe side.
+ */
+function answeringWebhook(
+  sessionWebhooks: TimelineEntry[],
+  outcome: TimelineEntry,
+  failedBefore: number,
+): TimelineEntry | undefined {
+  if (outcome.name === "onPaymentCompleted") {
+    return sessionWebhooks.findLast((entry) => webhookSuccess(entry) === true);
+  }
+  return sessionWebhooks.filter((entry) => webhookSuccess(entry) === false)[failedBefore];
 }
 
 /**
  * How far one attempt has got. `events` is the inspector's list: this browser's Adyen Web
  * callbacks and what the server recorded (API calls, webhooks). The page holds a session only
  * after the server answered, so `sessionStarted` counts before the first poll brings the API row.
- * `earlier` holds the ids of the events already listed when the current attempt began: after
- * "Try again" they stay in the inspector but no longer tick the steps. Ids, not times: the
- * browser's clock and the server's are two clocks, and a webhook stamped by the server must not
- * be dropped because the reader's laptop runs a few seconds ahead.
+ * After "Try again" the callbacks in `attempt.earlier` stay in the inspector but no longer tick
+ * the steps. Ids, not times: the browser's clock and the server's are two clocks.
  */
 export function demoProgress(
   events: TimelineEntry[],
   sessionStarted: boolean,
-  earlier: ReadonlySet<string> = NO_EVENTS,
+  attempt: DemoAttempt = FIRST_ATTEMPT,
 ): DemoProgress {
   const sessionCall = events.findLast(isSessionCall);
-  const attempt = events.filter((entry) => !earlier.has(entry.id));
-  const callbacks = attempt.filter((entry) => entry.kind === "frontend_callback");
+  const callbacks = events.filter(
+    (entry) => entry.kind === "frontend_callback" && !attempt.earlier.has(entry.id),
+  );
   const outcome = callbacks.findLast(
     (entry) => entry.name === "onPaymentCompleted" || entry.name === "onPaymentFailed",
   );
-  // A webhook of the attempt before can still arrive during this one: it answers nothing here
-  // until this attempt has a result. One stamped before the current session was created (both
-  // times are the server's) belongs to the session it replaced.
+  // A webhook stamped before the current session was created (both times are the server's)
+  // belongs to the session it replaced.
+  const sessionWebhooks = events
+    .filter(
+      (entry) =>
+        entry.kind === "webhook" &&
+        entry.name === "AUTHORISATION" &&
+        (!sessionCall || entry.occurredAt >= sessionCall.occurredAt),
+    )
+    .sort((left, right) => left.occurredAt.localeCompare(right.occurredAt));
   const webhook = outcome
-    ? attempt.findLast(
-        (entry) =>
-          entry.kind === "webhook" && (!sessionCall || entry.occurredAt >= sessionCall.occurredAt),
-      )
+    ? answeringWebhook(sessionWebhooks, outcome, attempt.failedBefore)
     : undefined;
   const reached = [
     sessionStarted || Boolean(sessionCall),

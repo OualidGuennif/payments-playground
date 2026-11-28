@@ -34,7 +34,12 @@ const submit = entry("frontend_callback", "beforeSubmit");
 const completed = entry("frontend_callback", "onPaymentCompleted", {
   payload: { resultCode: "Authorised" },
 });
-const webhook = entry("webhook", "AUTHORISATION", { hmacValid: true });
+/** An AUTHORISATION webhook as the server stores it: Adyen sends `success` as text. */
+function authorisation(success: "true" | "false", extra: Partial<TimelineEntry> = {}) {
+  return entry("webhook", "AUTHORISATION", { hmacValid: true, payload: { success }, ...extra });
+}
+
+const webhook = authorisation("true");
 
 test("the demo session offers exactly the owner's seven card brands", () => {
   expect([...DEMO.allowedPaymentMethods]).toEqual([
@@ -130,46 +135,96 @@ const refused = entry("frontend_callback", "onPaymentFailed", {
 
 test("after Try again the earlier attempt no longer ticks the steps, nor does its late webhook", () => {
   const before = [session, valid, submit, refused];
-  const earlier = new Set(before.map((event) => event.id));
-  const lateWebhook = entry("webhook", "AUTHORISATION", { hmacValid: true });
+  const attempt = { earlier: new Set(before.map((event) => event.id)), failedBefore: 1 };
+  const lateWebhook = authorisation("false");
   const events = [...before, lateWebhook];
-  expect(demoProgress(events, true, earlier).done).toEqual([true, false, false, false, false]);
+  expect(demoProgress(events, true, attempt).done).toEqual([true, false, false, false, false]);
   const again = entry("frontend_callback", "onChange", { payload: { isValid: true } });
-  expect(demoProgress([...events, again], true, earlier).current).toBe(2);
+  expect(demoProgress([...events, again], true, attempt).current).toBe(2);
+});
+
+test("the refusal's webhook, polled after Try again, does not answer the payment that follows", () => {
+  const before = [session, valid, submit, refused];
+  // The poll had not brought the refusal's webhook when the reader pressed Try again.
+  const attempt = { earlier: new Set(before.map((event) => event.id)), failedBefore: 1 };
+  const lateRefusal = authorisation("false");
+  const paidAgain = entry("frontend_callback", "onPaymentCompleted", {
+    payload: { resultCode: "Authorised" },
+  });
+  const waiting = demoProgress([...before, lateRefusal, paidAgain], true, attempt);
+  expect(waiting.current).toBe(4);
+  expect(waiting.webhook).toBeUndefined();
+  const settled = demoProgress(
+    [...before, lateRefusal, paidAgain, authorisation("true")],
+    true,
+    attempt,
+  );
+  expect(settled.current).toBe(DEMO_STEPS.length);
+});
+
+test("a second refusal waits for its own webhook, after the first one's", () => {
+  const before = [session, valid, submit, refused];
+  const attempt = { earlier: new Set(before.map((event) => event.id)), failedBefore: 1 };
+  const firstWebhook = authorisation("false");
+  const refusedAgain = entry("frontend_callback", "onPaymentFailed", {
+    payload: { resultCode: "Refused" },
+  });
+  const events = [...before, firstWebhook, refusedAgain];
+  expect(demoProgress(events, true, attempt).current).toBe(4);
+  expect(demoProgress([...events, authorisation("false")], true, attempt).current).toBe(
+    DEMO_STEPS.length,
+  );
+});
+
+test("a first refusal is answered by its refusal webhook, never by a success one", () => {
+  const events = [session, valid, submit, refused];
+  expect(demoProgress([...events, authorisation("true")], true).current).toBe(4);
+  expect(demoProgress([...events, authorisation("false")], true).current).toBe(DEMO_STEPS.length);
+});
+
+test("a webhook that is not an AUTHORISATION, or does not say how it ended, ticks nothing", () => {
+  const events = [session, valid, submit, completed];
+  const capture = entry("webhook", "CAPTURE", { hmacValid: true, payload: { success: "true" } });
+  const silent = entry("webhook", "AUTHORISATION", { hmacValid: true });
+  expect(demoProgress([...events, capture, silent], true).current).toBe(4);
 });
 
 test("a webhook stamped by a server whose clock runs behind the browser's still ticks its step", () => {
   const before = [session, valid, submit, refused];
-  const earlier = new Set(before.map((event) => event.id));
+  const attempt = { earlier: new Set(before.map((event) => event.id)), failedBefore: 1 };
   const paidAgain = entry("frontend_callback", "onPaymentCompleted", {
     payload: { resultCode: "Authorised" },
   });
   // The server's clock is behind the browser's: its webhook reads older than the refusal and the
   // retry, which the browser stamped, yet later than the session call, which the server stamped.
-  const behind = entry("webhook", "AUTHORISATION", {
-    hmacValid: true,
+  const behind = authorisation("true", {
     occurredAt: new Date(Date.parse(session.occurredAt) + 1).toISOString(),
   });
   expect(behind.occurredAt < refused.occurredAt).toBe(true);
-  const progress = demoProgress([...before, paidAgain, behind], true, earlier);
+  const progress = demoProgress([...before, paidAgain, behind], true, attempt);
   expect(progress.current).toBe(DEMO_STEPS.length);
   expect(progress.webhook).toEqual({ name: "AUTHORISATION", hmacValid: true });
 });
 
 test("a webhook from before the current session was created answers the session it replaced", () => {
-  const oldRefusal = entry("webhook", "AUTHORISATION", { hmacValid: true });
+  const oldRefusal = authorisation("false");
   const renewed = entry("api_call", "Checkout API /sessions", { durationMs: 180 });
-  const paid = entry("frontend_callback", "onPaymentCompleted", {
-    payload: { resultCode: "Authorised" },
+  const refusedAgain = entry("frontend_callback", "onPaymentFailed", {
+    payload: { resultCode: "Refused" },
   });
-  // The page had not polled the old webhook yet when the new session opened: its id is not known.
-  const earlier = new Set([session, valid, submit, refused].map((event) => event.id));
-  const events = [session, valid, submit, refused, oldRefusal, renewed, paid];
-  const waiting = demoProgress(events, true, earlier);
+  // The page had not polled the old webhook yet when the new session opened: its id is not
+  // known, and the new session has no failed payment before this one.
+  const attempt = {
+    earlier: new Set([session, valid, submit, refused].map((event) => event.id)),
+    failedBefore: 0,
+  };
+  const events = [session, valid, submit, refused, oldRefusal, renewed, refusedAgain];
+  const waiting = demoProgress(events, true, attempt);
   expect(waiting.current).toBe(4);
   expect(waiting.sessionMs).toBe(180);
-  const fresh = entry("webhook", "AUTHORISATION", { hmacValid: true });
-  expect(demoProgress([...events, fresh], true, earlier).current).toBe(DEMO_STEPS.length);
+  expect(demoProgress([...events, authorisation("false")], true, attempt).current).toBe(
+    DEMO_STEPS.length,
+  );
 });
 
 test("each step and each next place is a plain name and a short text", () => {

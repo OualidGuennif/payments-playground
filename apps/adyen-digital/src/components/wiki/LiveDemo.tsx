@@ -38,6 +38,7 @@ import {
   type DemoStepId,
   demoProgress,
   demoRequest,
+  FIRST_ATTEMPT,
   SIDE_LABEL,
   webhookUnreachable,
 } from "./demo.ts";
@@ -47,7 +48,6 @@ type DemoCheckout = typeof import("./demoCheckout.ts");
 type Phase = "idle" | "starting" | "open";
 
 const CARD = TEST_CARDS[0];
-const NO_EVENTS: ReadonlySet<string> = new Set();
 
 type CardOutcome = "authorised" | "challenge" | "refused";
 
@@ -97,8 +97,8 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
   const [outcome, setOutcome] = useState<PaymentOutcome | null>(null);
   const [renewal, setRenewal] = useState<Renewal | null>(null);
-  // The events already listed when the current attempt began (see demoProgress).
-  const [earlier, setEarlier] = useState(NO_EVENTS);
+  // Where the current attempt starts from (see demoProgress).
+  const [attempt, setAttempt] = useState(FIRST_ATTEMPT);
   const [checkoutMounted, setCheckoutMounted] = useState(false);
   // On one column, once the script runs, only the current step keeps its text (wiki.css).
   const [live, setLive] = useState(false);
@@ -113,6 +113,8 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
   const outcomeRef = useRef(false);
   const sessionExpiresAtRef = useRef<number | null>(null);
   const refusalsRef = useRef(0);
+  // Every failed payment of the session, refused or not (see demoProgress).
+  const failedRef = useRef(0);
   const closedRef = useRef(false);
   const expiredRef = useRef(false);
   // A renewed session whose checkout failed to mount: the next try mounts it, the server has
@@ -194,6 +196,7 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
       onCompleted: finish,
       onFailed: (result) => {
         if (countsAsRefusal(result)) refusalsRef.current += 1;
+        failedRef.current += 1;
         noteClosed(result);
         finish(result);
       },
@@ -209,6 +212,7 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
     adyenRef.current = adyen;
     sessionExpiresAtRef.current = sessionExpiry(data.session);
     refusalsRef.current = 0;
+    failedRef.current = 0;
     closedRef.current = false;
     expiredRef.current = false;
     mountDropin();
@@ -225,7 +229,7 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
     setRenewal(null);
     setCallbacks([]);
     setTimeline([]);
-    setEarlier(NO_EVENTS);
+    setAttempt(FIRST_ATTEMPT);
     setCorrelationId(null);
     correlationRef.current = null;
     checkoutRef.current = null;
@@ -265,6 +269,14 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
     });
   }
 
+  // What is listed now belongs to the attempts before; a new session starts its count again.
+  function beginAttempt() {
+    setAttempt({
+      earlier: new Set(eventsRef.current.map((entry) => entry.id)),
+      failedBefore: failedRef.current,
+    });
+  }
+
   // After a failed payment: the same session while Adyen takes payments in it, a new session on
   // the same order when the server says so (ADR-022), a new order only once this one is over.
   function retry() {
@@ -279,7 +291,7 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
     }
     setOutcome(null);
     setError(null);
-    setEarlier(new Set(eventsRef.current.map((entry) => entry.id)));
+    beginAttempt();
     mountDropin();
   }
 
@@ -306,7 +318,7 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
       renewedRef.current = null;
       setRenewal(null);
       setOutcome(null);
-      setEarlier(new Set(eventsRef.current.map((entry) => entry.id)));
+      beginAttempt();
     } catch (cause) {
       if (stale()) return;
       setRenewal({
@@ -341,7 +353,7 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
     ...timeline.filter((entry) => entry.kind !== "frontend_callback"),
   ].sort((left, right) => left.occurredAt.localeCompare(right.occurredAt));
   eventsRef.current = events;
-  const progress = demoProgress(events, Boolean(correlationId), earlier);
+  const progress = demoProgress(events, Boolean(correlationId), attempt);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new event is what scrolls the list to its end.
   useEffect(() => {

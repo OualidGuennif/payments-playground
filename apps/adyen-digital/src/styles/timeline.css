@@ -1,7 +1,10 @@
 /* ---------- Timeline (inspector and Back Office) ---------- */
 
+/* minmax(0, 1fr): the filters are as wide as their labels, and an auto track would grow to them
+   and push the toolbar out of a narrow panel. They scroll inside their own row instead. */
 .timeline-view {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -11,6 +14,7 @@
   z-index: 1;
   top: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 2px 0 8px;
   background: var(--color-surface);

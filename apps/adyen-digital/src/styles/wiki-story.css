@@ -537,6 +537,15 @@
   .wk-replay {
     display: none;
   }
+
+  /* The shared stylesheet shortens every transition but keeps its delay: without these the bar
+     and its labels would still change late. */
+  .wk-svg [data-on],
+  .wk-svg .wk-captured,
+  .wk-svg .wk-when-waiting,
+  .wk-svg .wk-when-captured {
+    transition: none;
+  }
 }
 
 @media (max-width: 899px) {

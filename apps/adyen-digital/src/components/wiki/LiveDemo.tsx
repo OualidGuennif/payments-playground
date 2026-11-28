@@ -9,7 +9,7 @@ import { unwrap } from "@suite/ui/client.ts";
 import { TEST_CARDS } from "@suite/ui/testData.ts";
 import { currentTheme, THEME_CHANGE_EVENT } from "@suite/ui/theme.ts";
 import { useCopy } from "@suite/ui/useCopy.ts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, field, type MountedComponent, type PaymentOutcome } from "../../checkout/client.ts";
 import {
   type Bootstrap,
@@ -32,12 +32,13 @@ import { type Renewal, ResultCard, type RetryMode } from "../workbench/ResultCar
 import {
   DEMO,
   DEMO_AMOUNT_TEXT,
-  DEMO_BRAND_NAMES,
   DEMO_STEPS,
   type DemoProgress,
+  type DemoRequest,
   type DemoStepId,
   demoProgress,
-  SOURCE_LABEL,
+  demoRequest,
+  SIDE_LABEL,
   webhookUnreachable,
 } from "./demo.ts";
 import { gsap, MOTION_OK, useGSAP } from "./gsap.ts";
@@ -46,8 +47,32 @@ type DemoCheckout = typeof import("./demoCheckout.ts");
 type Phase = "idle" | "starting" | "open";
 
 const CARD = TEST_CARDS[0];
-// Adyen's TEST card that always asks for a 3DS2 challenge (the workbench's Test cards lists it).
-const CHALLENGE_CARD = "4917 6100 0000 0000";
+const NO_EVENTS: ReadonlySet<string> = new Set();
+
+type CardOutcome = "authorised" | "challenge" | "refused";
+
+/** What to type for each result. `extra` is the one value that differs from a plain payment. */
+const CARD_OUTCOMES: Array<{
+  id: CardOutcome;
+  label: string;
+  pan: string;
+  extra: { label: string; value: string } | null;
+}> = [
+  { id: "authorised", label: "Authorised", pan: CARD.pan, extra: null },
+  {
+    id: "challenge",
+    label: "3D Secure",
+    // Adyen's TEST card that always asks for a 3DS2 challenge (the workbench's Test cards lists it).
+    pan: "4917 6100 0000 0000",
+    extra: { label: "Issuer password", value: "password" },
+  },
+  {
+    id: "refused",
+    label: "Refused",
+    pan: CARD.pan,
+    extra: { label: "Name on card", value: "DECLINED" },
+  },
+];
 const SESSION_SETTINGS = {
   integration: "dropin",
   country: DEMO.country,
@@ -72,9 +97,10 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
   const [outcome, setOutcome] = useState<PaymentOutcome | null>(null);
   const [renewal, setRenewal] = useState<Renewal | null>(null);
-  const [attemptSince, setAttemptSince] = useState("");
+  // The events already listed when the current attempt began (see demoProgress).
+  const [earlier, setEarlier] = useState(NO_EVENTS);
   const [checkoutMounted, setCheckoutMounted] = useState(false);
-  // Until the script runs every step shows its text; then only the current one does.
+  // On one column, once the script runs, only the current step keeps its text (wiki.css).
   const [live, setLive] = useState(false);
 
   const scope = useRef<HTMLElement>(null);
@@ -94,6 +120,7 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
   const renewedRef = useRef<NewSession | null>(null);
   const inspectorBody = useRef<HTMLDivElement | null>(null);
   const followEvents = useRef(true);
+  const eventsRef = useRef<TimelineEntry[]>([]);
   outcomeRef.current = Boolean(outcome);
 
   function addCallback(name: string, payload: unknown, explicitCorrelation?: string) {
@@ -198,7 +225,7 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
     setRenewal(null);
     setCallbacks([]);
     setTimeline([]);
-    setAttemptSince("");
+    setEarlier(NO_EVENTS);
     setCorrelationId(null);
     correlationRef.current = null;
     checkoutRef.current = null;
@@ -252,7 +279,7 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
     }
     setOutcome(null);
     setError(null);
-    setAttemptSince(new Date().toISOString());
+    setEarlier(new Set(eventsRef.current.map((entry) => entry.id)));
     mountDropin();
   }
 
@@ -279,7 +306,7 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
       renewedRef.current = null;
       setRenewal(null);
       setOutcome(null);
-      setAttemptSince(new Date().toISOString());
+      setEarlier(new Set(eventsRef.current.map((entry) => entry.id)));
     } catch (cause) {
       if (stale()) return;
       setRenewal({
@@ -313,17 +340,8 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
     ...callbacks,
     ...timeline.filter((entry) => entry.kind !== "frontend_callback"),
   ].sort((left, right) => left.occurredAt.localeCompare(right.occurredAt));
-  const names = new Set(events.map((entry) => entry.name));
-  const progress = demoProgress(events, Boolean(correlationId), attemptSince);
-  const steps: Array<[string, boolean]> = [
-    [
-      "Checkout ready",
-      events.some((entry) => entry.kind === "api_call" && entry.name.endsWith("/sessions")),
-    ],
-    ["Submitted", names.has("beforeSubmit")],
-    ["Result", Boolean(outcome)],
-    ["Webhook", events.some((entry) => entry.kind === "webhook")],
-  ];
+  eventsRef.current = events;
+  const progress = demoProgress(events, Boolean(correlationId), earlier);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new event is what scrolls the list to its end.
   useEffect(() => {
@@ -332,6 +350,14 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
   }, [events.length]);
 
   const doneCount = progress.done.filter(Boolean).length;
+  const localWebhook = webhookUnreachable(bootstrap.webhookUrl);
+  // The address bar's origin, which the server's HTML cannot know: a local run is reached on
+  // localhost or 127.0.0.1 alike, and the return URL follows the one in use.
+  const pageOrigin = useSyncExternalStore(
+    subscribeNever,
+    () => window.location.origin,
+    () => null,
+  );
   const currentStep = DEMO_STEPS[progress.current];
   const animatedStep = useRef(progress.current);
 
@@ -366,14 +392,9 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
           );
         }
         gsap.fromTo(
-          gsap.utils.toArray<HTMLElement>(".wk-cstep.is-current .wk-cstep__body > *", root),
+          gsap.utils.toArray<HTMLElement>(".wk-cstep.is-current .wk-cstep__body", root),
           { opacity: 0, y: 14 },
-          { opacity: 1, y: 0, duration: 0.7, delay: 0.1, ease: "expo.out", stagger: 0.07 },
-        );
-        gsap.fromTo(
-          gsap.utils.toArray<HTMLElement>(".wk-coach__after", root),
-          { opacity: 0, y: 14 },
-          { opacity: 1, y: 0, duration: 0.7, delay: 0.25, ease: "expo.out" },
+          { opacity: 1, y: 0, duration: 0.7, delay: 0.1, ease: "expo.out" },
         );
       });
       return () => mm.revert();
@@ -408,18 +429,14 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
       ref={scope}
     >
       <div className="wk-coach">
-        <p className="wk-coach__eyebrow">
-          <span className="wk-coach__dot" aria-hidden="true" />
-          Live demo · Adyen TEST
-        </p>
-        <h2 id="wk-live-title" className="wk-coach__title">
-          One payment, every message
-        </h2>
-        <p className="wk-coach__count" role="status">
-          {doneCount} of {DEMO_STEPS.length} steps done
-        </p>
-        <div className="wk-coach__bar" aria-hidden="true">
-          <span data-done={doneCount} />
+        <div className="wk-pane-head">
+          <h2 id="wk-live-title" className="wk-pane-title">
+            Live demo
+          </h2>
+          <p className="wk-coach__count" role="status">
+            {doneCount} of {DEMO_STEPS.length}
+            <span className="sr-only"> steps done</span>
+          </p>
         </div>
         <ol className="wk-coach__steps">
           {DEMO_STEPS.map((step, index) => {
@@ -436,61 +453,27 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
                 <span className="wk-cstep__node" aria-hidden="true">
                   {done ? <Check /> : index + 1}
                 </span>
-                <div className="wk-cstep__main">
-                  <h3 className="wk-cstep__title">
-                    {step.title}
-                    <span className={`wk-src wk-src--${step.source}`}>
-                      {SOURCE_LABEL[step.source]}
-                    </span>
-                    {done ? <span className="sr-only">, done</span> : null}
-                  </h3>
-                  {fact ? <p className="wk-cstep__fact">{fact}</p> : null}
-                  <div className="wk-cstep__body">
-                    {step.body.map((sentence) => (
-                      <p key={sentence}>{sentence}</p>
-                    ))}
-                    {step.id === "session" ? (
-                      <p className="wk-cstep__hint">
-                        Press Start a TEST session in the payment card.
-                      </p>
-                    ) : null}
-                    {step.id === "card" ? (
-                      <ul className="wk-cstep__tips">
-                        <li>
-                          The test card sits above the form: tap a value to copy it. Any name works.
-                        </li>
-                        <li>
-                          For a 3D Secure challenge, use {CHALLENGE_CARD}; the test issuer's
-                          password is “password”.
-                        </li>
-                        <li>For a refusal, type DECLINED as the name.</li>
-                      </ul>
-                    ) : null}
-                    {step.id === "webhook" && webhookUnreachable(bootstrap.webhookUrl) ? (
-                      <p className="wk-cstep__hint">
-                        This server runs on a local address Adyen cannot reach, so no webhook will
-                        arrive here. On a public URL it follows the result.
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
+                <h3 className="wk-cstep__title">
+                  {step.title}
+                  {done ? <span className="sr-only">, done</span> : null}
+                </h3>
+                <span className={`wk-src wk-src--${step.side}`}>{SIDE_LABEL[step.side]}</span>
+                {fact ? <p className="wk-cstep__fact">{fact}</p> : null}
+                <p className="wk-cstep__body">
+                  {step.id === "webhook" && localWebhook
+                    ? "Adyen cannot reach a local address, so no webhook arrives here."
+                    : step.body}
+                </p>
               </li>
             );
           })}
         </ol>
-        {progress.done[3] ? (
-          <p className="wk-coach__after">
-            {progress.failed
-              ? "A refusal ends an attempt, not the order. Try again stays in the same session; after five refusals the server opens a new one on the same order."
-              : "The order is now in the Back Office. Open it from the result card to capture, refund or cancel it."}
-          </p>
-        ) : null}
       </div>
 
       <div className="checkout-card wk-live__checkout">
         <section className="checkout-pay" aria-busy={phase === "starting"}>
-          <div className="checkout-pay__head">
-            <h2>Payment</h2>
+          <div className="wk-pane-head">
+            <h2 className="wk-pane-title">Payment</h2>
             <p className="wk-live__meta">{DEMO_AMOUNT_TEXT} · France · cards only</p>
           </div>
           {!clientKey ? (
@@ -516,29 +499,24 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
           ) : null}
           {view === "launch" ? (
             <div className="wk-launch">
-              <RequestPreview />
-              <p className="wk-launch__note">
-                Cards only: {DEMO_BRAND_NAMES.join(", ")}. The server adds its merchant account, a
-                reference and a return URL; the whole request shows in the inspector once sent.
-              </p>
               <button
                 className="button button--primary wk-launch__start"
                 type="button"
                 onClick={start}
                 disabled={!clientKey}
               >
-                Start a TEST session
+                Start a session
               </button>
-              <p className="wk-launch__fine">Creates one TEST order. No real money moves.</p>
+              <RequestPreview
+                request={demoRequest(profile.merchantAccount, bootstrap.webhookUrl, pageOrigin)}
+              />
               <noscript>
-                <p className="wk-launch__fine">
-                  The demo needs JavaScript. The steps beside it describe the same run.
-                </p>
+                <p className="wk-launch__fine">The demo needs JavaScript.</p>
               </noscript>
             </div>
           ) : null}
           {outcome ? (
-            <div data-enter>
+            <div className="wk-result" data-enter>
               <ResultCard
                 outcome={outcome}
                 amountText={DEMO_AMOUNT_TEXT}
@@ -570,7 +548,6 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
 
       <FlowInspector
         entries={events}
-        steps={steps}
         correlationId={correlationId}
         body={inspectorBody}
         follow={followEvents}
@@ -589,7 +566,7 @@ function stepFact(id: DemoStepId, progress: DemoProgress): string {
     case "card":
       return "onChange reported a valid card.";
     case "submit":
-      return "beforeSubmit fired; Adyen Web sent the payment.";
+      return "beforeSubmit fired.";
     case "result":
       return `${progress.failed ? "onPaymentFailed" : "onPaymentCompleted"}: ${progress.resultCode ?? "no result code"}.`;
     case "webhook":
@@ -607,76 +584,127 @@ function Check() {
   );
 }
 
-/** The body the demo's session is made from, as the server sends it to Adyen (in part). */
-function RequestPreview() {
+function subscribeNever() {
+  return () => undefined;
+}
+
+/** The main fields of the body the demo's session is made from, as the server sends it to Adyen. */
+function RequestPreview(props: { request: DemoRequest }) {
+  const { request } = props;
   const brands = DEMO.allowedPaymentMethods;
-  const row = (types: readonly string[], last: boolean) => (
-    <>
-      {"    "}
-      {types.map((type, index) => (
-        <span key={type}>
-          <span className="wk-s">"{type}"</span>
-          {index < types.length - 1 || !last ? "," : ""}
-          {index < types.length - 1 ? " " : ""}
-        </span>
-      ))}
-      {"\n"}
-    </>
-  );
+  const key = (name: string) => <span className="wk-k">"{name}"</span>;
+  const text = (value: string) => <span className="wk-s">"{value}"</span>;
+  const list = (types: readonly string[], last: boolean) =>
+    types.map((type, index) => (
+      <span key={type}>
+        {text(type)}
+        {index < types.length - 1 ? ", " : last ? "" : ","}
+      </span>
+    ));
   return (
     <figure className="wk-request">
       <figcaption>
-        <span className="wk-src wk-src--api">API</span>
+        <span className="wk-src wk-src--back">{SIDE_LABEL.back}</span>
         <code className="wk-request__call">POST /sessions</code>
+        <span className="wk-request__note">Main fields</span>
       </figcaption>
       <pre>
         <code className="wk-request__body">
-          {"{\n  "}
-          <span className="wk-k">"amount"</span>
-          {": {\n    "}
-          <span className="wk-k">"value"</span>
-          {": "}
-          <span className="wk-n">{DEMO.amount.value}</span>
-          {",\n    "}
-          <span className="wk-k">"currency"</span>
-          {": "}
-          <span className="wk-s">"{DEMO.amount.currency}"</span>
-          {"\n  },\n  "}
-          <span className="wk-k">"countryCode"</span>
-          {": "}
-          <span className="wk-s">"{DEMO.country}"</span>
-          {",\n  "}
-          <span className="wk-k">"allowedPaymentMethods"</span>
-          {": [\n"}
-          {row(brands.slice(0, 3), false)}
-          {row(brands.slice(3), true)}
-          {"  ]\n}"}
+          <span className="wk-line">{"{"}</span>
+          <span className="wk-line wk-line--1">
+            {key("merchantAccount")}: {text(request.merchantAccount)},
+          </span>
+          <span className="wk-line wk-line--1">
+            {key("amount")}: {"{"}
+          </span>
+          <span className="wk-line wk-line--2">
+            {key("value")}: <span className="wk-n">{DEMO.amount.value}</span>,
+          </span>
+          <span className="wk-line wk-line--2">
+            {key("currency")}: {text(DEMO.amount.currency)}
+          </span>
+          <span className="wk-line wk-line--1">{"},"}</span>
+          <span className="wk-line wk-line--1">
+            {key("reference")}: {text(request.reference)},
+          </span>
+          <span className="wk-line wk-line--1">
+            {key("returnUrl")}: {text(request.returnUrl)},
+          </span>
+          <span className="wk-line wk-line--1">
+            {key("countryCode")}: {text(DEMO.country)},
+          </span>
+          <span className="wk-line wk-line--1">{key("allowedPaymentMethods")}: [</span>
+          <span className="wk-line wk-line--2">{list(brands.slice(0, 3), false)}</span>
+          <span className="wk-line wk-line--2">{list(brands.slice(3), true)}</span>
+          <span className="wk-line wk-line--1">]</span>
+          <span className="wk-line">{"}"}</span>
         </code>
       </pre>
     </figure>
   );
 }
 
-/** Adyen's TEST Visa beside the form it goes into: one tap copies a value. */
+/** Adyen's TEST card beside the form it goes into: pick the result to see, tap a value to copy. */
 function TestCard() {
   const { copied, copy } = useCopy();
-  const values: Array<[string, string]> = [
-    ["Card number", CARD.pan],
-    ["Expiry date", CARD.expiry],
-    ["Security code", CARD.cvc],
-  ];
+  const [outcome, setOutcome] = useState<CardOutcome>("authorised");
+  const chosen = CARD_OUTCOMES.find((item) => item.id === outcome) ?? CARD_OUTCOMES[0];
+  const chip = (label: string, value: string) => (
+    <button
+      key={label}
+      type="button"
+      className={`wk-copy${copied === value ? " is-copied" : ""}`}
+      onClick={() => copy(value)}
+    >
+      <span className="sr-only">Copy the {label.toLowerCase()}: </span>
+      <span className="wk-copy__value">{value}</span>
+      <span className="wk-copy__done" aria-hidden="true">
+        <Check />
+      </span>
+      <span className="sr-only" aria-live="polite">
+        {copied === value ? "Copied" : ""}
+      </span>
+    </button>
+  );
   return (
     <div className="wk-testcard" data-enter>
-      <span className="wk-testcard__label">Test card</span>
-      {values.map(([label, value]) => (
-        <button key={label} type="button" className="wk-copy" onClick={() => copy(value)}>
-          <span className="sr-only">Copy the {label.toLowerCase()}: </span>
-          <span className="mono">{value}</span>
-          <span className="wk-copy__state" aria-live="polite">
-            {copied === value ? "Copied" : ""}
-          </span>
-        </button>
-      ))}
+      <div className="wk-testcard__head">
+        <span className="wk-testcard__label" id="wk-testcard-label">
+          Test card
+        </span>
+        {/* biome-ignore lint/a11y/useSemanticElements: a fieldset brings its own border, padding and min-width into the segmented control. */}
+        <div
+          className="segmented-control wk-testcard__switch"
+          role="group"
+          aria-labelledby="wk-testcard-label"
+        >
+          {CARD_OUTCOMES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={item.id === outcome}
+              onClick={() => setOutcome(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="wk-testcard__values">
+        {chip("Card number", chosen.pan)}
+        {chip("Expiry date", CARD.expiry)}
+        {chip("Security code", CARD.cvc)}
+      </div>
+      <p className="wk-testcard__extra">
+        {chosen.extra ? (
+          <>
+            {chosen.extra.label}
+            {chip(chosen.extra.label, chosen.extra.value)}
+          </>
+        ) : (
+          "Any name on the card works."
+        )}
+      </p>
     </div>
   );
 }

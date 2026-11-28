@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, gsap, ui]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T23:30:00Z
+  at: 2026-11-28T17:47:00Z
 sources:
   - id: wiki
     resource: ../../apps/adyen-digital/src/app/wiki
@@ -38,7 +38,16 @@ in [the UI policy](../policies/ui-ux.md), so no agent needs telling again.
   `allowedPaymentMethods` `cartebancaire, visa, mc, amex, discover, diners, cup`. A coach names
   five steps (session, card, Pay, result, webhook) and ticks each when its real event arrives,
   beside the workbench's own checkout card and inspector; five rows then send the reader to the
-  full workbench. Nothing starts on load: each start creates a TEST order.
+  full workbench. Nothing starts on load: each start creates a TEST order. The owner found that
+  version misaligned and wordy, its titles slogans (2026-11-28): the coach and the checkout now
+  share a row (one top, one bottom, one padding, one header row) and the inspector runs across
+  the page under them, which reads better on a 15-inch laptop than three narrow columns; the
+  panes open at the card form's height, so the page keeps its length when the session starts, the
+  coach's five steps share that height and the button that starts the session sits on top of the
+  card pane; a step or a row is a name and one or two short sentences, each step says which side
+  runs it (Front-end or Back-end), a switch picks the test card's result, and before the start the
+  card pane shows the main fields of the `/sessions` body, with the merchant account of the
+  profile in use.
 - `/wiki/technical` keeps one short section per topic, each with links to Adyen's docs, and the
   capability table rendered from `PAYMENT_METHOD_CAPABILITIES`.
 - `/wiki/payments` follows one order through three chapters (front end, back end, after the
@@ -52,8 +61,8 @@ in [the UI policy](../policies/ui-ux.md), so no agent needs telling again.
 
 **Not chosen.** A drawing of the workbench: it showed an invented screen where the real one was
 a click away. Copying adyen.com's pages, which the owner named for their motion and scrolling:
-only the ideas are taken (expo-out entrances, a sticky heading beside rows that rise, generous
-type). CSS scroll-driven animations alone: Baseline only since 2026-10-27 and the owner
+only the ideas are taken (expo-out entrances, rows that rise as they scroll in). A marketing
+voice, with a slogan for a title and a paragraph under it: the owner asked for names and facts. CSS scroll-driven animations alone: Baseline only since 2026-10-27 and the owner
 asked for GSAP; they stay the choice for simple reveals. Copying Ai2's drawings or wording: the
 story is our own, about payments.
 

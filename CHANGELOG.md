@@ -5,13 +5,21 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
-- Digital wiki, rebuilt as three pages (ADR-025). The Guide is a live demo: you start a real TEST
-  session (France, €42.00, cards only), pay with Adyen's test card, and a coach ticks five steps
-  as the real API call, Adyen Web callbacks and webhook arrive in the inspector beside it. Payment story
-  follows one €42.00 order from the browser to your server, Adyen and your account, with an
-  Immediate/Manual capture switch and the methods that capture at once by design, read from the
-  capability table. Technical notes keep a few plain lines per topic and link to Adyen's docs. UI
-  work now follows the Apple HIG, Chrome's Modern Web Guidance, GSAP and humanizer by default.
+- Digital wiki, rebuilt as three pages (ADR-025). The Guide is a live demo: you read the main
+  fields of the `/sessions` request, with the merchant account of the profile in use, start a real
+  TEST session (France, €42.00, cards only), pay with Adyen's test card for the result you choose
+  (Authorised, 3D Secure, Refused), and a coach ticks five steps as the real API call, Adyen Web
+  callbacks and webhook arrive in the inspector, which runs across the page under the two panes.
+  The panes open at the card form's height, so the page keeps its length when the session starts;
+  the button that starts it sits on top of its pane and the five steps fill theirs.
+  Each step is a name, the side that runs it (Front-end or Back-end) and a sentence or two.
+  Payment story follows one €42.00 order from the browser to your server, Adyen and your account,
+  with an Immediate/Manual capture switch and the methods that capture at once by design, read
+  from the capability table. Technical notes keep a few plain lines per topic and link to Adyen's
+  docs. UI work now follows the Apple HIG, Chrome's Modern Web Guidance, GSAP and humanizer by
+  default.
+- Inspector on a phone: the filters and the tools stay inside the panel.
+- Digital card forms ask for the name on the card first, above the card number.
 - Digital Settings: "Add your own TEST credentials" is a full-width button, the note on how they
   are stored says in bold that only this browser can open them, and the hints read more plainly.
 - Settings (digital, styling): your own TEST credentials are sealed under a key with two halves,

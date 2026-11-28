@@ -9,7 +9,8 @@ import { Timeline, type TimelineEntry } from "./Timeline.tsx";
  */
 export function FlowInspector(props: {
   entries: TimelineEntry[];
-  steps: Array<[string, boolean]>;
+  /** Left out where the page already shows the run's progress (the wiki's demo). */
+  steps?: Array<[string, boolean]>;
   correlationId: string | null;
   /** The scroll container, owned by the island so its follow state survives a reopen. */
   body: { current: HTMLDivElement | null };
@@ -47,13 +48,15 @@ export function FlowInspector(props: {
           </button>
         ) : null}
       </header>
-      <ol className="steps" aria-label="Progress">
-        {steps.map(([label, done]) => (
-          <li key={label} className={done ? "is-done" : undefined}>
-            {label}
-          </li>
-        ))}
-      </ol>
+      {steps ? (
+        <ol className="steps" aria-label="Progress">
+          {steps.map(([label, done]) => (
+            <li key={label} className={done ? "is-done" : undefined}>
+              {label}
+            </li>
+          ))}
+        </ol>
+      ) : null}
       <div
         className="inspector-panel__body"
         ref={body}
@@ -69,7 +72,7 @@ export function FlowInspector(props: {
       >
         <Timeline
           entries={entries}
-          empty="Events land here as the checkout runs: Adyen Web callbacks, the API calls this server makes, and the webhooks Adyen sends back."
+          empty="Adyen Web callbacks, API calls and webhooks appear here as the checkout runs."
         />
       </div>
       {correlationId ? (

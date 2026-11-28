@@ -87,10 +87,9 @@ export const STORY_STEPS: StoryStep[] = [
   {
     scene: "s1",
     chapter: "front",
-    title: "One order, three places",
+    title: "Browser, server, Adyen",
     body: [
-      "Follow one order of €42.00 from start to finish. It passes through three places: the shopper's browser, your server and Adyen.",
-      "Each of them knows things the other two must not.",
+      "One order of €42.00 passes through three places: the shopper's browser, your server and Adyen.",
     ],
     drawing:
       "Three columns side by side: the shopper's browser, your server and Adyen. A €42.00 order sits in the browser.",
@@ -109,10 +108,10 @@ export const STORY_STEPS: StoryStep[] = [
   {
     scene: "s3",
     chapter: "front",
-    title: "It tells your code what happens",
+    title: "Adyen Web calls your code",
     body: [
       "As the shopper fills in the form, Adyen Web calls functions you gave it: onChange while they type, beforeSubmit or onSubmit when they press Pay, and onPaymentCompleted or onPaymentFailed at the end.",
-      "These callbacks drive your page: a spinner, an error, the confirmation. The playground's inspector lists each one.",
+      "Your page reacts to each callback, and the playground's inspector lists them.",
     ],
     drawing:
       "Three labels come out of the form one after the other: onChange, beforeSubmit and onPaymentCompleted.",
@@ -120,7 +119,7 @@ export const STORY_STEPS: StoryStep[] = [
   {
     scene: "s4",
     chapter: "front",
-    title: "What the browser never holds",
+    title: "The keys that stay on your server",
     body: [
       "Anyone can open the browser's developer tools, so whatever the page holds is public. It gets a client key, which only loads Adyen Web on the sites you allowed, and the session your server created.",
       "The API key, which can move money, and the HMAC key, which proves a webhook came from Adyen, stay on your server.",
@@ -153,10 +152,10 @@ export const STORY_STEPS: StoryStep[] = [
   {
     scene: "s7",
     chapter: "back",
-    title: "The webhook has the last word",
+    title: "The webhook confirms the payment",
     body: [
-      "The browser's answer can get lost: a closed tab, a dropped connection, a shopper who never comes back from their bank. So Adyen also tells your server, with an AUTHORISATION webhook signed with your HMAC key.",
-      "The server checks the signature, answers [accepted] and only then marks the order paid. This playground does exactly that.",
+      "The browser's answer can get lost, for example when the shopper closes the tab. So Adyen also tells your server, with an AUTHORISATION webhook signed with your HMAC key.",
+      "The server checks the signature, answers [accepted], then marks the order paid.",
     ],
     drawing:
       "An envelope marked AUTHORISATION goes from Adyen to your server. A check mark shows the signature is valid, and [accepted] goes back to Adyen.",

@@ -133,9 +133,9 @@ export default function WikiTechnicalPage() {
     <DigitalLayout path="/wiki">
       <div className="wk-page">
         <PageHeader
-          eyebrow="Wiki · Technical notes"
+          eyebrow="Wiki"
           title="Technical notes"
-          description="What this playground does, in a few lines per topic, checked against Adyen Web 6.48.1 and Checkout API v72. Adyen's documentation is the reference; every note links to it."
+          description="What this playground does, checked against Adyen Web 6.48.1 and Checkout API v72. Each note links to Adyen's docs."
         />
         <WikiNav current="/wiki/technical" />
         <div className="wk-notes">
@@ -158,7 +158,7 @@ export default function WikiTechnicalPage() {
               <p>
                 <strong>Advanced.</strong> Your server makes each call itself (
                 <code>/paymentMethods</code>, <code>/payments</code>, <code>/payments/details</code>
-                ) and hands every answer back to Adyen Web. More control, and more code to own.
+                ) and hands every answer back to Adyen Web. You control each step and own more code.
               </p>
               <p>
                 In both, the page the shopper lands on does not settle the order: the AUTHORISATION

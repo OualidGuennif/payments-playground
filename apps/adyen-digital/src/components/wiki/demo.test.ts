@@ -1,7 +1,17 @@
 // Spec: knowledge/components/adyen-digital.md
 import { expect, test } from "bun:test";
+import { Repository } from "@suite/platform/storage.ts";
+import { buildSessionRequest } from "../../server/requests.ts";
 import type { TimelineEntry } from "../inspector/Timeline.tsx";
-import { DEMO, DEMO_BRAND_NAMES, DEMO_STEPS, demoProgress, webhookUnreachable } from "./demo.ts";
+import {
+  DEMO,
+  DEMO_STEPS,
+  demoProgress,
+  demoRequest,
+  GUIDE_NEXT,
+  NOT_YET,
+  webhookUnreachable,
+} from "./demo.ts";
 
 let clock = 0;
 function entry(kind: TimelineEntry["kind"], name: string, extra: Partial<TimelineEntry> = {}) {
@@ -36,7 +46,48 @@ test("the demo session offers exactly the owner's seven card brands", () => {
     "diners",
     "cup",
   ]);
-  expect(DEMO_BRAND_NAMES).toHaveLength(DEMO.allowedPaymentMethods.length);
+});
+
+test("the request preview shows what the server sends for this account and host", () => {
+  const preview = demoRequest("TestMerchant", "http://localhost:8001/webhook");
+  // A real order row, so the reference and the return URL are the server's own, not a fixture's.
+  const repository = new Repository(":memory:");
+  const order = repository.createOrder({
+    appId: "digital",
+    flow: "sessions-dropin",
+    amount: { ...DEMO.amount },
+  });
+  repository.close();
+  const sent = buildSessionRequest({
+    body: { countryCode: DEMO.country, allowedPaymentMethods: [...DEMO.allowedPaymentMethods] },
+    secrets: { merchantAccount: "TestMerchant", apiKey: "test-api-key", clientKey: "test_key" },
+    order,
+    origin: "http://localhost:8001",
+    expiresAt: "2026-11-28T13:00:00.000Z",
+  });
+  expect(sent.merchantAccount).toBe(preview.merchantAccount);
+  expect(sent.returnUrl).toBe(preview.returnUrl.replace(NOT_YET, order.id));
+  expect(String(sent.reference).startsWith(preview.reference.replace(NOT_YET, ""))).toBe(true);
+  expect(sent.amount).toEqual(DEMO.amount);
+  expect(sent.countryCode).toBe(DEMO.country);
+  expect(sent.allowedPaymentMethods).toEqual([...DEMO.allowedPaymentMethods]);
+});
+
+test("the return URL follows the origin the browser is on, as the server's does", () => {
+  const preview = demoRequest(
+    "TestMerchant",
+    "http://127.0.0.1:8001/webhook",
+    "http://localhost:8001",
+  );
+  expect(preview.returnUrl).toBe(`http://localhost:8001/result?orderId=${NOT_YET}`);
+});
+
+test("the preview leaves a gap for a missing merchant account and for a webhook URL it cannot read", () => {
+  expect(demoRequest(undefined, "not a url")).toEqual({
+    merchantAccount: NOT_YET,
+    reference: `digital-${NOT_YET}`,
+    returnUrl: `/result?orderId=${NOT_YET}`,
+  });
 });
 
 test("nothing is ticked before the session, and the session counts before its API row is polled", () => {
@@ -64,25 +115,69 @@ test("a later event implies the steps before it", () => {
 });
 
 test("a refusal is a result, reported as failed", () => {
-  const refused = entry("frontend_callback", "onPaymentFailed", {
+  const declined = entry("frontend_callback", "onPaymentFailed", {
     payload: { resultCode: "Refused" },
   });
-  const progress = demoProgress([session, valid, submit, refused], true);
+  const progress = demoProgress([session, valid, submit, declined], true);
   expect(progress.current).toBe(4);
   expect(progress.failed).toBe(true);
   expect(progress.resultCode).toBe("Refused");
 });
 
+const refused = entry("frontend_callback", "onPaymentFailed", {
+  payload: { resultCode: "Refused" },
+});
+
 test("after Try again the earlier attempt no longer ticks the steps, nor does its late webhook", () => {
-  const refused = entry("frontend_callback", "onPaymentFailed", {
-    payload: { resultCode: "Refused" },
-  });
-  const retryAt = entry("state", "retry").occurredAt;
+  const before = [session, valid, submit, refused];
+  const earlier = new Set(before.map((event) => event.id));
   const lateWebhook = entry("webhook", "AUTHORISATION", { hmacValid: true });
-  const events = [session, valid, submit, refused, lateWebhook];
-  expect(demoProgress(events, true, retryAt).done).toEqual([true, false, false, false, false]);
+  const events = [...before, lateWebhook];
+  expect(demoProgress(events, true, earlier).done).toEqual([true, false, false, false, false]);
   const again = entry("frontend_callback", "onChange", { payload: { isValid: true } });
-  expect(demoProgress([...events, again], true, retryAt).current).toBe(2);
+  expect(demoProgress([...events, again], true, earlier).current).toBe(2);
+});
+
+test("a webhook stamped by a server whose clock runs behind the browser's still ticks its step", () => {
+  const before = [session, valid, submit, refused];
+  const earlier = new Set(before.map((event) => event.id));
+  const paidAgain = entry("frontend_callback", "onPaymentCompleted", {
+    payload: { resultCode: "Authorised" },
+  });
+  // The server's clock is behind the browser's: its webhook reads older than the refusal and the
+  // retry, which the browser stamped, yet later than the session call, which the server stamped.
+  const behind = entry("webhook", "AUTHORISATION", {
+    hmacValid: true,
+    occurredAt: new Date(Date.parse(session.occurredAt) + 1).toISOString(),
+  });
+  expect(behind.occurredAt < refused.occurredAt).toBe(true);
+  const progress = demoProgress([...before, paidAgain, behind], true, earlier);
+  expect(progress.current).toBe(DEMO_STEPS.length);
+  expect(progress.webhook).toEqual({ name: "AUTHORISATION", hmacValid: true });
+});
+
+test("a webhook from before the current session was created answers the session it replaced", () => {
+  const oldRefusal = entry("webhook", "AUTHORISATION", { hmacValid: true });
+  const renewed = entry("api_call", "Checkout API /sessions", { durationMs: 180 });
+  const paid = entry("frontend_callback", "onPaymentCompleted", {
+    payload: { resultCode: "Authorised" },
+  });
+  // The page had not polled the old webhook yet when the new session opened: its id is not known.
+  const earlier = new Set([session, valid, submit, refused].map((event) => event.id));
+  const events = [session, valid, submit, refused, oldRefusal, renewed, paid];
+  const waiting = demoProgress(events, true, earlier);
+  expect(waiting.current).toBe(4);
+  expect(waiting.sessionMs).toBe(180);
+  const fresh = entry("webhook", "AUTHORISATION", { hmacValid: true });
+  expect(demoProgress([...events, fresh], true, earlier).current).toBe(DEMO_STEPS.length);
+});
+
+test("each step and each next place is a plain name and a short text", () => {
+  for (const item of [...DEMO_STEPS, ...GUIDE_NEXT]) {
+    expect(item.title.split(" ").length).toBeLessThanOrEqual(4);
+    expect(item.body.split(" ").length).toBeLessThanOrEqual(16);
+    expect(item.body).not.toMatch(/[\u2013\u2014]/);
+  }
 });
 
 test("a webhook URL on a local or private address is one Adyen cannot reach", () => {

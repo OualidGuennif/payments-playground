@@ -13,9 +13,9 @@ export default function WikiPaymentsPage() {
     <DigitalLayout path="/wiki">
       <div className="wk-page">
         <PageHeader
-          eyebrow="Wiki · Story"
+          eyebrow="Wiki"
           title="How a payment travels"
-          description="Follow one €42.00 order from the shopper's browser to your account. Scroll at your own pace; the drawing follows."
+          description="One €42.00 order, followed from the shopper's browser to your account."
         />
         <WikiNav current="/wiki/payments" />
         <PaymentStory
@@ -23,7 +23,7 @@ export default function WikiPaymentsPage() {
           onThisAccount={immediateOnThisAccount(PAYMENT_METHOD_CAPABILITIES)}
         />
         <footer className="wk-next">
-          <p>Want the details behind each step?</p>
+          <p>Next page</p>
           <a className="button" href="/wiki/technical">
             Technical notes
           </a>

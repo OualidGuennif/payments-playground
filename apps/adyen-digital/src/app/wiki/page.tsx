@@ -17,15 +17,15 @@ export default async function WikiGuidePage() {
     <DigitalLayout path="/wiki">
       <div className="wk-page">
         <PageHeader
-          eyebrow="Wiki · Guide"
-          title="Find your way around the playground"
-          description="Run one real TEST payment below and watch every message it sends. Then take the same tools to the full workbench."
+          eyebrow="Wiki"
+          title="Guide"
+          description="Run one TEST payment and read every message it sends."
         />
         <WikiNav current="/wiki" />
         <LiveDemo bootstrap={{ profile, clientKey, webhookUrl }} />
         <GuideNext />
         <footer className="wk-next">
-          <p>Next, see what happens behind the checkout.</p>
+          <p>Next page</p>
           <a className="button" href="/wiki/payments">
             How a payment travels
           </a>

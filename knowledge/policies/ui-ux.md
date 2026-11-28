@@ -5,7 +5,7 @@ description: "Sober interfaces: tokens in one file with light and dark sets, AA 
 status: stable
 generated:
   by: aeion-factory/1.0
-  at: 2026-11-28T21:00:00Z
+  at: 2026-11-28T17:37:00Z
 sources:
   - resource: ../../packages/ui/theme.ts
     title: "The theme tokens"
@@ -51,6 +51,9 @@ Sober and exact rather than decorative.
   the store's own `globals.css`. A page and its footer share the column's edges; backgrounds still
   fill the window (Apple HIG, Layout). Changed screens are also checked at 1710 px, a 15-inch
   MacBook Air set to More Space.
+- One grid (owner, 2026-11-28): blocks that sit side by side share their top, their bottom, their
+  padding and their header row, and what follows them reuses their columns. Space separates
+  groups, so text is never packed to fill a block.
 - Shared building blocks before new components: page header, section, stat, meter, list, card.
 - No inline styles (a strict content security policy will drop them).
 - Motion only to show a change of state (140–220 ms), none under reduced motion.
@@ -71,7 +74,9 @@ The owner asked once (2026-11-28) and should not have to ask again, in any app:
   unpinned npm package (AGENTS.md rule 8). A Baseline Widely available feature needs no fallback;
   a newer one gets the guide's fallback or is a progressive enhancement.
 - **Words.** Copy goes through the `humanizer` skill before it ships. A deep topic is two or three
-  plain sentences and a link to Adyen's documentation, not a restatement of it.
+  plain sentences and a link to Adyen's documentation, not a restatement of it. A title names
+  the thing ("Test cards"), never a slogan; a step or a row is one or two short sentences of
+  fact; a line that only reassures or sells is cut (owner, 2026-11-28).
 
 ## Motion with GSAP
 

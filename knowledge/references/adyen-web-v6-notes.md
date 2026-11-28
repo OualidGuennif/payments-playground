@@ -6,7 +6,7 @@ tags: [reference, adyen-web, drop-in]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T10:15:00Z
+  at: 2026-11-28T17:37:00Z
 sources:
   - id: workbench
     resource: ../../apps/adyen-digital/src/components/workbench/FlowWorkbench.tsx
@@ -31,7 +31,8 @@ sources:
   `onPaymentCompleted`, `onPaymentFailed`, `onError`, `onChange`, `beforeSubmit`). Unknown keys only
   produce a console warning.
 - **Card level** (`paymentMethodsConfiguration.card`/`scheme` for Drop-in, the Card's own props
-  otherwise): `onBinLookup`, `onBinValue`, `onBrand`, installments, holder name, store details. Set
+  otherwise): `onBinLookup`, `onBinValue`, `onBrand`, installments, holder name (digital puts it
+  above the card number with `positionHolderNameOnTop`), store details. Set
   on `AdyenCheckout`, these never fire.
 - A redirect-only method mounted as a single Component needs an explicit `type`, or
   `state.data.paymentMethod` comes back empty.

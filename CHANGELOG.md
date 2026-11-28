@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Digital Settings: "Add your own TEST credentials" is a full-width button, the note on how they
+  are stored says in bold that only this browser can open them, and the hints read more plainly.
 - Settings (digital, styling): your own TEST credentials are sealed under a key with two halves,
   the server's and one only your browser holds in an HttpOnly cookie, so the database and the
   server's settings together cannot open them (ADR-024). Only that browser lists, uses or deletes

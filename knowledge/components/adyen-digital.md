@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-28T16:00:00Z
+  at: 2026-11-28T20:00:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -158,7 +158,7 @@ browser's same-host `Origin`
 | `/`                                                           | only the flow tiles, grouped as checkout and beyond checkout, on the page column (1140 px at most, UI policy page width), centred between header and footer                                                      |
 | `/sessions`, `/advanced`, `/api-only`, `/mit`, `/pay-by-link` | `src/app/[flow]/page.tsx` answers the bootstrap in-process; `FlowWorkbench` renders in the browser only, its first market coming from the browser                                                               |
 | `/back-office`                                                | orders in plain words, search and filters, detail with capture/cancel/refund and the reason an action is refused                                                                                                 |
-| `/settings`                                                   | the Connection card (profile, merchant account, client key, webhook HMAC key set or not, webhook URL to copy, a note recommending OAuth 2.0 for webhooks in production), then Standard and this browser's own profiles, and the form to add one: alias (a pseudonym), merchant account, API key, client key, HMAC key (all required), each with where to find it, under a note on how they are sealed |
+| `/settings`                                                   | the Connection card (profile, merchant account, client key, webhook HMAC key set or not, webhook URL to copy, a note recommending OAuth 2.0 for webhooks in production), then Standard and this browser's own profiles, and a full-width "Add your own TEST credentials" button that opens the form: alias (a pseudonym), merchant account, API key, client key, HMAC key (all required), each with where to find it, under a note on how they are sealed whose last paragraph (browser-only, lost with its cookies, post-quantum key exchange) is in bold |
 | `/wiki`                                                       | in-app notes on each flow                                                                                                                                                                                        |
 | `/result`                                                     | `RedirectReturn`: with a `redirectResult` and a `sessionId` (Sessions) it creates AdyenCheckout from that session id and calls `submitDetails`, showing `onPaymentCompleted`/`onPaymentFailed` while the order waits for its webhook ([ADR-023](../decisions/ADR-023-sessions-redirect-completed-by-adyen-web.md)); a reload shows that answer again from the tab's `sessionStorage` until a newer settled attempt is stored; with a `redirectResult` alone (Advanced) the server submits it to `/payments/details` and settles the order; without one it polls the order (10 times, 3 s apart); `redirectResult` and `sessionId` are removed from the URL |
 | `/disclaimer`                                                 | the TEST-only disclaimer                                                                                                                                                                                         |

@@ -64,7 +64,7 @@ export default function ProfileManager() {
       setMerchantAccount("");
       setClientKey("");
       setHmacKey("");
-      setMessage("Sealed on the server. Only this browser can open it, and it is now in use.");
+      setMessage("Saved and encrypted. Only this browser can open it, and it is now in use.");
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Save failed.");
@@ -141,21 +141,22 @@ export default function ProfileManager() {
           <p className="muted">Loading…</p>
         )}
         <p className="settings-note">
-          Point a TEST standard webhook at this URL and put its HMAC key in the profile: every
-          webhook is checked with it. A profile you added checks its webhooks when this browser next
-          opens the order. API and HMAC keys are never sent to the browser.
+          Point a TEST standard webhook at this URL and put its HMAC key in your profile. The
+          playground checks every webhook against that key; for a profile you added, it does so the
+          next time this browser opens the order. API and HMAC keys are never sent back to your
+          browser.
         </p>
         <div className="notice" role="note">
           <div>
-            <strong>In production, turn on OAuth for your webhooks</strong>
+            <strong>In production, add OAuth to your webhooks</strong>
             <p>
-              Adyen recommends OAuth 2.0 on the webhook endpoint, on top of the HMAC signature.{" "}
+              Adyen recommends OAuth 2.0 on your webhook endpoint as well as the HMAC signature.{" "}
               <a
                 href="https://docs.adyen.com/development-resources/webhooks/secure-webhooks"
                 target="_blank"
                 rel="noreferrer"
               >
-                Secure webhooks
+                How to secure webhooks
               </a>
             </p>
           </div>
@@ -208,25 +209,33 @@ export default function ProfileManager() {
         </ul>
 
         <details className="settings-add">
-          <summary>Add your own TEST credentials</summary>
+          <summary className="button button--primary button--block">
+            Add your own TEST credentials
+          </summary>
           <form className="settings-form" onSubmit={save}>
             <div className="notice" role="note">
               <div>
                 <strong>How your credentials are stored</strong>
                 <p>
-                  Sealed with AES-256-GCM under a key made from two halves: one kept by the server,
-                  one kept only by this browser in a cookie no script can read. The database and the
-                  server's settings, even together, cannot open them. Nobody else sees or uses this
-                  profile; clear this browser's cookies and it is gone for good, so add it again.
-                  Your connection to the playground uses post-quantum key agreement (X25519MLKEM768)
-                  when your browser supports it.
+                  The server encrypts them with AES-256-GCM. The key has two halves: the server
+                  holds one, and only this browser holds the other, in a cookie that page scripts
+                  cannot read. Someone holding both the database and the server's settings still
+                  cannot decrypt them.
+                </p>
+                <p>
+                  <strong>
+                    Only this browser can see or use this profile. Clear its cookies and the profile
+                    is gone for good: you would have to add it again. When your browser supports it,
+                    your connection to the playground uses post-quantum key exchange
+                    (X25519MLKEM768).
+                  </strong>
                 </p>
               </div>
             </div>
             <Field
               label="Alias"
               htmlFor="profile-label"
-              hint='A pseudonym only you recognise, like "i-love-crumbles". Not your company name.'
+              hint='Use a nickname only you will recognise, like "i-love-crumbles". Avoid your company name.'
             >
               <input
                 id="profile-label"
@@ -241,7 +250,7 @@ export default function ProfileManager() {
             <Field
               label="Merchant account"
               htmlFor="merchant-account"
-              hint="Customer Area, the account name at the top left"
+              hint="In the Customer Area, the account name at the top left"
             >
               <input
                 id="merchant-account"
@@ -254,7 +263,7 @@ export default function ProfileManager() {
             <Field
               label="API key"
               htmlFor="api-key"
-              hint="Customer Area, Developers, API credentials"
+              hint="Customer Area > Developers > API credentials"
             >
               <input
                 id="api-key"
@@ -268,7 +277,7 @@ export default function ProfileManager() {
             <Field
               label="Client key"
               htmlFor="client-key"
-              hint="Same API credential, Client settings; starts with test_"
+              hint="Same API credential, under Client settings. It starts with test_"
             >
               <input
                 id="client-key"
@@ -282,7 +291,7 @@ export default function ProfileManager() {
             <Field
               label="Webhook HMAC key"
               htmlFor="hmac-key"
-              hint="Developers, Webhooks, your standard webhook; every webhook is checked with it"
+              hint="Developers > Webhooks > your standard webhook. The playground checks every webhook with it"
             >
               <input
                 id="hmac-key"
@@ -301,7 +310,7 @@ export default function ProfileManager() {
               {saving ? "Sealing…" : "Save profile"}
             </button>
             <p className="settings-note">
-              TEST values only: LIVE client keys and LIVE endpoints are rejected.
+              TEST values only. The playground rejects LIVE client keys and LIVE endpoints.
             </p>
           </form>
         </details>

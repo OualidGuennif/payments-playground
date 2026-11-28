@@ -5,6 +5,14 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Settings (digital, styling): your own TEST credentials are sealed under a key with two halves,
+  the server's and one only your browser holds in an HttpOnly cookie, so the database and the
+  server's settings together cannot open them (ADR-024). Only that browser lists, uses or deletes
+  the profile; every other browser keeps the default, now called Standard. A profile needs an
+  alias (a pseudonym), a merchant account, an API key, a TEST client key and the webhook HMAC key;
+  its webhooks are verified and applied when its browser next opens the order. Settings recommends
+  OAuth 2.0 for webhooks in production. Profiles saved before are removed at the next start: add
+  them again.
 - Digital `/result`: a Sessions redirect (iDEAL, Klarna, a 3DS redirect) is completed by Adyen Web,
   as Adyen's Sessions guide says: `AdyenCheckout` from the return's `sessionId`, then
   `submitDetails` with the `redirectResult`; the server no longer calls `/payments/details` for it

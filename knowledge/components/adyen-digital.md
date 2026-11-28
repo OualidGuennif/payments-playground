@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-28T11:30:00Z
+  at: 2026-11-28T16:00:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -52,7 +52,7 @@ in the [README](../../README.md) since 2026-10-10 (commit `8678cc9`); what is ve
 | Adyen TEST Checkout API v72 (`packages/platform/adyen.ts`)                              | session, payment methods, payment, details, order, balance, payment-link and modification answers            | Adyen      | per request              |
 | Standard webhooks, `POST /webhook`                                                      | AUTHORISATION, CAPTURE, CAPTURE_FAILED, CANCELLATION, REFUND, REFUND_FAILED, REFUNDED_REVERSED, ORDER_CLOSED | Adyen      | asynchronous, on arrival |
 | SQLite at `DATABASE_PATH` (default `./data/digital.sqlite`)                             | orders, sessions, attempts, parts, API calls, callbacks, webhooks, actions, audit                            | this app   | immediate, WAL           |
-| Environment and stored profiles                                                         | TEST credentials, `PUBLIC_ORIGIN`, profile encryption key                                                    | operator   | boot, on profile change  |
+| Environment and stored profiles                                                         | TEST credentials, `PUBLIC_ORIGIN`, profile encryption key; a stored profile's browser key (HttpOnly cookie)  | operator   | boot, on profile change  |
 | `packages/platform/markets.ts`                                                          | 36 markets: currency, locale, default amount; zero-decimal currencies                                        | repository | static                   |
 | `packages/platform/payment-methods.ts`, `lifecycle.ts`, `packages/ui/paymentMethods.ts` | per-method capabilities, link and partial-order validity, installment countries                              | repository | static                   |
 | Browser (Adyen Web 6.48.1 and the client components)                                   | shopper choices, Adyen Web callbacks, `redirectResult`                                                       | browser    | per event                |
@@ -143,7 +143,9 @@ Sessions and Advanced, and the credential profile; Pay by Link adds validity (1 
 reference. Installments are offered by market (BR, MX, JP), not by a switch.
 
 Every mutation under `/api/*` needs the CSRF double-submit token (`packages/ui/client.ts` adds it)
-and, when several profiles exist, `X-Profile-Id`. `returnUrl` and the 3DS `origin` follow the
+and, when several profiles exist, `X-Profile-Id`, which names a stored profile only for the browser
+holding its key; any other browser gets the default profile
+([ADR-024](../decisions/ADR-024-profiles-sealed-with-a-browser-key.md)). `returnUrl` and the 3DS `origin` follow the
 browser's same-host `Origin`
 ([ADR-008](../decisions/ADR-008-redirects-follow-the-browser-origin.md)).
 
@@ -156,7 +158,7 @@ browser's same-host `Origin`
 | `/`                                                           | only the flow tiles, grouped as checkout and beyond checkout, on the page column (1140 px at most, UI policy page width), centred between header and footer                                                      |
 | `/sessions`, `/advanced`, `/api-only`, `/mit`, `/pay-by-link` | `src/app/[flow]/page.tsx` answers the bootstrap in-process; `FlowWorkbench` renders in the browser only, its first market coming from the browser                                                               |
 | `/back-office`                                                | orders in plain words, search and filters, detail with capture/cancel/refund and the reason an action is refused                                                                                                 |
-| `/settings`                                                   | the Connection card (profile, merchant account, client key, webhook HMAC key set or not, webhook URL to copy) and the TEST profiles                                                                              |
+| `/settings`                                                   | the Connection card (profile, merchant account, client key, webhook HMAC key set or not, webhook URL to copy, a note recommending OAuth 2.0 for webhooks in production), then Standard and this browser's own profiles, and the form to add one: alias (a pseudonym), merchant account, API key, client key, HMAC key (all required), each with where to find it, under a note on how they are sealed |
 | `/wiki`                                                       | in-app notes on each flow                                                                                                                                                                                        |
 | `/result`                                                     | `RedirectReturn`: with a `redirectResult` and a `sessionId` (Sessions) it creates AdyenCheckout from that session id and calls `submitDetails`, showing `onPaymentCompleted`/`onPaymentFailed` while the order waits for its webhook ([ADR-023](../decisions/ADR-023-sessions-redirect-completed-by-adyen-web.md)); a reload shows that answer again from the tab's `sessionStorage` until a newer settled attempt is stored; with a `redirectResult` alone (Advanced) the server submits it to `/payments/details` and settles the order; without one it polls the order (10 times, 3 s apart); `redirectResult` and `sessionId` are removed from the URL |
 | `/disclaimer`                                                 | the TEST-only disclaimer                                                                                                                                                                                         |
@@ -215,7 +217,8 @@ the method manually, the ledger (authorised, captured, refunded, pending), captu
 an editable amount where partial is allowed, a disabled "Waiting for the ... webhook" button while
 one is awaited, why the other actions are refused, and every capture, cancel and refund with its
 outcome, PSP reference and Idempotency-Key. `ProfileManager` is the Connection card, then add,
-select and delete TEST profiles. `RedirectReturn` is the `/result` client component.
+select and delete this browser's TEST profiles; saving one makes it the profile in use, and the
+choice follows the browser across pages until Standard is chosen again. `RedirectReturn` is the `/result` client component.
 
 **JSON responses.**
 
@@ -232,7 +235,8 @@ select and delete TEST profiles. `RedirectReturn` is the `/result` client compon
   `{order, attempts, timeline, ledger, modifications, capabilities, permissions}`; `/config`
   `{countries, paymentMethodRules, capabilities}`; `/webhooks/:correlationId` `{waiting, entries}`.
 - `202`: `/orders/:id/actions/:action` `{actionId, idempotencyKey, result}`; `/webhook`
-  `[accepted]`; `/orders/:id/sessions` `{waiting: true, refusals, limit: 5}` while fewer than five
+  `[accepted]`, also when an item for an order made under a stored profile is kept to be verified
+  later; `/orders/:id/sessions` `{waiting: true, refusals, limit: 5}` while fewer than five
   refusals of the current session have arrived, or while another request is renewing it.
 
 `/sessions` creates the order and its session row; `/orders/:id/sessions` adds a session row to the
@@ -255,8 +259,9 @@ on a paid gift card).
 **Refusals.** 400 for a bad amount or currency, an unsupported action, an amount outside the
 permission, a partial amount on a method that takes only the full one, raw card data, a missing
 `redirectResult`, a missing `order` pair, a missing MIT token or reference, and an API-only body
-without Adyen-encrypted values or a token. 401 for a webhook item whose HMAC matches no profile (the
-whole delivery is refused so Adyen retries). 403 for a CSRF failure or a cross-origin request. 404
+without Adyen-encrypted values or a token. 401 for a webhook item whose HMAC does not match the
+default profile's key and whose order was not made under a stored profile, or whose stored profile
+already has 200 items waiting (the whole delivery is refused so Adyen retries). 403 for a CSRF failure or a cross-origin request. 404
 for an unknown order, correlation id or payment link, and for an unknown flow page. 409 for a
 duplicate action still in flight, no authorised payment, a refused permission (the reason is in
 `error`), a redirect that belongs to another order or to a Sessions order, and a session renewal for an order that is not
@@ -317,6 +322,11 @@ the set. Markets are 36 countries with their own currency, locale and default am
 7. **Only HMAC-valid webhook items are processed; one invalid item refuses the delivery.**
    `packages/platform/hmac.test.ts` ("standard webhook HMAC accepts the signed item and rejects
    mutation"); `apps/adyen-digital/src/server/routes/webhooks.ts` returns 401 and records the verdict.
+   An item for an order made under a stored profile waits, unapplied, until a `/api/digital/*`
+   request from the browser holding that profile's key verifies it with the profile's HMAC key
+   (`settleAwaitingWebhooks` in `src/server/webhook-items.ts`, run first by `src/server/api.ts`) —
+   `packages/platform/apps.integration.test.ts` ("an alias's webhook waits, unapplied, until its
+   browser brings the key").
 8. **A capture, cancel or refund is idempotent per key, and a request awaiting its webhook blocks
    another of its kind.** `packages/platform/lifecycle.test.ts` ("a received capture blocks the next
    one until its webhook arrives"); `apps/adyen-digital/src/server/routes/back-office.ts` returns 409 or the stored request.
@@ -364,8 +374,10 @@ python3 tools/knowledge/doc-links
 ```
 
 The build fails on a type or import error; `packages/platform/apps.integration.test.ts` answers
-`/api/health` without credentials, refuses a POST without the CSRF token with no cookie issued, and
-refuses a webhook whose HMAC matches no profile with 401, all through the exported `handle`.
+`/api/health` without credentials, refuses a POST without the CSRF token with no cookie issued,
+refuses a webhook whose HMAC matches no profile with 401, shows a stored profile only to the
+browser holding its key, and keeps a stored profile's webhook until that browser comes back, all
+through the exported `handle`.
 
 Not automated: the browser paths. A person runs `bun run dev:digital` (:8001) with TEST credentials
 and completes Sessions (Drop-in and Components), Advanced with a 3DS challenge, a redirect method
@@ -383,4 +395,7 @@ in [current/digital-status.md](../current/digital-status.md).
 - Chargebacks and disputes: no workflow; the ledger covers capture, cancel and refund events only.
 - `GET /sessions/{id}` polling: never called, because Adyen does not update the status it returns.
 - Renewing the session of an expired or part-paid Sessions order: a new checkout starts instead.
-- User accounts, roles or per-user data: one shared profile set behind optional Basic Auth.
+- User accounts and roles: a merchant's own profile belongs to the browser that saved it
+  ([ADR-024](../decisions/ADR-024-profiles-sealed-with-a-browser-key.md)); the Back Office lists
+  every order, whoever made it.
+- Webhooks authenticated with OAuth 2.0: Settings recommends it for production only.

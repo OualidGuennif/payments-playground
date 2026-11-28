@@ -41,7 +41,7 @@ Copy `.env.example` to `.env`. **Only the first three need a value from you.**
 | Variable                 | Default if unset                                        | When it matters                                                                                                                                                  |
 | ------------------------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PUBLIC_ORIGIN`          | `http://localhost:<PORT>`                               | The exact origin browsers use. It anchors the CSRF check, a mismatch turns every request into a 403. Must also be allow-listed on your client key.               |
-| `PROFILE_ENCRYPTION_KEY` | A key file next to the database, generated on first run | Encrypts profiles added through the UI. **Required** on Render or Deno Deploy, the app refuses to save a profile without it. 32-byte Base64 or 64-character hex. |
+| `PROFILE_ENCRYPTION_KEY` | A key file next to the database, generated on first run | The server's half of the key that seals profiles added through the UI; the other half stays in the saving browser. **Required** on Render or Deno Deploy, the app refuses to save a profile without it. 32-byte Base64 or 64-character hex. |
 | `SESSION_SIGNING_SECRET` | A new random value on every boot                        | Signs the session and CSRF cookies. Fine to leave unset locally; without it, restarting logs everyone out and two instances reject each other's cookies.         |
 
 ### Rarely worth touching

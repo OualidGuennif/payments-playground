@@ -3,14 +3,13 @@
 PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = WAL;
 
-CREATE TABLE profiles (
+CREATE TABLE sealed_profiles (
   id TEXT PRIMARY KEY,
   app_id TEXT NOT NULL,
   label TEXT NOT NULL,
-  encrypted_secrets TEXT NOT NULL,
+  ciphertext TEXT NOT NULL,
   nonce TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  created_at TEXT NOT NULL
 );
 
 CREATE TABLE orders (
@@ -102,6 +101,16 @@ CREATE TABLE webhooks (
   received_at TEXT NOT NULL,
   processed_at TEXT,
   processing_error TEXT
+);
+
+CREATE TABLE webhooks_awaiting_key (
+  id TEXT PRIMARY KEY,
+  app_id TEXT NOT NULL,
+  profile_id TEXT NOT NULL,
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  dedupe_key TEXT NOT NULL UNIQUE,
+  item TEXT NOT NULL,
+  received_at TEXT NOT NULL
 );
 
 CREATE TABLE lifecycle_actions (

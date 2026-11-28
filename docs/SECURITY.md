@@ -9,13 +9,14 @@ URL costs you nothing, but they are not a PCI-certified platform and not a produ
 
 1. **Never put LIVE credentials in it.** The app rejects LIVE endpoints and any client key that does
    not start with `test_`, but do not lean on that, treat it as a seatbelt, not a policy.
-2. **Set `PROFILE_ENCRYPTION_KEY`** before deploying anywhere. It encrypts merchant profiles at
-   rest, and it is required on Render.
+2. **Set `PROFILE_ENCRYPTION_KEY`** before deploying anywhere. It is the server's half of the key
+   that seals merchant profiles at rest, and it is required on Render.
 3. **Set `PUBLIC_ORIGIN`** to the exact host browsers will use. It anchors the CSRF origin check;
    get it wrong and every mutation returns 403.
 4. **Set `SESSION_SIGNING_SECRET`** to something random. It signs the session and CSRF cookies.
-5. **Turn on `PLAYGROUND_BASIC_AUTH_USER` / `PLAYGROUND_BASIC_AUTH_PASSWORD`** if the deployment is
-   public. Basic Auth is optional and off by default.
+5. **Turn on `PLAYGROUND_BASIC_AUTH_USER` / `PLAYGROUND_BASIC_AUTH_PASSWORD`** if you want the
+   whole playground private. Basic Auth is optional and off by default; a public deployment works
+   without it, because a merchant's own profile is usable only from the browser that saved it.
 6. **Rotate your Adyen TEST API key** if you ever pasted it somewhere shared.
 7. **Never bake a `.env` into an image.** The repo's `.dockerignore` keeps every `.env`,
    `.env.local` and SQLite file out of the build context; pass credentials with `--env-file` or your
@@ -54,7 +55,11 @@ stored or logged. That is a backstop for a mistake, not a licence to send card d
 - LIVE endpoints and non-`test_` client keys rejected outright
 - a permanent TEST pill on every page (header, or footer on digital and styling), mobile included,
   so a screenshot is never ambiguous
-- profiles encrypted with AES-256-GCM in SQLite
+- a merchant's own profile sealed with AES-256-GCM under a key from two halves, one on the server
+  and one only in the saving browser's HttpOnly cookie
+  ([ADR-024](../knowledge/decisions/ADR-024-profiles-sealed-with-a-browser-key.md))
+- a merchant's own profile listed, used and deleted only by that browser; every other browser gets
+  the default profile
 - the default profile comes only from environment variables and cannot be deleted from the UI
 - the profile menu reports `configured` or which fields are missing, never the values
 
@@ -70,7 +75,10 @@ stored or logged. That is a backstop for a mistake, not a licence to send card d
 
 **Webhooks and replay**
 
-- standard and header HMAC validation
+- standard and header HMAC validation; a merchant's own profile requires its HMAC key, and its
+  webhooks are verified and applied once its browser comes back, never before
+- Settings recommends OAuth 2.0 on the webhook endpoint in production, as Adyen does, on top of
+  HMAC
 - webhook deduplication and idempotent lifecycle actions, enforced by unique database constraints
 
 **Logging**
@@ -103,12 +111,23 @@ over many addresses (the daily budget bounds the cost).
 
 ## Profiles and secrets
 
-Profiles added through the UI are posted straight to the backend, encrypted, and never returned in
-clear. Deleting one is irreversible.
+Profiles added through the UI are posted straight to the backend, sealed, and never returned in
+clear. The server generates a random key for each, hands it to the browser in an HttpOnly,
+`SameSite=Strict` cookie and keeps no copy; HKDF-SHA256 mixes it with `PROFILE_ENCRYPTION_KEY` into
+the AES-256-GCM key. Someone holding the database and the server's environment together still
+cannot open a profile. Deleting one is irreversible, and so is losing the cookie: add the profile
+again.
 
-Application-level encryption is not a secret manager. Restrict who can reach your hosting dashboard
-and the persistent disk. Rotating `PROFILE_ENCRYPTION_KEY` means migrating or recreating every
-encrypted profile, there is no automatic re-encryption.
+What it does not cover: the browser's key travels inside its own requests, so code running on the
+live server while a merchant uses the playground could read the keys in use. Restrict who can
+reach your hosting dashboard. Rotating `PROFILE_ENCRYPTION_KEY` means recreating every stored
+profile; there is no automatic re-encryption.
+
+**Cryptography in use, measured 2026-11-27.** AES-256-GCM at rest (a 256-bit key keeps a 128-bit
+margin against quantum search); HMAC-SHA256 for webhooks, CSRF and signed cookies. Cloudflare's
+edge negotiates the hybrid post-quantum key agreement X25519MLKEM768 with browsers that support
+it; calls to Adyen's TEST API use X25519, Adyen's choice. Post-quantum key agreement protects a
+connection, not stored data, so the store does not use ML-KEM.
 
 ## What this does not protect against
 
@@ -125,7 +144,7 @@ Stated plainly, so you can decide whether it matters for your fork:
 - **CSRF protection assumes a same-site deployment.** Serving the API on a different origin than the
   UI needs a different design.
 - **There is no authentication model beyond optional Basic Auth.** Anyone who can reach the URL can
-  use the playground.
+  use the playground with its default profile, and the Back Office lists every order.
 
 None of this is a reason to point it at LIVE credentials, including if you find a way around a
 control listed above.

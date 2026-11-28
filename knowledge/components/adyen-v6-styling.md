@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-v6-styling
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T09:00:00Z
+  at: 2026-11-28T16:00:00Z
 sources:
   - id: app
     resource: ../../apps/adyen-v6-styling
@@ -89,7 +89,8 @@ route here.
 
 Both mutations need the CSRF double-submit header (`X-CSRF-Token`, sent by the Eden client
 `apiClient` in `packages/ui/client.ts`). `X-Profile-Id`
-selects a non-default profile. Amount and currency are never client input: they come from
+selects a non-default profile, only for the browser holding its key
+([ADR-024](../decisions/ADR-024-profiles-sealed-with-a-browser-key.md)). Amount and currency are never client input: they come from
 `defaultAmountForCountry` and `currencyForCountry`.
 
 The session request is built server-side with these fields:
@@ -118,7 +119,7 @@ The session request is built server-side with these fields:
 idempotency key.
 
 Deployment variables: `PUBLIC_ORIGIN` anchors the CSRF check and the session `returnUrl`,
-`PROFILE_ENCRYPTION_KEY` is required on Render for extra profiles,
+`PROFILE_ENCRYPTION_KEY` (the server's half of a stored profile's key) is required on Render for extra profiles,
 `SESSION_SIGNING_SECRET` signs the session/CSRF cookies, `DATABASE_PATH` defaults to
 `./data/styling.sqlite`, and `PLAYGROUND_BASIC_AUTH_*` puts the whole app behind Basic Auth. The
 platform also serves `GET /api/health` and `GET /healthz`.

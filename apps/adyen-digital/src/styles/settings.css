@@ -45,6 +45,10 @@
   font-size: 0.78rem;
 }
 
+.settings-card .notice {
+  margin: 0;
+}
+
 .profile-list {
   display: grid;
   gap: 8px;

@@ -46,7 +46,7 @@ Copy `.env.example` to `.env`. **Only the first four need a value from you.**
 | Variable                 | Default if unset                                        | When it matters                                                                                                                                                       |
 | ------------------------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PUBLIC_ORIGIN`          | `http://localhost:<PORT>`                               | The exact origin browsers use. Anchors the CSRF check and builds the return URLs Adyen redirects back to. Also where your webhook points: `${PUBLIC_ORIGIN}/webhook`. |
-| `PROFILE_ENCRYPTION_KEY` | A key file next to the database, generated on first run | Encrypts profiles added through the UI. **Required** on Render or Deno Deploy. 32-byte Base64 or 64-character hex.                                                    |
+| `PROFILE_ENCRYPTION_KEY` | A key file next to the database, generated on first run | The server's half of the key that seals profiles added through the UI; the other half stays in the saving browser. **Required** on Render or Deno Deploy. 32-byte Base64 or 64-character hex.                                                    |
 | `SESSION_SIGNING_SECRET` | A new random value on every boot                        | Signs the session and CSRF cookies. Without it, restarting logs everyone out.                                                                                         |
 
 ### Rarely worth touching

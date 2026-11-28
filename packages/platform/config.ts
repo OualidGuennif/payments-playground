@@ -119,7 +119,7 @@ export function loadServerConfig(appId: AppId): ServerConfig {
     signingSecret: values.SESSION_SIGNING_SECRET || ephemeralSecret(appId),
     defaultProfile: {
       id: "default",
-      label: "Default TEST profile",
+      label: "Standard",
       appId,
       isDefault: true,
       isConfigured: missingFields.length === 0,

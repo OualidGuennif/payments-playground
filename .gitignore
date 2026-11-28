@@ -35,6 +35,8 @@ next-env.d.ts
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+# The server half of a stored profile's key when PROFILE_ENCRYPTION_KEY is unset (ADR-024)
+*.profile-key
 
 # Logs
 *.log

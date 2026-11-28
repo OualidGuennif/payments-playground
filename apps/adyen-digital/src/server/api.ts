@@ -12,6 +12,7 @@ import { payByLinkRoutes } from "./routes/pay-by-link.ts";
 import { mitRoutes } from "./routes/mit.ts";
 import { apiOnlyRoutes } from "./routes/api-only.ts";
 import { webhookRoutes } from "./routes/webhooks.ts";
+import { settleAwaitingWebhooks } from "./webhook-items.ts";
 
 const app = createPlatformApi(context)
   .use(backOfficeRoutes)
@@ -24,7 +25,20 @@ const app = createPlatformApi(context)
   .use(webhookRoutes);
 
 export type App = typeof app;
-export const handle = serveSecurely(app, context);
+
+// A stored profile's webhooks wait for its browser (ADR-024): a digital API request from a
+// browser holding the profile's key settles them first, so it reads the state they make.
+export const handle = serveSecurely(
+  {
+    async handle(request: Request) {
+      if (new URL(request.url).pathname.startsWith("/api/digital/")) {
+        await settleAwaitingWebhooks(request);
+      }
+      return await app.handle(request);
+    },
+  },
+  context,
+);
 
 /**
  * /api/bootstrap answered in-process for a page render, with the page

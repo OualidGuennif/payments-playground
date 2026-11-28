@@ -245,3 +245,34 @@ test("a session is claimed for renewal once, and the newest session is the one i
     repository.close();
   }
 });
+
+test("an alias's waiting webhook is kept once, claimed once and goes with its order", () => {
+  const repository = new Repository(":memory:");
+  try {
+    const order = repository.createOrder({
+      appId: "digital",
+      flow: "sessions-dropin",
+      amount: { value: 1000, currency: "EUR" },
+    });
+    const waiting = {
+      appId: "digital" as const,
+      profileId: "profile-1",
+      orderId: order.id,
+      dedupeKey: "PSP-1::AUTHORISATION:true",
+      item: { pspReference: "PSP-1", additionalData: { hmacSignature: "sig" } },
+    };
+    assertEquals(repository.awaitProfileKey(waiting), true);
+    assertEquals(repository.awaitProfileKey(waiting), true);
+    const [first, ...rest] = repository.awaitingWebhooks("profile-1");
+    assertEquals(rest.length, 0);
+    assertEquals(first.item, waiting.item);
+    assertEquals(repository.claimAwaitingWebhook(first.id), true);
+    assertEquals(repository.claimAwaitingWebhook(first.id), false);
+
+    repository.awaitProfileKey({ ...waiting, dedupeKey: "PSP-2::AUTHORISATION:true" });
+    repository.database.prepare("DELETE FROM orders WHERE id = ?").run(order.id);
+    assertEquals(repository.awaitingWebhooks("profile-1").length, 0);
+  } finally {
+    repository.close();
+  }
+});

@@ -2,16 +2,19 @@ export const SCHEMA_SQL = `
 PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = WAL;
 
-CREATE TABLE IF NOT EXISTS profiles (
+-- Profiles sealed under the server's key alone opened for anyone who could read the server, so
+-- they go (ADR-024): a sealed profile also needs a key only the browser that saved it holds.
+DROP TABLE IF EXISTS profiles;
+
+CREATE TABLE IF NOT EXISTS sealed_profiles (
   id TEXT PRIMARY KEY,
   app_id TEXT NOT NULL,
   label TEXT NOT NULL,
-  encrypted_secrets TEXT NOT NULL,
+  ciphertext TEXT NOT NULL,
   nonce TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  created_at TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS profiles_app_idx ON profiles(app_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS sealed_profiles_app_idx ON sealed_profiles(app_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS orders (
   id TEXT PRIMARY KEY,
@@ -110,6 +113,20 @@ CREATE TABLE IF NOT EXISTS webhooks (
   processing_error TEXT
 );
 CREATE INDEX IF NOT EXISTS webhooks_correlation_idx ON webhooks(correlation_id, received_at);
+
+-- An alias's webhook item, unverified until a request from the browser holding the alias's key
+-- opens its HMAC key (ADR-024). Purged with its order.
+CREATE TABLE IF NOT EXISTS webhooks_awaiting_key (
+  id TEXT PRIMARY KEY,
+  app_id TEXT NOT NULL,
+  profile_id TEXT NOT NULL,
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  dedupe_key TEXT NOT NULL UNIQUE,
+  item TEXT NOT NULL,
+  received_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS webhooks_awaiting_profile_idx
+  ON webhooks_awaiting_key(profile_id, received_at);
 
 CREATE TABLE IF NOT EXISTS lifecycle_actions (
   id TEXT PRIMARY KEY,

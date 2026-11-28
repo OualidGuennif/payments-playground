@@ -54,6 +54,20 @@
   --glass-well: rgba(0, 17, 44, 0.045);
   --glass-lens: #ffffff;
   --glass-lens-shadow: 0 1px 2px rgba(0, 17, 44, 0.1), 0 2px 8px rgba(0, 17, 44, 0.06);
+  /* A drawing stage (the digital wiki's story): Adyen navy in both themes, with its own text and
+     accent colours, since the page tokens flip and these must not. */
+  --color-stage: #00112c;
+  --color-stage-raised: #0b1f3a;
+  --color-stage-well: rgba(255, 255, 255, 0.07);
+  --color-stage-line: rgba(255, 255, 255, 0.16);
+  --color-on-stage: #f2f5f9;
+  --color-on-stage-muted: #a9b6c8;
+  --color-stage-green: #12c45c;
+  --color-stage-green-soft: rgba(18, 196, 92, 0.16);
+  --color-stage-amber: #f6b552;
+  --color-stage-amber-soft: rgba(246, 181, 82, 0.14);
+  --color-stage-blue: #6ea8ff;
+  --color-stage-blue-soft: rgba(110, 168, 255, 0.22);
   color-scheme: light;
 }
 
@@ -104,6 +118,8 @@
   --glass-well: rgba(255, 255, 255, 0.05);
   --glass-lens: rgba(255, 255, 255, 0.13);
   --glass-lens-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --color-stage: #07142a;
+  --color-stage-raised: #0f1f38;
   color-scheme: dark;
 }
 
@@ -1358,79 +1374,6 @@ details > summary {
   font-size: 0.7rem;
 }
 
-.wiki-layout {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 30px;
-}
-
-.wiki-toc {
-  position: sticky;
-  top: 24px;
-  display: grid;
-  align-self: start;
-  gap: 5px;
-  padding: 14px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-s);
-  background: var(--color-surface);
-}
-
-.wiki-toc a {
-  padding: 4px 6px;
-  border-radius: 6px;
-  color: var(--color-ink-muted);
-  font-size: 0.72rem;
-  text-decoration: none;
-}
-
-.wiki-toc a:hover {
-  background: var(--color-green-soft);
-  color: var(--color-green-dark);
-}
-
-.wiki-content {
-  min-width: 0;
-  max-width: 900px;
-  padding: clamp(20px, 3vw, 34px);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-m);
-  background: var(--color-surface);
-}
-
-.wiki-content section {
-  padding: 0 0 28px;
-  scroll-margin-top: 170px;
-}
-
-.wiki-content h2 {
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.wiki-content p,
-.wiki-content li {
-  max-width: 60ch;
-  font-size: 0.82rem;
-  text-wrap: pretty;
-}
-
-.wiki-content .callout {
-  border: 0;
-}
-
-.wiki-content .callout > div {
-  max-width: 60ch;
-}
-
-.wiki-content code {
-  padding: 2px 4px;
-  border-radius: 4px;
-  background: var(--color-code-inline);
-  font-family: var(--font-mono);
-  font-size: 0.88em;
-}
-
 .two-column {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1463,14 +1406,6 @@ details > summary {
 @media (max-width: 900px) {
   .two-column {
     grid-template-columns: 1fr;
-  }
-
-  .wiki-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .wiki-toc {
-    position: static;
   }
 }
 

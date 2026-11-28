@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-28T09:00:00Z
+  at: 2026-11-28T22:00:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -48,7 +48,10 @@ Two boundaries define the package.
   `:root`, dark under `[data-theme="dark"]`, selected by one attribute on `<html>`
   ([ADR-010](../decisions/ADR-010-one-theme-attribute-and-token-sets.md)). Apps layer their own CSS
   on top; they do not define a second palette. The page width tokens live here too (`--page-max`,
-  `--page-max-wide`, `--page-max-workbench`, `--page-gutter`, `--measure`; UI policy).
+  `--page-max-wide`, `--page-max-workbench`, `--page-gutter`, `--measure`; UI policy), and so do
+  the `--color-stage*` tokens of a drawing stage that stays Adyen navy in both themes (the digital
+  wiki's story, [ADR-025](../decisions/ADR-025-digital-wiki-guide-notes-and-story.md)). The shared
+  `.wiki-*` rules left with the old wiki.
 - **Adyen Web.** This package configures Adyen Web and never wraps it: card fields are rendered by
   Adyen inside its own iframes, so no PAN or CVC enters this code or the DOM around it. The SDK
   version is pinned exactly in every `package.json` and hoisted once into the root `node_modules`,

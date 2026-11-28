@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-28T20:00:00Z
+  at: 2026-11-28T22:00:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -67,7 +67,7 @@ in the [README](../../README.md) since 2026-10-10 (commit `8678cc9`); what is ve
 | `/`                                                           | nothing; flow tiles grouped as checkout and beyond checkout (`checkout/flows.ts`)                                             |
 | `/sessions`, `/advanced`, `/api-only`, `/mit`, `/pay-by-link` | the flow id in the path; `?integration=dropin` (default) or `component` on the two flows that offer both; any other flow is 404 |
 | `/back-office`                                                | `?orderId=<order id>`, which selects that order in the list                                                                     |
-| `/settings`, `/wiki`, `/disclaimer`                           | nothing                                                                                                                         |
+| `/settings`, `/wiki`, `/wiki/payments`, `/wiki/technical`, `/disclaimer` | nothing                                                                                                                         |
 | `/result`                                                     | `?orderId=<order id>` and optionally `?redirectResult=...` (Sessions: also Adyen's `?sessionId=...`); the `returnUrl` of every payment |
 
 **API requests.** Shared routes from `packages/platform/base-api.ts`: `GET /api/health`,
@@ -159,7 +159,9 @@ browser's same-host `Origin`
 | `/sessions`, `/advanced`, `/api-only`, `/mit`, `/pay-by-link` | `src/app/[flow]/page.tsx` answers the bootstrap in-process; `FlowWorkbench` renders in the browser only, its first market coming from the browser                                                               |
 | `/back-office`                                                | orders in plain words, search and filters, detail with capture/cancel/refund and the reason an action is refused                                                                                                 |
 | `/settings`                                                   | the Connection card (profile, merchant account, client key, webhook HMAC key set or not, webhook URL to copy, a note recommending OAuth 2.0 for webhooks in production), then Standard and this browser's own profiles, and a full-width "Add your own TEST credentials" button that opens the form: alias (a pseudonym), merchant account, API key, client key, HMAC key (all required), each with where to find it, under a note on how they are sealed whose last paragraph (browser-only, lost with its cookies, post-quantum key exchange) is in bold |
-| `/wiki`                                                       | in-app notes on each flow                                                                                                                                                                                        |
+| `/wiki`                                                       | the guide ([ADR-025](../decisions/ADR-025-digital-wiki-guide-notes-and-story.md)): eight steps through one Sessions payment (`components/wiki/guide.ts`) beside a sticky, `aria-hidden` drawing of the workbench whose part for the step in view gets a green ring; on a narrow drawing only the checkout or the inspector shows |
+| `/wiki/payments`                                              | "How a payment travels": twelve steps in three chapters (front end, back end, after the payment) beside a sticky SVG on an Adyen navy stage (`components/wiki/story.ts`, `StoryStage.tsx`); an Immediate/Manual switch and a "Capture €42.00" shortcut in the capture step; the methods without separate capture and those this account captures at once are read from `PAYMENT_METHOD_CAPABILITIES` on the server; each step's "In the drawing" text is for screen readers, and shows on screen when scripts are off |
+| `/wiki/technical`                                             | short notes (flows, callbacks, webhooks, lifecycle, partial, pbl, mit, pci, troubleshooting, each an anchor) with links to docs.adyen.com, and the capability table from `PAYMENT_METHOD_CAPABILITIES` |
 | `/result`                                                     | `RedirectReturn`: with a `redirectResult` and a `sessionId` (Sessions) it creates AdyenCheckout from that session id and calls `submitDetails`, showing `onPaymentCompleted`/`onPaymentFailed` while the order waits for its webhook ([ADR-023](../decisions/ADR-023-sessions-redirect-completed-by-adyen-web.md)); a reload shows that answer again from the tab's `sessionStorage` until a newer settled attempt is stored; with a `redirectResult` alone (Advanced) the server submits it to `/payments/details` and settles the order; without one it polls the order (10 times, 3 s apart); `redirectResult` and `sessionId` are removed from the URL |
 | `/disclaimer`                                                 | the TEST-only disclaimer                                                                                                                                                                                         |
 
@@ -219,6 +221,11 @@ one is awaited, why the other actions are refused, and every capture, cancel and
 outcome, PSP reference and Idempotency-Key. `ProfileManager` is the Connection card, then add,
 select and delete this browser's TEST profiles; saving one makes it the profile in use, and the
 choice follows the browser across pages until Standard is chosen again. `RedirectReturn` is the `/result` client component.
+
+The wiki's motion is GSAP (`components/wiki/gsap.ts`, `useActiveStep.ts`: one ScrollTrigger per
+step, the reading line at 52 % of the window, 78 % under 900 px). CSS alone shows the right part of
+each drawing, so with reduced motion or before hydration nothing is hidden; GSAP only adds
+entrances (rise, pop, grow, an arrow drawn while a packet travels it) and the story's Replay button.
 
 **JSON responses.**
 

@@ -5,7 +5,7 @@ description: "Sober interfaces: tokens in one file with light and dark sets, AA 
 status: stable
 generated:
   by: aeion-factory/1.0
-  at: 2026-11-28T09:00:00Z
+  at: 2026-11-28T21:00:00Z
 sources:
   - resource: ../../packages/ui/theme.ts
     title: "The theme tokens"
@@ -17,6 +17,12 @@ sources:
     title: "Apple HIG, layout: align, group with space, backgrounds fill the window (read 2026-11-27)"
   - resource: https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html
     title: "WCAG 2.2 SC 1.4.8 Visual Presentation: lines of at most 80 characters"
+  - resource: https://github.com/GoogleChrome/modern-web-guidance
+    title: "Chrome's Modern Web Guidance: per-pattern guides for agents (read 2026-11-28)"
+  - resource: https://developer.apple.com/design/human-interface-guidelines/motion
+    title: "Apple HIG, motion: purposeful, brief, optional under Reduce Motion"
+  - resource: ../decisions/ADR-025-digital-wiki-guide-notes-and-story.md
+    title: "ADR-025: the digital wiki as a guide, technical notes and a scrolled story"
 ---
 
 # UI and UX
@@ -49,6 +55,38 @@ Sober and exact rather than decorative.
 - No inline styles (a strict content security policy will drop them).
 - Motion only to show a change of state (140–220 ms), none under reduced motion.
 - A plain wordmark; no ornament that carries no information; no caption that says nothing.
+
+## Sources every UI change follows
+
+The owner asked once (2026-11-28) and should not have to ask again, in any app:
+
+- **Apple HIG.** Read the page that matches the change (design principles, layout, typography,
+  motion, accessibility) before designing it.
+- **Chrome's Modern Web Guidance.** Read the guides that match from the repository, for example
+  `gh api repos/GoogleChrome/modern-web-guidance/contents/skills/modern-web-guidance/guides/ui-behaviors/motion.md --jq .content | base64 -d`:
+  always `accessibility/accessibility` and `css/css`, then the pattern's own guide
+  (`ui-behaviors/motion`, `ui-behaviors/scrollytelling`, `ui-components/scrollspy`,
+  `visual-design/improve-text-layout-and-legibility`, and so on; `skills/modern-web-guidance/SKILL.md`
+  lists how to search them). Its `npx modern-web-guidance` command is not run: it executes an
+  unpinned npm package (AGENTS.md rule 8). A Baseline Widely available feature needs no fallback;
+  a newer one gets the guide's fallback or is a progressive enhancement.
+- **Words.** Copy goes through the `humanizer` skill before it ships. A deep topic is two or three
+  plain sentences and a link to Adyen's documentation, not a restatement of it.
+
+## Motion with GSAP
+
+GSAP is the library for page motion: the agentic store (ADR-019) and the digital wiki (ADR-025),
+`gsap` 3.15.1 and `@gsap/react` 2.1.2 pinned exactly from the root `bun.lock`.
+
+- One `gsap.ts` per app registers the plugins once; components animate inside `useGSAP` and
+  `gsap.matchMedia("(prefers-reduced-motion: no-preference)")`, so unmounting reverts everything.
+- The markup's own state is the final, complete state: with reduced motion, without JavaScript or
+  before hydration the page reads in full and nothing stays hidden.
+- Animate `transform`, `opacity` and SVG strokes only. Nothing flashes more than three times a
+  second; a loop longer than five seconds has a pause control.
+- A scrolled story keeps a sticky drawing beside its steps (above them on a phone). Each step says
+  in words what the drawing shows, buttons that move the drawing are shortcuts next to "or keep
+  scrolling", and its steps may run 400 to 900 ms because the reader drives them.
 
 ## Truthfulness
 

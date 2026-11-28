@@ -25,16 +25,16 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.16.0 deploy row); GitHub release v0.16.0.
 
-## Digital on develop, not released: ADR-023 redirect, ADR-024 sealed profiles — WAITING-OWNER
+## Digital on develop, not released: ADR-023 redirect, ADR-024 profiles, ADR-025 wiki — WAITING-OWNER
 
-- Owner decision: 2026-11-28: a Sessions redirect through Adyen Web, one result button, Refused
-  only; then "fait le taff": own TEST credentials sealed beyond a server intruder, HMAC required.
-- State: on `develop` (pushed to 7589ae5, reviews OK), checked locally on TEST; ADR-022 live in
-  v0.15.0. A deploy drops the one profile stored in prod (owner told).
-- Next: say whether to release; then on Render a payment under an own profile and its webhook,
-  and five `DECLINED` then Try again on one order (who: owner).
+- Owner decision: 2026-11-28: Sessions redirect through Adyen Web, Refused only; own TEST
+  credentials sealed, HMAC required; the wiki as three pages ("Oui, vas-y").
+- State: on `develop` (reviews OK), checked locally on TEST; the wiki at 375, 1440 and 1710 px,
+  light and dark, motion seen only at the pane's 2 frames a second. A deploy drops prod's profile.
+- Next: the wiki's visual yes and whether to release; then on Render an own profile's payment and
+  webhook, and five `DECLINED` then Try again on one order (who: owner).
 - Blocker: none.
-- Evidence: ADR-022, ADR-023, ADR-024; knowledge/current/digital-status.md.
+- Evidence: ADR-022 to ADR-025; knowledge/current/digital-status.md; story.test.ts.
 
 ## v0.14.0: Personal Shopper tone, chat Add to bag, page transitions — WAITING-OWNER
 

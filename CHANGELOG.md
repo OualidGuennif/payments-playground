@@ -5,6 +5,12 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Digital wiki, rebuilt as three pages (ADR-025). The Guide walks through one Sessions payment in
+  eight steps beside a drawing of the workbench that lights what each step points at. Payment story
+  follows one €42.00 order from the browser to your server, Adyen and your account, with an
+  Immediate/Manual capture switch and the methods that capture at once by design, read from the
+  capability table. Technical notes keep a few plain lines per topic and link to Adyen's docs. UI
+  work now follows the Apple HIG, Chrome's Modern Web Guidance, GSAP and humanizer by default.
 - Digital Settings: "Add your own TEST credentials" is a full-width button, the note on how they
   are stored says in bold that only this browser can open them, and the hints read more plainly.
 - Settings (digital, styling): your own TEST credentials are sealed under a key with two halves,

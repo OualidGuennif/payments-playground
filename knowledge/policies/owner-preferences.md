@@ -5,7 +5,7 @@ description: "Durable project preferences: Render at the root, TEST only, the fa
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-27T16:00:00Z
+  at: 2026-11-28T21:00:00Z
 sources:
   - resource: ../../AGENTS.md
     title: "Project rules and owner"
@@ -80,6 +80,9 @@ What the owner asked for that a reviewer should not have to ask again.
 
 ## Workflow
 
+- Every UI change in every app follows the Apple HIG, Chrome's Modern Web Guidance, GSAP for page
+  motion and humanizer for copy, as [the UI policy](ui-ux.md) states, without being reminded
+  (2026-11-28).
 - Plan first; wait for the owner's yes.
 - Keep reasoning private; speak only for a decision or a concise result.
 - Report the verification level actually reached; never claim a browser, webhook or deploy check

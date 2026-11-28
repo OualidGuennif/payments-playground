@@ -6,7 +6,7 @@ tags: [decision, bun, nextjs, elysia, eden, workspace]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-26T06:45:00Z
+  at: 2026-11-28T21:00:00Z
 sources:
   - id: workspace
     resource: ../../package.json
@@ -77,3 +77,7 @@ lists its four packages (`pi-ai`, `pi-agent-core`, `pi-schema`, `pi-telemetry`) 
 **Amended 2026-11-27.** The root `bun.lock` gains `gsap` 3.15.1 and `@gsap/react` 2.1.2 for the
 agentic storefront ([ADR-019](ADR-019-flagship-storefront.md)); both passed the one-week
 release-age rule when installed.
+
+**Amended 2026-11-28.** The digital app depends on the same `gsap` 3.15.1 and `@gsap/react` 2.1.2
+for its wiki ([ADR-025](ADR-025-digital-wiki-guide-notes-and-story.md)); `bun.lock` only lists
+them under its workspace, and no package was added.

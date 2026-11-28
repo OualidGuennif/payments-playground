@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-28T21:05:00Z
+  at: 2026-11-28T21:14:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -129,7 +129,8 @@ on anything but `GET`/`HEAD`, and `X-Profile-Id` when a profile id is given, alw
   visitor's session cookie, and calls sent together without it would each be given a session, so
   a card saved through one of them would be listed for none
   ([ADR-026](../decisions/ADR-026-shopper-reference-per-visitor-session.md)). A first call that
-  never answered lets the next one lead, and the others wait for that one.
+  failed lets the next one lead, and the others wait for that one. The client sets no timeout: a
+  first call that never settles keeps the others waiting until the page is reloaded.
 - **`apiFetch`.** The parsed body as `T`. A non-OK answer throws `Error` with the server's `error`
   string, else `Request failed (<status>).`; an unparseable body becomes
   `{ error: "Invalid server response." }`, thrown when the answer was also non-OK.
@@ -182,7 +183,7 @@ Each invariant names the check that actually holds it, and says when only one ha
    value for value — `packages/ui/testData.test.ts`. Whether `TEST_CARDS` itself is current is
    not checked.
 7. A page's first API call goes alone and the calls made meanwhile follow its answer; a first call
-   that never answered lets the next one lead — `packages/ui/client.test.ts` both tests. Seen in a
+   that failed lets the next one lead — `packages/ui/client.test.ts` both tests. Seen in a
    browser on 2026-11-28: on `/sessions` the checkout's `/api/digital/sessions` call left when
    `/api/bootstrap` had answered.
 

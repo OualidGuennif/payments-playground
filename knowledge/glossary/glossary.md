@@ -5,7 +5,7 @@ description: "Short definitions of the terms used across the code and this bundl
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-15T21:00:00Z
+  at: 2026-11-28T21:14:00Z
 ---
 
 # Glossary
@@ -38,5 +38,7 @@ generated:
 - **sessionResult**: the opaque value Adyen Web returns at the end of a Sessions payment. It keys
   `GET /sessions/{id}`, which this playground does not call: its status is not updated.
 - **Settled**: an order in `paid` or `cancelled`, which no later event changes.
-- **shopperReference**: the shopper id stored methods are attached to; here
-  `playground-shopper-<Monday>`, rotating weekly.
+- **shopperReference**: the shopper id stored methods are attached to; here each visitor session
+  has its own, `shopper-<32 hex>`, which the server derives from the signed session cookie and which
+  ends with that session, 30 days at most
+  ([ADR-026](../decisions/ADR-026-shopper-reference-per-visitor-session.md)).

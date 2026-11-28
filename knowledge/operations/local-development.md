@@ -7,7 +7,7 @@ status: stable
 scope: local-development
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-25T10:00:00Z
+  at: 2026-11-28T21:14:00Z
 sources:
   - id: readme
     resource: ../../apps/adyen-digital/README.md
@@ -52,8 +52,14 @@ Use Adyen's published test cards (Adyen docs, "Test card numbers"). Two that are
 
 - `4917 6100 0000 0000`, expiry `03/30`, CVC `737`: Visa with a 3DS2 challenge. Adyen's simulator
   asks for the word `password`.
-- A stored card appears under "Saved payment methods" once a card is saved under this week's
-  `shopperReference` (`playground-shopper-<Monday>`). Amex needs a four-digit CVC (`7373`).
+- A stored card appears under "Saved payment methods" once a card is saved in the same browser:
+  each visitor session has its own `shopperReference`
+  ([ADR-026](../decisions/ADR-026-shopper-reference-per-visitor-session.md)). Without
+  `SESSION_SIGNING_SECRET` each app signs with a secret of its own, random per process, so locally
+  a session and its saved cards end when the dev server restarts, and when the other app is opened
+  in the same browser: `localhost` ports share cookies (seen on 2026-11-28: digital on `:8001`
+  answered a new reference after styling was opened on `:8004`). Amex needs a four-digit CVC
+  (`7373`).
 
 In the browser pane, a secured field (an Adyen iframe) sometimes ignores the first click; click
 again before typing.

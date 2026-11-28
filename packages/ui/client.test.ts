@@ -47,7 +47,7 @@ test("a page's first API call goes alone, and the calls made meanwhile follow it
   await later;
 });
 
-test("a first call that never answered lets the next one lead", async () => {
+test("a first call that failed lets the next one lead", async () => {
   const { send, sent, pending } = manualSender();
   const gated = firstCallAlone(send);
   const first = gated("/api/bootstrap");

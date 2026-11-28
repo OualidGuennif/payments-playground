@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, gsap, ui]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T17:57:00Z
+  at: 2026-11-28T19:36:00Z
 sources:
   - id: wiki
     resource: ../../apps/adyen-digital/src/app/wiki
@@ -51,7 +51,13 @@ in [the UI policy](../policies/ui-ux.md), so no agent needs telling again.
   lead (the green "Wiki" over the tabs is its `h1`, a size up), the panes' header rows and the
   result card's Back Office button. The coach and the request were Adyen navy in both themes; the
   owner liked that by night and found it hard on the eyes by day, so in the light theme they are
-  white with green accents, like the inspector.
+  white with green accents, like the inspector. A third cut the same day: the full-width green
+  bar did not read as a button, so "Start a session" is a pill with a play mark under the
+  request's last line; the space under it holds a "Did you know?" in Adyen's favour, set as a till
+  receipt after bfcm.adyen.com, with the figures adyen.com's home page showed that day and a link
+  to it; and the page gets a CSS entrance (panes and steps rise, the request is uncovered line by
+  line, the receipt feeds out and its figures roll in, the button rings three times), every run
+  finite and none under reduced motion.
 - `/wiki/technical` keeps one short section per topic, each with links to Adyen's docs, and the
   capability table rendered from `PAYMENT_METHOD_CAPABILITIES`.
 - `/wiki/payments` follows one order through three chapters (front end, back end, after the
@@ -66,7 +72,11 @@ in [the UI policy](../policies/ui-ux.md), so no agent needs telling again.
 **Not chosen.** A drawing of the workbench: it showed an invented screen where the real one was
 a click away. Copying adyen.com's pages, which the owner named for their motion and scrolling:
 only the ideas are taken (expo-out entrances, rows that rise as they scroll in). A marketing
-voice, with a slogan for a title and a paragraph under it: the owner asked for names and facts. CSS scroll-driven animations alone: Baseline only since 2026-10-27 and the owner
+voice, with a slogan for a title and a paragraph under it: the owner asked for names and facts,
+and the receipt is the one place that praises Adyen, in Adyen's own figures. Adyen's logo on the
+receipt: the playgrounds carry their own mark (`PlaygroundWordmark`), so the receipt says Adyen
+in type. A receipt that rotates its facts: a loop longer than five seconds needs a pause control,
+and five rows fit at once. CSS scroll-driven animations alone: Baseline only since 2026-10-27 and the owner
 asked for GSAP; they stay the choice for simple reveals. Copying Ai2's drawings or wording: the
 story is our own, about payments.
 

@@ -29,6 +29,7 @@ import { FlowInspector } from "../inspector/FlowInspector.tsx";
 import type { TimelineEntry } from "../inspector/Timeline.tsx";
 import { useTimelinePolling } from "../inspector/useTimeline.ts";
 import { type Renewal, ResultCard, type RetryMode } from "../workbench/ResultCard.tsx";
+import { AdyenFacts } from "./AdyenFacts.tsx";
 import {
   DEMO,
   DEMO_AMOUNT_TEXT,
@@ -373,8 +374,8 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
   const currentStep = DEMO_STEPS[progress.current];
   const animatedStep = useRef(progress.current);
 
-  // Motion answers what the reader did: a step ticked, the form or the result arriving. The page
-  // loads still, and the markup is each state's final state.
+  // Script motion answers what the reader did: a step ticked, the form or the result arriving.
+  // The page's entrance is CSS (wiki.css), and the markup is each state's final state.
   useGSAP(
     () => {
       if (animatedStep.current === progress.current) return;
@@ -507,20 +508,26 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
           ) : null}
           {view === "launch" ? (
             <div className="wk-launch">
+              <RequestPreview
+                request={demoRequest(profile.merchantAccount, bootstrap.webhookUrl, pageOrigin)}
+              />
               <button
                 className="button button--primary wk-launch__start"
                 type="button"
                 onClick={start}
                 disabled={!clientKey}
               >
+                <span className="wk-launch__play">
+                  <svg viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+                    <path d="M2 1v8l7-4z" />
+                  </svg>
+                </span>
                 Start a session
               </button>
-              <RequestPreview
-                request={demoRequest(profile.merchantAccount, bootstrap.webhookUrl, pageOrigin)}
-              />
               <noscript>
                 <p className="wk-launch__fine">The demo needs JavaScript.</p>
               </noscript>
+              <AdyenFacts />
             </div>
           ) : null}
           {outcome ? (

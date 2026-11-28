@@ -151,12 +151,22 @@ function webhookSuccess(entry: TimelineEntry): boolean | undefined {
 }
 
 /**
+ * When Adyen says the event happened (`eventDate`): one clock for every webhook, whatever order
+ * they were delivered in. A webhook without a date it can read falls back to its arrival.
+ */
+function eventTime(entry: TimelineEntry): number {
+  const dated = Date.parse(String(payloadField(entry, "eventDate")));
+  return Number.isNaN(dated) ? Date.parse(entry.occurredAt) : dated;
+}
+
+/**
  * The AUTHORISATION webhook that answers the attempt's result. The webhook of a refused payment
  * often arrives after the reader pressed Try again, so neither its arrival nor the poll that
  * brought it says which payment it is for; what it says does. A paid attempt is answered by the
  * session's success webhook. A failed attempt is answered by a refusal webhook, as was each
- * failed attempt before it: its own is the one after theirs. If an earlier failure never gets a
- * webhook, a later failed attempt keeps waiting, which is the safe side.
+ * failed attempt before it: its own is the one after theirs in the order Adyen dates them, since
+ * two refusals can be delivered out of order (review of 22cb8c5). If an earlier failure never
+ * gets a webhook, a later failed attempt keeps waiting, which is the safe side.
  */
 function answeringWebhook(
   sessionWebhooks: TimelineEntry[],
@@ -166,7 +176,9 @@ function answeringWebhook(
   if (outcome.name === "onPaymentCompleted") {
     return sessionWebhooks.findLast((entry) => webhookSuccess(entry) === true);
   }
-  return sessionWebhooks.filter((entry) => webhookSuccess(entry) === false)[failedBefore];
+  return sessionWebhooks
+    .filter((entry) => webhookSuccess(entry) === false)
+    .sort((left, right) => eventTime(left) - eventTime(right))[failedBefore];
 }
 
 /**
@@ -283,4 +295,31 @@ export const GUIDE_NEXT: GuideLink[] = [
     body: "Add your own TEST account and find the webhook URL to give Adyen.",
     href: "/settings",
   },
+];
+
+/** One row of the receipt under the Start button: a name and Adyen's own figure for it. */
+export interface AdyenFact {
+  id: string;
+  label: string;
+  value: string;
+}
+
+/**
+ * The owner asked for a "Did you know?" in Adyen's favour (2026-11-28). Each figure is the one
+ * adyen.com's home page showed that day, and the receipt links to it, so a figure that has moved
+ * can be seen.
+ */
+export const ADYEN_FACTS_SOURCE = "https://www.adyen.com/";
+
+export const ADYEN_FACTS: AdyenFact[] = [
+  { id: "uptime", label: "Historical uptime", value: "99.999%" },
+  { id: "volume", label: "Processed a year", value: "€1.4 trillion" },
+  { id: "currencies", label: "Currencies", value: "150+" },
+  { id: "methods", label: "Local payment methods", value: "200+" },
+  { id: "licences", label: "Banking licences", value: "US, UK, EU" },
+];
+
+export const ADYEN_FACTS_LINES = [
+  "One platform for payments, data and financial products.",
+  "One API for every channel.",
 ];

@@ -332,12 +332,12 @@ body:has(.wk-page) {
   color: var(--color-on-stage-muted);
 }
 
-/* Before the session: the one button that sends the request sits on top (owner, 2026-11-28), and
-   the request fills the pane under it. */
+/* Before the session (owner, 2026-11-28): the request ends with its last line, the button that
+   sends it comes next, and a receipt of what Adyen says of itself takes the space left. */
 .wk-launch {
-  display: grid;
+  display: flex;
   flex: 1;
-  grid-template-rows: auto 1fr;
+  flex-direction: column;
   gap: 16px;
 }
 
@@ -370,9 +370,11 @@ body:has(.wk-page) {
 
 /* A long return URL wraps inside the pane; it never scrolls the pane sideways. */
 .wk-request pre {
+  position: relative;
   flex: 1;
   margin: 0;
   padding: 16px;
+  overflow: hidden;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   color: var(--color-on-stage-muted);
@@ -419,11 +421,319 @@ body:has(.wk-page) {
   text-align: center;
 }
 
+/* A pill with a play mark, a glow and a ring: the full-width bar read as a banner, not as
+   something to press (owner, 2026-11-28). */
 .wk-launch__start {
-  width: 100%;
-  min-height: 48px;
-  border-radius: 12px;
-  font-size: 0.92rem;
+  position: relative;
+  align-self: center;
+  min-width: min(100%, 264px);
+  min-height: 52px;
+  gap: 12px;
+  padding: 8px 30px 8px 14px;
+  border-radius: 999px;
+  box-shadow: 0 12px 24px -10px color-mix(in srgb, var(--color-green) 75%, transparent);
+  font-size: 1rem;
+}
+
+.wk-launch__start:hover:not(:disabled) {
+  box-shadow: 0 16px 28px -10px color-mix(in srgb, var(--color-green) 90%, transparent);
+}
+
+.wk-launch__start:disabled {
+  box-shadow: none;
+}
+
+.wk-launch__start::after {
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--color-green);
+  border-radius: inherit;
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wk-launch__play {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-on-green);
+  color: var(--color-green);
+}
+
+.wk-launch__play svg {
+  width: 10px;
+  height: 10px;
+  margin-left: 2px;
+  fill: currentColor;
+}
+
+/* What Adyen says of itself, set as a till receipt after bfcm.adyen.com (owner, 2026-11-28): mono
+   type, dotted leaders, a torn edge. It takes the middle of the space under the button. */
+.wk-receipt {
+  margin-block: auto;
+  perspective: 900px;
+}
+
+.wk-receipt__tilt {
+  filter: drop-shadow(0 8px 12px color-mix(in srgb, var(--backdrop) 40%, transparent));
+}
+
+/* The slot the paper comes out of. */
+.wk-receipt__feed {
+  overflow: hidden;
+  border-top: 2px solid var(--color-border-strong);
+}
+
+.wk-receipt__paper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 14px 18px 22px;
+  /* Opaque in both themes, so the shadow under the paper does not show through it. */
+  background: color-mix(in srgb, var(--color-green) 12%, var(--color-surface));
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.6;
+  /* The torn bottom edge: 12 px teeth cut out of the paper. */
+  mask:
+    conic-gradient(from -45deg at bottom, transparent, black 1deg 89deg, transparent 90deg) 50% /
+    12px 100%;
+}
+
+.wk-receipt__head {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.wk-receipt__shop {
+  margin: 0;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.wk-receipt__title {
+  margin: 2px 0 6px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
+.wk-receipt__line {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+
+.wk-receipt__rows {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 240px;
+  align-content: center;
+  gap: 3px;
+  margin: 0;
+}
+
+.wk-receipt__row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.wk-receipt__row dt {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--color-ink-muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.wk-receipt__row dt::after {
+  flex: 1;
+  border-bottom: 1px dotted var(--color-border-hover);
+  content: "";
+}
+
+/* The value rises into its row, so the row clips it until it has arrived. */
+.wk-receipt__row dd {
+  margin: 0;
+  overflow: hidden;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wk-receipt__row dd span {
+  display: inline-block;
+}
+
+.wk-receipt__foot {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+
+.wk-receipt__barcode {
+  height: 16px;
+  flex: 1;
+  background: repeating-linear-gradient(
+    90deg,
+    currentColor 0 2px,
+    transparent 2px 5px,
+    currentColor 5px 6px,
+    transparent 6px 8px,
+    currentColor 8px 11px,
+    transparent 11px 13px
+  );
+  opacity: 0.5;
+}
+
+.wk-receipt__foot a {
+  color: inherit;
+}
+
+/* The sheet that uncovers the request line by line. At rest it sits under the block, clipped. */
+.wk-request pre::after {
+  position: absolute;
+  inset: 16px 0 0;
+  background: var(--color-stage);
+  content: "";
+  pointer-events: none;
+  transform: translateY(100%);
+}
+
+/* The guide's entrance (owner, 2026-11-28: more effect, after adyen.com and bfcm.adyen.com). It is
+   CSS, so it runs from the first paint and without script. Each rule only says where an element
+   comes from: the markup is the final state, every run ends, and reduced motion gets none. */
+@media (prefers-reduced-motion: no-preference) {
+  .wk-coach,
+  .wk-live > .checkout-card,
+  .wk-live > .inspector-panel {
+    animation: wk-rise 0.8s cubic-bezier(0.19, 1, 0.22, 1) backwards;
+  }
+
+  .wk-live > .checkout-card {
+    animation-delay: 0.08s;
+  }
+
+  .wk-live > .inspector-panel {
+    animation-delay: 0.16s;
+  }
+
+  .wk-cstep {
+    animation: wk-rise 0.7s cubic-bezier(0.19, 1, 0.22, 1) backwards;
+  }
+
+  .wk-cstep:nth-child(1) {
+    animation-delay: 0.2s;
+  }
+
+  .wk-cstep:nth-child(2) {
+    animation-delay: 0.27s;
+  }
+
+  .wk-cstep:nth-child(3) {
+    animation-delay: 0.34s;
+  }
+
+  .wk-cstep:nth-child(4) {
+    animation-delay: 0.41s;
+  }
+
+  .wk-cstep:nth-child(5) {
+    animation-delay: 0.48s;
+  }
+
+  /* Fifteen steps: the fourteen lines of the body, then the space under them. */
+  .wk-request pre::after {
+    animation: wk-print 0.8s steps(15, end) 0.4s backwards;
+  }
+
+  .wk-receipt__paper {
+    animation: wk-feed 1s steps(14, end) 0.9s backwards;
+  }
+
+  .wk-receipt__row dd span {
+    animation: wk-roll 0.7s cubic-bezier(0.19, 1, 0.22, 1) backwards;
+  }
+
+  .wk-receipt__row:nth-child(1) dd span {
+    animation-delay: 1.9s;
+  }
+
+  .wk-receipt__row:nth-child(2) dd span {
+    animation-delay: 1.99s;
+  }
+
+  .wk-receipt__row:nth-child(3) dd span {
+    animation-delay: 2.08s;
+  }
+
+  .wk-receipt__row:nth-child(4) dd span {
+    animation-delay: 2.17s;
+  }
+
+  .wk-receipt__row:nth-child(5) dd span {
+    animation-delay: 2.26s;
+  }
+
+  /* Three rings, then the button rests. */
+  .wk-launch__start:not(:disabled)::after {
+    animation: wk-ring 1.8s ease-out 1.6s 3;
+  }
+
+  .wk-launch__play {
+    transition: transform 0.4s cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .wk-launch__start:hover:not(:disabled) .wk-launch__play {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes wk-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes wk-print {
+  from {
+    transform: translateY(0);
+  }
+}
+
+@keyframes wk-feed {
+  from {
+    transform: translateY(-101%);
+  }
+}
+
+@keyframes wk-roll {
+  from {
+    transform: translateY(120%);
+  }
+}
+
+@keyframes wk-ring {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.12, 1.5);
+  }
 }
 
 /* The result sits in the middle of the space the form left (owner, 2026-11-28). */

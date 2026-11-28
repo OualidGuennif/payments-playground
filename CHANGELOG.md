@@ -11,7 +11,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   (Authorised, 3D Secure, Refused), and a coach ticks five steps as the real API call, Adyen Web
   callbacks and webhook arrive in the inspector, which runs across the page under the two panes.
   The panes open at the card form's height, so the page keeps its length when the session starts;
-  the button that starts it sits on top of its pane and the five steps fill theirs. The guide has
+  the five steps fill their pane, and "Start a session" is a pill with a play mark under the
+  request, above a "Did you know?" receipt of Adyen's own figures (adyen.com, 2026-11-28). The
+  page arrives with a short entrance, off under reduced motion. The guide has
   no page title, pane headers or Back Office button on its result; "Wiki" over the tabs is larger.
   "Where to go next" adds Adyen's Test Cards extension on the Chrome Web Store. In the light
   theme the steps and the request are white with green accents, navy in the dark one; each step's
@@ -22,6 +24,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   from the capability table. Technical notes keep a few plain lines per topic and link to Adyen's
   docs. UI work now follows the Apple HIG, Chrome's Modern Web Guidance, GSAP and humanizer by
   default.
+- Technical notes: the callbacks note said encrypted fields and `sessionData` were removed
+  before storage. They are kept, as TEST debug data; API keys, passwords and authorisation
+  headers are what is redacted.
 - Inspector on a phone: the filters and the tools stay inside the panel.
 - Digital card forms ask for the name on the card first, above the card number.
 - Digital Settings: "Add your own TEST credentials" is a full-width button, the note on how they

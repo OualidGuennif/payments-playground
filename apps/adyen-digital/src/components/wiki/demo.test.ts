@@ -4,6 +4,9 @@ import { Repository } from "@suite/platform/storage.ts";
 import { buildSessionRequest } from "../../server/requests.ts";
 import type { TimelineEntry } from "../inspector/Timeline.tsx";
 import {
+  ADYEN_FACTS,
+  ADYEN_FACTS_LINES,
+  ADYEN_FACTS_SOURCE,
   DEMO,
   DEMO_STEPS,
   demoProgress,
@@ -176,6 +179,28 @@ test("a second refusal waits for its own webhook, after the first one's", () => 
   );
 });
 
+test("two refusal webhooks delivered out of order still answer their own attempts", () => {
+  const before = [session, valid, submit, refused];
+  const attempt = { earlier: new Set(before.map((event) => event.id)), failedBefore: 1 };
+  const refusedAgain = entry("frontend_callback", "onPaymentFailed", {
+    payload: { resultCode: "Refused" },
+  });
+  // Adyen dates the second refusal after the first, yet delivers it first. The HMAC verdict
+  // tells the two apart here.
+  const second = authorisation("false", {
+    payload: { success: "false", eventDate: "2026-11-28T13:00:20+01:00" },
+  });
+  const first = authorisation("false", {
+    hmacValid: false,
+    payload: { success: "false", eventDate: "2026-11-28T13:00:05+01:00" },
+  });
+  const events = [...before, refusedAgain, second];
+  expect(demoProgress(events, true, attempt).current).toBe(4);
+  const settled = demoProgress([...events, first], true, attempt);
+  expect(settled.current).toBe(DEMO_STEPS.length);
+  expect(settled.webhook).toEqual({ name: "AUTHORISATION", hmacValid: true });
+});
+
 test("a first refusal is answered by its refusal webhook, never by a success one", () => {
   const events = [session, valid, submit, refused];
   expect(demoProgress([...events, authorisation("true")], true).current).toBe(4);
@@ -232,6 +257,19 @@ test("each step and each next place is a plain name and a short text", () => {
     expect(item.title.split(" ").length).toBeLessThanOrEqual(4);
     expect(item.body.split(" ").length).toBeLessThanOrEqual(16);
     expect(item.body).not.toMatch(/[\u2013\u2014]/);
+  }
+});
+
+test("the receipt's rows are short, its lines keep the copy rule and its source is adyen.com", () => {
+  expect(new URL(ADYEN_FACTS_SOURCE).hostname).toBe("www.adyen.com");
+  expect(new Set(ADYEN_FACTS.map((fact) => fact.id)).size).toBe(ADYEN_FACTS.length);
+  for (const fact of ADYEN_FACTS) {
+    // A row is one line of a 240 px column of mono type: longer and it would wrap or clip.
+    expect(fact.label.length + fact.value.length).toBeLessThanOrEqual(32);
+  }
+  for (const line of ADYEN_FACTS_LINES) {
+    expect(line.split(" ").length).toBeLessThanOrEqual(16);
+    expect(line).not.toMatch(/[\u2013\u2014]/);
   }
 });
 

@@ -177,8 +177,9 @@ export default function WikiTechnicalPage() {
                 <code>onPaymentFailed</code>. <code>onError</code> catches what breaks on the way.
               </p>
               <p>
-                The inspector lists them in order. Card data, encrypted fields and{" "}
-                <code>sessionData</code> are removed before anything is stored. A callback tells you
+                The inspector lists them in order and stores their payloads whole, encrypted card
+                fields and <code>sessionData</code> included: on TEST these are debug data. API
+                keys, passwords and authorisation headers are redacted first. A callback tells you
                 what the shopper saw; the order still waits for its webhook.
               </p>
             </Note>

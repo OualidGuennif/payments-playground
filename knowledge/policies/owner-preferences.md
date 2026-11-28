@@ -83,6 +83,10 @@ What the owner asked for that a reviewer should not have to ask again.
 - Every UI change in every app follows the Apple HIG, Chrome's Modern Web Guidance, GSAP for page
   motion and humanizer for copy, as [the UI policy](ui-ux.md) states, without being reminded
   (2026-11-28).
+- The digital wiki's guide may carry more effect and one marketing block, after adyen.com and
+  bfcm.adyen.com (2026-11-28): an entrance and a "Did you know?" receipt of Adyen's own figures.
+  This bends the UI policy's "motion only to show a change of state" and "no ornament" for that
+  page; reduced motion still gets none, and Adyen's logo stays out unless the owner says so.
 - Plan first; wait for the owner's yes.
 - Keep reasoning private; speak only for a decision or a concise result.
 - Report the verification level actually reached; never claim a browser, webhook or deploy check

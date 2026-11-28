@@ -5,7 +5,7 @@ description: "Sober interfaces: tokens in one file with light and dark sets, AA 
 status: stable
 generated:
   by: aeion-factory/1.0
-  at: 2026-11-28T17:37:00Z
+  at: 2026-11-28T19:36:00Z
 sources:
   - resource: ../../packages/ui/theme.ts
     title: "The theme tokens"
@@ -57,6 +57,9 @@ Sober and exact rather than decorative.
 - Shared building blocks before new components: page header, section, stat, meter, list, card.
 - No inline styles (a strict content security policy will drop them).
 - Motion only to show a change of state (140–220 ms), none under reduced motion.
+  The digital guide also has an entrance, in CSS, which the owner asked for (2026-11-28,
+  [ADR-025](../decisions/ADR-025-digital-wiki-guide-notes-and-story.md)): every run ends, and
+  reduced motion gets none.
 - A plain wordmark; no ornament that carries no information; no caption that says nothing.
 
 ## Sources every UI change follows

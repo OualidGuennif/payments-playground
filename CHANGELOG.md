@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-11-28
+
 - Saved cards are each visitor's own (ADR-026). Digital and styling used one shopper reference for
   every visitor, renewed each week, so a card one visitor saved was offered to the next. The
   server now derives the reference from the visitor's session cookie, which lasts 30 days: you see

@@ -25,14 +25,14 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.16.0 deploy row); GitHub release v0.16.0.
 
-## Digital on develop, not released: ADR-023 redirect, ADR-024 profiles, ADR-025 wiki — WAITING-OWNER
+## Digital v0.18.0: ADR-023 redirect, ADR-024 profiles, ADR-025 wiki, ADR-026 shopper — WAITING-OWNER
 
 - Owner decision: 2026-11-28: Sessions redirect through Adyen Web, Refused only; own TEST
-  credentials sealed, HMAC required; the wiki as three pages ("Oui, vas-y").
-- State: on `develop`, PR #33 open to `main` with no version bump; checked locally on TEST; the
+  credentials sealed, HMAC required; the wiki as three pages ("Oui, vas-y"); "Oui, fusionne".
+- State: release 0.18.0 cut on `develop`, PR #33 is its pull request; checked locally on TEST; the
   guide's entrance not seen moving; ADR-026 (shopper reference per visitor) checked on TEST.
-- Next: the wiki's visual yes and whether to release PR #33 (a deploy drops prod's profile and
-  sessions); then on Render: webhook step, own profile payment, five `DECLINED` on an order (owner).
+- Next: merge PR #33, tag v0.18.0, read the deploy (who: agent); then on Render: webhook step, own
+  profile payment, five `DECLINED` on an order, the wiki's look (who: owner).
 - Blocker: none.
 - Evidence: ADR-022 to ADR-026; PR #33; knowledge/current/digital-status.md; story.test.ts.
 

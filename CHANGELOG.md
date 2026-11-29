@@ -10,10 +10,11 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   particles under the content. "Hide ambience" in the footer stops it, reduced motion never shows
   it, and `?season=` previews one. The apps' calendars are held together by a test.
 - The digital playground has one header on every page, the front page included: a centred glass
-  capsule with Home, The Guide, Implementation Tips, Styling & CSS (the styling playground, in a
-  new tab) and Back Office, then a theme button and settings. The theme button turns through auto
-  (your system's theme), light and dark. On a phone the sections fold into a menu named after the
-  page you are on. The wiki pages lose their "Wiki" title and their two tabs.
+  capsule with Home, Wiki, Implementation and Styling & CSS (the styling playground, in a new
+  tab), then a theme button and settings. The theme button turns through auto (your system's
+  theme), light and dark. On a phone the sections fold into a menu named after the page you are
+  on. The wiki pages lose their "Wiki" title and their two tabs, and the Back Office is reached
+  from the front page.
 - The environment pill of the digital and styling playgrounds reads "Sandbox".
 - The digital front page opens on the wiki's boarding pass (ADR-028), named after the season
   ("Winter boarding pass"), with "The Guide" and "Implementation tips". The paper feeds out of a
@@ -28,7 +29,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   glass arrow at the end leads back to the top. Tip 10's title is typed out behind a prompt, a
   soft green light follows a mouse over the page, and now and then a faint shooting star crosses
   behind the text ("Hide ambience" stops it too). The payment story and the technical notes are
-  gone; `/wiki/payments` and `/wiki/technical` redirect to `/wiki/tips`.
+  gone; `/wiki/payments` and `/wiki/technical` redirect to `/wiki/tips`. The page opens with the
+  first tip near the middle of the window, the best-practices tip also links to the styling
+  playground, and pausing tip 02 always leaves one of its lines on screen.
 - The digital playground opens in the dark theme for a new visitor, whatever the system prefers.
   A choice already stored in the browser is kept, and the header's theme button still changes it.
   The styling playground still follows the system.

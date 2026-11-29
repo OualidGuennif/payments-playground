@@ -87,12 +87,28 @@ function Block(props: { block: TipBlock }) {
  *  list and the button is not shown. The name is fixed: a screen reader hears all of them once. */
 function FlipTitle(props: { lines: readonly string[] }) {
   const [paused, setPaused] = useState(false);
+  // Between two lines the title is empty for a moment, and a pause there would keep it empty.
+  // So the reader's pause is held back until a line is fully shown, 0.8 s later at most.
+  const [atRest, setAtRest] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!paused) return;
+    let frame = 0;
+    const settle = () => {
+      const lines = title.current?.querySelectorAll(".wk-flip__line") ?? [];
+      if (Array.from(lines).some((line) => getComputedStyle(line).opacity === "1")) setAtRest(true);
+      else frame = requestAnimationFrame(settle);
+    };
+    settle();
+    return () => cancelAnimationFrame(frame);
+  }, [paused]);
   return (
     <>
       <h2
+        ref={title}
         className="wk-tip__title wk-tip__title--flip"
         aria-label={titleText(props.lines)}
-        data-paused={paused ? "" : undefined}
+        data-paused={paused && atRest ? "" : undefined}
       >
         <span className="wk-tip__line">
           <span className="wk-flip">
@@ -109,7 +125,10 @@ function FlipTitle(props: { lines: readonly string[] }) {
         className="wk-flip__pause"
         aria-pressed={paused}
         aria-label="Pause the title"
-        onClick={() => setPaused((value) => !value)}
+        onClick={() => {
+          setAtRest(false);
+          setPaused((value) => !value);
+        }}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           {paused ? (

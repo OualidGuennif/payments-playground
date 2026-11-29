@@ -460,7 +460,7 @@ a {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
-  /* Five sections must fit one row from 761 px up, so the padding gives before the words do. */
+  /* The sections must fit one row from 761 px up, so the padding gives before the words do. */
   padding: 0 clamp(11px, 1.7vw, 16px);
   font-size: 0.84rem;
 }

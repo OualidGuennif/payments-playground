@@ -69,6 +69,8 @@ export const TIPS: readonly Tip[] = [
         label: "Web best practices",
         href: "https://docs.adyen.com/standard/integration/drop-in/best-practices",
       },
+      // The suite's own styling workbench (owner, 2026-11-29), the header's "Styling & CSS".
+      { label: "Styling playground", href: "https://styling.payments-playground.com/" },
     ],
   },
   {
@@ -259,6 +261,7 @@ export const TIP_LINK_HOSTS: readonly string[] = [
   "github.com",
   "krebsonsecurity.com",
   "news.ycombinator.com",
+  "styling.payments-playground.com",
   "thehackernews.com",
   "therecord.media",
   "top10.owasp.org",

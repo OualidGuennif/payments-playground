@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, gsap, ui]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-29T02:12:00Z
+  at: 2026-11-29T04:05:00Z
 sources:
   - id: tips
     resource: ../../apps/adyen-digital/src/components/wiki/tips.ts
@@ -84,8 +84,12 @@ playground sends.
 - Third pass (owner, 2026-11-29, on seeing the second): shorter again. The page is "Implementation
   tips" and shows no title of its own. The wiki's name stood over the two tabs at first, larger,
   its letters flapping into place; the owner then asked for both to go and for the sections to sit
-  in the header instead, so the header names the page ("The Guide", "Implementation Tips") and
-  each wiki page keeps an `h1` for screen readers only. The header itself is described in
+  in the header instead, so the header names the page ("Wiki" and "Implementation", his words
+  after a first try at "The Guide" and "Implementation Tips") and each wiki page keeps an `h1`
+  for screen readers only. From 900 px up the first tip starts about a fifth of the window down:
+  under the header it read as stuck to the top while the rail's numeral stood mid-window. Tip 03
+  also links to the suite's styling playground, at the owner's request, so
+  `styling.payments-playground.com` joins `TIP_LINK_HOSTS`. The header itself is described in
   [the UI package](../components/ui-package.md). The rail keeps its numeral and loses "/ 10" and its
   label; its line stands upright beside the numeral, three numerals tall, and the tips sit a
   little closer together. A tip shows no number of its own: the small numeral over each title, and

@@ -143,10 +143,12 @@
   scroll-margin-top: 24px;
 }
 
+/* The first tip starts a little above the rail's numeral, not under the header (owner,
+   2026-11-29): the eye lands near the middle, and tip 02 still shows at the window's foot. */
 .wk-tip:first-child {
   min-height: 48vh;
   justify-content: flex-start;
-  padding-top: 12px;
+  padding-top: clamp(40px, 19vh, 220px);
 }
 
 /* The corner of a tip can hold one small thing: tip 02's pause button, the drawings of tips 04

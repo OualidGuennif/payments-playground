@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-29T02:12:00Z
+  at: 2026-11-29T04:05:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -190,11 +190,16 @@ on anything but `GET`/`HEAD`, and `X-Profile-Id` when a profile id is given, alw
 ## Invariants
 
 This package's test files are `testData.test.ts` (invariant 6), `client.test.ts` (invariant 7),
-`theme.test.ts` (invariant 8) and `seasons.test.ts` (the calendar, ADR-029).
+`theme.test.ts` (invariant 8), `components.test.tsx` (invariants 1 and 9) and `seasons.test.ts`
+(the calendar, ADR-029).
 Each invariant names the check that actually holds it, and says when only one half is covered.
 
 1. Every app's rendered page contains a `<main>` element and the TEST marker —
-   `bun run ssr:assert` (`tools/build/assert-built-ssr.ts`, run per app).
+   `bun run ssr:assert` (`tools/build/assert-built-ssr.ts`, run per app). That check looks for the
+   word TEST anywhere in the HTML, which the document title satisfies on digital and styling now
+   that their pill reads "Sandbox". The pill itself is held by `packages/ui/components.test.tsx`:
+   `AppShell` renders it exactly once, in the footer when the header is the capsule. The styling
+   page renders `TestPill` itself, and no test holds that one.
 2. These modules type-check under React's JSX settings, and each app bundles them for the browser
    without a server-only import — `bun run types` and `bun run build`.
 3. The mutation contract `apiClient` and `apiFetch` implement is enforced server-side: a request without a matching
@@ -224,6 +229,11 @@ Each invariant names the check that actually holds it, and says when only one ha
    storage still switches for the page; nothing but `"light"` or `"dark"` reaches the script's
    text — `packages/ui/theme.test.ts`, which runs the inline script against a stand-in page. Which
    icon the button shows is CSS and is not unit-tested.
+9. The capsule header marks the section being read with `aria-current="page"`, in its row and in
+   its phone menu, and names the menu after it ("Menu" when the page is no section); a section on
+   another site opens a new tab with `noopener noreferrer` and says so in its name; the capsule
+   carries the three-mode theme button and no two-way switch — `packages/ui/components.test.tsx`,
+   on the server's markup. The fold under 760 px is CSS and is not unit-tested.
 
 ## Determinism
 

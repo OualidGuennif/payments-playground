@@ -1,5 +1,7 @@
 // Spec: knowledge/components/ui-package.md
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ThemeScript } from "./ThemeScript.tsx";
@@ -157,5 +159,20 @@ describe("the theme script", () => {
       `<script>${THEME_SCRIPT}</script>`,
     );
     expect(new Set([element(), element("dark"), element("light")]).size).toBe(3);
+  });
+
+  // What the element renders cannot tell a text chosen from one built on the spot: themeScript
+  // narrows its argument either way. CI's static scan sees the difference, and only CI runs it,
+  // so this reads the source for the same thing and fails here first.
+  test("the component builds no text while it renders: it chooses one built at load", () => {
+    const source = readFileSync(join(import.meta.dir, "ThemeScript.tsx"), "utf8");
+    const component = source.slice(source.indexOf("export function ThemeScript"));
+    expect(component.length).toBeGreaterThan(0);
+    expect(component).not.toContain("themeScript(");
+    expect(component).toContain("__html: script }");
+    expect(component.match(/script = /g)).toEqual(["script = ", "script = ", "script = "]);
+    expect(component).toMatch(/let script = THEME_SCRIPT;/);
+    expect(component).toMatch(/script = DARK_FIRST;/);
+    expect(component).toMatch(/script = LIGHT_FIRST;/);
   });
 });

@@ -6,7 +6,7 @@ tags: [decision, digital, ui, seasons, motion]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-29T05:20:00Z
+  at: 2026-11-29T03:10:00Z
 sources:
   - id: calendar
     resource: ../../packages/ui/seasons.ts

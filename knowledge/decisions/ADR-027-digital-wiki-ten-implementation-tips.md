@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, gsap, ui]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-29T04:05:00Z
+  at: 2026-11-29T02:48:00Z
 sources:
   - id: tips
     resource: ../../apps/adyen-digital/src/components/wiki/tips.ts

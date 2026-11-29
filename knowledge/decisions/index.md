@@ -5,7 +5,7 @@ description: "One architecture decision record per durable choice."
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-29T04:00:00Z
+  at: 2026-11-29T01:03:00Z
 ---
 
 # Decisions

@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-29T05:00:00Z
+  at: 2026-11-29T01:03:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md

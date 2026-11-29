@@ -743,10 +743,12 @@ main {
   gap: 10px;
 }
 
+/* The links and the app's own control after them keep to the right. */
 .app-footer__links {
   display: flex;
   flex-wrap: wrap;
   gap: 18px;
+  margin-left: auto;
 }
 
 .app-footer__links a {
@@ -1587,6 +1589,7 @@ details > summary {
   .app-footer__links {
     grid-area: links;
     gap: 0 18px;
+    margin-left: 0;
   }
 
   .app-footer__links a {
@@ -1737,5 +1740,21 @@ details > summary {
   .button--small,
   .header-tools__toggle {
     min-height: 44px;
+  }
+}
+
+/* The narrowest phones (320 px) cannot fit the links and the control on one row: the control
+   takes its own, under the links, rather than floating between two wrapped lines. */
+@media (max-width: 379px) {
+  .app-footer {
+    grid-template-areas:
+      "links"
+      "action"
+      "meta";
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-footer > :not(.app-footer__links, .app-footer__meta) {
+    justify-self: start;
   }
 }

@@ -299,11 +299,6 @@
   font: inherit;
 }
 
-/* In the shared shell's footer the switch sits beside the links, on the right. */
-.app-footer .ambience-toggle {
-  margin-left: auto;
-}
-
 /* On a phone the switch closes the links' row, 44 px tall like them. */
 @media (max-width: 700px) {
   .app-footer .ambience-toggle {

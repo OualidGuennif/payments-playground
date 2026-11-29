@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, home, gsap, ui]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-29T21:30:00Z
+  at: 2026-11-29T21:15:00Z
 sources:
   - id: pass
     resource: ../../apps/adyen-digital/src/components/home/WikiPass.tsx
@@ -22,7 +22,7 @@ sources:
     title: "The pass's paper, its slot, its entrance and its living route"
   - id: barcode
     resource: ../../apps/adyen-digital/src/components/home/barcode.ts
-    title: "The EAN-13 drawn from the pass's number"
+    title: "The EAN-13 number printed under the pass's barcode"
 ---
 
 # ADR-028: The digital front page hands out the wiki's boarding pass
@@ -56,11 +56,13 @@ needs to choose.
   no link to a live host.
 - On a phone the stub goes under the pass and the route under its name.
 - Revised the same evening (owner, 2026-11-29): the two ways in read "Check-in here" (`/wiki`) and
-  "Onboarding" (`/wiki/tips`); the barcode is a real EAN-13 drawn from its digits, the number
-  printed under it (2026112900647, in GS1's 200 to 299 range for a store's own use, so it names no
-  product); after the entrance the route keeps moving softly, its dashes flowing towards LIVE and
-  the plane on a small swell. Reduced motion never shows it and the footer's "Hide ambience" stops
-  it, which is the pause WCAG 2.2.2 asks of a loop that does not end.
+  "Onboarding" (`/wiki/tips`); the barcode keeps its drawn strip and gains its number, printed
+  small under it as an EAN-13 prints it (2 026112 900647, in GS1's 200 to 299 range for a store's
+  own use, so it names no product); the name sits in the pass's top left corner at every width,
+  the route under it. In place of the take-off the plane keeps crossing from TEST to LIVE, every
+  8 s, on a small swell, drawing the line it has flown, and LIVE's board lights up as it lands.
+  Reduced motion never shows it and the footer's "Hide ambience" stops it, which is the pause
+  WCAG 2.2.2 asks of a loop that does not end; the pass then takes off once and stays still.
 
 **Not chosen.**
 
@@ -69,6 +71,10 @@ needs to choose.
 - A seventh tile for the wiki: it would be one tile among flows, which is the place it had.
 - A list of facts on the pass (gate, environment, counts): decoration, cut on the owner's second
   remark.
+- Bars encoding the number module for module: tried the same evening, and the owner found them
+  ugly next to the drawn strip, which he kept.
+- Dashes flowing towards LIVE: tried the same evening, replaced by the crossing plane, which says
+  the direction with one moving thing.
 
 **Consequences.** The front page is taller than the window on a small laptop, so it can scroll.
 The UI policy's motion rule gains an owner exception for this entrance and for the route's loop. The `/` rows of the

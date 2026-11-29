@@ -162,13 +162,15 @@ main:has(> .home) {
   mask: radial-gradient(circle 11px at calc(100% - var(--pass-stub)) 100%, transparent 96%, black);
 }
 
+/* The name in the top left corner, as on a printed pass, and the route across the room under it. */
 .home-pass__main {
   position: relative;
   display: grid;
   overflow: hidden;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
   align-items: center;
-  gap: 14px clamp(20px, 3vw, 56px);
+  gap: 14px;
   padding: clamp(18px, 1.8vw, 28px) clamp(20px, 2.4vw, 40px);
 }
 
@@ -192,6 +194,7 @@ main:has(> .home) {
 /* The pass's only words: its name, with the season in it. */
 .home-pass__carrier {
   position: relative;
+  align-self: start;
   margin: 0;
   /* Muted ink: the green is too light for small text on this paper (AA). */
   color: var(--color-ink-muted);
@@ -212,8 +215,22 @@ main:has(> .home) {
 }
 
 .home-pass__board {
+  position: relative;
   display: flex;
   gap: 3px;
+}
+
+/* LIVE's board lights up softly when the plane lands, then goes quiet (the loop below). */
+.home-pass__route > .home-pass__board:last-child::after {
+  position: absolute;
+  inset: -5px;
+  border-radius: 9px;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-green) 55%, transparent),
+    0 0 22px color-mix(in srgb, var(--color-green) 32%, transparent);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
 }
 
 .home-pass__flap {
@@ -251,23 +268,23 @@ main:has(> .home) {
   height: 24px;
   flex: 1;
   align-items: center;
+  background:
+    repeating-linear-gradient(90deg, var(--pass-tear) 0 6px, transparent 6px 12px) center / 100% 2px
+    no-repeat;
 }
 
-/* One dash per 12 px tile, on a strip one tile longer than the track and clipped to it: the strip
-   slides a whole tile towards LIVE with a transform, so the loop has no seam and paints nothing. */
-.home-pass__dashes {
+/* The line the plane has flown, from TEST up to the plane, brighter where the plane is. Only the
+   loop below shows it, so a still pass is the dashed route alone. */
+.home-pass__track::before {
   position: absolute;
   inset: calc(50% - 1px) 0 auto;
   height: 2px;
-  overflow: hidden;
-}
-
-.home-pass__dashes::before {
-  position: absolute;
-  inset: 0 0 0 -12px;
-  background:
-    linear-gradient(90deg, var(--pass-tear) 0 6px, transparent 6px) 0 0 / 12px 2px repeat-x;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-green-dark));
   content: "";
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: left;
 }
 
 .home-pass__flight {
@@ -304,20 +321,37 @@ main:has(> .home) {
   text-align: center;
 }
 
-/* An EAN-13 drawn from its digits (barcode.ts), the number printed under its bars. */
+/* The pass's drawn strip, unchanged, and its number printed small along its foot (barcode.ts). */
 .home-pass__code {
-  display: block;
-  width: min(100%, 210px);
-  height: auto;
-  margin-top: 4px;
-  justify-self: center;
-  fill: currentColor;
-  opacity: 0.82;
+  display: grid;
+  gap: 4px;
+  margin-top: 2px;
 }
 
-.home-pass__code text {
+.home-pass__barcode {
+  height: 16px;
+  background: repeating-linear-gradient(
+    90deg,
+    currentColor 0 2px,
+    transparent 2px 5px,
+    currentColor 5px 6px,
+    transparent 6px 8px,
+    currentColor 8px 11px,
+    transparent 11px 13px
+  );
+  opacity: 0.45;
+}
+
+/* As an EAN-13 prints it: the first digit at the left edge, each group of six under its half. */
+.home-pass__number {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  justify-items: center;
+  color: var(--color-ink-muted);
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 0.62rem;
+  letter-spacing: 0.24em;
+  line-height: 1;
 }
 
 /* The entrance runs once and ends: the paper feeds out of its slot, then the plane takes off.
@@ -331,26 +365,95 @@ main:has(> .home) {
     animation: home-pass-fly 1.1s cubic-bezier(0.16, 1, 0.3, 1) 1.05s backwards;
   }
 
-  /* Then the route stays alive (owner, 2026-11-29): the dashes flow towards LIVE and the plane
-     rides a little swell. The footer's "Hide ambience" stops both (data-still). */
-  .home-pass:not([data-still]) .home-pass__dashes::before {
-    animation: home-pass-route 0.9s linear infinite;
+  /* Then the route stays alive (owner, 2026-11-29). In place of the take-off, the plane keeps
+     crossing from TEST to LIVE on a small swell, drawing the line it has flown, and LIVE lights up
+     as it lands. One 8 s cycle shared by all four, transforms and opacity only; the footer's
+     "Hide ambience" stops it (data-still), and the pass is then the still one with its take-off. */
+  .home-pass:not([data-still]) .home-pass__flight {
+    animation: home-pass-cruise 8s linear 1.05s infinite backwards;
   }
 
   .home-pass:not([data-still]) .home-pass__plane {
-    animation: home-pass-swell 3.6s ease-in-out 2.2s infinite;
+    animation:
+      home-pass-fade 8s linear 1.05s infinite backwards,
+      home-pass-swell 3.2s ease-in-out 1.05s infinite;
+  }
+
+  .home-pass:not([data-still]) .home-pass__track::before {
+    animation: home-pass-trail 8s linear 1.05s infinite;
+  }
+
+  .home-pass:not([data-still]) .home-pass__route > .home-pass__board:last-child::after {
+    animation: home-pass-landed 8s linear 1.05s infinite;
   }
 }
 
-@keyframes home-pass-route {
-  to {
-    transform: translateX(12px);
+/* The plane and its line share one easing from TEST to LIVE, so the line ends under the plane. */
+@keyframes home-pass-cruise {
+  0% {
+    transform: translateX(-40%);
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+
+  90%,
+  100% {
+    transform: translateX(40%);
+  }
+}
+
+@keyframes home-pass-trail {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.1);
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+
+  6% {
+    opacity: 1;
+  }
+
+  90% {
+    opacity: 1;
+    transform: scaleX(0.9);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scaleX(0.9);
+  }
+}
+
+@keyframes home-pass-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+
+  6%,
+  84% {
+    opacity: 1;
+  }
+
+  90% {
+    opacity: 0;
+  }
+}
+
+@keyframes home-pass-landed {
+  0%,
+  84%,
+  100% {
+    opacity: 0;
+  }
+
+  90% {
+    opacity: 1;
   }
 }
 
 @keyframes home-pass-swell {
   50% {
-    transform: translate(3px, -2px);
+    transform: translateY(-2px);
   }
 }
 
@@ -364,13 +467,6 @@ main:has(> .home) {
   from {
     opacity: 0;
     transform: translateX(-42%);
-  }
-}
-
-/* A narrow page: the route goes under the pass's name. */
-@media (max-width: 1100px) {
-  .home-pass__main {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

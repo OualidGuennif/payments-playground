@@ -3,13 +3,14 @@
 // The wiki's boarding pass on the front page (ADR-028), a cousin of the guide's receipt: it comes
 // out of a slot and its board turns to TEST and LIVE. The entrance is CSS (home.css), so it runs
 // from the first paint and without script. The script here turns the board's tiles and tilts the
-// paper under a mouse; without it, or with reduced motion, the pass is simply there. The route
-// keeps moving softly (owner, 2026-11-29) until the footer's switch hides the ambience.
+// paper under a mouse; without it, or with reduced motion, the pass is simply there. Then the
+// plane keeps crossing from TEST to LIVE (owner, 2026-11-29) until the footer's switch hides the
+// ambience.
 import { useAmbienceHidden, useSeason } from "@suite/ui/SeasonalAmbience.tsx";
 import type { SeasonId } from "@suite/ui/seasons.ts";
 import { useRef } from "react";
 import { gsap, MOTION_OK, useGSAP } from "../wiki/gsap.ts";
-import { ean13, PASS_NUMBER } from "./barcode.ts";
+import { PASS_NUMBER, printedGroups } from "./barcode.ts";
 import { flapRun } from "./flaps.ts";
 
 /** The pass is named after the season the ambience shows (ADR-029), a month ahead like it. */
@@ -29,41 +30,21 @@ const HALF_TURN = 0.08;
 /** The paper is out of its slot by then (home.css), so the board turns in full view. */
 const BOARD_STARTS = 1;
 
-/** The barcode's box, in modules: room for the first digit, the 95 bars, a quiet zone. */
-const CODE = ean13(PASS_NUMBER);
-const QUIET = 9;
-const BAR = 26;
-const GUARD = 31;
-const DIGITS_AT = 39;
-/** Where each printed digit sits: the first before the bars, then six under each half. */
-const digitX = (index: number) =>
-  index === 0 ? QUIET / 2 : QUIET + (index < 7 ? 3 : 8) + 7 * (index - 1) + 3.5;
+/** The pass's number, the first digit apart and then two groups of six, as an EAN-13 prints it. */
+const PRINTED = printedGroups(PASS_NUMBER);
 
+/** The drawn strip the pass has always had (home.css), its number printed small along its foot:
+    the owner kept the strip and asked only for the digits (2026-11-29). */
 function Barcode() {
   return (
-    <svg
-      className="home-pass__code"
-      viewBox={`0 0 ${QUIET + 95 + 7} 40`}
-      shapeRendering="crispEdges"
-      aria-hidden="true"
-      focusable="false"
-    >
-      {CODE.bars.map((bar) => (
-        <rect
-          key={bar.x}
-          x={QUIET + bar.x}
-          y={0}
-          width={bar.width}
-          height={bar.guard ? GUARD : BAR}
-        />
-      ))}
-      {[...CODE.digits].map((digit, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a digit's place is its identity here.
-        <text key={index} x={digitX(index)} y={DIGITS_AT} textAnchor="middle">
-          {digit}
-        </text>
-      ))}
-    </svg>
+    <span className="home-pass__code" aria-hidden="true">
+      <span className="home-pass__barcode" />
+      <span className="home-pass__number">
+        {PRINTED.map((group) => (
+          <span key={group}>{group}</span>
+        ))}
+      </span>
+    </span>
   );
 }
 
@@ -175,7 +156,6 @@ export function WikiPass() {
               <div className="home-pass__route" aria-hidden="true">
                 <Board word="TEST" />
                 <span className="home-pass__track">
-                  <span className="home-pass__dashes" />
                   <span className="home-pass__flight">
                     <span className="home-pass__plane">
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

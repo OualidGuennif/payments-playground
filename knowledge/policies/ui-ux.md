@@ -5,7 +5,7 @@ description: "Sober interfaces: tokens in one file with light and dark sets, AA 
 status: stable
 generated:
   by: aeion-factory/1.0
-  at: 2026-11-29T04:00:00Z
+  at: 2026-11-29T01:58:00Z
 sources:
   - resource: ../../packages/ui/theme.ts
     title: "The theme tokens"
@@ -100,14 +100,16 @@ GSAP is the library for page motion: the agentic store (ADR-019) and the digital
 - The markup's own state is the final, complete state: with reduced motion, without JavaScript or
   before hydration the page reads in full and nothing stays hidden.
 - Animate `transform`, `opacity` and SVG strokes only. Nothing flashes more than three times a
-  second; a loop longer than five seconds has a pause control (the digital ambience's is the
-  footer's "Hide ambience", [ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)).
+  second; a loop longer than five seconds has a pause control (the ambience's is the footer's "Hide
+  ambience", [ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md); the flipping title of the
+  digital wiki's tip 02 has a pause button in the tip's corner,
+  [ADR-027](../decisions/ADR-027-digital-wiki-ten-implementation-tips.md)).
 - A scrolled story keeps a sticky drawing beside its steps (above them on a phone). Each step says
   in words what the drawing shows, buttons that move the drawing are shortcuts next to "or keep
   scrolling", and its steps may run 400 to 900 ms because the reader drives them. The digital
   wiki's tips ([ADR-027](../decisions/ADR-027-digital-wiki-ten-implementation-tips.md)) keep the
   mechanism with a rail in place of the drawing: the rail is decoration, hidden from screen
-  readers, and each step carries its own number.
+  readers, and each step says its own number to them.
 
 ## Truthfulness
 

@@ -189,6 +189,49 @@ export function ThemeToggle() {
 }
 
 /**
+ * Light, dark or auto (the system's), one after the other, on one round button: the icon is the
+ * mode in use. The theme script moves it, names it for screen readers and stores the choice, so
+ * it is right on first paint and needs no island. CSS shows the icon of `data-theme-mode`.
+ */
+export function ThemeCycle() {
+  return (
+    <button
+      type="button"
+      className="shell-icon-button theme-cycle"
+      data-theme-cycle
+      aria-label="Theme"
+      title="Theme"
+      // THEME_SCRIPT writes the label of the mode in use before React hydrates.
+      suppressHydrationWarning
+    >
+      <svg
+        className="theme-cycle__icon theme-cycle__icon--light"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2.5v2M12 19.5v2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M2.5 12h2M19.5 12h2M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+      </svg>
+      <svg
+        className="theme-cycle__icon theme-cycle__icon--dark"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      >
+        <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
+      </svg>
+      <svg
+        className="theme-cycle__icon theme-cycle__icon--auto"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="8" />
+        <path className="theme-cycle__half" d="M12 4a8 8 0 0 1 0 16Z" />
+      </svg>
+    </button>
+  );
+}
+
+/**
  * Always on screen, on every page and every width: a screenshot of these
  * playgrounds must never be mistakable for a live checkout.
  */
@@ -198,7 +241,7 @@ export function TestPill() {
       className="env-pill"
       title="Test environment only, never use production credentials or live endpoints."
     >
-      TEST
+      Sandbox
     </span>
   );
 }
@@ -229,6 +272,53 @@ const NAV = [
 
 const DOCS_URL = "https://docs.adyen.com";
 
+/** A header section: a page of this app, or another site (an absolute URL) opened in a new tab. */
+export type ShellLink = { label: string; href: string };
+
+const isExternal = (href: string) => /^https?:\/\//.test(href);
+
+function ShellLinks(props: { nav: readonly ShellLink[]; currentPath: string }) {
+  return props.nav.map((item) =>
+    isExternal(item.href) ? (
+      <a
+        key={item.href}
+        href={item.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`${item.label} (new tab)`}
+      >
+        {item.label}
+        <span className="shell-nav__out" aria-hidden="true">
+          ↗
+        </span>
+      </a>
+    ) : (
+      <a
+        key={item.href}
+        href={item.href}
+        aria-current={props.currentPath === item.href ? "page" : undefined}
+      >
+        {item.label}
+      </a>
+    ),
+  );
+}
+
+function SlidersIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path
+        d="M4 8h8.5M17.5 8H20M4 16h2.5M11.5 16H20M15 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM9 13.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function GearIcon() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -249,12 +339,13 @@ export function AppShell(props: {
   children: ReactNode;
   compact?: boolean;
   /**
-   * Header with only the theme toggle and settings, plus Home and Back Office
-   * on inner pages; the TEST pill moves to the footer. Digital's front page is
-   * its navigation, so a name and section links there only repeated it
-   * (owner, 2026-10-10).
+   * Digital's header: one centred capsule on every page, the front page included (owner,
+   * 2026-11-29): the sections of `nav`, then the theme button and settings. No name and no
+   * pill: the environment pill moves to the footer.
    */
   minimal?: boolean;
+  /** The minimal header's sections, in order; Home and Back Office when none is given. */
+  nav?: readonly ShellLink[];
   /** One control of the app's own in the footer, before its links. */
   footerAction?: ReactNode;
 }) {
@@ -265,7 +356,7 @@ export function AppShell(props: {
         Skip to content
       </a>
       {props.minimal ? (
-        <MinimalHeader currentPath={props.currentPath} />
+        <MinimalHeader currentPath={props.currentPath} nav={props.nav ?? NAV} />
       ) : (
         <header className="shell-header">
           <div className="shell-header__bar">
@@ -355,37 +446,44 @@ export function AppShell(props: {
   );
 }
 
-function MinimalHeader(props: { currentPath: string }) {
+function MinimalHeader(props: { currentPath: string; nav: readonly ShellLink[] }) {
+  const here = props.nav.find((item) => item.href === props.currentPath);
   return (
     <header className="shell-header shell-header--minimal">
-      <div className="shell-float">
-        {props.currentPath === "/" ? (
-          <span />
-        ) : (
-          <nav className="shell-glass shell-nav" aria-label="Main navigation">
-            {NAV.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                aria-current={props.currentPath === item.href ? "page" : undefined}
-              >
-                {item.label}
-              </a>
-            ))}
+      <div className="shell-glass shell-dock">
+        <nav className="shell-nav" aria-label="Main navigation">
+          <ShellLinks nav={props.nav} currentPath={props.currentPath} />
+        </nav>
+        {/* Under 760 px the sections fold into this menu, named after the page being read. */}
+        <details className="shell-menu">
+          <summary className="shell-dock__here" aria-label={here ? `Menu: ${here.label}` : "Menu"}>
+            {here?.label ?? "Menu"}
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path
+                d="m7 10 5 5 5-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </summary>
+          <nav className="shell-menu__sheet" aria-label="Menu">
+            <ShellLinks nav={props.nav} currentPath={props.currentPath} />
           </nav>
-        )}
-        <div className="shell-glass">
-          <ThemeToggle />
-          <a
-            className="shell-icon-button"
-            href="/settings"
-            aria-label="Settings"
-            title="Settings"
-            aria-current={props.currentPath === "/settings" ? "page" : undefined}
-          >
-            <GearIcon />
-          </a>
-        </div>
+        </details>
+        <span className="shell-dock__rule" aria-hidden="true" />
+        <ThemeCycle />
+        <a
+          className="shell-icon-button"
+          href="/settings"
+          aria-label="Settings"
+          title="Settings"
+          aria-current={props.currentPath === "/settings" ? "page" : undefined}
+        >
+          <SlidersIcon />
+        </a>
       </div>
     </header>
   );

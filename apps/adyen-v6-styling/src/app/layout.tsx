@@ -1,8 +1,10 @@
 // Spec: knowledge/components/adyen-v6-styling.md
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { SeasonalAmbience } from "@suite/ui/SeasonalAmbience.tsx";
 import { ThemeScript } from "@suite/ui/ThemeScript.tsx";
 import "@suite/ui/styles.css";
+import "@suite/ui/ambience.css";
 import "@adyen/adyen-web/styles/adyen.css";
 // One file per area; the order below is the cascade, so a later file wins a tie.
 import "../styles/page.css";
@@ -31,7 +33,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <ThemeScript />
       </head>
-      <body>{children}</body>
+      <body>
+        <SeasonalAmbience />
+        {children}
+      </body>
     </html>
   );
 }

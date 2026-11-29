@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { ThemeScript } from "@suite/ui/ThemeScript.tsx";
 import "@suite/ui/styles.css";
+import "@suite/ui/ambience.css";
 import "@adyen/adyen-web/styles/adyen.css";
 // The app's own styles, layered on the shared tokens: every colour is a token,
 // so light and dark both come from the shared palette. One file per area; the
@@ -14,7 +15,6 @@ import "../styles/forms.css";
 import "../styles/sheet.css";
 import "../styles/inspector.css";
 import "../styles/timeline.css";
-import "../styles/ambience.css";
 import "../styles/home.css";
 import "../styles/back-office.css";
 import "../styles/wiki.css";
@@ -40,7 +40,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <ThemeScript />
+        <ThemeScript first="dark" />
       </head>
       <body>{children}</body>
     </html>

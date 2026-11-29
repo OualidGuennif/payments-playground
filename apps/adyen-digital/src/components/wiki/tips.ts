@@ -15,31 +15,33 @@ export type TipBlock =
 
 export type Tip = {
   id: string;
-  /** The topline, one idea per line (owner, 2026-11-29). */
+  /** The topline. Several lines are several ideas in one line's room: each flips to the next
+   *  (owner, 2026-11-29). */
   title: string[];
   /** A second line under the title: the joke the owner asked to keep. */
   aside?: string;
-  /** What every reader sees: two short paragraphs at most, and what they copy. */
+  /** What every reader sees: nothing when the title says it all, two short paragraphs at most,
+   *  and what they copy. */
   body: TipBlock[];
   /** Detail a reader opens when they need it, so the tip itself stays short. */
   more?: { label: string; body: TipBlock[] };
-  /** A second entry under the same number, for readers on another path. */
-  also?: { tag: string; title: string; body: string; links: TipLink[] };
   links: TipLink[];
   /** How the tip's card moves when it becomes the one being read: it does what its title says. */
   lift?: "levitates" | "rises";
+  /** A small drawing in the tip's corner: tip 04's caption, tip 08's sage. */
+  mark?: "sage" | "gap";
+  /** How the title is set. "terminal" is monospace behind a prompt, written a character at a
+   *  time, the way an agent writes (owner, 2026-11-29). */
+  look?: "terminal";
 };
 
-export const TIPS_TITLE = "10 Implementation Journey tips";
+export const TIPS_TITLE = "Implementation tips";
 
 export const TIPS: readonly Tip[] = [
   {
     id: "github",
     title: ["Start on GitHub."],
-    body: [
-      "Our SDKs and API libraries are open source, and our engineers answer issues fast.",
-      "Keep the API Explorer open beside the code.",
-    ],
+    body: [],
     links: [
       { label: "Adyen on GitHub", href: "https://github.com/Adyen" },
       { label: "API Explorer", href: "https://docs.adyen.com/api-explorer/" },
@@ -47,35 +49,21 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: "standard",
-    title: [
-      "One API call",
-      "One DOM element",
-      "One listening webhook endpoint",
-      "+200 payment methods",
-    ],
-    body: [
-      "That is the Sessions flow with Drop-in. Make it your standard, and SDK and API updates stay light work for years.",
-    ],
+    title: ["One API call", "One DOM element", "One webhook endpoint", "+200 payment methods"],
+    body: [],
     links: [
       {
         label: "Build your integration",
         href: "https://docs.adyen.com/online-payments/build-your-integration",
       },
       { label: "The standard integration", href: "https://docs.adyen.com/standard" },
+      { label: "Plugins", href: "https://docs.adyen.com/plugins/" },
     ],
-    also: {
-      tag: "2 bis",
-      title: "On a commerce platform?",
-      body: "The plugins for Salesforce Commerce Cloud, Magento or SAP Commerce usually run the Advanced flow. Start from their docs.",
-      links: [{ label: "Plugins", href: "https://docs.adyen.com/plugins/" }],
-    },
   },
   {
     id: "best-practices",
     title: ["Build it with elegance."],
-    body: [
-      "The web best practices keep your integration secure, fast and compliant. Read them before your first line of code.",
-    ],
+    body: ["The web best practices keep your integration secure, fast and compliant."],
     links: [
       {
         label: "Web best practices",
@@ -85,7 +73,7 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: "csp",
-    title: ["Mind your CSP.", "3DS will thank you."],
+    title: ["Mind your CSP."],
     body: [
       "The issuer's 3D Secure page opens in an iframe, and nobody can list every issuer's domain. Keep these four directives open.",
       {
@@ -99,13 +87,12 @@ export const TIPS: readonly Tip[] = [
         href: "https://docs.adyen.com/development-resources/pci-dss-compliance-guide/script-security/",
       },
     ],
+    mark: "gap",
   },
   {
     id: "go-live",
     title: ["Go live, tranquille."],
-    body: [
-      "Walk the go-live checklist line by line with your team, and go-live day is a quiet one.",
-    ],
+    body: ["Walk the go-live checklist with your team."],
     links: [
       {
         label: "Go-live checklist",
@@ -115,10 +102,8 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: "accessibility",
-    title: ["Every shopper is welcome."],
-    body: [
-      "Accessibility is now the law in many countries. It is also what we want: a checkout every shopper can use.",
-    ],
+    title: ["Let's celebrate every shopper!"],
+    body: ["Accessibility is now enforced by compliance and law in many countries."],
     links: [
       {
         label: "Accessibility",
@@ -129,9 +114,7 @@ export const TIPS: readonly Tip[] = [
   {
     id: "idempotency",
     title: ["Idempotency is consistency."],
-    aside: "(I was searching for a word that rhymes.)",
     body: [
-      "Send an Idempotency-Key with every capture, cancel and refund, and reuse it when you retry, so one refund never becomes two.",
       { label: "Request header", code: ["Idempotency-Key: <a UUID, the same one on the retry>"] },
     ],
     links: [
@@ -143,11 +126,10 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: "webhooks",
-    title: ["OAuth and HMAC, you shall."],
+    title: ["OAuth and HMAC, we shall."],
     aside: "Levitate, this card does.",
     body: [
       "OAuth 2.0 tells you the caller is Adyen, and the HMAC signature tells you nobody changed the message.",
-      "Events can come twice, late or out of order: verify, store, answer, then update the order.",
     ],
     links: [
       {
@@ -160,12 +142,13 @@ export const TIPS: readonly Tip[] = [
       },
     ],
     lift: "levitates",
+    mark: "sage",
   },
   {
     id: "regions",
-    title: ["Server-to-server latency first,", "front-end polish second."],
+    title: ["Server-to-server latency first."],
     body: [
-      "Keep your back end close to ours. In production you reach one region with one prefix: find it in your Customer Area under Developers, then API URLs.",
+      "Keep your back end close to ours. In production you reach one region with one prefix: find it in your Customer Area → Developers → API URLs.",
       {
         regions: [
           { code: "EU", name: "Europe, Middle East, Africa" },
@@ -225,30 +208,33 @@ export const TIPS: readonly Tip[] = [
       { label: "adyen-mcp on GitHub", href: "https://github.com/Adyen/adyen-mcp" },
     ],
     lift: "rises",
+    look: "terminal",
   },
 ];
 
-/** The owner's note, in his voice and signed by him (2026-11-29). */
+/** The owner's note, in his voice, his name after his words (2026-11-29). What he says about
+ *  agents is a quote with one link; security comes after it, its links behind a disclosure. */
 export const OWNER_NOTE = {
   title: "A word on coding agents",
-  body: [
-    "Coding agents like to close a task fast. When they lack context they guess, and a guessed business rule fails in silence.",
-    "My take: start from one of our official examples and build from there.",
-    "Follow OWASP as closely as you can, and automate a weekly security watch.",
-  ],
-  links: [
-    { label: "adyen-examples on GitHub", href: "https://github.com/adyen-examples" },
-    { label: "OWASP Top 10 (2025)", href: "https://top10.owasp.org/2025/" },
-    { label: "OWASP API Security", href: "https://api-security.owasp.org/" },
-    {
-      label: "OWASP GenAI: LLM Top 10",
-      href: "https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/",
-    },
-  ],
-  watch: "What I read every week",
   signature: "@Oualid",
+  quote:
+    "Coding agents like to close a task fast. When they lack context they guess, and a guessed business rule fails in silence. My take is to start from one of our official examples and build from there.",
+  examples: { label: "adyen-examples on GitHub", href: "https://github.com/adyen-examples" },
+  security: "Follow OWASP as closely as you can, and automate a weekly security watch.",
+  beyond: {
+    label: "Security: go beyond",
+    links: [
+      { label: "OWASP Top 10 (2025)", href: "https://top10.owasp.org/2025/" },
+      { label: "OWASP API Security", href: "https://api-security.owasp.org/" },
+      {
+        label: "OWASP GenAI: LLM Top 10",
+        href: "https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/",
+      },
+    ],
+  },
 } as const;
 
+/** What the owner reads every week; listed after the OWASP links, behind the same disclosure. */
 export const SECURITY_WATCH: readonly TipLink[] = [
   { label: "Cybernews", href: "https://cybernews.com/" },
   { label: "CERT-FR alerts", href: "https://www.cert.cyber.gouv.fr/alerte/" },
@@ -301,8 +287,9 @@ export function tipNumber(index: number): string {
 /** Every link the page renders, for the test that pins their hosts. */
 export function allTipLinks(): TipLink[] {
   return [
-    ...TIPS.flatMap((tip) => [...tip.links, ...(tip.also?.links ?? [])]),
-    ...OWNER_NOTE.links,
+    ...TIPS.flatMap((tip) => tip.links),
+    OWNER_NOTE.examples,
+    ...OWNER_NOTE.beyond.links,
     ...SECURITY_WATCH,
   ];
 }

@@ -1,4 +1,4 @@
-/* ---------- Wiki tips, "10 Implementation Journey tips" (ADR-027) ---------- */
+/* ---------- Wiki tips, "Implementation tips" (ADR-027) ---------- */
 
 /* Which tip is being read, as a number the rail's numeral and line both follow. The script only
    writes data-active; before it runs the rail shows 01 and every tip reads in full. */
@@ -54,11 +54,18 @@
   --wk-tip: 9;
 }
 
-/* ----- The rail: a numeral that rolls, and a line that fills ----- */
+/* ----- The rail: a numeral that rolls, and a line that fills beside it ----- */
 
 .wk-rail {
+  --wk-numeral: clamp(5.5rem, 11vw, 11rem);
+  /* Three numerals tall (owner, 2026-11-29), and never taller than the window allows. */
+  --wk-line: min(calc(var(--wk-numeral) * 3.12), 64vh);
+
   position: sticky;
-  top: clamp(24px, calc(50vh - 160px), 30vh);
+  top: max(24px, calc(50vh - var(--wk-line) / 2));
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 2.2vw, 34px);
   align-self: start;
 }
 
@@ -68,16 +75,18 @@
   gap: 0.1em;
   margin: 0;
   color: var(--color-ink);
-  font-size: clamp(5.5rem, 11vw, 11rem);
+  font-size: var(--wk-numeral);
   font-variant-numeric: tabular-nums;
   font-weight: 800;
   letter-spacing: -0.06em;
   line-height: 1.04;
 }
 
+/* The tight tracking pulls the last numeral's edge past its box: the reel leaves it room. */
 .wk-rail__reel {
   display: block;
   height: 1.04em;
+  padding-right: 0.08em;
   overflow: hidden;
 }
 
@@ -94,17 +103,14 @@
   height: 1.04em;
 }
 
-.wk-rail__of {
-  color: var(--color-ink-muted);
-  font-size: 0.2em;
-  font-weight: 700;
-  letter-spacing: 0;
-}
-
+/* Upright beside the numeral and three times as tall: the page is read downwards, and so is
+   the line (owner, 2026-11-29). */
 .wk-rail__line {
   position: relative;
-  height: 3px;
-  margin: 18px 0 14px;
+  width: 3px;
+  height: var(--wk-line);
+  flex: none;
+  margin: 0;
   overflow: hidden;
   border-radius: 3px;
   background: var(--color-border);
@@ -115,17 +121,8 @@
   position: absolute;
   inset: 0;
   background: var(--color-green);
-  transform: scaleX(calc((var(--wk-tip) + 1) / 10));
-  transform-origin: left center;
-}
-
-.wk-rail__name {
-  margin: 0;
-  color: var(--color-ink-muted);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  transform: scaleY(calc((var(--wk-tip) + 1) / 10));
+  transform-origin: center top;
 }
 
 /* ----- A tip ----- */
@@ -139,7 +136,7 @@
 
 .wk-tip {
   display: flex;
-  min-height: 74vh;
+  min-height: 62vh;
   flex-direction: column;
   justify-content: center;
   padding: 40px 0;
@@ -147,44 +144,15 @@
 }
 
 .wk-tip:first-child {
-  min-height: 58vh;
+  min-height: 48vh;
   justify-content: flex-start;
   padding-top: 12px;
 }
 
-.wk-tip__num {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0 0 16px;
-  color: var(--color-ink-muted);
-  font-family: var(--font-mono);
-  font-size: 0.84rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  transition: color 0.2s ease;
-}
-
-.wk-tip__num::after {
-  width: 44px;
-  height: 3px;
-  border-radius: 3px;
-  background: var(--color-border-strong);
-  content: "";
-  transform: scaleX(0.55);
-  transform-origin: left center;
-  transition:
-    transform 0.3s ease,
-    background-color 0.3s ease;
-}
-
-.wk-tip.is-active .wk-tip__num {
-  color: var(--wk-green-text);
-}
-
-.wk-tip.is-active .wk-tip__num::after {
-  background: var(--color-green);
-  transform: scaleX(1);
+/* The corner of a tip can hold one small thing: tip 02's pause button, the drawings of tips 04
+   and 08. A tip shows no number: the rail counts, and the text stands alone (owner, 2026-11-29). */
+.wk-tip__card {
+  position: relative;
 }
 
 .wk-tip__title {
@@ -195,14 +163,35 @@
   line-height: 1.08;
 }
 
-/* Four lines are a list: a size down, and the last line, the sum, in green. */
-.wk-tip__title--stack {
-  font-size: clamp(1.6rem, 3.2vw, 2.6rem);
-  line-height: 1.16;
+/* Tip 10's title is typed: a terminal's type, a size down (its card is further down). */
+.wk-tip--terminal .wk-tip__title {
+  font-family: var(--font-mono);
+  font-size: clamp(1.4rem, 3.1vw, 2.5rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.22;
 }
 
-.wk-tip__title--stack .wk-tip__line:last-child {
+/* Tip 02 has four ideas, and the last one, the sum, is green. Shown as a list, without script or
+   with reduced motion, they are a size down. */
+@media (scripting: none), (prefers-reduced-motion: reduce) {
+  .wk-tip__title--flip {
+    font-size: clamp(1.6rem, 3.2vw, 2.6rem);
+    line-height: 1.16;
+  }
+}
+
+.wk-flip,
+.wk-flip__line {
+  display: block;
+}
+
+.wk-flip__line:last-child {
   color: var(--color-green-dark);
+}
+
+.wk-flip__pause {
+  display: none;
 }
 
 /* Once the script knows which tip is read, the others step back; without it none does. */
@@ -211,7 +200,7 @@
   transition: color 0.22s ease;
 }
 
-.wk-tips.is-live .wk-tip:not(.is-active) .wk-tip__title--stack .wk-tip__line:last-child {
+.wk-tips.is-live .wk-tip:not(.is-active) .wk-flip__line:last-child {
   color: inherit;
 }
 
@@ -232,9 +221,176 @@
   display: block;
 }
 
-/* A number that counts keeps its width: every digit is as wide as the next. */
-.wk-tip__line [data-count] {
-  font-variant-numeric: tabular-nums;
+/* With scripts and motion allowed the four ideas share one line's room and each flips to the
+   next (owner, 2026-11-29): every 2.6 s one line leaves, then the next arrives, so two are never
+   read at once. The keyframes are cut for exactly four lines. The loop never ends, so the tip's
+   corner holds a pause button. Otherwise they stay a list of four. */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  /* As specific as the mask's own rule for its child, which makes it a block. */
+  .wk-tip__line > .wk-flip {
+    display: grid;
+  }
+
+  .wk-flip__line {
+    grid-area: 1 / 1;
+    animation: wk-flip 10.4s infinite backwards;
+    backface-visibility: hidden;
+  }
+
+  .wk-flip__line:nth-child(2) {
+    animation-delay: 2.6s;
+  }
+
+  .wk-flip__line:nth-child(3) {
+    animation-delay: 5.2s;
+  }
+
+  .wk-flip__line:nth-child(4) {
+    animation-delay: 7.8s;
+  }
+
+  .wk-tip__title--flip[data-paused] .wk-flip__line {
+    animation-play-state: paused;
+  }
+
+  .wk-flip__pause {
+    position: absolute;
+    top: -12px;
+    right: 0;
+    display: grid;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--color-ink-muted);
+    cursor: pointer;
+    place-items: center;
+    transition:
+      color 0.16s ease,
+      background-color 0.16s ease;
+  }
+
+  .wk-flip__pause:hover {
+    background: var(--color-surface);
+    color: var(--color-ink);
+  }
+
+  .wk-flip__pause svg {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+  }
+}
+
+@keyframes wk-flip {
+  0%,
+  2.5% {
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    opacity: 0;
+    transform: perspective(600px) translateY(55%) rotateX(-80deg);
+  }
+
+  7.5% {
+    opacity: 1;
+    transform: perspective(600px) translateY(0) rotateX(0deg);
+  }
+
+  25% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0);
+    opacity: 1;
+    transform: perspective(600px) translateY(0) rotateX(0deg);
+  }
+
+  27.5%,
+  100% {
+    opacity: 0;
+    transform: perspective(600px) translateY(-55%) rotateX(80deg);
+  }
+}
+
+/* A corner drawing (tips 04 and 08): the text runs beside it, never under it. */
+.wk-tip__mark {
+  width: clamp(56px, 7vw, 88px);
+  margin: -4px 0 6px 14px;
+  float: right;
+}
+
+/* Tip 04's has words in it, so it is wider. */
+.wk-tip__mark--gap {
+  width: clamp(104px, 12vw, 140px);
+}
+
+/* A comic caption over a platform's edge and a train. Amber is the caution it stands for. */
+.wk-gap {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.wk-gap path {
+  fill: none;
+  stroke: var(--color-ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.4;
+}
+
+.wk-gap .wk-gap__platform {
+  fill: color-mix(in srgb, var(--color-ink) 14%, var(--color-surface));
+}
+
+.wk-gap .wk-gap__train {
+  fill: color-mix(in srgb, var(--color-green) 78%, var(--color-surface));
+}
+
+.wk-gap .wk-gap__edge,
+.wk-gap .wk-gap__caption {
+  fill: var(--color-amber);
+}
+
+.wk-gap .wk-gap__air {
+  stroke: var(--color-border-strong);
+}
+
+.wk-gap__words {
+  fill: var(--color-surface);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.wk-sage {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.wk-sage > * {
+  fill: none;
+  stroke: var(--color-ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.6;
+}
+
+.wk-sage .wk-sage__skin {
+  fill: color-mix(in srgb, var(--color-green) 78%, var(--color-surface));
+}
+
+.wk-sage .wk-sage__robe {
+  fill: color-mix(in srgb, var(--color-ink) 14%, var(--color-surface));
+}
+
+.wk-sage .wk-sage__fine {
+  stroke-width: 1.6;
+}
+
+.wk-sage .wk-sage__air {
+  stroke: var(--color-border-strong);
 }
 
 .wk-tip__aside {
@@ -417,40 +573,6 @@
   transform: translate(2px, -2px);
 }
 
-/* A second entry under the same number: 2 bis. */
-.wk-tip__also {
-  max-width: 62ch;
-  margin-top: 22px;
-  padding-top: 20px;
-  border-top: 1px solid var(--color-border);
-}
-
-.wk-tip__tag,
-.wk-bonus__tag {
-  margin: 0 0 8px;
-  color: var(--wk-green-text);
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.wk-tip__also h3 {
-  margin: 0 0 6px;
-  font-size: 1.1rem;
-}
-
-.wk-tip__also p {
-  margin: 0;
-  font-size: 0.95rem;
-  line-height: 1.6;
-}
-
-.wk-tip__also .wk-tip__links {
-  margin-top: 6px;
-}
-
 /* Detail the reader opens: the tip stays short, and nothing is lost. */
 .wk-detail {
   max-width: 78ch;
@@ -543,12 +665,49 @@
   }
 }
 
+/* ----- Tip 10 is written the way an agent writes (owner, 2026-11-29) ----- */
+
+/* Its card is tip 08's, colours included: two looks for two cards would lose the reader (owner).
+   Only the title's type and the way it arrives are its own. */
+.wk-type__prompt {
+  color: var(--wk-green-text);
+}
+
+.wk-type__char {
+  position: relative;
+}
+
+/* Only the script hides a character, and only until it is written. */
+.wk-type.is-writing .wk-type__char:not(.is-written) {
+  opacity: 0;
+}
+
+/* The caret stands behind the last character written, blinks three times and stays. */
+.wk-type__char.is-caret::after {
+  position: absolute;
+  bottom: 0.12em;
+  left: 100%;
+  width: 0.52em;
+  height: 0.96em;
+  margin-left: 0.1em;
+  background: var(--color-green);
+  animation: wk-caret 1s steps(1, end) 3;
+  content: "";
+}
+
+@keyframes wk-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
 /* ----- After the tips: the signed note and the bonus ----- */
 
+/* The note stands well clear of the last tip (owner, 2026-11-29). */
 .wk-extras {
   display: grid;
-  gap: clamp(56px, 10vh, 112px);
-  margin-top: clamp(40px, 8vh, 96px);
+  gap: clamp(48px, 8vh, 92px);
+  margin-top: clamp(72px, 14vh, 168px);
 }
 
 /* Beside a rail the tips start in the second column: the note and the bonus keep that left edge. */
@@ -563,15 +722,9 @@
   }
 }
 
-/* The owner's note is a letter: his words on the page, with no box around them (owner,
-   2026-11-29). */
+/* The owner's note: his words on the page, with no box around them (owner, 2026-11-29). */
 .wk-note {
   max-width: 640px;
-  margin: 0;
-}
-
-.wk-note blockquote {
-  margin: 0;
 }
 
 .wk-note__title {
@@ -580,18 +733,40 @@
   letter-spacing: -0.02em;
 }
 
-.wk-note blockquote > p {
-  margin-bottom: 10px;
+/* The quote and its signature read as one run of text: the words, then who said them. */
+.wk-note__quote {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.65;
+}
+
+.wk-note__quote blockquote,
+.wk-note__by {
+  display: inline;
+  margin: 0;
+}
+
+.wk-note__by {
+  color: var(--color-ink-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wk-note__quote p,
+.wk-note__security > p {
+  margin: 0;
   color: var(--color-ink);
   font-size: 1.05rem;
   line-height: 1.65;
 }
 
-.wk-note__watch {
-  margin: 20px 0 0;
-  color: var(--color-ink-muted);
-  font-size: 0.88rem;
-  font-weight: 650;
+.wk-note__quote p {
+  display: inline;
+}
+
+/* Security is a second subject: it stands a little apart, its links behind a disclosure. */
+.wk-note__security {
+  margin-top: 30px;
 }
 
 .wk-note__sources {
@@ -603,13 +778,6 @@
   color: var(--color-ink-muted);
   font-size: 0.88rem;
   font-weight: 500;
-}
-
-.wk-note__signature {
-  margin-top: 16px;
-  color: var(--color-ink);
-  font-size: 1.05rem;
-  font-weight: 700;
 }
 
 .wk-bonus__title {
@@ -686,6 +854,147 @@
   overflow-wrap: anywhere;
 }
 
+/* ----- The light under the pointer, as on the front page's pass (owner, 2026-11-29) ----- */
+
+/* The page is its own layer, so the light can sit behind its text and over the page's ground. */
+.wk-page--lit {
+  isolation: isolate;
+}
+
+/* Fixed, so it never widens the page. The script moves it under a mouse and it stays out without
+   one. Fainter than on the pass: small green text is read over it. */
+.wk-glow {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 460px;
+  height: 460px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--color-green) 14%, transparent),
+    transparent 68%
+  );
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ----- Shooting stars, now and then (owner, 2026-11-29) ----- */
+
+/* Ambience, like the season's: fixed behind the page's text, out of a pointer's way, hidden with
+   it from the footer and never drawn under reduced motion. */
+.wk-stars {
+  position: fixed;
+  z-index: -1;
+  overflow: hidden;
+  contain: strict;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* A streak with its head at the right end. It waits for most of its cycle, then crosses along
+   its own length in about a second. Three cycles of different lengths never fall into step. */
+.wk-stars span {
+  position: absolute;
+  top: 12%;
+  left: 6%;
+  width: 150px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--color-ink) 55%, transparent)
+  );
+  opacity: 0;
+  transform: rotate(28deg);
+}
+
+.wk-stars span:nth-child(2) {
+  top: 34%;
+  left: 48%;
+}
+
+.wk-stars span:nth-child(3) {
+  top: 5%;
+  left: 36%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wk-stars span {
+    animation: wk-star 19s linear 4s infinite;
+  }
+
+  .wk-stars span:nth-child(2) {
+    animation-duration: 31s;
+    animation-delay: 13s;
+  }
+
+  .wk-stars span:nth-child(3) {
+    animation-duration: 43s;
+    animation-delay: 24s;
+  }
+}
+
+@keyframes wk-star {
+  0%,
+  94% {
+    opacity: 0;
+    transform: rotate(28deg) translateX(0);
+  }
+
+  95.5% {
+    opacity: 0.6;
+  }
+
+  98.5% {
+    opacity: 0.6;
+  }
+
+  100% {
+    opacity: 0;
+    transform: rotate(28deg) translateX(44vw);
+  }
+}
+
+/* ----- The way back up, at the page's end: a glass disc and its arrow ----- */
+
+.wk-top {
+  display: flex;
+  justify-content: center;
+  margin: clamp(48px, 9vh, 96px) 0 8px;
+}
+
+.wk-top__link {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border: 1px solid var(--glass-edge);
+  border-radius: 50%;
+  background: var(--glass-fill);
+  box-shadow: var(--glass-shadow);
+  color: var(--color-ink);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.wk-top__link:hover {
+  transform: translateY(-3px);
+}
+
+.wk-top__arrow {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.2;
+}
+
 /* ----- One column: the rail becomes a slim bar pinned over the tips ----- */
 
 @media (max-width: 899px) {
@@ -711,22 +1020,21 @@
     letter-spacing: -0.04em;
   }
 
-  .wk-rail__of {
-    font-size: 0.5em;
-  }
-
+  /* The bar is wide and short: the line lies flat in it and fills from the left. */
   .wk-rail__line {
+    width: auto;
+    height: 3px;
     flex: 1;
-    margin: 0;
   }
 
-  .wk-rail__name {
-    display: none;
+  .wk-rail__fill {
+    transform: scaleX(calc((var(--wk-tip) + 1) / 10));
+    transform-origin: left center;
   }
 
   .wk-tip,
   .wk-tip:first-child {
-    min-height: 54vh;
+    min-height: 46vh;
     justify-content: flex-start;
     padding: 34px 0 26px;
   }
@@ -735,8 +1043,9 @@
     font-size: clamp(1.8rem, 8.4vw, 2.5rem);
   }
 
-  .wk-tip__title--stack {
-    font-size: clamp(1.4rem, 6.4vw, 2.1rem);
+  /* Small enough for the longest of the four ideas to stay on one line. */
+  .wk-tip__title--flip {
+    font-size: clamp(1.4rem, 7vw, 2.4rem);
   }
 
   .wk-payload pre {

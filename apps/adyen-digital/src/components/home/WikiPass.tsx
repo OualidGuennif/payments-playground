@@ -4,9 +4,20 @@
 // out of a slot and its board turns to TEST and LIVE. The entrance is CSS (home.css), so it runs
 // from the first paint and without script. The script here turns the board's tiles and tilts the
 // paper under a mouse; without it, or with reduced motion, the pass is simply there.
+import { useSeason } from "@suite/ui/SeasonalAmbience.tsx";
+import type { SeasonId } from "@suite/ui/seasons.ts";
 import { useRef } from "react";
 import { gsap, MOTION_OK, useGSAP } from "../wiki/gsap.ts";
+import { TIPS_TITLE } from "../wiki/tips.ts";
 import { flapRun } from "./flaps.ts";
+
+/** The pass is named after the season the ambience shows (ADR-029), a month ahead like it. */
+const SEASON_NAMES: Record<SeasonId, string> = {
+  winter: "Winter",
+  spring: "Spring",
+  summer: "Summer",
+  autumn: "Autumn",
+};
 
 /** A finger has no hover to follow, so the tilt is for a mouse, and never under reduced motion. */
 const TILT_OK = `${MOTION_OK} and (hover: hover) and (pointer: fine)`;
@@ -33,8 +44,9 @@ function Board(props: { word: string }) {
   );
 }
 
-export function WikiPass(props: { steps: number; tips: number; tipsTitle: string }) {
+export function WikiPass() {
   const scope = useRef<HTMLElement>(null);
+  const season = useSeason();
 
   useGSAP(
     () => {
@@ -111,16 +123,10 @@ export function WikiPass(props: { steps: number; tips: number; tipsTitle: string
           <div className="home-pass__paper">
             <div className="home-pass__main">
               <span className="home-pass__glow" aria-hidden="true" />
-              <div className="home-pass__lead">
-                <p className="home-pass__carrier">Boarding pass</p>
-                <h2 className="home-pass__title" id="home-pass-title">
-                  The wiki: from TEST to go-live
-                </h2>
-                <p className="home-pass__text">
-                  Watch one TEST payment run in {props.steps} steps, then read {props.tips} tips for
-                  your own integration.
-                </p>
-              </div>
+              <h2 className="home-pass__carrier" id="home-pass-title">
+                {season ? `${SEASON_NAMES[season]} boarding pass` : "Boarding pass"}
+                <span className="sr-only">: the wiki</span>
+              </h2>
               <div className="home-pass__route" aria-hidden="true">
                 <Board word="TEST" />
                 <span className="home-pass__track">
@@ -137,10 +143,10 @@ export function WikiPass(props: { steps: number; tips: number; tipsTitle: string
             </div>
             <div className="home-pass__stub">
               <a className="button button--primary" href="/wiki">
-                Run the live guide
+                The Guide
               </a>
               <a className="button button--secondary" href="/wiki/tips">
-                {props.tipsTitle}
+                {TIPS_TITLE}
               </a>
               <span className="home-pass__barcode" aria-hidden="true" />
             </div>

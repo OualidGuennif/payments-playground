@@ -2,8 +2,6 @@ import type { ReactNode } from "react";
 import { type FlowInfo, FLOWS } from "@/checkout/flows.ts";
 import { WikiPass } from "@/components/home/WikiPass.tsx";
 import { DigitalLayout } from "@/components/Layout.tsx";
-import { DEMO_STEPS } from "@/components/wiki/demo.ts";
-import { TIPS, TIPS_TITLE } from "@/components/wiki/tips.ts";
 
 function Card(props: { href: string; title: string; children: ReactNode; badge?: string }) {
   return (
@@ -32,7 +30,7 @@ export default function Home() {
   return (
     <DigitalLayout path="/">
       <div className="home">
-        <WikiPass steps={DEMO_STEPS.length} tips={TIPS.length} tipsTitle={TIPS_TITLE} />
+        <WikiPass />
 
         <section className="home-group">
           <h2>Checkout flows</h2>

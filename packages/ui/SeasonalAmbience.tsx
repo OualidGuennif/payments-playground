@@ -1,10 +1,10 @@
 "use client";
-// Spec: knowledge/components/adyen-digital.md
+// Spec: knowledge/components/ui-package.md
 // The season's ambience behind every page (ADR-029): a few slow particles, decoration only. The
 // season is the browser's day, read after mount, so a page built last week shows today's season;
 // before that, with reduced motion (ambience.css) or once the reader hides it, nothing is drawn.
-import { isSeasonId, type SeasonId, seasonIdFor } from "@suite/ui/seasons.ts";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { isSeasonId, type SeasonId, seasonIdFor } from "./seasons.ts";
 
 const STORAGE_KEY = "playground-ambience";
 const CHANGE_EVENT = "playground-ambiencechange";
@@ -34,17 +34,24 @@ function readHidden(): boolean {
   }
 }
 
-const useAmbienceHidden = () => useSyncExternalStore(subscribe, readHidden, () => false);
+/** True once the reader has hidden the ambience. An app's own ambient decoration follows it,
+ *  so the footer's switch stops every loop at once. */
+export const useAmbienceHidden = () => useSyncExternalStore(subscribe, readHidden, () => false);
 
-export function SeasonalAmbience() {
-  const hidden = useAmbienceHidden();
+/** The season on the shared calendar for the browser's day, or the one `?season=summer`
+ *  previews. Null until mounted: a page built ahead of time cannot know the reader's day. */
+export function useSeason(): SeasonId | null {
   const [season, setSeason] = useState<SeasonId | null>(null);
-
   useEffect(() => {
-    // `?season=summer` previews a season; anything else is today's.
     const asked = new URLSearchParams(window.location.search).get("season");
     setSeason(isSeasonId(asked) ? asked : seasonIdFor(new Date()));
   }, []);
+  return season;
+}
+
+export function SeasonalAmbience() {
+  const hidden = useAmbienceHidden();
+  const season = useSeason();
 
   if (!season || hidden) return null;
   return (

@@ -7,12 +7,11 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 
 ## Digital: wiki tips, home pass, seasons (ADR-027) — ACTIVE
 
-- Owner decision: 2026-11-29, in chat: "Oui, go" to the three-lot plan; no answer on a Yoda GIF,
-  so none is committed.
-- State: lot 1 (ten tips at `/wiki/tips`) built, then cut down on the owner's second pass (less
-  text, plain note); lot 2 (boarding pass on `/`, ADR-028) and lot 3 (ambience, ADR-029) built.
-- Next: the visual yes on the three lots, then the call on a release (who: owner).
-  The store still imports no shared package: its calendar is a copy, pinned by a test.
+- Owner decision: 2026-11-29, in chat: "Oui, go" to the three-lot plan; then the header (sections,
+  theme button, settings) and "go PR et go main", unasked; no Yoda GIF, no Underground roundel.
+- State: the three lots, a third pass (ADR-027) and the centred header with its light, dark and
+  auto button are on develop.
+- Next: review, push develop, release v0.19.0 to main through ship (who: agent).
 - Blocker: none.
 - Evidence: ADR-027; knowledge/components/adyen-digital.md (`/wiki/tips` row).
 

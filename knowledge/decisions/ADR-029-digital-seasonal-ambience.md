@@ -6,7 +6,7 @@ tags: [decision, digital, ui, seasons, motion]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-29T05:00:00Z
+  at: 2026-11-29T01:58:00Z
 sources:
   - id: calendar
     resource: ../../packages/ui/seasons.ts
@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/ui/seasons.test.ts
     title: "The boundaries, and the store's calendar pinned to this one day by day"
   - id: ambience
-    resource: ../../apps/adyen-digital/src/components/SeasonalAmbience.tsx
+    resource: ../../packages/ui/SeasonalAmbience.tsx
     title: "The ambience layer, the ?season= preview and the footer's switch"
   - id: styles
-    resource: ../../apps/adyen-digital/src/styles/ambience.css
+    resource: ../../packages/ui/ambience.css
     title: "Sixteen particles, one shape and one path a season"
   - id: store
     resource: ../../apps/adyen-agentic-commerce/src/lib/seasons.ts
@@ -41,7 +41,7 @@ example 20 November for winter".
 - One calendar. `packages/ui/seasons.ts` gives `seasonIdFor(date)`: winter from 21 November,
   spring from 21 February, summer from 21 May, autumn from 21 August, the day read in UTC. These
   are the store's dates; the owner's "20 November" was an example of the month ahead.
-- adyen-digital draws the ambience behind every page (`components/SeasonalAmbience.tsx`, mounted
+- adyen-digital draws the ambience behind every page (`packages/ui/SeasonalAmbience.tsx`, mounted
   by `DigitalLayout`): snow that falls, petals that drift, warm motes that rise, leaves that turn.
   Sixteen particles, ten on a phone, in the season's colour, a token for each theme in
   `packages/ui/styles.css`. The layer is fixed, under the content, hidden from screen readers and
@@ -53,6 +53,15 @@ example 20 November for winter".
   (`localStorage`, key `playground-ambience`). With reduced motion the ambience and its switch
   are not shown at all.
 - CSS only, `transform` and `opacity`: no script moves a particle.
+- The same day the owner asked for the ambience in the styling playground too, so the layer, its
+  switch and its stylesheet are shared: `SeasonalAmbience.tsx` and `ambience.css` in `packages/ui`.
+  adyen-digital mounts the layer from `DigitalLayout` with the switch in the shell's footer;
+  adyen-v6-styling mounts it in its root layout, with the switch beside its Disclaimer link. Each
+  host keeps its own choice. The digital front page's pass is named after the season, through the
+  same `useSeason`.
+- A page's own ambient decoration reads the same switch through `useAmbienceHidden`, so one
+  control stops every loop: the digital tips page's shooting stars are the first
+  ([ADR-027](ADR-027-digital-wiki-ten-implementation-tips.md)).
 
 **Not chosen.**
 

@@ -166,7 +166,7 @@ main:has(> .home) {
   position: relative;
   display: grid;
   overflow: hidden;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 14px clamp(20px, 3vw, 56px);
   padding: clamp(18px, 1.8vw, 28px) clamp(20px, 2.4vw, 40px);
@@ -189,13 +189,9 @@ main:has(> .home) {
   pointer-events: none;
 }
 
-.home-pass__lead {
-  position: relative;
-  display: grid;
-  gap: 6px;
-}
-
+/* The pass's only words: its name, with the season in it. */
 .home-pass__carrier {
+  position: relative;
   margin: 0;
   /* Muted ink: the green is too light for small text on this paper (AA). */
   color: var(--color-ink-muted);
@@ -206,23 +202,8 @@ main:has(> .home) {
   text-transform: uppercase;
 }
 
-.home-pass__title {
-  margin: 0;
-  font-size: clamp(1.3rem, 1.9vw, 1.9rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.12;
-}
-
-.home-pass__text {
-  max-width: 46ch;
-  margin: 0;
-  color: var(--color-ink-muted);
-  font-size: clamp(0.9rem, 0.9vw, 1rem);
-  line-height: 1.5;
-}
-
-/* The route: a departures board that reads TEST, a flight, and one that reads LIVE. */
+/* The route: a departures board that reads TEST, a flight, and one that reads LIVE. It takes the
+   room the pass's name leaves, and the flight's line stretches between the two boards. */
 .home-pass__route {
   position: relative;
   display: flex;
@@ -265,8 +246,9 @@ main:has(> .home) {
 
 .home-pass__track {
   display: flex;
-  width: clamp(56px, 8vw, 132px);
+  min-width: 28px;
   height: 24px;
+  flex: 1;
   align-items: center;
   background:
     repeating-linear-gradient(90deg, var(--pass-tear) 0 6px, transparent 6px 12px) center / 100% 2px
@@ -346,7 +328,7 @@ main:has(> .home) {
   }
 }
 
-/* A narrow page: the route goes under the words. */
+/* A narrow page: the route goes under the pass's name. */
 @media (max-width: 1100px) {
   .home-pass__main {
     grid-template-columns: minmax(0, 1fr);
@@ -358,16 +340,6 @@ main:has(> .home) {
   .home-pass__paper {
     grid-template-columns: minmax(0, 1fr);
     mask: none;
-  }
-
-  .home-pass__route {
-    width: 100%;
-  }
-
-  .home-pass__track {
-    width: auto;
-    min-width: 28px;
-    flex: 1;
   }
 
   .home-pass__stub {

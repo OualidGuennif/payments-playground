@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, home, gsap, ui]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-29T04:00:00Z
+  at: 2026-11-29T01:39:00Z
 sources:
   - id: pass
     resource: ../../apps/adyen-digital/src/components/home/WikiPass.tsx
@@ -32,11 +32,14 @@ needs to choose.
 
 **Decision.**
 
-- A boarding pass sits above "Checkout flows" (`components/home/WikiPass.tsx`): a label, the
-  title "The wiki: from TEST to go-live", one sentence that counts the guide's steps and the tips
-  from the data itself (`DEMO_STEPS`, `TIPS`), a route drawn as two departure boards, TEST and
-  LIVE, with a paper plane between them, and a stub with the two ways in: "Run the live guide" to
-  `/wiki` and the tips' title to `/wiki/tips`.
+- A boarding pass sits above "Checkout flows" (`components/home/WikiPass.tsx`): its name, a route
+  drawn as two departure boards, TEST and LIVE, with a paper plane between them, and a stub with the
+  two ways in: "The Guide" to `/wiki` and the tips' title to `/wiki/tips`. The first version also
+  had a title, "The wiki: from TEST to go-live", and a sentence that counted the guide's steps and
+  the tips; the owner found that too much text the same day. The name is all the pass says now, and
+  it carries the season the ambience shows ([ADR-029](ADR-029-digital-seasonal-ambience.md)):
+  "Winter boarding pass" from 21 November, "Boarding pass" until the page has mounted. A screen
+  reader hears ": the wiki" after it.
 - The route and the barcode are decoration, hidden from screen readers. The words and the two
   links say everything, and they are in the server's HTML.
 - The pass is a cousin of the receipt: the same paper, out of the same kind of slot. Its entrance
@@ -48,7 +51,7 @@ needs to choose.
   reduced motion, the pass is simply there, with TEST and LIVE on its boards.
 - LIVE is a word on a drawing. The playground stays TEST only: the pass adds no route, no key and
   no link to a live host.
-- On a phone the stub goes under the pass and the route under the words.
+- On a phone the stub goes under the pass and the route under its name.
 
 **Not chosen.**
 

@@ -5,20 +5,35 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
-- adyen-digital shows the season behind its pages, a month ahead of the calendar like the agentic
-  store (ADR-029): snow, petals, warm motes or leaves, a few slow particles under the content.
-  "Hide ambience" in the footer stops it, reduced motion never shows it, and `?season=` previews
-  one. The two apps' calendars are held together by a test.
-- The digital front page opens on the wiki's boarding pass (ADR-028): from TEST to go-live, with
-  "Run the live guide" and "10 Implementation Journey tips". The paper feeds out of a slot, a
-  plane takes off and the two boards turn to TEST and LIVE; reduced motion shows it still.
-- The digital wiki's second tab is "10 Implementation Journey tips" (ADR-027): ten short tips, from
-  Adyen's GitHub to its MCP server, that scroll past a rail counting from 01 to 10. A tip is a
-  title, one idea per line, and two short paragraphs at most; longer detail opens on request. A note
-  signed @Oualid follows, then a bonus with the `POST /sessions` and `POST /payments` bodies this
-  playground builds, opened on request, and a line on `deliverAt` for travel and reservations. The
-  payment story and the technical notes are gone; `/wiki/payments` and `/wiki/technical` redirect to
-  `/wiki/tips`.
+- The digital and styling playgrounds show the season behind their pages, a month ahead of the
+  calendar like the agentic store (ADR-029): snow, petals, warm motes or leaves, a few slow
+  particles under the content. "Hide ambience" in the footer stops it, reduced motion never shows
+  it, and `?season=` previews one. The apps' calendars are held together by a test.
+- The digital playground has one header on every page, the front page included: a centred glass
+  capsule with Home, The Guide, Implementation Tips, Styling & CSS (the styling playground, in a
+  new tab) and Back Office, then a theme button and settings. The theme button turns through auto
+  (your system's theme), light and dark. On a phone the sections fold into a menu named after the
+  page you are on. The wiki pages lose their "Wiki" title and their two tabs.
+- The environment pill of the digital and styling playgrounds reads "Sandbox".
+- The digital front page opens on the wiki's boarding pass (ADR-028), named after the season
+  ("Winter boarding pass"), with "The Guide" and "Implementation tips". The paper feeds out of a
+  slot, a plane takes off and the two boards turn to TEST and LIVE; reduced motion shows it still.
+- The digital wiki's second page is "Implementation tips" (ADR-027): ten short tips, from Adyen's
+  GitHub to its MCP server, that scroll past a rail counting from 01 to 10 beside an upright
+  progress line. A tip is a title and, when the title does not say it all, a short paragraph; tip
+  02's four ideas flip in one line, with a pause button, tips 04 and 08 have a small drawing in
+  their corner, and longer detail opens on request. The owner's note follows, signed after its
+  quote, then a bonus with the `POST /sessions` and `POST /payments` bodies this
+  playground builds, opened on request, and a line on `deliverAt` for travel and reservations. A
+  glass arrow at the end leads back to the top. Tip 10's title is typed out behind a prompt, a
+  soft green light follows a mouse over the page, and now and then a faint shooting star crosses
+  behind the text ("Hide ambience" stops it too). The payment story and the technical notes are
+  gone; `/wiki/payments` and `/wiki/technical` redirect to `/wiki/tips`.
+- The digital playground opens in the dark theme for a new visitor, whatever the system prefers.
+  A choice already stored in the browser is kept, and the header's theme button still changes it.
+  The styling playground still follows the system.
+- The guide's "Where to go next" is four links: Adyen's two pages on
+  building an integration, the Test Cards Chrome extension and the tips.
 
 ## [0.18.0] - 2026-11-28
 

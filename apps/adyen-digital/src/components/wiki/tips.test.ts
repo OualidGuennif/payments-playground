@@ -16,24 +16,25 @@ const paragraphs = (body: readonly TipBlock[]) =>
   body.filter((block): block is string => typeof block === "string");
 
 describe("the ten implementation tips", () => {
-  test("there are ten, as the tab says, each with its own id", () => {
+  test("there are ten, each with its own id, under the tab's name", () => {
     expect(TIPS.length).toBe(10);
-    expect(TIPS_TITLE.startsWith("10 ")).toBe(true);
+    expect(TIPS_TITLE).toBe("Implementation tips");
     expect(new Set(TIPS.map((tip) => tip.id)).size).toBe(10);
     expect(tipNumber(0)).toBe("01");
     expect(tipNumber(9)).toBe("10");
   });
 
-  test("a title is one to four short lines, one idea per line", () => {
+  test("a title is one short line, or four that flip in one line's room", () => {
     for (const tip of TIPS) {
-      expect(tip.title.length, tip.id).toBeGreaterThan(0);
-      expect(tip.title.length, tip.id).toBeLessThanOrEqual(4);
+      expect([1, 4].includes(tip.title.length), tip.id).toBe(true);
       for (const line of tip.title) {
         expect(line.trim(), tip.id).toBe(line);
         expect(line.length, tip.id).toBeGreaterThan(0);
         expect(line.length, tip.id).toBeLessThanOrEqual(32);
       }
     }
+    // The flip's keyframes and delays in wiki-tips.css are cut for exactly four lines.
+    expect(TIPS.filter((tip) => tip.title.length > 1).map((tip) => tip.id)).toEqual(["standard"]);
   });
 
   test("a title reads as one sentence to a screen reader", () => {
@@ -47,14 +48,19 @@ describe("the ten implementation tips", () => {
   });
 
   // The owner's rule (2026-11-29): respect the reader, a tip is never a wall of text.
+  // A third pass the same day: a title that says it all has nothing under it but its links.
   test("a tip says it in at most two short paragraphs, and gives at least one link", () => {
     for (const tip of TIPS) {
       const said = paragraphs(tip.body);
-      expect(said.length, tip.id).toBeGreaterThan(0);
       expect(said.length, tip.id).toBeLessThanOrEqual(2);
       for (const paragraph of said) expect(paragraph.length, tip.id).toBeLessThanOrEqual(170);
       expect(tip.links.length, tip.id).toBeGreaterThan(0);
     }
+    expect(TIPS.filter((tip) => paragraphs(tip.body).length === 0).map((tip) => tip.id)).toEqual([
+      "github",
+      "standard",
+      "idempotency",
+    ]);
   });
 
   test("every link is https and on a host the page is allowed to send a reader to", () => {
@@ -114,10 +120,28 @@ describe("the ten implementation tips", () => {
     expect(new Set(SECURITY_WATCH.map((source) => source.href)).size).toBe(12);
   });
 
+  test("the note shows one link, to the examples; the security links wait behind a disclosure", () => {
+    expect(new URL(OWNER_NOTE.examples.href).pathname).toBe("/adyen-examples");
+    expect(OWNER_NOTE.beyond.links.map((link) => new URL(link.href).hostname)).toEqual([
+      "top10.owasp.org",
+      "api-security.owasp.org",
+      "genai.owasp.org",
+    ]);
+  });
+
   test("two tips move as their titles say: webhooks levitates, MCP rises", () => {
     expect(TIPS.filter((tip) => tip.lift).map((tip) => [tip.id, tip.lift])).toEqual([
       ["webhooks", "levitates"],
       ["mcp", "rises"],
+    ]);
+    // The corner drawing floats beside the text of a card: only the levitating tip has one.
+    expect(TIPS.filter((tip) => tip.mark).map((tip) => [tip.id, tip.mark])).toEqual([
+      ["csp", "gap"],
+      ["webhooks", "sage"],
+    ]);
+    // The terminal types its title as one line: only the agents' tip wears it.
+    expect(TIPS.filter((tip) => tip.look).map((tip) => [tip.id, tip.title.length])).toEqual([
+      ["mcp", 1],
     ]);
   });
 });

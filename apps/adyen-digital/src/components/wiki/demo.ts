@@ -4,6 +4,7 @@
 // inspector lists. Copy rule (owner, 2026-11-28): a title names the thing, a body is one or two
 // short sentences of fact.
 import type { TimelineEntry } from "../inspector/Timeline.tsx";
+import { TIPS_TITLE } from "./tips.ts";
 
 export const DEMO = {
   amount: { value: 4200, currency: "EUR" },
@@ -261,24 +262,20 @@ export interface GuideLink {
   href: string;
 }
 
+// The owner's four (2026-11-29): Adyen's two pages on building an integration, the extension
+// that fills a test card, and the tips.
 export const GUIDE_NEXT: GuideLink[] = [
   {
-    id: "home",
-    title: "Home",
-    body: "All five flows: Sessions, Advanced, API only, Pay by Link and merchant-initiated payments.",
-    href: "/",
+    id: "build",
+    title: "Build your integration",
+    body: "Adyen's guide to building your online payments integration.",
+    href: "https://docs.adyen.com/online-payments/build-your-integration",
   },
   {
-    id: "sessions",
-    title: "Sessions",
-    body: "The same checkout, with your country, currency and amount.",
-    href: "/sessions",
-  },
-  {
-    id: "test-cards",
-    title: "Test cards",
-    body: "Adyen's full list of TEST card numbers.",
-    href: "https://docs.adyen.com/development-resources/test-cards-and-credentials/test-card-numbers",
+    id: "standard",
+    title: "The standard integration",
+    body: "One API call, one DOM element, one webhook endpoint.",
+    href: "https://docs.adyen.com/standard",
   },
   {
     // Adyen's own extension (github.com/adyen-examples/adyen-testcards-extension); the owner asked
@@ -289,16 +286,10 @@ export const GUIDE_NEXT: GuideLink[] = [
     href: "https://chromewebstore.google.com/detail/adyen-test-cards/icllkfleeahmemjgoibajcmeoehkeoag",
   },
   {
-    id: "back-office",
-    title: "Back Office",
-    body: "Capture, refund or cancel each order.",
-    href: "/back-office",
-  },
-  {
-    id: "settings",
-    title: "Settings",
-    body: "Add your own TEST account and find the webhook URL to give Adyen.",
-    href: "/settings",
+    id: "tips",
+    title: TIPS_TITLE,
+    body: "Ten things to get right before you go live.",
+    href: "/wiki/tips",
   },
 ];
 

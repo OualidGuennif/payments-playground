@@ -2,7 +2,7 @@
 
 /* A few slow particles behind the page, one shape a season: snow, petals, warm motes, leaves. It
    is decoration: fixed, under the content, out of a pointer's way. The reader can hide it from
-   the footer, and reduced motion never shows it. */
+   the footer, and reduced motion never shows it. An app imports this file after styles.css. */
 .ambience {
   --ambience-colour: var(--color-season-winter);
 
@@ -286,11 +286,11 @@
   }
 }
 
-/* The footer's way to hide the ambience: text like the links beside it, 44 px tall for a finger. */
+/* The footer's way to hide the ambience: text like the links beside it, 44 px tall for a finger
+   without making the footer taller. */
 .ambience-toggle {
   min-height: 44px;
-  /* Beside the links, and tall for a finger without making the footer taller. */
-  margin: -14px 0 -14px auto;
+  margin: -14px 0;
   padding: 0;
   border: 0;
   background: none;
@@ -299,9 +299,14 @@
   font: inherit;
 }
 
-/* A phone stacks the footer: the switch starts its own line, like the links. */
+/* In the shared shell's footer the switch sits beside the links, on the right. */
+.app-footer .ambience-toggle {
+  margin-left: auto;
+}
+
+/* A phone stacks that footer: the switch starts its own line, like the links. */
 @media (max-width: 700px) {
-  .ambience-toggle {
+  .app-footer .ambience-toggle {
     margin: -8px 0;
   }
 }

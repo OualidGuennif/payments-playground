@@ -16,6 +16,14 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.19.0 and v0.20.0 deploy rows); ADR-027, ADR-028.
 
+## Agentic ADR-030: risk data and WebMCP token, kept out of v0.20.0 — WAITING-OWNER
+
+- Owner decision: 2026-11-29: ADR-030 stays uncommitted until the owner says to commit it.
+- State: only in `git stash` stash@{0} on develop, backed up in `.aeion/tmp/adr030-wip/`.
+- Next: commit it or not, and the three TEST risk fields in the Customer Area (who: owner).
+- Blocker: none.
+- Evidence: `git stash list`; this session's handover.
+
 ## Digital: the 3DS challenge is unreadable on the dark theme — WAITING-OWNER
 
 - Owner decision: 2026-11-28, in chat, with a screenshot: "c'est une catastrophe la page 3DS sur

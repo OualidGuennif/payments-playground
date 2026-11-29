@@ -8,7 +8,7 @@ scope: digital-status
 stale_after: 2026-12-15
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-29T23:00:00Z
+  at: 2026-11-29T23:42:00Z
 sources:
   - id: api
     resource: ../../apps/adyen-digital/src/server/api.ts

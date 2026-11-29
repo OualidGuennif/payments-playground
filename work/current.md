@@ -5,24 +5,16 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
-## Digital v0.20.0: pass arc, phone tips and footer, to production — ACTIVE
+## Digital v0.19.0 and v0.20.0: wiki tips, home pass, seasons, footer — WAITING-OWNER
 
-- Owner decision: 2026-11-29, in chat: "push main", then the arc and plane, "Bref déploie en prod".
-- State: e4ff416..65fb7ca, 66fc57e, 8ee630a and the phone bar's fix on develop, not pushed.
-- Next: range review, push, PR, CI, merge, tag, deploy (who: agent).
+- Owner decision: 2026-11-29, in chat: "Oui, go" to the ADR-027 plan and "go PR et go main";
+  then the pass's barcode, name and arc, and "Bref déploie en prod".
+- State: v0.20.0 live (PR #35, main `9f40759`, tag v0.20.0, CI green), after v0.19.0 (PR #34);
+  the pass, its loop and the phone tips bar read back in prod; no payment made there.
+- Next: the owner looks at `/`, `/wiki` and `/wiki/tips` in production, on the iPhone too, and
+  says what to retouch (who: owner).
 - Blocker: none.
-- Evidence: .aeion/tmp/review-*-pi.out; the session handover; ADR-030 kept out in a stash.
-
-## Digital: wiki tips, home pass, seasons (ADR-027) — WAITING-OWNER
-
-- Owner decision: 2026-11-29, in chat: "Oui, go" to the three-lot plan; then the header (sections,
-  theme button, settings) and "go PR et go main", unasked; no Yoda GIF, no Underground roundel.
-- State: released as v0.19.0 (PR #34, main `4e433d0`) and deployed on 2026-11-29; production was
-  read back, with no payment made there.
-- Next: the owner looks at `/`, `/wiki` and `/wiki/tips` in production, on a phone too, and says
-  what to retouch (who: owner).
-- Blocker: none.
-- Evidence: knowledge/current/digital-status.md (v0.19.0 deploy row); ADR-027; GitHub release v0.19.0.
+- Evidence: knowledge/current/digital-status.md (v0.19.0 and v0.20.0 deploy rows); ADR-027, ADR-028.
 
 ## Digital: the 3DS challenge is unreadable on the dark theme — WAITING-OWNER
 

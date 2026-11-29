@@ -257,6 +257,16 @@ test("a webhook from before the current session was created answers the session 
   );
 });
 
+test("the guide sends the reader to four places, each one once", () => {
+  expect(GUIDE_NEXT.map((item) => item.id)).toEqual([
+    "build",
+    "standard",
+    "test-cards-extension",
+    "tips",
+  ]);
+  expect(new Set(GUIDE_NEXT.map((item) => item.href)).size).toBe(GUIDE_NEXT.length);
+});
+
 test("each step and each next place is a plain name and a short text", () => {
   for (const item of [...DEMO_STEPS, ...GUIDE_NEXT]) {
     expect(item.title.split(" ").length).toBeLessThanOrEqual(4);

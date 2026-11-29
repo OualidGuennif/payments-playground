@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T09:00:00Z
+  at: 2026-11-29T01:03:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -246,7 +246,10 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   from 21 May, autumn from 21 August, each to the 20th before the next. The layout reads the season
   per request; it names the tote and the top bar, and a faint ambience (`SeasonalAmbience`: 16
   particles, 10 under 640 px, CSS keyframes only, opacity 0.12 to 0.24, no pointer events, light
-  and dark) draws it. Reduced motion hides it.
+  and dark) draws it. Reduced motion hides it. `packages/ui/seasons.ts` holds the same dates for
+  the other apps; this app's image is built from its own folder, so it keeps its copy, and
+  `packages/ui/seasons.test.ts` fails if the two differ
+  ([ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)).
 - **Layers:** the ambience `z-10`, the minimised Personal Shopper `z-30`, the header and its menus
   `z-40`, the open Personal Shopper `z-50`, the Pay email modal and the chat's overlays (card
   save, budget, chat-pay confirmation) `z-[60]`. Opening the Personal

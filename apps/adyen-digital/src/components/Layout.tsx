@@ -1,10 +1,30 @@
-import { AppShell } from "@suite/ui/components.tsx";
+import { AppShell, type ShellLink } from "@suite/ui/components.tsx";
+import { AmbienceToggle, SeasonalAmbience } from "@suite/ui/SeasonalAmbience.tsx";
 import type { ReactNode } from "react";
+
+/** The header's sections, in the owner's order and words (2026-11-29): the wiki's two pages stand
+ *  beside Home, and the suite's styling playground opens in a new tab, as the landing page links
+ *  it. The Back Office left the bar on his word; the front page's tile leads to it. */
+const NAV: readonly ShellLink[] = [
+  { label: "Home", href: "/" },
+  { label: "Wiki", href: "/wiki" },
+  { label: "Implementation", href: "/wiki/tips" },
+  { label: "Styling & CSS", href: "https://styling.payments-playground.com" },
+];
 
 export function DigitalLayout(props: { path: string; children: ReactNode }) {
   return (
-    <AppShell title="Digital Checkout" currentPath={props.path} minimal>
-      {props.children}
-    </AppShell>
+    <>
+      <SeasonalAmbience />
+      <AppShell
+        title="Digital Checkout"
+        currentPath={props.path}
+        minimal
+        nav={NAV}
+        footerAction={<AmbienceToggle />}
+      >
+        {props.children}
+      </AppShell>
+    </>
   );
 }

@@ -11,7 +11,16 @@ const targets = [
     name: "adyen-digital",
     directory: "apps/adyen-digital",
     port: 8101,
-    pages: ["/", "/sessions", "/advanced", "/pay-by-link", "/back-office", "/settings", "/wiki"],
+    pages: [
+      "/",
+      "/sessions",
+      "/advanced",
+      "/pay-by-link",
+      "/back-office",
+      "/settings",
+      "/wiki",
+      "/wiki/tips",
+    ],
   },
   {
     name: "adyen-agentic-commerce",

@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-v6-styling
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T21:05:00Z
+  at: 2026-11-29T03:10:00Z
 sources:
   - id: app
     resource: ../../apps/adyen-v6-styling
@@ -33,6 +33,9 @@ sources:
   - id: token-test
     resource: ../../apps/adyen-v6-styling/src/options/css-tokens.test.ts
     title: The adyen.css token audit
+  - id: pages-test
+    resource: ../../apps/adyen-v6-styling/src/app/pages.test.tsx
+    title: The ambience layer and its switch are mounted together, by the pages and never by the root layout
   - id: routes
     resource: ../../apps/adyen-v6-styling/src/app
     title: Layout, home and disclaimer pages, and the route files that hand requests to Elysia
@@ -45,6 +48,8 @@ sources:
 verified:
   - at: 2026-11-25
     check: "After the reorganization (dev :8004, TEST): three tabs, their groups and exports (Theme header 6.48.1), a Card fields toggle updates the JSON, Brazil market group, light and dark, 375 and 1440 px, no errors. No payment."
+  - at: 2026-11-29
+    check: "Dev :8004, / and /disclaimer at 1024 px (the disclaimer's footer also at 375 px): the layer is the first child of body, one Hide ambience switch in the footer, 44 px tall; a click removes the layer and stores hidden, a second click brings it back; no sideways scroll. A 404 shows no layer."
 ---
 
 # adyen-v6-styling
@@ -154,13 +159,18 @@ blob from an older build is restored over the current defaults, never instead of
 | Path          | What                                                                                                          |
 | ------------- | ------------------------------------------------------------------------------------------------------------- |
 | `/`           | The toolbar (Country, Locale, Theme, light/dark switch), the live Drop-in, test cards and the three-tab panel |
-| `/disclaimer` | The shared TEST disclaimer, with its own back link and theme switch because this app has no shared shell      |
+| `/disclaimer` | The shared TEST disclaimer, with its own back link, theme switch and footer: this app has no shared shell      |
 
 The toolbar is four glass blocks at the top of the preview column, sharing the checkout's edges. The
-TEST pill and Adyen Web version sit in the footer. The preview, the panel and the footer stand in
-one centred frame of at most 1440 px (`--page-max-workbench`, UI policy page width), so a wider
-window adds margin on both sides and the panel keeps 340 to 400 px from 1180 px up: the test data
-and the Drop-in stay side by side from about 1375 px. The panel has three tabs: **Field styles**,
+environment pill, which reads "Sandbox", and the Adyen Web version sit in the footer, with the
+switch that hides the season's ambience beside the Disclaimer link: the ambience is the shared
+layer of `packages/ui`
+([ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)). Each page mounts it, behind its
+content, with the switch in its footer, so `/disclaimer` has a footer too; the root layout mounts
+neither, and a route with no footer (the 404) shows no ambience. The preview, the panel and the footer stand in one centred frame of at most 1440 px
+(`--page-max-workbench`, UI policy page width), so a wider window adds margin on both sides and the
+panel keeps 340 to 400 px from 1180 px up: the test data and the Drop-in stay side by side from
+about 1375 px. The panel has three tabs: **Field styles**,
 **Components** and **Theme**; **Reset** asks first and clears the persisted blob. Dark mode darkens
 the tool around the preview but the Drop-in column keeps the light tokens (`.keep-light`,
 `color-scheme: light`, ADR-010); a dark checkout is the **Dark** theme preset, chosen by hand.
@@ -209,6 +219,7 @@ incomplete. `onPaymentFailed` is deliberately empty: Adyen Web owns the failure 
 | 10 | The preview keeps the configured look in dark mode: only the surrounding tool follows the theme.                                                                                                    | `.keep-light` in `packages/ui/styles.css`; [ADR-010](../decisions/ADR-010-one-theme-attribute-and-token-sets.md) |
 | 11 | No order is settled in this app: there is no `/webhook` route, and the result is only Adyen Web's callback.                                                                                         | `src/app` (no webhook route); `mountDropin` in `src/components/StylingPlayground.tsx`                                              |
 | 12 | Every mutation carries the CSRF token; a cross-origin POST is refused even with a valid token.                                                                                                      | `packages/platform/security.test.ts`; `apiClient` in `packages/ui/client.ts`                              |
+| 13 | The ambience never plays without its switch: each page mounts both, the root layout mounts neither, and a file under `src/app` that mounts the layer mounts the switch.                             | `src/app/pages.test.tsx`                                                                                  |
 
 The token audit needs network access. Offline it fails on the fetch, not on a real regression
 ([README](../../apps/adyen-v6-styling/README.md)).

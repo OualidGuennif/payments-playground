@@ -6,7 +6,7 @@ tags: [decision, ui, theme, dark-mode]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T22:00:00Z
+  at: 2026-11-29T02:12:00Z
 sources:
   - id: theme
     resource: ../../packages/ui/theme.ts
@@ -16,7 +16,7 @@ sources:
     title: Light and dark token sets
   - id: shell
     resource: ../../packages/ui/components.tsx
-    title: ThemeScript, ThemeToggle, TestPill, AppShell
+    title: ThemeScript, ThemeToggle, ThemeCycle, TestPill, AppShell
   - id: workbench
     resource: ../../apps/adyen-digital/src/components/workbench/FlowWorkbench.tsx
     title: The theme-driven remount
@@ -40,13 +40,24 @@ only.
 - `THEME_SCRIPT` runs inline in every root `layout.tsx` `<head>`: it sets `data-theme` on `<html>` from the
   stored choice (`localStorage` `playground-theme`) or `prefers-color-scheme`, so the first paint is
   already in the right theme. The same script handles the toggle by event delegation, so it works
-  before React hydrates, and announces changes with `playground-themechange`.
+  before React hydrates, and announces changes with `playground-themechange`. Amended 2026-11-29:
+  an app may name the theme a visitor with no stored choice gets (`themeScript(first)`, rendered by
+  `<ThemeScript first>`). adyen-digital names dark, at the owner's request; the page then ignores
+  the system preference and its changes, and a stored choice still wins. The styling playground
+  names none and follows the system. Amended again the same day, when the owner asked for a
+  light, dark and auto button in digital's header: the stored choice has a third value, `auto`,
+  which follows the system, and a visitor with no stored choice and no named theme is on `auto`.
+  The script writes the mode on `<html data-theme-mode>` beside `data-theme`, so CSS alone shows
+  the icon of the mode in use. Digital's header carries one button that turns through auto, light
+  and dark (`ThemeCycle`, `[data-theme-cycle]`); the styling playground keeps its two-way switch,
+  which stores the other theme as before.
 - `packages/ui/styles.css` defines every colour as a token in a light set (`:root`) and a dark set
   (`:root[data-theme="dark"]`). Light values are the ones the playground had before. Amended
   2026-11-28: the `--color-stage*` tokens are a third case, a drawing stage that is dark in both
   themes (Adyen navy, a shade deeper in dark), declared in the light set with only the background
   overridden in the dark set (the digital wiki's story,
-  [ADR-025](ADR-025-digital-wiki-guide-notes-and-story.md)).
+  [ADR-025](ADR-025-digital-wiki-guide-notes-and-story.md); the story left with
+  [ADR-027](ADR-027-digital-wiki-ten-implementation-tips.md) and the guide still uses them).
 - Digital's checkout follows the theme: dark `--adyen-sdk-*` tokens on `.checkout-pay`,
   secured-field `styles` from `securedFieldStyles(theme)`, and a remount when the theme changes.
   Amended 2026-10-16: those `styles` go to every method typed into secured fields (card, stored

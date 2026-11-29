@@ -1,6 +1,9 @@
 // Spec: knowledge/components/agentic-storefront.md
 // The store's seasons start a month ahead of the calendar's (ADR-020). The day is read in UTC so
 // the server's page, the browser and the tests name the same season.
+// The other apps read the same calendar from packages/ui/seasons.ts; this image is built from this
+// folder alone, so the dates are repeated here and packages/ui/seasons.test.ts fails if they
+// differ (ADR-029).
 
 export type SeasonId = "winter" | "spring" | "summer" | "autumn";
 

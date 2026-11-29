@@ -38,6 +38,11 @@
   --shadow-raised: 0 12px 36px rgba(0, 17, 44, 0.1);
   --shadow-focus: 0 0 0 3px rgba(23, 105, 224, 0.18);
   --backdrop: rgba(0, 17, 44, 0.32);
+  /* A season's particles (ADR-029): snow, petals, warm motes, leaves. */
+  --color-season-winter: #94a3b8;
+  --color-season-spring: #9fae86;
+  --color-season-summer: #d4b45c;
+  --color-season-autumn: #c07a3e;
   /* Liquid glass: a translucent fill brighter at the top-left, a blurred and
      saturated backdrop, a specular rim along the top edge and a soft shadow
      that lifts the pane off the page. The fill stays dense enough to keep its
@@ -107,6 +112,10 @@
   --shadow-raised: 0 16px 40px rgba(0, 0, 0, 0.5);
   --shadow-focus: 0 0 0 3px rgba(110, 168, 255, 0.3);
   --backdrop: rgba(0, 0, 0, 0.55);
+  --color-season-winter: #f1f5f9;
+  --color-season-spring: #d6c8c0;
+  --color-season-summer: #ecd9a0;
+  --color-season-autumn: #e0a070;
   --glass-fill: linear-gradient(140deg, rgba(46, 52, 63, 0.8), rgba(22, 25, 31, 0.72));
   --glass-edge: rgba(255, 255, 255, 0.14);
   --glass-shadow:
@@ -294,6 +303,7 @@ a {
   font-size: 0.62rem;
   font-weight: 800;
   letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .shell-nav {
@@ -401,20 +411,13 @@ a {
   background: var(--glass-well);
 }
 
-/* Digital's header: no bar, two floating glass groups, navigation on the
-   left (inner pages only) and the theme switch with settings on the right. */
+/* Digital's header (owner, 2026-11-29): one capsule of glass, centred, on every page: the
+   sections, a hairline, then the theme and settings. Under 760 px the sections fold into a menu
+   named after the page being read. */
 .shell-header--minimal {
-  padding: 12px var(--page-gutter) 0;
-}
-
-/* The page column's edges, so the groups sit above the page's first and last element. */
-.shell-float {
   display: flex;
-  width: min(var(--page-max), 100%);
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0 auto;
+  justify-content: center;
+  padding: 14px var(--page-gutter) 0;
 }
 
 .shell-glass {
@@ -431,15 +434,138 @@ a {
   pointer-events: auto;
 }
 
+.shell-dock {
+  max-width: 100%;
+}
+
+/* Everything in the capsule answers a press by giving a little. */
+.shell-dock :is(a, button, summary) {
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.shell-dock :is(a, button, summary):active {
+  transform: scale(0.96);
+}
+
 .shell-header--minimal .shell-nav {
-  display: flex;
-  padding: 5px;
-  background: var(--glass-fill);
+  padding: 0;
+  background: none;
 }
 
 .shell-header--minimal .shell-nav a {
-  padding: 10px 18px;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  /* The sections must fit one row from 761 px up, so the padding gives before the words do. */
+  padding: 0 clamp(11px, 1.7vw, 16px);
   font-size: 0.84rem;
+}
+
+.shell-header--minimal .shell-nav a:not([aria-current]):hover {
+  background: var(--glass-well);
+}
+
+/* Another site: the arrow says so before the click. */
+.shell-nav__out {
+  margin-left: 5px;
+  color: var(--color-ink-muted);
+  font-size: 0.9em;
+}
+
+.shell-dock__rule {
+  width: 1px;
+  height: 22px;
+  flex: none;
+  margin: 0 6px;
+  background: var(--color-border-strong);
+}
+
+/* The menu's button says where the reader is. */
+.shell-dock__here {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 0 18px;
+  border-radius: 999px;
+  color: var(--color-ink);
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 650;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.shell-dock__here::-webkit-details-marker {
+  display: none;
+}
+
+.shell-dock__here svg {
+  color: var(--color-ink-muted);
+  transition: transform 200ms ease;
+}
+
+.shell-menu[open] > .shell-dock__here {
+  background: var(--glass-lens);
+  box-shadow: var(--glass-lens-shadow);
+}
+
+.shell-menu[open] > .shell-dock__here svg {
+  transform: rotate(180deg);
+}
+
+/* The sheet hangs from the capsule's left edge and stays inside a 375 px screen. */
+.shell-dock .shell-menu__sheet {
+  right: auto;
+  left: -6px;
+}
+
+/* Light, dark or auto: three icons on one spot, and only the one of the mode in use shows. The
+   others wait turned and small, so a change of mode is a quarter turn. */
+.theme-cycle {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+}
+
+.theme-cycle__icon {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  opacity: 0;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+  transform: rotate(-80deg) scale(0.6);
+  transition:
+    opacity 200ms ease,
+    transform 320ms cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+
+.theme-cycle__half {
+  fill: currentColor;
+}
+
+/* Before the script has run, and without it, the button shows auto. */
+:root[data-theme-mode="light"] .theme-cycle__icon--light,
+:root[data-theme-mode="dark"] .theme-cycle__icon--dark,
+:root[data-theme-mode="auto"] .theme-cycle__icon--auto,
+:root:not([data-theme-mode]) .theme-cycle__icon--auto {
+  opacity: 1;
+  transform: none;
+}
+
+.theme-cycle:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
 }
 
 /* The light/dark switch: 44 px of touch target around a 52 x 30 track. */
@@ -1418,10 +1544,6 @@ details > summary {
     padding: 10px 14px 0;
   }
 
-  .shell-header--minimal .shell-nav a {
-    padding: 9px 14px;
-  }
-
   .shell-header__bar {
     display: flex;
     min-height: 54px;
@@ -1582,8 +1704,7 @@ details > summary {
 
 @media (max-width: 760px), (pointer: coarse) {
   .button--small,
-  .header-tools__toggle,
-  .shell-header--minimal .shell-nav a {
+  .header-tools__toggle {
     min-height: 44px;
   }
 }

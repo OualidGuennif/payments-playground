@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-28T21:23:00Z
+  at: 2026-11-29T04:09:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -23,6 +23,14 @@ sources:
     title: "Registering every component Adyen Web ships"
   - resource: ../../packages/ui/styles.css
     title: "The light and dark token sets"
+  - resource: ../../packages/ui/seasons.ts
+    title: "The season calendar: a month ahead, read in UTC"
+  - resource: ../../packages/ui/SeasonalAmbience.tsx
+    title: "The season's ambience layer, its switch and useSeason"
+  - resource: ../../packages/ui/ambience.css
+    title: "Sixteen particles, one shape and one path a season"
+  - resource: ../decisions/ADR-029-digital-seasonal-ambience.md
+    title: "One season calendar for the apps, and the digital ambience's tokens"
   - resource: ../decisions/ADR-014-every-playground-on-bun-and-next.md
     title: "One Adyen Web and one React across the Bun workspace"
   - resource: ../decisions/ADR-010-one-theme-attribute-and-token-sets.md
@@ -49,9 +57,12 @@ Two boundaries define the package.
   ([ADR-010](../decisions/ADR-010-one-theme-attribute-and-token-sets.md)). Apps layer their own CSS
   on top; they do not define a second palette. The page width tokens live here too (`--page-max`,
   `--page-max-wide`, `--page-max-workbench`, `--page-gutter`, `--measure`; UI policy), and so do
-  the `--color-stage*` tokens of a drawing stage that stays Adyen navy in both themes (the digital
-  wiki's story, [ADR-025](../decisions/ADR-025-digital-wiki-guide-notes-and-story.md)). The shared
-  `.wiki-*` rules left with the old wiki.
+  the `--color-stage*` tokens of a stage that stays Adyen navy in both themes. They were made for
+  the digital wiki's story ([ADR-025](../decisions/ADR-025-digital-wiki-guide-notes-and-story.md));
+  since [ADR-027](../decisions/ADR-027-digital-wiki-ten-implementation-tips.md) removed it, the
+  guide's coach and request are their only users, mapped to the page's own tokens by day. The shared
+  `.wiki-*` rules left with the old wiki. The four `--color-season-*` tokens colour the digital
+  ambience's particles ([ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)).
 - **Adyen Web.** This package configures Adyen Web and never wraps it: card fields are rendered by
   Adyen inside its own iframes, so no PAN or CVC enters this code or the DOM around it. The SDK
   version is pinned exactly in every `package.json` and hoisted once into the root `node_modules`,
@@ -64,8 +75,8 @@ Two boundaries define the package.
 | ---------------------------------------------------------- | ------------------------------------------------------------ | ------------------- | ------------------------------------------- |
 | `adyen_csrf` cookie                                        | The double-submit token, attached to mutating requests       | this server         | per `apiClient` or `apiFetch` call          |
 | Same-origin `/api/*`                                       | JSON bodies                                                  | this server         | per call                                    |
-| `localStorage["playground-theme"]`, `prefers-color-scheme` | The stored choice, else the system preference                | browser             | at load, then on toggle and system change   |
-| `<html data-theme>`, `<meta name="theme-color">`           | What the page currently shows                                | this browser        | read and updated by `THEME_SCRIPT`          |
+| `localStorage["playground-theme"]`, `prefers-color-scheme` | The stored mode (`light`, `dark` or `auto`), else the theme the app names for a new visitor, else `auto`, which follows the system preference | browser | at load, then on toggle and system change |
+| `<html data-theme>`, `<meta name="theme-color">`           | What the page currently shows; `<html data-theme-mode>` holds the mode chosen                                | this browser        | read and updated by the theme script        |
 | Each `package.json`, hoisted by `bunfig.toml`              | `@adyen/adyen-web` 6.48.1 and `react` 19.3.1                 | this repo           | pinned per release                          |
 | `packages/platform/markets.ts`                             | `ZERO_DECIMAL_CURRENCIES`                                    | this repo           | static; the only platform import, pure data |
 | Adyen's published TEST credentials                         | Card numbers and alternative-method samples in `testData.ts` | Adyen documentation | copied by hand, so it can drift             |
@@ -76,10 +87,12 @@ Two boundaries define the package.
 | Module                      | Surface and inputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `client.ts`                 | `apiFetch<T>(path, init = {}, profileId?)` takes a path, a `RequestInit` and an optional profile id. `readCookie(name)`; `formatMinorAmount(value, currency)` takes an integer in minor units and an ISO code; `prettyJson(value)`.                                                                                                                                                                                                                                                                                     |
-| `components.tsx`            | `AppShell({ title, currentPath, children, compact?, minimal? })`; `TestDataAndTools()`; `DisclaimerPage({ appName, repositoryUrl? })`; `ThemeScript()`; `ThemeToggle()`; `TestPill()`; `PlaygroundWordmark({ label })`; `PageHeader({ eyebrow?, title, description, actions? })`; `StatusPill({ children, tone? })`; `EmptyState({ title, description, children? })`; `Field({ label, hint?, htmlFor, children })`; `ColorField({ label, htmlFor, value, onChange })`; `Callout({ title, children, tone?, compact? })`. |
+| `components.tsx`            | `AppShell({ title, currentPath, children, compact?, minimal?, nav?, footerAction? })`, `nav` being a list of `ShellLink` (`{ label, href }`); `TestDataAndTools()`; `DisclaimerPage({ appName, repositoryUrl? })`; `ThemeScript({ first? })`; `ThemeToggle()`; `ThemeCycle()`; `TestPill()`; `PlaygroundWordmark({ label })`; `PageHeader({ eyebrow?, title, description, actions? })`; `StatusPill({ children, tone? })`; `EmptyState({ title, description, children? })`; `Field({ label, hint?, htmlFor, children })`; `ColorField({ label, htmlFor, value, onChange })`; `Callout({ title, children, tone?, compact? })`. |
 | `paymentMethods.ts`         | `cardConfiguration(countryCode, { enableStoreDetails? })`; `installmentsConfiguration(countryCode)`; `paymentMethodsConfiguration(countryCode, merchantAccount?, options?)`; `isNonFatalWalletError(cause)`; `INSTALLMENT_COUNTRIES` (`BR`, `MX`, `JP`); `SOCIAL_SECURITY_NUMBER_COUNTRIES` (`BR`).                                                                                                                                                                                                                     |
 | `registerPaymentMethods.ts` | No inputs and no exports: importing it registers every component class Adyen Web ships.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `theme.ts`                  | `THEME_SCRIPT` (a string), `currentTheme()`, `THEME_STORAGE_KEY = "playground-theme"`, `THEME_CHANGE_EVENT = "playground-themechange"`, `type Theme = "light" \| "dark"`.                                                                                                                                                                                                                                                                                                                                               |
+| `seasons.ts`                | `seasonIdFor(date = new Date())` names the season of a date's UTC day: winter from 21 November, spring from 21 February, summer from 21 May, autumn from 21 August. `isSeasonId(value)`; `SEASON_IDS`; `type SeasonId`. |
+| `SeasonalAmbience.tsx`      | Client module. `SeasonalAmbience()` draws the season's particles behind a page, `AmbienceToggle()` is the button that hides or shows them and keeps the choice in `localStorage`, `useSeason()` gives the season of the browser's day or the one `?season=` previews, null until mounted, `useAmbienceHidden()` is true once the reader has hidden the ambience, for an app's own ambient decoration. Its styles are `ambience.css`, which an app imports after `styles.css` |
+| `theme.ts`                  | `themeScript(first?)` builds the inline script, `first` being the theme a visitor with no stored choice gets (`"light"` or `"dark"`; anything else is ignored); `THEME_SCRIPT` is `themeScript()` (a string), `currentTheme()`, `THEME_STORAGE_KEY = "playground-theme"`, `THEME_CHANGE_EVENT = "playground-themechange"`, `type Theme = "light" \| "dark"`, `type ThemeMode = Theme \| "auto"` (what is stored).                                                                                                                                                                                                                                                                                                                                               |
 | `testData.ts`               | `TEST_CARDS` (`{ scheme, note?, pan, expiry, cvc }`), `ALT_METHODS` (`{ name, value?, note?, detail?, disclaimer? }`), `KLARNA_DOCS`.                                                                                                                                                                                                                                                                                                                                                                                   |
 | `useCopy.ts`                | `useCopy()` returns `{ copied, copy(value, { raw? }) }`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
@@ -101,23 +114,38 @@ on anything but `GET`/`HEAD`, and `X-Profile-Id` when a profile id is given, alw
 ## Outputs
 
 - **Rendered shell.** `AppShell` emits a skip link, a glass header at the top of the page that
-  scrolls with it (wordmark and TEST pill, Home and Back Office, the testing-dataset menu, the theme
-  toggle, settings, and a menu on mobile) and a one-line footer (Adyen Web and Checkout API
-  versions, Wiki, Adyen docs, Disclaimer, and the TEST pill when the header has none). With
-  `minimal`, as in digital, the header is only the theme toggle and settings, plus Home and Back
-  Office on inner pages. The page content sits in `<main id="main-content">`. The header, `<main>`
-  and the footer share one centred column, `--page-max` wide (1140 px) inside `--page-gutter`
-  margins; a page widens all three at once by setting `--page-max` on `body`.
+  scrolls with it (wordmark and environment pill, Home and Back Office, the testing-dataset menu,
+  the theme toggle, settings, and a menu on mobile) and a one-line footer (Adyen Web and Checkout
+  API versions, Wiki, Adyen docs, Disclaimer, the environment pill when the header has none, and
+  the app's own `footerAction` before the links when one is given). With `minimal`, as in digital,
+  the header is one centred glass capsule, the same on every page (owner, 2026-11-29, after
+  Apple's guidelines): the app's `nav` links (Home and Back Office when it gives none), a
+  hairline, `ThemeCycle` and a settings link, each control at least 44 px tall. The link whose
+  path matches `currentPath` carries `aria-current="page"`; a link to another site opens a new
+  tab with `noopener noreferrer`, an arrow and "(new tab)" in its accessible name. Under 760 px
+  the links fold into a `<details>` menu whose button is named after the current link ("Menu"
+  when none matches), so the capsule fits a phone. The page content
+  sits in `<main id="main-content">`. The header, `<main>` and the footer share one centred column,
+  `--page-max` wide (1140 px) inside `--page-gutter` margins; a page widens all three at once by
+  setting `--page-max` on `body`.
 - **Other page pieces.** `PageHeader` (eyebrow, title, description, actions), `StatusPill`,
   `EmptyState`, `Field`, `ColorField`, `Callout`, the `TestDataAndTools` menu (which hides the
   Chrome extension link on touch and narrow screens), the playground wordmark (deliberately not an
-  Adyen logo) and `TestPill` (always "TEST" and always visible). `DisclaimerPage` renders the
-  sections No real money, no real cards; Not an Adyen product; If you reuse any of it; No warranty,
-  no liability.
+  Adyen logo) and `TestPill` (it reads "Sandbox" and is always visible). `DisclaimerPage` renders
+  the sections No real money, no real cards; Not an Adyen product; If you reuse any of it; No
+  warranty, no liability.
 - **Theme.** `ThemeScript` renders an inline script element, never text, so the stored or system
   theme is applied before first paint; it also sets `aria-checked` on every `[data-theme-toggle]`
-  and updates the `theme-color` meta. Toggles are handled by event delegation, so no client
-  component is involved. `currentTheme()` returns `"light"` during SSR.
+  and updates the `theme-color` meta. A choice is one of three modes, `light`, `dark` or `auto`
+  (the system's theme, followed as it changes); the script writes the theme on `<html data-theme>`
+  and the mode on `<html data-theme-mode>`. Two controls change it, both by event delegation, so
+  no client component is involved: `ThemeToggle` (`[data-theme-toggle]`, a two-way switch that
+  stores the other theme) and `ThemeCycle` (`[data-theme-cycle]`, one button that turns through
+  auto, light and dark; the script names it "Dark theme. Switch to auto theme" and CSS shows the
+  icon of `data-theme-mode`). `currentTheme()` returns `"light"` during SSR. With `first`, a
+  visitor with no stored choice gets that theme whatever the system prefers, and the page follows
+  the system only once they choose auto (adyen-digital passes `"dark"`); only the two theme names
+  ever reach the script's text.
 - **`apiClient<App>(profileId?)`.** Eden's treaty for the app's Elysia `App` type on the page's
   origin, sending the `adyen_csrf` cookie's value as `X-CSRF-Token` and the selected profile as
   `X-Profile-Id`, read per call; `parseDate: false` keeps timestamps the strings the server sent
@@ -161,11 +189,17 @@ on anything but `GET`/`HEAD`, and `X-Profile-Id` when a profile id is given, alw
 
 ## Invariants
 
-This package's test files are `testData.test.ts` (invariant 6) and `client.test.ts` (invariant 7).
+This package's test files are `testData.test.ts` (invariant 6), `client.test.ts` (invariant 7),
+`theme.test.ts` (invariant 8), `components.test.tsx` (invariants 1 and 9) and `seasons.test.ts`
+(the calendar, ADR-029).
 Each invariant names the check that actually holds it, and says when only one half is covered.
 
 1. Every app's rendered page contains a `<main>` element and the TEST marker —
-   `bun run ssr:assert` (`tools/build/assert-built-ssr.ts`, run per app).
+   `bun run ssr:assert` (`tools/build/assert-built-ssr.ts`, run per app). That check looks for the
+   word TEST anywhere in the HTML, which the document title satisfies on digital and styling now
+   that their pill reads "Sandbox". The pill itself is held by `packages/ui/components.test.tsx`:
+   `AppShell` renders it exactly once, in the footer when the header is the capsule. The styling
+   page renders `TestPill` itself, and no test holds that one.
 2. These modules type-check under React's JSX settings, and each app bundles them for the browser
    without a server-only import — `bun run types` and `bun run build`.
 3. The mutation contract `apiClient` and `apiFetch` implement is enforced server-side: a request without a matching
@@ -189,13 +223,30 @@ Each invariant names the check that actually holds it, and says when only one ha
    tests. Seen in a
    browser on 2026-11-28: on `/sessions` the checkout's `/api/digital/sessions` call left when
    `/api/bootstrap` had answered.
+8. The theme a page opens in is the stored mode, else the theme the app names, else auto, which is
+   the system's; a page follows a system change only in auto; the cycle button turns auto, light,
+   dark and stores each, the two-way switch stores the other theme, and a browser that refuses
+   storage still switches for the page; nothing but `"light"` or `"dark"` reaches the script's
+   text, and the `ThemeScript` element holds one of three texts built when the module loads, so a
+   caller's value only chooses between them — `packages/ui/theme.test.ts`, which runs the inline
+   script against a stand-in page and renders the element for each value and a hostile one. That
+   no prop flows into the element is held by CI's `sast-scan` job, not by a unit test: what the
+   element renders could not tell. The same test file only gives an early warning, by looking in
+   the component's source for the two shapes that scan refused (a call to the text builder, a
+   call's result handed to the element). Which icon the button shows is CSS and is not
+   unit-tested.
+9. The capsule header marks the section being read with `aria-current="page"`, in its row and in
+   its phone menu, and names the menu after it ("Menu" when the page is no section); a section on
+   another site opens a new tab with `noopener noreferrer` and says so in its name; the capsule
+   carries the three-mode theme button and no two-way switch — `packages/ui/components.test.tsx`,
+   on the server's markup. The fold under 760 px is CSS and is not unit-tested.
 
 ## Determinism
 
 **Deterministic** for everything rendered from props: `AppShell` and the other components are pure
 functions of their props and `currentPath`, the configuration builders are pure functions of the
 country, merchant account and options, and `formatMinorAmount` and `prettyJson` depend only on their
-arguments. The theme is deterministic for a given stored choice and system preference, applied by
+arguments. The theme is deterministic for a given stored choice, app default and system preference, applied by
 one script before paint rather than by hydration.
 
 **Bounded** at the network edge: `apiFetch` parses JSON and returns it as `T` under the server's

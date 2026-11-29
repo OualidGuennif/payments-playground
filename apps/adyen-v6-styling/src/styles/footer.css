@@ -17,6 +17,12 @@
   gap: 10px;
 }
 
+.styling-footer__links {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+}
+
 .styling-footer a {
   color: var(--color-ink-muted);
   text-decoration: none;

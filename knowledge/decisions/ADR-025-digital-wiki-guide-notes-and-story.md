@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, gsap, ui]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T19:36:00Z
+  at: 2026-11-29T00:50:00Z
 sources:
   - id: wiki
     resource: ../../apps/adyen-digital/src/app/wiki
@@ -23,6 +23,10 @@ sources:
 ---
 
 # ADR-025: The digital wiki is a guide, short technical notes and a scrolled payment story
+
+**Superseded in part (2026-11-29).** [ADR-027](ADR-027-digital-wiki-ten-implementation-tips.md)
+removed the payment story and the technical notes and put ten implementation tips in their place.
+The guide, the GSAP registration and the motion rules below still stand.
 
 **Context.** The wiki was one long page of ten dense sections, hard to read and to navigate. The
 owner asked (2026-11-28) for a guide to using the playground with a little GSAP, shorter technical

@@ -5,7 +5,7 @@ description: "Sober interfaces: tokens in one file with light and dark sets, AA 
 status: stable
 generated:
   by: aeion-factory/1.0
-  at: 2026-11-28T19:36:00Z
+  at: 2026-11-29T01:58:00Z
 sources:
   - resource: ../../packages/ui/theme.ts
     title: "The theme tokens"
@@ -23,6 +23,12 @@ sources:
     title: "Apple HIG, motion: purposeful, brief, optional under Reduce Motion"
   - resource: ../decisions/ADR-025-digital-wiki-guide-notes-and-story.md
     title: "ADR-025: the digital wiki as a guide, technical notes and a scrolled story"
+  - resource: ../decisions/ADR-027-digital-wiki-ten-implementation-tips.md
+    title: "ADR-027: the digital wiki's ten implementation tips, their toplines and their scroll"
+  - resource: ../decisions/ADR-028-digital-home-wiki-boarding-pass.md
+    title: "ADR-028: the wiki's boarding pass on the digital front page and its entrance"
+  - resource: ../decisions/ADR-029-digital-seasonal-ambience.md
+    title: "ADR-029: the digital seasonal ambience and the switch that hides it"
 ---
 
 # UI and UX
@@ -59,7 +65,8 @@ Sober and exact rather than decorative.
 - Motion only to show a change of state (140–220 ms), none under reduced motion.
   The digital guide also has an entrance, in CSS, which the owner asked for (2026-11-28,
   [ADR-025](../decisions/ADR-025-digital-wiki-guide-notes-and-story.md)): every run ends, and
-  reduced motion gets none.
+  reduced motion gets none. The digital front page's boarding pass has one on the same terms
+  (owner, 2026-11-29, [ADR-028](../decisions/ADR-028-digital-home-wiki-boarding-pass.md)).
 - A plain wordmark; no ornament that carries no information; no caption that says nothing.
 
 ## Sources every UI change follows
@@ -78,8 +85,10 @@ The owner asked once (2026-11-28) and should not have to ask again, in any app:
   a newer one gets the guide's fallback or is a progressive enhancement.
 - **Words.** Copy goes through the `humanizer` skill before it ships. A deep topic is two or three
   plain sentences and a link to Adyen's documentation, not a restatement of it. A title names
-  the thing ("Test cards"), never a slogan; a step or a row is one or two short sentences of
-  fact; a line that only reassures or sells is cut (owner, 2026-11-28).
+  the thing ("Test cards"), never a slogan, with one exception the owner asked for (2026-11-29):
+  the titles of the digital wiki's ten tips are toplines in the voice of adyen.com. A step or a
+  row is one or two short sentences of fact; a line that only reassures or sells is cut (owner,
+  2026-11-28).
 
 ## Motion with GSAP
 
@@ -91,10 +100,16 @@ GSAP is the library for page motion: the agentic store (ADR-019) and the digital
 - The markup's own state is the final, complete state: with reduced motion, without JavaScript or
   before hydration the page reads in full and nothing stays hidden.
 - Animate `transform`, `opacity` and SVG strokes only. Nothing flashes more than three times a
-  second; a loop longer than five seconds has a pause control.
+  second; a loop longer than five seconds has a pause control (the ambience's is the footer's "Hide
+  ambience", [ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md); the flipping title of the
+  digital wiki's tip 02 has a pause button in the tip's corner,
+  [ADR-027](../decisions/ADR-027-digital-wiki-ten-implementation-tips.md)).
 - A scrolled story keeps a sticky drawing beside its steps (above them on a phone). Each step says
   in words what the drawing shows, buttons that move the drawing are shortcuts next to "or keep
-  scrolling", and its steps may run 400 to 900 ms because the reader drives them.
+  scrolling", and its steps may run 400 to 900 ms because the reader drives them. The digital
+  wiki's tips ([ADR-027](../decisions/ADR-027-digital-wiki-ten-implementation-tips.md)) keep the
+  mechanism with a rail in place of the drawing: the rail is decoration, hidden from screen
+  readers, and each step says its own number to them.
 
 ## Truthfulness
 

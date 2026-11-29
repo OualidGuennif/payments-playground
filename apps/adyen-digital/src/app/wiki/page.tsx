@@ -5,7 +5,6 @@ import type { Bootstrap } from "@/checkout/flow-helpers.ts";
 import { DigitalLayout } from "@/components/Layout.tsx";
 import { GuideNext } from "@/components/wiki/GuideNext.tsx";
 import { LiveDemo } from "@/components/wiki/LiveDemo.tsx";
-import { WikiNav } from "@/components/wiki/WikiNav.tsx";
 import { bootstrapFor } from "@/server/api";
 
 export default async function WikiGuidePage() {
@@ -15,20 +14,11 @@ export default async function WikiGuidePage() {
   return (
     <DigitalLayout path="/wiki">
       <div className="wk-page">
-        {/* The owner's cut (2026-11-28): the tab already says Guide, so the page's title is the
-            wiki's name alone. */}
-        <header className="page-header">
-          <h1 className="eyebrow">Wiki</h1>
-        </header>
-        <WikiNav current="/wiki" />
+        {/* The header names the page (owner, 2026-11-29): the title is kept for screen readers
+            and the outline, and nothing of it shows. */}
+        <h1 className="sr-only">The Guide</h1>
         <LiveDemo bootstrap={{ profile, clientKey, webhookUrl }} />
         <GuideNext />
-        <footer className="wk-next">
-          <p>Next page</p>
-          <a className="button" href="/wiki/payments">
-            How a payment travels
-          </a>
-        </footer>
       </div>
     </DigitalLayout>
   );

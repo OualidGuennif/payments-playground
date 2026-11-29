@@ -1,8 +1,8 @@
 /* ---------- Home ---------- */
 
-/* The home page is only the flow tiles. Their width follows the page column
-   (UI policy, page width), their height follows their content, and the block
-   is centred in the space between header and footer. */
+/* The home page is the wiki's boarding pass, then the flow tiles. Their width follows the page
+   column (UI policy, page width), their height follows their content, and the block is centred
+   in the space between header and footer. */
 main:has(> .home) {
   display: flex;
   flex-direction: column;
@@ -126,5 +126,224 @@ main:has(> .home) {
 
   .home-card__arrow {
     align-self: center;
+  }
+}
+
+/* ---------- The wiki's boarding pass (ADR-028) ---------- */
+
+/* A cousin of the guide's receipt (wiki.css): the same paper, out of the same kind of slot. It
+   says where the wiki takes a reader, from TEST to go-live, and holds the two ways in. */
+.home-pass {
+  perspective: 1200px;
+}
+
+.home-pass__tilt {
+  filter: drop-shadow(0 10px 16px color-mix(in srgb, var(--backdrop) 34%, transparent));
+}
+
+/* The slot the paper comes out of. */
+.home-pass__feed {
+  overflow: hidden;
+  border-top: 2px solid var(--color-border-strong);
+}
+
+.home-pass__paper {
+  /* Opaque in both themes, so the shadow under the paper does not show through it. */
+  --pass-paper: color-mix(in srgb, var(--color-green) 12%, var(--color-surface));
+  --pass-stub: clamp(248px, 24vw, 320px);
+  --pass-tear: color-mix(in srgb, var(--color-ink) 24%, transparent);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--pass-stub);
+  border-radius: 0 0 18px 18px;
+  background: var(--pass-paper);
+  color: var(--color-ink);
+  /* The half-round notch at the foot of the tear line, where the stub comes off. */
+  mask: radial-gradient(circle 11px at calc(100% - var(--pass-stub)) 100%, transparent 96%, black);
+}
+
+.home-pass__main {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px clamp(20px, 3vw, 56px);
+  padding: clamp(18px, 1.8vw, 28px) clamp(20px, 2.4vw, 40px);
+}
+
+/* A soft light under the pointer; the script moves it and it stays out without one. */
+.home-pass__glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--color-green) 24%, transparent),
+    transparent 68%
+  );
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The pass's only words: its name, with the season in it. */
+.home-pass__carrier {
+  position: relative;
+  margin: 0;
+  /* Muted ink: the green is too light for small text on this paper (AA). */
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* The route: a departures board that reads TEST, a flight, and one that reads LIVE. It takes the
+   room the pass's name leaves, and the flight's line stretches between the two boards. */
+.home-pass__route {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 1vw, 16px);
+}
+
+.home-pass__board {
+  display: flex;
+  gap: 3px;
+}
+
+.home-pass__flap {
+  position: relative;
+  display: grid;
+  width: 1.5em;
+  height: 1.9em;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  font-family: var(--font-mono);
+  font-size: clamp(1.05rem, 1.5vw, 1.6rem);
+  font-weight: 700;
+  place-items: center;
+}
+
+/* The hinge a flap turns on. */
+.home-pass__flap::after {
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 1px;
+  background: color-mix(in srgb, var(--color-on-ink) 34%, transparent);
+  content: "";
+}
+
+.home-pass__flap > span {
+  display: block;
+}
+
+.home-pass__track {
+  display: flex;
+  min-width: 28px;
+  height: 24px;
+  flex: 1;
+  align-items: center;
+  background:
+    repeating-linear-gradient(90deg, var(--pass-tear) 0 6px, transparent 6px 12px) center / 100% 2px
+    no-repeat;
+}
+
+.home-pass__flight {
+  display: flex;
+  width: 100%;
+  justify-content: center;
+}
+
+.home-pass__plane {
+  display: grid;
+  padding: 0 7px;
+  background: var(--pass-paper);
+  color: var(--color-green-dark);
+}
+
+.home-pass__plane svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  transform: rotate(45deg);
+}
+
+.home-pass__stub {
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  padding: clamp(18px, 1.8vw, 28px) clamp(18px, 1.8vw, 26px);
+  border-left: 2px dashed var(--pass-tear);
+}
+
+.home-pass__stub .button {
+  min-height: 44px;
+  text-align: center;
+}
+
+.home-pass__barcode {
+  height: 16px;
+  margin-top: 2px;
+  background: repeating-linear-gradient(
+    90deg,
+    currentColor 0 2px,
+    transparent 2px 5px,
+    currentColor 5px 6px,
+    transparent 6px 8px,
+    currentColor 8px 11px,
+    transparent 11px 13px
+  );
+  opacity: 0.45;
+}
+
+/* The entrance runs once and ends: the paper feeds out of its slot, then the plane takes off.
+   The board's letters turn in the script (WikiPass.tsx). */
+@media (prefers-reduced-motion: no-preference) {
+  .home-pass__paper {
+    animation: home-pass-feed 0.9s steps(12, end) 0.15s backwards;
+  }
+
+  .home-pass__flight {
+    animation: home-pass-fly 1.1s cubic-bezier(0.16, 1, 0.3, 1) 1.05s backwards;
+  }
+}
+
+@keyframes home-pass-feed {
+  from {
+    transform: translateY(-101%);
+  }
+}
+
+@keyframes home-pass-fly {
+  from {
+    opacity: 0;
+    transform: translateX(-42%);
+  }
+}
+
+/* A narrow page: the route goes under the pass's name. */
+@media (max-width: 1100px) {
+  .home-pass__main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A phone: the stub goes under the pass, and tears off along a horizontal line. */
+@media (max-width: 760px) {
+  .home-pass__paper {
+    grid-template-columns: minmax(0, 1fr);
+    mask: none;
+  }
+
+  .home-pass__stub {
+    border-top: 2px dashed var(--pass-tear);
+    border-left: 0;
   }
 }

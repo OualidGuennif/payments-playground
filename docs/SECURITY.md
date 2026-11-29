@@ -53,7 +53,8 @@ stored or logged. That is a backstop for a mistake, not a licence to send card d
 **Credentials and configuration**
 
 - LIVE endpoints and non-`test_` client keys rejected outright
-- a permanent TEST pill on every page (header, or footer on digital and styling), mobile included,
+- a permanent environment pill that reads "Sandbox" on every page (header, or footer on digital
+  and styling), mobile included,
   so a screenshot is never ambiguous
 - a merchant's own profile sealed with AES-256-GCM under a key from two halves, one on the server
   and one only in the saving browser's HttpOnly cookie

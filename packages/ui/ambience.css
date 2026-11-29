@@ -304,10 +304,10 @@
   margin-left: auto;
 }
 
-/* A phone stacks that footer: the switch starts its own line, like the links. */
+/* On a phone the switch closes the links' row, 44 px tall like them. */
 @media (max-width: 700px) {
   .app-footer .ambience-toggle {
-    margin: -8px 0;
+    margin: 0;
   }
 }
 

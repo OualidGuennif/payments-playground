@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- On a phone the digital footer is one sober block on the text's edge: a hairline, the links with
+  "Hide ambience" closing their row, then the Sandbox pill and the versions.
 - The digital front page's boarding pass reads "Check-in here" and "Onboarding", prints a real
   EAN-13 barcode with its number under it, and its TEST to LIVE route keeps moving softly until
   "Hide ambience" (reduced motion never shows it). On a phone the Implementation page loses its

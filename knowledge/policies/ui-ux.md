@@ -5,7 +5,7 @@ description: "Sober interfaces: tokens in one file with light and dark sets, AA 
 status: stable
 generated:
   by: aeion-factory/1.0
-  at: 2026-11-29T01:58:00Z
+  at: 2026-11-29T22:15:00Z
 sources:
   - resource: ../../packages/ui/theme.ts
     title: "The theme tokens"
@@ -66,7 +66,10 @@ Sober and exact rather than decorative.
   The digital guide also has an entrance, in CSS, which the owner asked for (2026-11-28,
   [ADR-025](../decisions/ADR-025-digital-wiki-guide-notes-and-story.md)): every run ends, and
   reduced motion gets none. The digital front page's boarding pass has one on the same terms
-  (owner, 2026-11-29, [ADR-028](../decisions/ADR-028-digital-home-wiki-boarding-pass.md)).
+  (owner, 2026-11-29, [ADR-028](../decisions/ADR-028-digital-home-wiki-boarding-pass.md)), and
+  after it one loop that does not end, by the owner's word the same evening: the route's dashes
+  flow and its plane sways, on transforms only, never under reduced motion, and the footer's
+  "Hide ambience" stops it, which is its pause.
 - A plain wordmark; no ornament that carries no information; no caption that says nothing.
 
 ## Sources every UI change follows

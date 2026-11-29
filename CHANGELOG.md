@@ -40,6 +40,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   The styling playground still follows the system.
 - The guide's "Where to go next" is four links: Adyen's two pages on
   building an integration, the Test Cards Chrome extension and the tips.
+- The inline theme script is one of three fixed texts chosen by the app, so nothing a caller
+  passes can become script text and CI's static scan accepts it.
 
 ## [0.18.0] - 2026-11-28
 

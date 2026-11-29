@@ -1,5 +1,8 @@
 // Spec: knowledge/components/ui-package.md
 import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ThemeScript } from "./ThemeScript.tsx";
 import { THEME_SCRIPT, type Theme, themeScript } from "./theme.ts";
 
 type Listener = (event: { target: { closest: (selector: string) => unknown } }) => void;
@@ -143,5 +146,16 @@ describe("the theme script", () => {
 
   test("only the two theme names reach the script's text", () => {
     expect(themeScript('");alert(1);//' as Theme)).toBe(THEME_SCRIPT);
+  });
+
+  test("the element holds one of three texts, whatever a caller passes", () => {
+    const element = (first?: Theme) => renderToStaticMarkup(createElement(ThemeScript, { first }));
+    expect(element()).toBe(`<script>${THEME_SCRIPT}</script>`);
+    expect(element("dark")).toBe(`<script>${themeScript("dark")}</script>`);
+    expect(element("light")).toBe(`<script>${themeScript("light")}</script>`);
+    expect(element("</script><script>alert(1)//" as Theme)).toBe(
+      `<script>${THEME_SCRIPT}</script>`,
+    );
+    expect(new Set([element(), element("dark"), element("light")]).size).toBe(3);
   });
 });

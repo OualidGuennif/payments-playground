@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-29T04:05:00Z
+  at: 2026-11-29T03:44:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -227,8 +227,11 @@ Each invariant names the check that actually holds it, and says when only one ha
    the system's; a page follows a system change only in auto; the cycle button turns auto, light,
    dark and stores each, the two-way switch stores the other theme, and a browser that refuses
    storage still switches for the page; nothing but `"light"` or `"dark"` reaches the script's
-   text — `packages/ui/theme.test.ts`, which runs the inline script against a stand-in page. Which
-   icon the button shows is CSS and is not unit-tested.
+   text, and the `ThemeScript` element holds one of three texts built when the module loads, so a
+   caller's value only chooses between them — `packages/ui/theme.test.ts`, which runs the inline
+   script against a stand-in page and renders the element with a hostile value; CI's `sast-scan`
+   job refuses a prop that flows into the element. Which icon the button shows is CSS and is not
+   unit-tested.
 9. The capsule header marks the section being read with `aria-current="page"`, in its row and in
    its phone menu, and names the menu after it ("Menu" when the page is no section); a section on
    another site opens a new tab with `noopener noreferrer` and says so in its name; the capsule

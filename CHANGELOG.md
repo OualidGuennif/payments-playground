@@ -9,9 +9,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   "Hide ambience" closing their row (on a row of its own under 380 px), then the Sandbox pill and
   the versions. Its focus order follows the screen at every width.
 - The digital front page's boarding pass reads "Check-in here" and "Onboarding", prints its number
-  small under its barcode and keeps its name in the top left corner; on its TEST to LIVE route the
-  plane keeps crossing, drawing the line it has flown, and LIVE lights up as it lands, until "Hide
-  ambience" (reduced motion never shows it). On a phone the Implementation page loses its
+  small under its barcode and keeps its name in the top left corner; a small airliner keeps flying
+  an arc from TEST to LIVE, drawing the line it has flown, and LIVE lights up as it lands, until
+  "Hide ambience" (reduced motion never shows it). On a phone the Implementation page loses its
   holes: each tip is as tall as its words, links stand one per line, the drawings sit above their
   titles, and the bar under the header stays clear until it pins, then turns to glass.
 

@@ -205,13 +205,16 @@ main:has(> .home) {
   text-transform: uppercase;
 }
 
-/* The route: a departures board that reads TEST, a flight, and one that reads LIVE. It takes the
-   room the pass's name leaves, and the flight's line stretches between the two boards. */
+/* The route: a departures board that reads TEST, a flight, and one that reads LIVE. The flight
+   is an arc over the room between the boards, so the row is a container its arc is drawn from. */
 .home-pass__route {
+  --flap-size: clamp(1.05rem, 1.5vw, 1.6rem);
+
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: end;
   gap: clamp(8px, 1vw, 16px);
+  container-type: inline-size;
 }
 
 .home-pass__board {
@@ -243,7 +246,7 @@ main:has(> .home) {
   background: var(--color-ink);
   color: var(--color-on-ink);
   font-family: var(--font-mono);
-  font-size: clamp(1.05rem, 1.5vw, 1.6rem);
+  font-size: var(--flap-size);
   font-weight: 700;
   place-items: center;
 }
@@ -261,51 +264,100 @@ main:has(> .home) {
   display: block;
 }
 
+/* The room between the boards. The arc rises from the boards' middle, 12 px in from each end so
+   the plane never touches a board, to an apex at the top of the content box: its chord is the
+   track less 24 px and it spans twice --phi of a circle. The content box is as tall as the arc
+   (aspect-ratio), the top padding leaves the plane its room and the bottom one is half a board. */
 .home-pass__track {
+  --phi: 44deg;
+
   position: relative;
-  display: flex;
+  box-sizing: content-box;
   min-width: 28px;
-  height: 24px;
   flex: 1;
-  align-items: center;
-  background:
-    repeating-linear-gradient(90deg, var(--pass-tear) 0 6px, transparent 6px 12px) center / 100% 2px
-    no-repeat;
+  padding: 14px 0 calc(0.95 * var(--flap-size));
+  aspect-ratio: 2 / tan(var(--phi) / 2);
 }
 
-/* The line the plane has flown, from TEST up to the plane, brighter where the plane is. Only the
-   loop below shows it, so a still pass is the dashed route alone. */
-.home-pass__track::before {
-  position: absolute;
-  inset: calc(50% - 1px) 0 auto;
-  height: 2px;
-  border-radius: 1px;
-  background: linear-gradient(90deg, transparent, var(--color-green-dark));
-  content: "";
-  opacity: 0;
-  transform: scaleX(0);
-  transform-origin: left;
+/* A wider row flattens the arc, so it stays a gentle curve on a laptop and a clear one on a phone. */
+@container (min-width: 440px) {
+  .home-pass__track {
+    --phi: 34deg;
+  }
 }
 
+@container (min-width: 600px) {
+  .home-pass__track {
+    --phi: 26deg;
+  }
+}
+
+/* The circle the arc belongs to, its top on the apex and its centre far under the boards. The sky
+   keeps the part above the boards' middle; the flight turns about the same centre. */
+.home-pass__sky,
 .home-pass__flight {
-  position: relative;
-  display: flex;
-  width: 100%;
-  justify-content: center;
+  position: absolute;
+  top: 14px;
+  left: calc(50% - (50% - 12px) / sin(var(--phi)));
+  width: calc((100% - 24px) / sin(var(--phi)));
+  aspect-ratio: 1;
 }
 
+.home-pass__sky {
+  clip-path: inset(0 0 calc(50% + 50% * cos(var(--phi))) 0);
+}
+
+/* The route itself, dashed. */
+.home-pass__sky::before {
+  position: absolute;
+  inset: 0;
+  border: 2px dashed var(--pass-tear);
+  border-radius: 50%;
+  content: "";
+}
+
+/* The line the plane has flown: a quarter of the sky that turns with the plane, its edge under the
+   plane, and shows the green circle behind it. Only the loop below shows it. */
+.home-pass__wake {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 50%;
+  height: 50%;
+  overflow: hidden;
+  opacity: 0;
+  transform-origin: 100% 100%;
+}
+
+.home-pass__wake::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 200%;
+  height: 200%;
+  border: 2px solid var(--color-green-dark);
+  border-radius: 50%;
+  content: "";
+}
+
+/* At rest the plane sits on the apex, heading for LIVE. */
 .home-pass__plane {
+  position: absolute;
+  top: -12px;
+  left: calc(50% - 12px);
   display: grid;
-  padding: 0 7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
   background: var(--pass-paper);
   color: var(--color-green-dark);
+  place-items: center;
 }
 
 .home-pass__plane svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   fill: currentColor;
-  transform: rotate(45deg);
 }
 
 .home-pass__stub {
@@ -365,8 +417,8 @@ main:has(> .home) {
   }
 
   /* Then the route stays alive (owner, 2026-11-29). In place of the take-off, the plane keeps
-     crossing from TEST to LIVE on a small swell, drawing the line it has flown, and LIVE lights up
-     as it lands. One 8 s cycle shared by all four, transforms and opacity only; the footer's
+     flying the arc from TEST to LIVE on a small swell, drawing the line it has flown, and LIVE
+     lights up as it lands. One 8 s cycle shared by all, transforms and opacity only; the footer's
      "Hide ambience" stops it (data-still), and the pass is then the still one with its take-off. */
   .home-pass:not([data-still]) .home-pass__flight {
     animation: home-pass-cruise 8s linear 1.05s infinite backwards;
@@ -378,8 +430,10 @@ main:has(> .home) {
       home-pass-swell 3.2s ease-in-out 1.05s infinite;
   }
 
-  .home-pass:not([data-still]) .home-pass__track::before {
-    animation: home-pass-trail 8s linear 1.05s infinite;
+  .home-pass:not([data-still]) .home-pass__wake {
+    animation:
+      home-pass-cruise 8s linear 1.05s infinite backwards,
+      home-pass-wake 8s linear 1.05s infinite backwards;
   }
 
   .home-pass:not([data-still]) .home-pass__route > .home-pass__board:last-child::after {
@@ -387,38 +441,28 @@ main:has(> .home) {
   }
 }
 
-/* The plane and its line share one easing from TEST to LIVE, so the line ends under the plane. */
+/* The plane and the edge of its line turn together about the arc's centre, on one easing. */
 @keyframes home-pass-cruise {
   0% {
-    transform: translateX(-40%);
+    transform: rotate(calc(-1 * var(--phi)));
     animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
   }
 
   90%,
   100% {
-    transform: translateX(40%);
+    transform: rotate(var(--phi));
   }
 }
 
-@keyframes home-pass-trail {
-  0% {
-    opacity: 0;
-    transform: scaleX(0.1);
-    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
-  }
-
-  6% {
-    opacity: 1;
-  }
-
-  90% {
-    opacity: 1;
-    transform: scaleX(0.9);
-  }
-
+@keyframes home-pass-wake {
+  0%,
   100% {
     opacity: 0;
-    transform: scaleX(0.9);
+  }
+
+  6%,
+  90% {
+    opacity: 1;
   }
 }
 
@@ -462,10 +506,11 @@ main:has(> .home) {
   }
 }
 
+/* The take-off climbs the arc's first half, from TEST to the apex. */
 @keyframes home-pass-fly {
   from {
     opacity: 0;
-    transform: translateX(-42%);
+    transform: rotate(calc(-1 * var(--phi)));
   }
 }
 

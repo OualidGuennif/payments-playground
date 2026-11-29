@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, home, gsap, ui]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-29T21:15:00Z
+  at: 2026-11-29T21:27:00Z
 sources:
   - id: pass
     resource: ../../apps/adyen-digital/src/components/home/WikiPass.tsx
@@ -47,7 +47,8 @@ needs to choose.
   links say everything, and they are in the server's HTML.
 - The pass is a cousin of the receipt: the same paper, out of the same kind of slot. Its entrance
   is CSS (`home.css`), so it runs from the first paint and without script: the paper feeds out,
-  then the plane takes off. It runs once and ends in under three seconds.
+  then the plane takes off. It runs once and ends in under three seconds; the revision below
+  replaces the take-off with a loop unless the ambience is hidden.
 - The script adds two things, inside `useGSAP` and `gsap.matchMedia`: each board tile turns
   through a few letters before it stops on its own (`flaps.ts`), and under a mouse the paper
   tilts three degrees at most while a soft light follows the pointer. Without script, or with
@@ -59,10 +60,13 @@ needs to choose.
   "Onboarding" (`/wiki/tips`); the barcode keeps its drawn strip and gains its number, printed
   small under it across its whole width (2026112900647, in GS1's 200 to 299 range for a store's
   own use, so it names no product); the name sits in the pass's top left corner at every width,
-  the route under it. In place of the take-off the plane keeps crossing from TEST to LIVE, every
-  8 s, on a small swell, drawing the line it has flown, and LIVE's board lights up as it lands.
-  Reduced motion never shows it and the footer's "Hide ambience" stops it, which is the pause
-  WCAG 2.2.2 asks of a loop that does not end; the pass then takes off once and stays still.
+  the route under it. The route is a dashed arc from one board to the other, flatter on a wider
+  row, and the plane a small airliner seen from above (the owner asked for a plain plane icon and
+  "un demi cercle" in place of the straight line). In place of the take-off the plane keeps flying
+  the arc from TEST to LIVE, every 8 s, on a small swell, drawing the line it has flown, and LIVE's
+  board lights up as it lands. Reduced motion never shows it and the footer's "Hide ambience" stops
+  it, which is the pause WCAG 2.2.2 asks of a loop that does not end; the pass then climbs once
+  from TEST to the arc's apex and stays still.
 
 **Not chosen.**
 
@@ -74,7 +78,8 @@ needs to choose.
 - Bars encoding the number module for module: tried the same evening, and the owner found them
   ugly next to the drawn strip, which he kept.
 - Dashes flowing towards LIVE: tried the same evening, replaced by the crossing plane, which says
-  the direction with one moving thing.
+  the direction with one moving thing. A straight crossing and a paper plane followed, then gave
+  way to the arc and the airliner.
 
 **Consequences.** The front page is taller than the window on a small laptop, so it can scroll.
 The UI policy's motion rule gains an owner exception for this entrance and for the route's loop. The `/` rows of the

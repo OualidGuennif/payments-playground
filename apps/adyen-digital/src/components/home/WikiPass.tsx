@@ -157,10 +157,15 @@ export function WikiPass() {
               <div className="home-pass__route" aria-hidden="true">
                 <Board word="TEST" />
                 <span className="home-pass__track">
+                  <span className="home-pass__sky">
+                    <span className="home-pass__wake" />
+                  </span>
                   <span className="home-pass__flight">
                     <span className="home-pass__plane">
+                      {/* An airliner seen from above, nose to the right: fuselage, swept wings,
+                          tailplane. Drawn for the pass (owner, 2026-11-29: a plain plane icon). */}
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path d="M2 11.2 22 3l-7.6 18-3.2-7.4L2 11.2Zm9.9 1.5 2.2 5 4.6-10.9-6.8 5.9Z" />
+                        <path d="M22 12c0-.7-.8-1.2-2-1.2h-6.5L8.5 3.5h-2l3.5 7.3H5L3 7.6H1.8l1 3.2v2.4l-1 3.2H3l2-3.2h5l-3.5 7.3h2l5-7.3H20c1.2 0 2-.5 2-1.2Z" />
                       </svg>
                     </span>
                   </span>

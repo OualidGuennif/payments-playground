@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-29T21:15:00Z
+  at: 2026-11-29T21:27:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -167,7 +167,7 @@ browser's same-host `Origin`
 
 | Page                                                          | What it renders                                                                                                                                                                                                  |
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                                                           | the wiki's boarding pass ([ADR-028](../decisions/ADR-028-digital-home-wiki-boarding-pass.md)): its name with the season in it ("Winter boarding pass" from `useSeason`, "Boarding pass" until the page mounts) in its top left corner, under it a TEST to LIVE route that is decoration and keeps moving softly (every 8 s the plane crosses from TEST to LIVE on a small swell, drawing a green line behind it, and LIVE's board lights up as it lands) until the footer's "Hide ambience" or reduced motion stops it, two links, "Check-in here" to `/wiki` and "Onboarding" to `/wiki/tips` (owner, 2026-11-29), and the drawn barcode strip with an EAN-13 number printed small under it across its whole width (`home/barcode.ts`, 2026112900647, in GS1's range for a store's own use); then the flow tiles, grouped as checkout and beyond checkout, on the page column (1140 px at most, UI policy page width), centred between header and footer                                                      |
+| `/`                                                           | the wiki's boarding pass ([ADR-028](../decisions/ADR-028-digital-home-wiki-boarding-pass.md)): its name with the season in it ("Winter boarding pass" from `useSeason`, "Boarding pass" until the page mounts) in its top left corner, under it a TEST to LIVE route that is decoration, a dashed arc from one board to the other, and keeps moving softly (every 8 s a small airliner flies the arc from TEST to LIVE on a small swell, drawing a green line behind it, and LIVE's board lights up as it lands) until the footer's "Hide ambience" or reduced motion stops it, two links, "Check-in here" to `/wiki` and "Onboarding" to `/wiki/tips` (owner, 2026-11-29), and the drawn barcode strip with an EAN-13 number printed small under it across its whole width (`home/barcode.ts`, 2026112900647, in GS1's range for a store's own use); then the flow tiles, grouped as checkout and beyond checkout, on the page column (1140 px at most, UI policy page width), centred between header and footer                                                      |
 | `/sessions`, `/advanced`, `/api-only`, `/mit`, `/pay-by-link` | `src/app/[flow]/page.tsx` answers the bootstrap in-process; `FlowWorkbench` renders in the browser only, its first market coming from the browser                                                               |
 | `/back-office`                                                | orders in plain words, search and filters, detail with capture/cancel/refund and the reason an action is refused                                                                                                 |
 | `/settings`                                                   | the Connection card (profile, merchant account, client key, webhook HMAC key set or not, webhook URL to copy, a note recommending OAuth 2.0 for webhooks in production), then Standard and this browser's own profiles, and a full-width "Add your own TEST credentials" button that opens the form: alias (a pseudonym), merchant account, API key, client key, HMAC key (all required), each with where to find it, under a note on how they are sealed whose last paragraph (browser-only, lost with its cookies, post-quantum key exchange) is in bold |
@@ -257,7 +257,9 @@ and its figures roll in, and the button rings three times; every run ends and re
 none. Script motion answers the reader: a ticked step pops and draws its check, the next step's text
 and the form or the result card rise in, and the receipt tilts under a mouse. The front page's pass
 ([ADR-028](../decisions/ADR-028-digital-home-wiki-boarding-pass.md)) follows the receipt: a CSS
-entrance in `home.css` (the paper feeds out of its slot, then the plane takes off; one run), and a
+entrance in `home.css` (the paper feeds out of its slot; one run), then the plane's endless 8 s
+flight along the arc from TEST to LIVE (the `/` row above), which "Hide ambience" replaces with one
+climb from TEST to the arc's apex, and a
 script that turns each board tile through a few letters (`components/home/flaps.ts`) and tilts the
 paper three degrees at most under a mouse. `useReveal.ts` hides, then raises on scroll, only the
 rows still below the window when the script runs, and measures again when the page's height changes.

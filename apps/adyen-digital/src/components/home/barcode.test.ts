@@ -12,6 +12,12 @@ describe("the number under the pass's barcode", () => {
     expect(printedDigits(PASS_NUMBER)).toBe("2026112900647");
   });
 
+  test("stays in the 200 to 299 range GS1 keeps for a store's own use", () => {
+    const prefix = Number(PASS_NUMBER.slice(0, 3));
+    expect(prefix).toBeGreaterThanOrEqual(200);
+    expect(prefix).toBeLessThanOrEqual(299);
+  });
+
   test("refuses anything but twelve digits", () => {
     expect(() => printedDigits("12345")).toThrow();
     expect(() => printedDigits("20261129006a")).toThrow();

@@ -3,12 +3,14 @@
 // The wiki's boarding pass on the front page (ADR-028), a cousin of the guide's receipt: it comes
 // out of a slot and its board turns to TEST and LIVE. The entrance is CSS (home.css), so it runs
 // from the first paint and without script. The script here turns the board's tiles and tilts the
-// paper under a mouse; without it, or with reduced motion, the pass is simply there.
-import { useSeason } from "@suite/ui/SeasonalAmbience.tsx";
+// paper under a mouse; without it, or with reduced motion, the pass is simply there. Then the
+// plane keeps crossing from TEST to LIVE (owner, 2026-11-29) until the footer's switch hides the
+// ambience.
+import { useAmbienceHidden, useSeason } from "@suite/ui/SeasonalAmbience.tsx";
 import type { SeasonId } from "@suite/ui/seasons.ts";
-import { useRef } from "react";
+import { useRef, useSyncExternalStore } from "react";
 import { gsap, MOTION_OK, useGSAP } from "../wiki/gsap.ts";
-import { TIPS_TITLE } from "../wiki/tips.ts";
+import { PASS_NUMBER, printedDigits } from "./barcode.ts";
 import { flapRun } from "./flaps.ts";
 
 /** The pass is named after the season the ambience shows (ADR-029), a month ahead like it. */
@@ -27,6 +29,36 @@ const TURNS = 4;
 const HALF_TURN = 0.08;
 /** The paper is out of its slot by then (home.css), so the board turns in full view. */
 const BOARD_STARTS = 1;
+
+/** False on the server and while hydrating, true once this page's script runs. The route's endless
+    loop waits for it: only a running script can stop the loop (the footer's "Hide ambience"), so a
+    page whose script was blocked or failed keeps the one-run take-off. */
+const noChanges = () => () => {};
+const useScriptRuns = () =>
+  useSyncExternalStore(
+    noChanges,
+    () => true,
+    () => false,
+  );
+
+/** The pass's thirteen digits, check digit included. */
+const PRINTED = [...printedDigits(PASS_NUMBER)];
+
+/** The drawn strip the pass has always had (home.css), its number printed small along its foot:
+    the owner kept the strip and asked only for the digits, across its whole width (2026-11-29). */
+function Barcode() {
+  return (
+    <span className="home-pass__code" aria-hidden="true">
+      <span className="home-pass__barcode" />
+      <span className="home-pass__number">
+        {PRINTED.map((digit, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a digit's place is its identity here.
+          <span key={index}>{digit}</span>
+        ))}
+      </span>
+    </span>
+  );
+}
 
 function Board(props: { word: string }) {
   let seen = 0;
@@ -47,6 +79,8 @@ function Board(props: { word: string }) {
 export function WikiPass() {
   const scope = useRef<HTMLElement>(null);
   const season = useSeason();
+  const still = useAmbienceHidden();
+  const scriptRuns = useScriptRuns();
 
   useGSAP(
     () => {
@@ -117,7 +151,12 @@ export function WikiPass() {
   );
 
   return (
-    <section className="home-pass" aria-labelledby="home-pass-title" ref={scope}>
+    <section
+      className="home-pass"
+      aria-labelledby="home-pass-title"
+      data-loop={scriptRuns && !still ? "" : undefined}
+      ref={scope}
+    >
       <div className="home-pass__tilt">
         <div className="home-pass__feed">
           <div className="home-pass__paper">
@@ -130,10 +169,15 @@ export function WikiPass() {
               <div className="home-pass__route" aria-hidden="true">
                 <Board word="TEST" />
                 <span className="home-pass__track">
+                  <span className="home-pass__sky">
+                    <span className="home-pass__wake" />
+                  </span>
                   <span className="home-pass__flight">
                     <span className="home-pass__plane">
+                      {/* An airliner seen from above, nose to the right: fuselage, swept wings,
+                          tailplane. Drawn for the pass (owner, 2026-11-29: a plain plane icon). */}
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path d="M2 11.2 22 3l-7.6 18-3.2-7.4L2 11.2Zm9.9 1.5 2.2 5 4.6-10.9-6.8 5.9Z" />
+                        <path d="M22 12c0-.7-.8-1.2-2-1.2h-6.5L8.5 3.5h-2l3.5 7.3H5L3 7.6H1.8l1 3.2v2.4l-1 3.2H3l2-3.2h5l-3.5 7.3h2l5-7.3H20c1.2 0 2-.5 2-1.2Z" />
                       </svg>
                     </span>
                   </span>
@@ -142,13 +186,15 @@ export function WikiPass() {
               </div>
             </div>
             <div className="home-pass__stub">
+              {/* The owner's words for the two ways in (2026-11-29): the guide is where a reader
+                  checks in, the tips are the boarding. */}
               <a className="button button--primary" href="/wiki">
-                The Guide
+                Check-in here
               </a>
               <a className="button button--secondary" href="/wiki/tips">
-                {TIPS_TITLE}
+                Onboarding
               </a>
-              <span className="home-pass__barcode" aria-hidden="true" />
+              <Barcode />
             </div>
           </div>
         </div>

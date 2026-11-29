@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-29T04:09:00Z
+  at: 2026-11-29T22:15:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -117,7 +117,10 @@ on anything but `GET`/`HEAD`, and `X-Profile-Id` when a profile id is given, alw
   scrolls with it (wordmark and environment pill, Home and Back Office, the testing-dataset menu,
   the theme toggle, settings, and a menu on mobile) and a one-line footer (Adyen Web and Checkout
   API versions, Wiki, Adyen docs, Disclaimer, the environment pill when the header has none, and
-  the app's own `footerAction` before the links when one is given). With `minimal`, as in digital,
+  the app's own `footerAction` after the links when one is given, in the source as on screen;
+  under 700 px a hairline, then the links with the `footerAction` closing their row (on its own
+  row under 380 px), then the pill and versions, all on the text's left edge, as the owner asked on
+  2026-11-29). With `minimal`, as in digital,
   the header is one centred glass capsule, the same on every page (owner, 2026-11-29, after
   Apple's guidelines): the app's `nav` links (Home and Back Office when it gives none), a
   hairline, `ThemeCycle` and a settings link, each control at least 44 px tall. The link whose

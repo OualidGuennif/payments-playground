@@ -346,7 +346,7 @@ export function AppShell(props: {
   minimal?: boolean;
   /** The minimal header's sections, in order; Home and Back Office when none is given. */
   nav?: readonly ShellLink[];
-  /** One control of the app's own in the footer, before its links. */
+  /** One control of the app's own in the footer, after its links. */
   footerAction?: ReactNode;
 }) {
   const current = (href: string) => (props.currentPath === href ? "page" : undefined);
@@ -427,7 +427,6 @@ export function AppShell(props: {
               {props.minimal ? <TestPill /> : null}
               Adyen Web 6.48.1 · Checkout API v72
             </span>
-            {props.footerAction}
             <nav className="app-footer__links" aria-label="Footer">
               <a href="/wiki" aria-current={current("/wiki")}>
                 Wiki
@@ -439,6 +438,8 @@ export function AppShell(props: {
                 Disclaimer
               </a>
             </nav>
+            {/* After the links in the source too, so the focus order is the order on screen. */}
+            {props.footerAction}
           </footer>
         </div>
       </div>

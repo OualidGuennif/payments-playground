@@ -1005,7 +1005,9 @@
     gap: 0;
   }
 
-  /* Edge to edge, so the bar has no sides to show against the page's glows. */
+  /* Edge to edge. At rest it is clear, so the page's glows run on from behind the header with no
+     band under it (owner, 2026-11-29); pinned, it is frosted glass that fades out at its foot.
+     Only the script can mark it pinned, so it pins only once the script runs (below). */
   .wk-rail {
     z-index: 2;
     top: 0;
@@ -1014,7 +1016,29 @@
     gap: 14px;
     margin-inline: calc(var(--wk-bleed, var(--page-gutter)) * -1);
     padding: 10px var(--wk-bleed, var(--page-gutter)) 18px;
-    background: linear-gradient(var(--color-surface-muted) 72%, transparent);
+  }
+
+  .wk-rail::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: color-mix(in srgb, var(--color-surface-muted) 76%, transparent);
+    -webkit-backdrop-filter: blur(14px) saturate(1.3);
+    backdrop-filter: blur(14px) saturate(1.3);
+    content: "";
+    mask-image: linear-gradient(black 68%, transparent);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  .wk-rail.is-stuck::before {
+    opacity: 1;
+  }
+
+  /* A page whose script was blocked or failed has no glass to give the bar and no numeral that
+     follows the reading, so the bar scrolls away with the page instead of covering the tips. */
+  .wk-tips:not(.is-live) .wk-rail {
+    position: relative;
   }
 
   .wk-rail__count {
@@ -1034,11 +1058,31 @@
     transform-origin: left center;
   }
 
+  /* A tip is as tall as its words (owner, 2026-11-29): a set height left holes under the short
+     ones on a phone. */
   .wk-tip,
   .wk-tip:first-child {
-    min-height: 46vh;
+    min-height: 0;
     justify-content: flex-start;
-    padding: 34px 0 26px;
+    padding: 30px 0 22px;
+  }
+
+  /* One link per line, all on the text's edge, so no row wraps at random. */
+  .wk-tip__links {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  /* The corner drawing takes its own line above the title: floated, it broke the text around it. */
+  .wk-tip__mark {
+    display: block;
+    margin: 0 0 12px;
+    float: none;
+  }
+
+  /* The pause button sits on the title's line. */
+  .wk-flip__pause {
+    top: -8px;
   }
 
   .wk-tip__title {

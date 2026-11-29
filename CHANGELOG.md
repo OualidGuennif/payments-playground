@@ -5,6 +5,21 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-11-29
+
+- On a phone the digital footer is one sober block on the text's edge: a hairline, the links with
+  "Hide ambience" closing their row (on a row of its own under 380 px), then the Sandbox pill and
+  the versions. Its focus order follows the screen at every width.
+- The digital front page's boarding pass reads "Check-in here" and "Onboarding", prints its number
+  small under its barcode and keeps its name in the top left corner; a small airliner keeps flying
+  an arc from TEST to LIVE, drawing the line it has flown, and LIVE lights up as it lands, until
+  "Hide ambience" (reduced motion never shows it, and it waits for the page's script, which can
+  stop it). On a phone the
+  Implementation page loses its
+  holes: each tip is as tall as its words, links stand one per line, the drawings sit above their
+  titles, and the bar under the header stays clear until it pins, then turns to glass. It pins
+  only once the page's script runs, so a page whose script failed keeps it off the tips.
+
 ## [0.19.0] - 2026-11-29
 
 - The digital and styling playgrounds show the season behind their pages, a month ahead of the

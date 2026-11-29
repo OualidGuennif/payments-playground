@@ -255,6 +255,8 @@ export function AppShell(props: {
    * (owner, 2026-10-10).
    */
   minimal?: boolean;
+  /** One control of the app's own in the footer, before its links. */
+  footerAction?: ReactNode;
 }) {
   const current = (href: string) => (props.currentPath === href ? "page" : undefined);
   return (
@@ -334,6 +336,7 @@ export function AppShell(props: {
               {props.minimal ? <TestPill /> : null}
               Adyen Web 6.48.1 · Checkout API v72
             </span>
+            {props.footerAction}
             <nav className="app-footer__links" aria-label="Footer">
               <a href="/wiki" aria-current={current("/wiki")}>
                 Wiki

@@ -5,7 +5,7 @@ description: "One architecture decision record per durable choice."
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T21:05:00Z
+  at: 2026-11-29T04:00:00Z
 ---
 
 # Decisions
@@ -42,3 +42,5 @@ Each ADR states its context, the decision and its consequences. Supersede an ADR
 | [ADR-025: The digital wiki is a guide, technical notes and a payment story](ADR-025-digital-wiki-guide-notes-and-story.md) | stable | 2026-11-28               |
 | [ADR-026: Each visitor session has its own shopper reference](ADR-026-shopper-reference-per-visitor-session.md) | stable | 2026-11-28               |
 | [ADR-027: The digital wiki is a guide and ten implementation tips](ADR-027-digital-wiki-ten-implementation-tips.md) | stable | 2026-11-29               |
+| [ADR-028: The digital front page hands out the wiki's boarding pass](ADR-028-digital-home-wiki-boarding-pass.md) | stable | 2026-11-29               |
+| [ADR-029: adyen-digital shows the season, on the store's calendar](ADR-029-digital-seasonal-ambience.md) | stable | 2026-11-29               |

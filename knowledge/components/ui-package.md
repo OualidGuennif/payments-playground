@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-29T00:50:00Z
+  at: 2026-11-29T05:00:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -23,6 +23,10 @@ sources:
     title: "Registering every component Adyen Web ships"
   - resource: ../../packages/ui/styles.css
     title: "The light and dark token sets"
+  - resource: ../../packages/ui/seasons.ts
+    title: "The season calendar: a month ahead, read in UTC"
+  - resource: ../decisions/ADR-029-digital-seasonal-ambience.md
+    title: "One season calendar for the apps, and the digital ambience's tokens"
   - resource: ../decisions/ADR-014-every-playground-on-bun-and-next.md
     title: "One Adyen Web and one React across the Bun workspace"
   - resource: ../decisions/ADR-010-one-theme-attribute-and-token-sets.md
@@ -53,7 +57,8 @@ Two boundaries define the package.
   the digital wiki's story ([ADR-025](../decisions/ADR-025-digital-wiki-guide-notes-and-story.md));
   since [ADR-027](../decisions/ADR-027-digital-wiki-ten-implementation-tips.md) removed it, the
   guide's coach and request are their only users, mapped to the page's own tokens by day. The shared
-  `.wiki-*` rules left with the old wiki.
+  `.wiki-*` rules left with the old wiki. The four `--color-season-*` tokens colour the digital
+  ambience's particles ([ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)).
 - **Adyen Web.** This package configures Adyen Web and never wraps it: card fields are rendered by
   Adyen inside its own iframes, so no PAN or CVC enters this code or the DOM around it. The SDK
   version is pinned exactly in every `package.json` and hoisted once into the root `node_modules`,
@@ -78,9 +83,10 @@ Two boundaries define the package.
 | Module                      | Surface and inputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `client.ts`                 | `apiFetch<T>(path, init = {}, profileId?)` takes a path, a `RequestInit` and an optional profile id. `readCookie(name)`; `formatMinorAmount(value, currency)` takes an integer in minor units and an ISO code; `prettyJson(value)`.                                                                                                                                                                                                                                                                                     |
-| `components.tsx`            | `AppShell({ title, currentPath, children, compact?, minimal? })`; `TestDataAndTools()`; `DisclaimerPage({ appName, repositoryUrl? })`; `ThemeScript()`; `ThemeToggle()`; `TestPill()`; `PlaygroundWordmark({ label })`; `PageHeader({ eyebrow?, title, description, actions? })`; `StatusPill({ children, tone? })`; `EmptyState({ title, description, children? })`; `Field({ label, hint?, htmlFor, children })`; `ColorField({ label, htmlFor, value, onChange })`; `Callout({ title, children, tone?, compact? })`. |
+| `components.tsx`            | `AppShell({ title, currentPath, children, compact?, minimal?, footerAction? })`; `TestDataAndTools()`; `DisclaimerPage({ appName, repositoryUrl? })`; `ThemeScript()`; `ThemeToggle()`; `TestPill()`; `PlaygroundWordmark({ label })`; `PageHeader({ eyebrow?, title, description, actions? })`; `StatusPill({ children, tone? })`; `EmptyState({ title, description, children? })`; `Field({ label, hint?, htmlFor, children })`; `ColorField({ label, htmlFor, value, onChange })`; `Callout({ title, children, tone?, compact? })`. |
 | `paymentMethods.ts`         | `cardConfiguration(countryCode, { enableStoreDetails? })`; `installmentsConfiguration(countryCode)`; `paymentMethodsConfiguration(countryCode, merchantAccount?, options?)`; `isNonFatalWalletError(cause)`; `INSTALLMENT_COUNTRIES` (`BR`, `MX`, `JP`); `SOCIAL_SECURITY_NUMBER_COUNTRIES` (`BR`).                                                                                                                                                                                                                     |
 | `registerPaymentMethods.ts` | No inputs and no exports: importing it registers every component class Adyen Web ships.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `seasons.ts`                | `seasonIdFor(date = new Date())` names the season of a date's UTC day: winter from 21 November, spring from 21 February, summer from 21 May, autumn from 21 August. `isSeasonId(value)`; `SEASON_IDS`; `type SeasonId`. |
 | `theme.ts`                  | `THEME_SCRIPT` (a string), `currentTheme()`, `THEME_STORAGE_KEY = "playground-theme"`, `THEME_CHANGE_EVENT = "playground-themechange"`, `type Theme = "light" \| "dark"`.                                                                                                                                                                                                                                                                                                                                               |
 | `testData.ts`               | `TEST_CARDS` (`{ scheme, note?, pan, expiry, cvc }`), `ALT_METHODS` (`{ name, value?, note?, detail?, disclaimer? }`), `KLARNA_DOCS`.                                                                                                                                                                                                                                                                                                                                                                                   |
 | `useCopy.ts`                | `useCopy()` returns `{ copied, copy(value, { raw? }) }`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -105,7 +111,8 @@ on anything but `GET`/`HEAD`, and `X-Profile-Id` when a profile id is given, alw
 - **Rendered shell.** `AppShell` emits a skip link, a glass header at the top of the page that
   scrolls with it (wordmark and TEST pill, Home and Back Office, the testing-dataset menu, the theme
   toggle, settings, and a menu on mobile) and a one-line footer (Adyen Web and Checkout API
-  versions, Wiki, Adyen docs, Disclaimer, and the TEST pill when the header has none). With
+  versions, Wiki, Adyen docs, Disclaimer, the TEST pill when the header has none, and the app's own
+  `footerAction` before the links when one is given). With
   `minimal`, as in digital, the header is only the theme toggle and settings, plus Home and Back
   Office on inner pages. The page content sits in `<main id="main-content">`. The header, `<main>`
   and the footer share one centred column, `--page-max` wide (1140 px) inside `--page-gutter`

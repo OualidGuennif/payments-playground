@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-29T03:10:00Z
+  at: 2026-11-29T05:00:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -64,7 +64,8 @@ in the [README](../../README.md) since 2026-10-10 (commit `8678cc9`); what is ve
 
 | Route                                                         | Accepts                                                                                                                         |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                                                           | nothing; flow tiles grouped as checkout and beyond checkout (`checkout/flows.ts`)                                             |
+| `/`                                                           | nothing; the wiki's boarding pass, then flow tiles grouped as checkout and beyond checkout (`checkout/flows.ts`)                                             |
+| every page                                                    | `?season=winter`, `spring`, `summer` or `autumn` previews that season's ambience; any other value is ignored ([ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)) |
 | `/sessions`, `/advanced`, `/api-only`, `/mit`, `/pay-by-link` | the flow id in the path; `?integration=dropin` (default) or `component` on the two flows that offer both; any other flow is 404 |
 | `/back-office`                                                | `?orderId=<order id>`, which selects that order in the list                                                                     |
 | `/settings`, `/wiki`, `/wiki/tips`, `/disclaimer`              | nothing; `/wiki/payments` and `/wiki/technical` answer a 307 to `/wiki/tips` (`next.config.ts`, [ADR-027](../decisions/ADR-027-digital-wiki-ten-implementation-tips.md)) |
@@ -166,7 +167,7 @@ browser's same-host `Origin`
 
 | Page                                                          | What it renders                                                                                                                                                                                                  |
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                                                           | only the flow tiles, grouped as checkout and beyond checkout, on the page column (1140 px at most, UI policy page width), centred between header and footer                                                      |
+| `/`                                                           | the wiki's boarding pass ([ADR-028](../decisions/ADR-028-digital-home-wiki-boarding-pass.md)): a title, one sentence that counts the guide's steps and the tips from their data, a TEST to LIVE route that is decoration, and two links, to `/wiki` and `/wiki/tips`; then the flow tiles, grouped as checkout and beyond checkout, on the page column (1140 px at most, UI policy page width), centred between header and footer                                                      |
 | `/sessions`, `/advanced`, `/api-only`, `/mit`, `/pay-by-link` | `src/app/[flow]/page.tsx` answers the bootstrap in-process; `FlowWorkbench` renders in the browser only, its first market coming from the browser                                                               |
 | `/back-office`                                                | orders in plain words, search and filters, detail with capture/cancel/refund and the reason an action is refused                                                                                                 |
 | `/settings`                                                   | the Connection card (profile, merchant account, client key, webhook HMAC key set or not, webhook URL to copy, a note recommending OAuth 2.0 for webhooks in production), then Standard and this browser's own profiles, and a full-width "Add your own TEST credentials" button that opens the form: alias (a pseudonym), merchant account, API key, client key, HMAC key (all required), each with where to find it, under a note on how they are sealed whose last paragraph (browser-only, lost with its cookies, post-quantum key exchange) is in bold |
@@ -233,21 +234,31 @@ select and delete this browser's TEST profiles; saving one makes it the profile 
 choice follows the browser across pages until Standard is chosen again. `RedirectReturn` is the `/result` client component.
 
 The wiki's motion is GSAP (`components/wiki/gsap.ts`). The tips use `useActiveStep.ts` (one
-ScrollTrigger per tip, the reading line at 52 % of the window, 42 % under 900 px): the script
-writes the active tip's index on the list, and CSS alone rolls the numeral and lights the tip's
-title and number. GSAP adds a progress line that follows the scroll, an entrance for each tip
-still below the window (the title's lines rise behind a mask one after the other, tip 02's
-"+200" counts up from 100, then the rest), and three slow rises of tip 08's card when it becomes
-the one being read, under five seconds in all. Tip 10's card rises once, in CSS, and stays up
-while it is the tip being read. The guide has a CSS entrance (owner, 2026-11-28,
-after adyen.com and bfcm.adyen.com; keyframes in `wiki.css`, so it runs from the first paint and
-without script): the panes and the steps rise, the request is uncovered line by line, the receipt
-feeds out of its slot and its figures roll in, and the button rings three times; every run ends
-and reduced motion gets none. Script motion answers the reader: a ticked step pops and draws its
-check, the next step's text and the form or the result card rise in, and the receipt tilts under
-a mouse. `useReveal.ts` hides, then raises on scroll, only the rows
-still below the window when the script runs, and measures again when the page's height changes.
+ScrollTrigger per tip, the reading line at 52 % of the window, 42 % under 900 px): the script writes
+the active tip's index on the list, and CSS alone rolls the numeral and lights the tip's title and
+number. GSAP adds a progress line that follows the scroll, an entrance for each tip still below the
+window (the title's lines rise behind a mask one after the other, tip 02's "+200" counts up from
+100, then the rest), and three slow rises of tip 08's card when it becomes the one being read, under
+five seconds in all. Tip 10's card rises once, in CSS, and stays up while it is the tip being read.
+The guide has a CSS entrance (owner, 2026-11-28, after adyen.com and bfcm.adyen.com; keyframes in
+`wiki.css`, so it runs from the first paint and without script): the panes and the steps rise, the
+request is uncovered line by line, the receipt feeds out of its slot and its figures roll in, and
+the button rings three times; every run ends and reduced motion gets none. Script motion answers the
+reader: a ticked step pops and draws its check, the next step's text and the form or the result card
+rise in, and the receipt tilts under a mouse. The front page's pass
+([ADR-028](../decisions/ADR-028-digital-home-wiki-boarding-pass.md)) follows the receipt: a CSS
+entrance in `home.css` (the paper feeds out of its slot, then the plane takes off; one run), and a
+script that turns each board tile through a few letters (`components/home/flaps.ts`) and tilts the
+paper three degrees at most under a mouse. `useReveal.ts` hides, then raises on scroll, only the
+rows still below the window when the script runs, and measures again when the page's height changes.
 Entrances ease with expo-out. With reduced motion or before hydration nothing is hidden.
+
+Behind every page `SeasonalAmbience` (mounted by `DigitalLayout`,
+[ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)) draws the season in CSS alone: sixteen
+particles, ten under 640 px, under the content and out of a pointer's way. The season is
+`seasonIdFor` of the browser's day (`packages/ui/seasons.ts`, a month ahead of the calendar), read
+after the page mounts. The footer's "Hide ambience" removes the layer and keeps the choice in
+`localStorage["playground-ambience"]`; reduced motion shows neither the layer nor the switch.
 
 **JSON responses.**
 

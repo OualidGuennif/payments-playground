@@ -38,6 +38,11 @@
   --shadow-raised: 0 12px 36px rgba(0, 17, 44, 0.1);
   --shadow-focus: 0 0 0 3px rgba(23, 105, 224, 0.18);
   --backdrop: rgba(0, 17, 44, 0.32);
+  /* A season's particles (ADR-029): snow, petals, warm motes, leaves. */
+  --color-season-winter: #94a3b8;
+  --color-season-spring: #9fae86;
+  --color-season-summer: #d4b45c;
+  --color-season-autumn: #c07a3e;
   /* Liquid glass: a translucent fill brighter at the top-left, a blurred and
      saturated backdrop, a specular rim along the top edge and a soft shadow
      that lifts the pane off the page. The fill stays dense enough to keep its
@@ -107,6 +112,10 @@
   --shadow-raised: 0 16px 40px rgba(0, 0, 0, 0.5);
   --shadow-focus: 0 0 0 3px rgba(110, 168, 255, 0.3);
   --backdrop: rgba(0, 0, 0, 0.55);
+  --color-season-winter: #f1f5f9;
+  --color-season-spring: #d6c8c0;
+  --color-season-summer: #ecd9a0;
+  --color-season-autumn: #e0a070;
   --glass-fill: linear-gradient(140deg, rgba(46, 52, 63, 0.8), rgba(22, 25, 31, 0.72));
   --glass-edge: rgba(255, 255, 255, 0.14);
   --glass-shadow:

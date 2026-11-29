@@ -10,9 +10,9 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 - Owner decision: 2026-11-29, in chat: "Oui, go" to the three-lot plan; no answer on a Yoda GIF,
   so none is committed.
 - State: lot 1 (ten tips at `/wiki/tips`) built, then cut down on the owner's second pass (less
-  text, plain note); seen at 375 and 1440 px, light and dark. Lots 2 and 3 not started.
-- Next: lot 2, then lot 3, each reviewed and pushed to `develop` (who: agent); then the visual
-  yes on the screenshots and the call on a release (who: owner).
+  text, plain note); lot 2 (boarding pass on `/`, ADR-028) and lot 3 (ambience, ADR-029) built.
+- Next: the visual yes on the three lots, then the call on a release (who: owner).
+  The store still imports no shared package: its calendar is a copy, pinned by a test.
 - Blocker: none.
 - Evidence: ADR-027; knowledge/components/adyen-digital.md (`/wiki/tips` row).
 

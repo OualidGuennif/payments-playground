@@ -1,0 +1,318 @@
+/* ---------- Seasonal ambience (ADR-029) ---------- */
+
+/* A few slow particles behind the page, one shape a season: snow, petals, warm motes, leaves. It
+   is decoration: fixed, under the content, out of a pointer's way. The reader can hide it from
+   the footer, and reduced motion never shows it. */
+.ambience {
+  --ambience-colour: var(--color-season-winter);
+
+  position: fixed;
+  z-index: -1;
+  overflow: hidden;
+  contain: strict;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ambience[data-season="spring"] {
+  --ambience-colour: var(--color-season-spring);
+}
+
+.ambience[data-season="summer"] {
+  --ambience-colour: var(--color-season-summer);
+}
+
+.ambience[data-season="autumn"] {
+  --ambience-colour: var(--color-season-autumn);
+}
+
+/* --x is where a particle starts, --s its size, --o its peak opacity, --dx its sideways sway,
+   --t one fall and --d how far into it the page opens. */
+.ambience span {
+  position: absolute;
+  top: -4vh;
+  left: var(--x);
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  animation: ambience-fall var(--t) linear var(--d) infinite;
+  background: var(--ambience-colour);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.ambience[data-season="spring"] span {
+  border-radius: 60% 0;
+  animation-name: ambience-drift;
+}
+
+.ambience[data-season="summer"] span {
+  top: auto;
+  bottom: -4vh;
+  animation-name: ambience-rise;
+  background: radial-gradient(circle, var(--ambience-colour), transparent 70%);
+}
+
+.ambience[data-season="autumn"] span {
+  border-radius: 0 70%;
+  animation-name: ambience-leaf;
+}
+
+.ambience span:nth-child(1) {
+  --x: 4%;
+  --s: 4px;
+  --o: 0.3;
+  --dx: 18px;
+  --t: 22s;
+  --d: -3s;
+}
+
+.ambience span:nth-child(2) {
+  --x: 12%;
+  --s: 6px;
+  --o: 0.36;
+  --dx: -14px;
+  --t: 26s;
+  --d: -17s;
+}
+
+.ambience span:nth-child(3) {
+  --x: 21%;
+  --s: 3px;
+  --o: 0.26;
+  --dx: 22px;
+  --t: 18s;
+  --d: -9s;
+}
+
+.ambience span:nth-child(4) {
+  --x: 30%;
+  --s: 5px;
+  --o: 0.38;
+  --dx: -20px;
+  --t: 24s;
+  --d: -21s;
+}
+
+.ambience span:nth-child(5) {
+  --x: 41%;
+  --s: 4px;
+  --o: 0.32;
+  --dx: 12px;
+  --t: 20s;
+  --d: -5s;
+}
+
+.ambience span:nth-child(6) {
+  --x: 52%;
+  --s: 3px;
+  --o: 0.24;
+  --dx: -10px;
+  --t: 28s;
+  --d: -13s;
+}
+
+.ambience span:nth-child(7) {
+  --x: 63%;
+  --s: 6px;
+  --o: 0.36;
+  --dx: 16px;
+  --t: 21s;
+  --d: -1s;
+}
+
+.ambience span:nth-child(8) {
+  --x: 74%;
+  --s: 4px;
+  --o: 0.28;
+  --dx: -18px;
+  --t: 25s;
+  --d: -19s;
+}
+
+.ambience span:nth-child(9) {
+  --x: 85%;
+  --s: 3px;
+  --o: 0.4;
+  --dx: 20px;
+  --t: 17s;
+  --d: -7s;
+}
+
+.ambience span:nth-child(10) {
+  --x: 94%;
+  --s: 5px;
+  --o: 0.3;
+  --dx: -12px;
+  --t: 23s;
+  --d: -11s;
+}
+
+.ambience span:nth-child(11) {
+  --x: 8%;
+  --s: 4px;
+  --o: 0.24;
+  --dx: -16px;
+  --t: 27s;
+  --d: -23s;
+}
+
+.ambience span:nth-child(12) {
+  --x: 35%;
+  --s: 5px;
+  --o: 0.34;
+  --dx: 14px;
+  --t: 19s;
+  --d: -15s;
+}
+
+.ambience span:nth-child(13) {
+  --x: 47%;
+  --s: 4px;
+  --o: 0.36;
+  --dx: -22px;
+  --t: 22s;
+  --d: -25s;
+}
+
+.ambience span:nth-child(14) {
+  --x: 68%;
+  --s: 3px;
+  --o: 0.26;
+  --dx: 10px;
+  --t: 26s;
+  --d: -2s;
+}
+
+.ambience span:nth-child(15) {
+  --x: 79%;
+  --s: 6px;
+  --o: 0.38;
+  --dx: -8px;
+  --t: 20s;
+  --d: -8s;
+}
+
+.ambience span:nth-child(16) {
+  --x: 97%;
+  --s: 4px;
+  --o: 0.3;
+  --dx: 18px;
+  --t: 24s;
+  --d: -20s;
+}
+
+/* A phone gets ten: the last six would crowd a narrow page. */
+@media (max-width: 640px) {
+  .ambience span:nth-child(n + 11) {
+    display: none;
+  }
+}
+
+/* The paths move transform and opacity only, so the compositor draws them. */
+@keyframes ambience-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+
+  12%,
+  88% {
+    opacity: var(--o);
+  }
+
+  50% {
+    transform: translate3d(var(--dx), 54vh, 0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 108vh, 0);
+  }
+}
+
+@keyframes ambience-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+
+  12%,
+  88% {
+    opacity: var(--o);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--dx) * 4), 108vh, 0) rotate(160deg);
+  }
+}
+
+@keyframes ambience-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(2);
+  }
+
+  20%,
+  80% {
+    opacity: var(--o);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--dx), -108vh, 0) scale(2);
+  }
+}
+
+@keyframes ambience-leaf {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+
+  12%,
+  88% {
+    opacity: var(--o);
+  }
+
+  50% {
+    transform: translate3d(var(--dx), 54vh, 0) rotate(150deg);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 108vh, 0) rotate(300deg);
+  }
+}
+
+/* The footer's way to hide the ambience: text like the links beside it, 44 px tall for a finger. */
+.ambience-toggle {
+  min-height: 44px;
+  /* Beside the links, and tall for a finger without making the footer taller. */
+  margin: -14px 0 -14px auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  font: inherit;
+}
+
+/* A phone stacks the footer: the switch starts its own line, like the links. */
+@media (max-width: 700px) {
+  .ambience-toggle {
+    margin: -8px 0;
+  }
+}
+
+.ambience-toggle:hover {
+  color: var(--color-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambience,
+  .ambience-toggle {
+    display: none;
+  }
+}

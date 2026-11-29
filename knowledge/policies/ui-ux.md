@@ -5,7 +5,7 @@ description: "Sober interfaces: tokens in one file with light and dark sets, AA 
 status: stable
 generated:
   by: aeion-factory/1.0
-  at: 2026-11-29T22:03:00Z
+  at: 2026-11-29T22:15:00Z
 sources:
   - resource: ../../packages/ui/theme.ts
     title: "The theme tokens"
@@ -69,8 +69,8 @@ Sober and exact rather than decorative.
   (owner, 2026-11-29, [ADR-028](../decisions/ADR-028-digital-home-wiki-boarding-pass.md)), and
   after it one loop that does not end, by the owner's word the same evening: its plane keeps
   flying an arc from TEST to LIVE, drawing its line, and LIVE lights up as it lands, on transforms
-  and opacity only, never under reduced motion nor without script, and the footer's "Hide
-  ambience" stops it, which is its pause.
+  and opacity only, never under reduced motion and only once the page's script runs, and the
+  footer's "Hide ambience" stops it, which is its pause.
 - A plain wordmark; no ornament that carries no information; no caption that says nothing.
 
 ## Sources every UI change follows

@@ -293,8 +293,8 @@ export function JourneyTips() {
       mm.add(`${MOTION_OK} and (min-width: 900px)`, fillAlong("scaleY"));
       mm.add(`${MOTION_OK} and (max-width: 899px)`, fillAlong("scaleX"));
       // A phone's bar is clear until it pins, then glass: whatever the motion setting, since it is
-      // what keeps the numeral readable over the tips. The bar is the list's first row, so it pins
-      // when the list's top reaches the window's.
+      // what keeps the numeral readable over the tips. The bar is the first row of `root`, the
+      // trigger, so it pins when root's top reaches the window's.
       mm.add("(max-width: 899px)", () => {
         const rail = root.querySelector(".wk-rail");
         if (!rail) return;

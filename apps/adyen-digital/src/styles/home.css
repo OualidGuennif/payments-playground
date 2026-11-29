@@ -436,28 +436,29 @@ main:has(> .home) {
 }
 
 /* Then the route stays alive (owner, 2026-11-29). In place of the take-off, the plane keeps flying
-   the arc from TEST to LIVE on a small swell, drawing the line it has flown, and LIVE lights up as
-   it lands. One 8 s cycle shared by all, transforms and opacity only; the footer's "Hide ambience"
-   stops it (data-still), and the pass is then the still one with its take-off. That switch needs
-   script, so without script the loop never starts and the pass keeps its take-off alone. */
-@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-  .home-pass:not([data-still]) .home-pass__flight {
+   the arc from TEST to LIVE, drawing the line it has flown, and LIVE lights up as it lands: one
+   8 s cycle for the plane's turn and fade, its line and LIVE's light, while the plane's swell keeps
+   its own 3.2 s. Transforms and opacity only. The script sets data-loop once it runs and while the
+   footer's "Hide ambience" is off, since only it can stop the loop; without it the pass keeps its
+   one-run take-off. */
+@media (prefers-reduced-motion: no-preference) {
+  .home-pass[data-loop] .home-pass__flight {
     animation: home-pass-cruise 8s linear 1.05s infinite backwards;
   }
 
-  .home-pass:not([data-still]) .home-pass__plane {
+  .home-pass[data-loop] .home-pass__plane {
     animation:
       home-pass-fade 8s linear 1.05s infinite backwards,
       home-pass-swell 3.2s ease-in-out 1.05s infinite;
   }
 
-  .home-pass:not([data-still]) .home-pass__wake {
+  .home-pass[data-loop] .home-pass__wake {
     animation:
       home-pass-cruise 8s linear 1.05s infinite backwards,
       home-pass-wake 8s linear 1.05s infinite backwards;
   }
 
-  .home-pass:not([data-still]) .home-pass__route > .home-pass__board:last-child::after {
+  .home-pass[data-loop] .home-pass__route > .home-pass__board:last-child::after {
     animation: home-pass-landed 8s linear 1.05s infinite;
   }
 }

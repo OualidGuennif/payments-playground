@@ -5,6 +5,14 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
+## Digital v0.20.0: pass arc, phone tips and footer, to production — ACTIVE
+
+- Owner decision: 2026-11-29, in chat: "push main", then the arc and plane, "Bref déploie en prod".
+- State: e4ff416..65fb7ca and 66fc57e on develop, not pushed; one review fix uncommitted.
+- Next: commit it, final range review, push, PR, CI, merge, tag, deploy (who: agent).
+- Blocker: none.
+- Evidence: .aeion/tmp/review-*-pi.out; the session handover; ADR-030 kept out in a stash.
+
 ## Digital: wiki tips, home pass, seasons (ADR-027) — WAITING-OWNER
 
 - Owner decision: 2026-11-29, in chat: "Oui, go" to the three-lot plan; then the header (sections,

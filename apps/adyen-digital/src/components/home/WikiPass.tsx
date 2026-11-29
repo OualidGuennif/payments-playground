@@ -8,7 +8,7 @@
 // ambience.
 import { useAmbienceHidden, useSeason } from "@suite/ui/SeasonalAmbience.tsx";
 import type { SeasonId } from "@suite/ui/seasons.ts";
-import { useRef } from "react";
+import { useRef, useSyncExternalStore } from "react";
 import { gsap, MOTION_OK, useGSAP } from "../wiki/gsap.ts";
 import { PASS_NUMBER, printedDigits } from "./barcode.ts";
 import { flapRun } from "./flaps.ts";
@@ -29,6 +29,17 @@ const TURNS = 4;
 const HALF_TURN = 0.08;
 /** The paper is out of its slot by then (home.css), so the board turns in full view. */
 const BOARD_STARTS = 1;
+
+/** False on the server and while hydrating, true once this page's script runs. The route's endless
+    loop waits for it: only a running script can stop the loop (the footer's "Hide ambience"), so a
+    page whose script was blocked or failed keeps the one-run take-off. */
+const noChanges = () => () => {};
+const useScriptRuns = () =>
+  useSyncExternalStore(
+    noChanges,
+    () => true,
+    () => false,
+  );
 
 /** The pass's thirteen digits, check digit included. */
 const PRINTED = [...printedDigits(PASS_NUMBER)];
@@ -69,6 +80,7 @@ export function WikiPass() {
   const scope = useRef<HTMLElement>(null);
   const season = useSeason();
   const still = useAmbienceHidden();
+  const scriptRuns = useScriptRuns();
 
   useGSAP(
     () => {
@@ -142,7 +154,7 @@ export function WikiPass() {
     <section
       className="home-pass"
       aria-labelledby="home-pass-title"
-      data-still={still ? "" : undefined}
+      data-loop={scriptRuns && !still ? "" : undefined}
       ref={scope}
     >
       <div className="home-pass__tilt">

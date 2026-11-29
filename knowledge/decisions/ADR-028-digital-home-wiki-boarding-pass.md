@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, home, gsap, ui]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-29T22:03:00Z
+  at: 2026-11-29T22:15:00Z
 sources:
   - id: pass
     resource: ../../apps/adyen-digital/src/components/home/WikiPass.tsx
@@ -65,9 +65,9 @@ needs to choose.
   row, and the plane a small airliner seen from above (the owner asked for a plain plane icon and
   "un demi cercle" in place of the straight line). In place of the take-off the plane keeps flying
   the arc from TEST to LIVE, every 8 s, on a small swell, drawing the line it has flown, and LIVE's
-  board lights up as it lands. Reduced motion never shows it, nor a page without script, where the
-  switch could not work, and the footer's "Hide ambience" stops it, which is the pause WCAG 2.2.2
-  asks of a loop that does not end; the pass then climbs once
+  board lights up as it lands. Reduced motion never shows it; it starts only once the page's script
+  runs (`data-loop`), since only the script can stop it; and the footer's "Hide ambience" stops it,
+  which is the pause WCAG 2.2.2 asks of a loop that does not end; the pass then climbs once
   from TEST to the arc's apex and stays still.
 
 **Not chosen.**

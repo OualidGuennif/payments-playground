@@ -17,7 +17,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   stop it). On a phone the
   Implementation page loses its
   holes: each tip is as tall as its words, links stand one per line, the drawings sit above their
-  titles, and the bar under the header stays clear until it pins, then turns to glass.
+  titles, and the bar under the header stays clear until it pins, then turns to glass. It pins
+  only once the page's script runs, so a page whose script failed keeps it off the tips.
 
 ## [0.19.0] - 2026-11-29
 

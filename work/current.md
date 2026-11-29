@@ -8,8 +8,8 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 ## Digital v0.20.0: pass arc, phone tips and footer, to production — ACTIVE
 
 - Owner decision: 2026-11-29, in chat: "push main", then the arc and plane, "Bref déploie en prod".
-- State: e4ff416..65fb7ca and 66fc57e on develop, not pushed; one review fix uncommitted.
-- Next: commit it, final range review, push, PR, CI, merge, tag, deploy (who: agent).
+- State: e4ff416..65fb7ca, 66fc57e, 8ee630a and the phone bar's fix on develop, not pushed.
+- Next: range review, push, PR, CI, merge, tag, deploy (who: agent).
 - Blocker: none.
 - Evidence: .aeion/tmp/review-*-pi.out; the session handover; ADR-030 kept out in a stash.
 

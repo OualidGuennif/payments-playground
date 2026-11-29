@@ -1007,7 +1007,7 @@
 
   /* Edge to edge. At rest it is clear, so the page's glows run on from behind the header with no
      band under it (owner, 2026-11-29); pinned, it is frosted glass that fades out at its foot.
-     The script marks it pinned; without script its glass is always there. */
+     Only the script can mark it pinned, so it pins only once the script runs (below). */
   .wk-rail {
     z-index: 2;
     top: 0;
@@ -1033,6 +1033,12 @@
 
   .wk-rail.is-stuck::before {
     opacity: 1;
+  }
+
+  /* A page whose script was blocked or failed has no glass to give the bar and no numeral that
+     follows the reading, so the bar scrolls away with the page instead of covering the tips. */
+  .wk-tips:not(.is-live) .wk-rail {
+    position: relative;
   }
 
   .wk-rail__count {
@@ -1095,12 +1101,6 @@
   /* One region per line: a wrapped row would pair them at random. */
   .wk-regions {
     flex-direction: column;
-  }
-}
-
-@media (max-width: 899px) and (scripting: none) {
-  .wk-rail::before {
-    opacity: 1;
   }
 }
 

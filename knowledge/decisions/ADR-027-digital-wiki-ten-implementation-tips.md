@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, gsap, ui]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-29T02:48:00Z
+  at: 2026-11-29T22:29:00Z
 sources:
   - id: tips
     resource: ../../apps/adyen-digital/src/components/wiki/tips.ts
@@ -58,7 +58,8 @@ playground sends.
 - The scroll mechanism is the story's: `useActiveStep` and its reading line. A sticky rail takes
   the drawing's place: a two-digit numeral that rolls from 01 to 10 and a progress line. The
   rail is decoration (`aria-hidden`); every tip says its own number to a screen reader and reads
-  in full without script and under reduced motion. Under 900 px the rail is a slim bar pinned to the top.
+  in full without script and under reduced motion. Under 900 px the rail is a slim bar pinned to
+  the top once the page's script runs.
 - Tip 08 quotes Yoda's word order in its title, and its block rises and settles three times when it
   becomes the one being read. Tip 10, "By MCP you will rise.", rises once and stays up while it is
   read. The owner asked for a Yoda GIF; none is committed, because the character belongs to

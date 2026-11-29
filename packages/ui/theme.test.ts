@@ -163,16 +163,16 @@ describe("the theme script", () => {
 
   // What the element renders cannot tell a text chosen from one built on the spot: themeScript
   // narrows its argument either way. CI's static scan sees the difference, and only CI runs it,
-  // so this reads the source for the same thing and fails here first.
+  // so this reads the source for the same two things and fails here first: the component calls
+  // no text builder, and what it hands the element is not a call's result (the scan takes a
+  // call fed by a prop for the prop itself). How the component chooses is left free.
   test("the component builds no text while it renders: it chooses one built at load", () => {
     const source = readFileSync(join(import.meta.dir, "ThemeScript.tsx"), "utf8");
-    const component = source.slice(source.indexOf("export function ThemeScript"));
-    expect(component.length).toBeGreaterThan(0);
+    const start = source.indexOf("export function ThemeScript");
+    expect(start).toBeGreaterThan(0);
+    const component = source.slice(start);
+    expect(component).toContain("__html:");
     expect(component).not.toContain("themeScript(");
-    expect(component).toContain("__html: script }");
-    expect(component.match(/script = /g)).toEqual(["script = ", "script = ", "script = "]);
-    expect(component).toMatch(/let script = THEME_SCRIPT;/);
-    expect(component).toMatch(/script = DARK_FIRST;/);
-    expect(component).toMatch(/script = LIGHT_FIRST;/);
+    expect(component).not.toMatch(/__html:[^}]*\(/);
   });
 });

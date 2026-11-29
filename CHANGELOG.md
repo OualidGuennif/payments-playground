@@ -5,6 +5,12 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- The digital wiki's second tab is "10 Implementation Journey tips" (ADR-027): ten short tips,
+  from Adyen's GitHub to its MCP server, that scroll past a rail counting from 01 to 10. A note
+  signed @Oualid follows, then a bonus with the `POST /sessions` and `POST /payments` bodies this
+  playground builds and a line on `deliverAt` for travel and reservations. The payment story and
+  the technical notes are gone; `/wiki/payments` and `/wiki/technical` redirect to `/wiki/tips`.
+
 ## [0.18.0] - 2026-11-28
 
 - Saved cards are each visitor's own (ADR-026). Digital and styling used one shopper reference for

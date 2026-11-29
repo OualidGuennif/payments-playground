@@ -1,11 +1,11 @@
 // Spec: knowledge/components/adyen-digital.md
-// The three wiki pages, as one segmented row under the page header (ADR-025). Labels stay short
-// so the row fits a 375 px phone.
+// The two wiki pages, as one segmented row under the page header (ADR-027). The row scrolls
+// sideways before it wraps, so both labels stay on one line on a 375 px phone.
+import { TIPS_TITLE } from "./tips.ts";
 
 export const WIKI_PAGES = [
   { href: "/wiki", label: "Guide" },
-  { href: "/wiki/payments", label: "Payment story" },
-  { href: "/wiki/technical", label: "Technical notes" },
+  { href: "/wiki/tips", label: TIPS_TITLE },
 ] as const;
 
 export type WikiPath = (typeof WIKI_PAGES)[number]["href"];

@@ -6,7 +6,7 @@ tags: [decision, ui, theme, dark-mode]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T22:00:00Z
+  at: 2026-11-29T00:50:00Z
 sources:
   - id: theme
     resource: ../../packages/ui/theme.ts
@@ -46,7 +46,8 @@ only.
   2026-11-28: the `--color-stage*` tokens are a third case, a drawing stage that is dark in both
   themes (Adyen navy, a shade deeper in dark), declared in the light set with only the background
   overridden in the dark set (the digital wiki's story,
-  [ADR-025](ADR-025-digital-wiki-guide-notes-and-story.md)).
+  [ADR-025](ADR-025-digital-wiki-guide-notes-and-story.md); the story left with
+  [ADR-027](ADR-027-digital-wiki-ten-implementation-tips.md) and the guide still uses them).
 - Digital's checkout follows the theme: dark `--adyen-sdk-*` tokens on `.checkout-pay`,
   secured-field `styles` from `securedFieldStyles(theme)`, and a remount when the theme changes.
   Amended 2026-10-16: those `styles` go to every method typed into secured fields (card, stored

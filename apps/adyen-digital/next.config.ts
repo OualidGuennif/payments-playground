@@ -24,6 +24,15 @@ const config: NextConfig = {
   agentRules: false,
   transpilePackages: ["@suite/platform", "@suite/ui"],
   serverExternalPackages: ["@adyen/api-library"],
+  // The wiki's story and notes became the tips page (ADR-027). Temporary, so a browser that
+  // followed an old link is not bound to the answer if a page comes back under that name.
+  async redirects() {
+    return ["/wiki/payments", "/wiki/technical"].map((source) => ({
+      source,
+      destination: "/wiki/tips",
+      permanent: false,
+    }));
+  },
   // The pages get the same headers the API answers with (ADR-005: no CSP).
   async headers() {
     return [

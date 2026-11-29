@@ -5,6 +5,7 @@ import type { Bootstrap } from "@/checkout/flow-helpers.ts";
 import { DigitalLayout } from "@/components/Layout.tsx";
 import { GuideNext } from "@/components/wiki/GuideNext.tsx";
 import { LiveDemo } from "@/components/wiki/LiveDemo.tsx";
+import { TIPS_TITLE } from "@/components/wiki/tips.ts";
 import { WikiNav } from "@/components/wiki/WikiNav.tsx";
 import { bootstrapFor } from "@/server/api";
 
@@ -25,8 +26,8 @@ export default async function WikiGuidePage() {
         <GuideNext />
         <footer className="wk-next">
           <p>Next page</p>
-          <a className="button" href="/wiki/payments">
-            How a payment travels
+          <a className="button" href="/wiki/tips">
+            {TIPS_TITLE}
           </a>
         </footer>
       </div>

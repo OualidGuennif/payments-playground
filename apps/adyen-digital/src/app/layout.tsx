@@ -17,7 +17,7 @@ import "../styles/timeline.css";
 import "../styles/home.css";
 import "../styles/back-office.css";
 import "../styles/wiki.css";
-import "../styles/wiki-story.css";
+import "../styles/wiki-tips.css";
 import "../styles/lifecycle.css";
 import "../styles/settings.css";
 import "../styles/adyen-dark.css";

@@ -1,0 +1,708 @@
+/* ---------- Wiki tips, "10 Implementation Journey tips" (ADR-027) ---------- */
+
+/* Which tip is being read, as a number the rail's numeral and line both follow. The script only
+   writes data-active; before it runs the rail shows 01 and every tip reads in full. */
+.wk-tips {
+  --wk-tip: 0;
+
+  display: grid;
+  grid-template-columns: minmax(200px, 0.4fr) minmax(0, 1fr);
+  gap: clamp(28px, 5vw, 88px);
+  margin-top: 28px;
+}
+
+.wk-tips[data-active="1"] {
+  --wk-tip: 1;
+}
+
+.wk-tips[data-active="2"] {
+  --wk-tip: 2;
+}
+
+.wk-tips[data-active="3"] {
+  --wk-tip: 3;
+}
+
+.wk-tips[data-active="4"] {
+  --wk-tip: 4;
+}
+
+.wk-tips[data-active="5"] {
+  --wk-tip: 5;
+}
+
+.wk-tips[data-active="6"] {
+  --wk-tip: 6;
+}
+
+.wk-tips[data-active="7"] {
+  --wk-tip: 7;
+}
+
+.wk-tips[data-active="8"] {
+  --wk-tip: 8;
+}
+
+.wk-tips[data-active="9"] {
+  --wk-tip: 9;
+}
+
+/* ----- The rail: a numeral that rolls, and a line that fills ----- */
+
+.wk-rail {
+  position: sticky;
+  top: clamp(24px, calc(50vh - 160px), 30vh);
+  align-self: start;
+}
+
+.wk-rail__count {
+  display: flex;
+  align-items: baseline;
+  gap: 0.1em;
+  margin: 0;
+  color: var(--color-ink);
+  font-size: clamp(5.5rem, 11vw, 11rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 1.04;
+}
+
+.wk-rail__reel {
+  display: block;
+  height: 1.04em;
+  overflow: hidden;
+}
+
+/* Ten numerals in a column; each step lifts the column by one of them. */
+.wk-rail__strip {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--wk-tip) * -10%));
+  transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.wk-rail__strip span {
+  display: block;
+  height: 1.04em;
+}
+
+.wk-rail__of {
+  color: var(--color-ink-muted);
+  font-size: 0.2em;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.wk-rail__line {
+  position: relative;
+  height: 3px;
+  margin: 18px 0 14px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-border);
+}
+
+/* A tenth per tip here; with motion allowed the script follows the scroll itself. */
+.wk-rail__fill {
+  position: absolute;
+  inset: 0;
+  background: var(--color-green);
+  transform: scaleX(calc((var(--wk-tip) + 1) / 10));
+  transform-origin: left center;
+}
+
+.wk-rail__name {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* ----- A tip ----- */
+
+.wk-tips__list {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wk-tip {
+  display: flex;
+  min-height: 74vh;
+  flex-direction: column;
+  justify-content: center;
+  padding: 40px 0;
+  scroll-margin-top: 24px;
+}
+
+.wk-tip:first-child {
+  min-height: 58vh;
+  justify-content: flex-start;
+  padding-top: 12px;
+}
+
+.wk-tip__num {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  transition: color 0.2s ease;
+}
+
+.wk-tip__num::after {
+  width: 44px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--color-border-strong);
+  content: "";
+  transform: scaleX(0.55);
+  transform-origin: left center;
+  transition:
+    transform 0.3s ease,
+    background-color 0.3s ease;
+}
+
+.wk-tip.is-active .wk-tip__num {
+  color: var(--color-green-dark);
+}
+
+.wk-tip.is-active .wk-tip__num::after {
+  background: var(--color-green);
+  transform: scaleX(1);
+}
+
+.wk-tip__title {
+  max-width: 20ch;
+  margin: 0 0 16px;
+  font-size: clamp(2rem, 4.2vw, 3.5rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+
+/* Once the script knows which tip is read, the others step back; without it none does. */
+.wk-tips.is-live .wk-tip__title {
+  color: var(--color-ink-muted);
+  transition: color 0.22s ease;
+}
+
+.wk-tips.is-live .wk-tip.is-active .wk-tip__title {
+  color: var(--color-ink);
+}
+
+/* A word behind its own mask, so it can rise into place. The mask leaves room for descenders. */
+.wk-tip__word {
+  display: inline-block;
+  margin-right: 0.24em;
+  margin-bottom: -0.14em;
+  padding-bottom: 0.14em;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.wk-tip__word > span {
+  display: inline-block;
+}
+
+.wk-tip__aside {
+  margin: -6px 0 16px;
+  color: var(--color-green-dark);
+  font-size: 1.05rem;
+  font-style: italic;
+  font-weight: 650;
+}
+
+/* Running text keeps a reading measure; a snippet or a table may run wider, so a URL fits. */
+.wk-tip__body {
+  display: grid;
+  max-width: 78ch;
+  gap: 14px;
+}
+
+.wk-tip__body p {
+  max-width: 62ch;
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.65;
+}
+
+/* Lines a reader copies. */
+.wk-snippet {
+  margin: 4px 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-green);
+  border-radius: var(--radius-s);
+  background: var(--color-surface);
+}
+
+.wk-snippet figcaption {
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-ink-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.wk-snippet pre,
+.wk-payload pre {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  line-height: 1.7;
+}
+
+.wk-snippet pre {
+  padding: 13px 14px;
+  font-size: 0.84rem;
+}
+
+/* The code inside a block takes the block's own type. */
+.wk-snippet code,
+.wk-payload pre * {
+  font: inherit;
+}
+
+.wk-regions {
+  margin: 4px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.wk-regions div {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.wk-regions dt {
+  color: var(--color-green-dark);
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.wk-regions dd {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.wk-hosts {
+  margin: 4px 0;
+  font-size: 0.86rem;
+}
+
+.wk-hosts caption {
+  padding-bottom: 6px;
+  color: var(--color-ink-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.wk-hosts th,
+.wk-hosts td {
+  padding: 9px 14px 9px 0;
+  background: transparent;
+  vertical-align: baseline;
+}
+
+/* A row's name is a name, not a column label: the shared th look stays on the header. */
+.wk-hosts tbody th {
+  color: var(--color-ink);
+  font-size: 0.86rem;
+  font-weight: 650;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.wk-hosts tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.wk-hosts code {
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.wk-tip__links,
+.wk-note__sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wk-tip__links a,
+.wk-note__sources a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 99px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 0.86rem;
+  font-weight: 650;
+  text-decoration: none;
+  transition:
+    border-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.16s ease;
+}
+
+.wk-tip__links a > span[aria-hidden],
+.wk-note__sources a > span[aria-hidden] {
+  color: var(--color-green-dark);
+}
+
+.wk-tip__links a:hover,
+.wk-note__sources a:hover {
+  border-color: var(--color-green);
+  color: var(--color-green-dark);
+  transform: translateY(-1px);
+}
+
+/* A second entry under the same number: 2 bis. */
+.wk-tip__also {
+  max-width: 62ch;
+  margin-top: 30px;
+  padding: 18px 20px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-m);
+}
+
+.wk-tip__tag,
+.wk-bonus__tag {
+  display: inline-block;
+  margin: 0 0 10px;
+  padding: 3px 10px;
+  border: 1px solid var(--color-green-border);
+  border-radius: 99px;
+  background: var(--color-surface);
+  color: var(--color-green-dark);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.wk-tip__also h3 {
+  margin: 0 0 6px;
+  font-size: 1.1rem;
+}
+
+.wk-tip__also p {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.wk-tip__also .wk-tip__links {
+  margin-top: 14px;
+}
+
+/* The tip that levitates is a card, so there is something to lift, and a shadow under it. */
+.wk-tip--lift .wk-tip__card {
+  padding: clamp(22px, 3vw, 36px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-l);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.wk-tip__shadow {
+  display: block;
+  width: 60%;
+  height: 14px;
+  margin: 22px auto 0;
+  border-radius: 50%;
+  background: var(--color-border-strong);
+  filter: blur(9px);
+}
+
+/* ----- After the tips: the signed note and the bonus ----- */
+
+.wk-extras {
+  display: grid;
+  gap: clamp(56px, 10vh, 112px);
+  margin-top: clamp(40px, 8vh, 96px);
+}
+
+.wk-note {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 44px);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-green);
+  border-radius: var(--radius-l);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.wk-note blockquote {
+  margin: 0;
+}
+
+.wk-note__title {
+  margin-bottom: 16px;
+  font-size: clamp(1.4rem, 2.4vw, 1.9rem);
+  letter-spacing: -0.02em;
+}
+
+.wk-note blockquote > p {
+  max-width: 62ch;
+  margin-bottom: 12px;
+  font-size: 1.02rem;
+  line-height: 1.65;
+}
+
+.wk-note__watch {
+  margin: 28px 0 0;
+  color: var(--color-ink-muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.wk-note__sources {
+  margin-top: 12px;
+  gap: 6px;
+}
+
+.wk-note__sources a {
+  padding: 0 13px;
+  font-size: 0.8rem;
+}
+
+.wk-note__signature {
+  margin-top: 28px;
+  color: var(--color-green-dark);
+  font-family: var(--font-mono);
+  font-size: 1.2rem;
+  font-weight: 800;
+  text-align: right;
+}
+
+.wk-bonus__tag {
+  justify-self: start;
+}
+
+.wk-bonus__title {
+  max-width: 22ch;
+  margin-bottom: 16px;
+  font-size: clamp(1.8rem, 3.6vw, 3rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.06;
+}
+
+.wk-bonus__lead {
+  max-width: 62ch;
+  font-size: 1.02rem;
+  line-height: 1.65;
+}
+
+.wk-bonus__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+  margin-top: 26px;
+}
+
+.wk-payload {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.wk-payload figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-ink);
+  font-size: 0.9rem;
+  font-weight: 750;
+}
+
+.wk-payload figcaption code {
+  color: var(--color-green-dark);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.wk-payload pre {
+  padding: 16px;
+  font-size: 0.76rem;
+}
+
+.wk-bonus__ota {
+  max-width: 78ch;
+  margin: 26px 0 0;
+  padding: 18px 20px;
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-green);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+  font-size: 0.98rem;
+  line-height: 1.65;
+}
+
+.wk-bonus__ota strong {
+  color: var(--color-ink);
+}
+
+.wk-bonus .wk-bonus__ota code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--color-code-inline);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+}
+
+.wk-bonus .wk-bonus__ota .wk-bonus__field {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 12px;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+
+/* ----- One column: the rail becomes a slim bar pinned over the tips ----- */
+
+@media (max-width: 899px) {
+  .wk-tips {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  /* Edge to edge, so the bar has no sides to show against the page's glows. */
+  .wk-rail {
+    z-index: 2;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-inline: calc(var(--wk-bleed, var(--page-gutter)) * -1);
+    padding: 10px var(--wk-bleed, var(--page-gutter)) 18px;
+    background: linear-gradient(var(--color-surface-muted) 72%, transparent);
+  }
+
+  .wk-rail__count {
+    font-size: 1.9rem;
+    letter-spacing: -0.04em;
+  }
+
+  .wk-rail__of {
+    font-size: 0.5em;
+  }
+
+  .wk-rail__line {
+    flex: 1;
+    margin: 0;
+  }
+
+  .wk-rail__name {
+    display: none;
+  }
+
+  .wk-tip,
+  .wk-tip:first-child {
+    min-height: 54vh;
+    justify-content: flex-start;
+    padding: 34px 0 26px;
+  }
+
+  .wk-tip__title {
+    font-size: clamp(1.8rem, 8.4vw, 2.5rem);
+  }
+
+  .wk-bonus__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The shared stylesheet narrows the page's own padding at this width: the bar follows it. */
+@media (max-width: 700px) {
+  .wk-rail {
+    --wk-bleed: 14px;
+  }
+}
+
+/* Phones: a host under its environment's name, so no row scrolls sideways. */
+@media (max-width: 699px) {
+  .wk-hosts caption {
+    display: block;
+  }
+
+  .wk-hosts code {
+    font-size: 0.74rem;
+  }
+
+  .wk-hosts thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .wk-hosts,
+  .wk-hosts tbody,
+  .wk-hosts tr,
+  .wk-hosts th,
+  .wk-hosts td {
+    display: block;
+  }
+
+  .wk-hosts tr {
+    padding: 9px 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .wk-hosts tbody th,
+  .wk-hosts td {
+    padding: 0;
+    border: 0;
+  }
+}

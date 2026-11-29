@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-28T21:23:00Z
+  at: 2026-11-29T00:50:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -49,8 +49,10 @@ Two boundaries define the package.
   ([ADR-010](../decisions/ADR-010-one-theme-attribute-and-token-sets.md)). Apps layer their own CSS
   on top; they do not define a second palette. The page width tokens live here too (`--page-max`,
   `--page-max-wide`, `--page-max-workbench`, `--page-gutter`, `--measure`; UI policy), and so do
-  the `--color-stage*` tokens of a drawing stage that stays Adyen navy in both themes (the digital
-  wiki's story, [ADR-025](../decisions/ADR-025-digital-wiki-guide-notes-and-story.md)). The shared
+  the `--color-stage*` tokens of a stage that stays Adyen navy in both themes. They were made for
+  the digital wiki's story ([ADR-025](../decisions/ADR-025-digital-wiki-guide-notes-and-story.md));
+  since [ADR-027](../decisions/ADR-027-digital-wiki-ten-implementation-tips.md) removed it, the
+  guide's coach and request are their only users, mapped to the page's own tokens by day. The shared
   `.wiki-*` rules left with the old wiki.
 - **Adyen Web.** This package configures Adyen Web and never wraps it: card fields are rendered by
   Adyen inside its own iframes, so no PAN or CVC enters this code or the DOM around it. The SDK

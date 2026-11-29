@@ -5,7 +5,7 @@ description: "Sober interfaces: tokens in one file with light and dark sets, AA 
 status: stable
 generated:
   by: aeion-factory/1.0
-  at: 2026-11-28T19:36:00Z
+  at: 2026-11-29T00:50:00Z
 sources:
   - resource: ../../packages/ui/theme.ts
     title: "The theme tokens"
@@ -23,6 +23,8 @@ sources:
     title: "Apple HIG, motion: purposeful, brief, optional under Reduce Motion"
   - resource: ../decisions/ADR-025-digital-wiki-guide-notes-and-story.md
     title: "ADR-025: the digital wiki as a guide, technical notes and a scrolled story"
+  - resource: ../decisions/ADR-027-digital-wiki-ten-implementation-tips.md
+    title: "ADR-027: the digital wiki's ten implementation tips, their toplines and their scroll"
 ---
 
 # UI and UX
@@ -78,8 +80,10 @@ The owner asked once (2026-11-28) and should not have to ask again, in any app:
   a newer one gets the guide's fallback or is a progressive enhancement.
 - **Words.** Copy goes through the `humanizer` skill before it ships. A deep topic is two or three
   plain sentences and a link to Adyen's documentation, not a restatement of it. A title names
-  the thing ("Test cards"), never a slogan; a step or a row is one or two short sentences of
-  fact; a line that only reassures or sells is cut (owner, 2026-11-28).
+  the thing ("Test cards"), never a slogan, with one exception the owner asked for (2026-11-29):
+  the titles of the digital wiki's ten tips are toplines in the voice of adyen.com. A step or a
+  row is one or two short sentences of fact; a line that only reassures or sells is cut (owner,
+  2026-11-28).
 
 ## Motion with GSAP
 
@@ -94,7 +98,10 @@ GSAP is the library for page motion: the agentic store (ADR-019) and the digital
   second; a loop longer than five seconds has a pause control.
 - A scrolled story keeps a sticky drawing beside its steps (above them on a phone). Each step says
   in words what the drawing shows, buttons that move the drawing are shortcuts next to "or keep
-  scrolling", and its steps may run 400 to 900 ms because the reader drives them.
+  scrolling", and its steps may run 400 to 900 ms because the reader drives them. The digital
+  wiki's tips ([ADR-027](../decisions/ADR-027-digital-wiki-ten-implementation-tips.md)) keep the
+  mechanism with a rail in place of the drawing: the rail is decoration, hidden from screen
+  readers, and each step carries its own number.
 
 ## Truthfulness
 

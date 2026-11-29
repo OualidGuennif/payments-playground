@@ -1,0 +1,92 @@
+---
+type: Decision
+title: "ADR-027: The digital wiki is a guide and ten implementation tips"
+description: "Owner, 2026-11-29: the payment story and the technical notes leave the wiki; /wiki/tips carries ten short tips, a signed note and the playground's own Sessions and Advanced payloads, on the story's scroll mechanism without its drawing."
+tags: [decision, digital, wiki, gsap, ui]
+status: stable
+generated:
+  by: claude-code/fable-5.2
+  at: 2026-11-29T00:10:00Z
+sources:
+  - id: tips
+    resource: ../../apps/adyen-digital/src/components/wiki/tips.ts
+    title: "The ten tips, the signed note and the reading list, as data"
+  - id: page
+    resource: ../../apps/adyen-digital/src/app/wiki/tips/page.tsx
+    title: "The tips page: tips, signed note, bonus payloads"
+  - id: payloads
+    resource: ../../apps/adyen-digital/src/server/samplePayloads.ts
+    title: "The bonus payloads, built by the request builders with placeholder values"
+  - id: config
+    resource: ../../apps/adyen-digital/next.config.ts
+    title: "The redirects from the two removed routes"
+  - id: script-security
+    resource: https://docs.adyen.com/development-resources/pci-dss-compliance-guide/script-security/
+    title: "Adyen: script security for ecommerce, the recommended CSP (read 2026-11-29)"
+  - id: live-endpoints
+    resource: https://docs.adyen.com/development-resources/live-endpoints
+    title: "Adyen: live endpoints, prefix, regions and the Adyen Web URL per region (read 2026-11-29)"
+---
+
+# ADR-027: The digital wiki is a guide and ten implementation tips
+
+**Context.** [ADR-025](ADR-025-digital-wiki-guide-notes-and-story.md) gave the wiki three pages: a
+guide, a scrolled story of one payment and short technical notes. The owner kept the guide and
+asked (2026-11-29) to delete the technical notes, to drop the story's navy three-lane drawing,
+which he found ugly, and to turn that page into "10 Implementation Journey tips": ten points he
+gives merchants at the start of an integration, each a short topline in the voice of adyen.com,
+with the story's scroll effect, a note he signs, and a bonus that shows the payloads this
+playground sends.
+
+**Decision.**
+
+- The wiki has two tabs: `Guide` on `/wiki` and `10 Implementation Journey tips` on `/wiki/tips`.
+  `/wiki/payments` and `/wiki/technical` answer a temporary redirect to `/wiki/tips`, so an old
+  link still lands in the wiki.
+- The ten tips are data in `components/wiki/tips.ts`: GitHub and the API Explorer; Sessions with
+  Drop-in as the standard, with plugins as "2 bis"; the web best practices; the CSP that keeps
+  3D Secure pages from going blank; the go-live checklist; accessibility; idempotency; OAuth 2.0
+  and HMAC on webhooks; regions, prefixes and the Adyen Web URL that goes with each; the MCP
+  server. Each tip is a title, one to five short paragraphs and its links. The words are the
+  owner's, tightened; facts from the removed notes that still help went into tips 02, 07 and 08.
+- The scroll mechanism is the story's: `useActiveStep` and its reading line. A sticky rail takes
+  the drawing's place: a two-digit numeral that rolls from 01 to 10 and a progress line. The
+  rail is decoration (`aria-hidden`); every tip carries its own number and reads in full without
+  script and under reduced motion. Under 900 px the rail is a slim bar pinned to the top.
+- Tip 08 quotes Yoda's word order in its title, and its block rises and settles three times when
+  it becomes the one being read. The owner asked for a Yoda GIF; none is committed, because the
+  character belongs to Lucasfilm and the repository is public.
+- A note signed `@Oualid` follows the tips, in the first person: start coding agents from
+  `adyen-examples`, follow three OWASP lists, and automate a weekly security watch, with his
+  twelve sources.
+- The bonus prints two request bodies, `POST /sessions` and `POST /payments`, built on the server
+  by `buildSessionRequest` and `buildPaymentRequest` themselves
+  (`server/samplePayloads.ts`): the merchant account, shopper, order and card values are
+  placeholders. The page prints what the builders return, and a test pins the placeholders and
+  the fields that carry the advice. A line under them tells travel and reservation merchants to add `deliverAt`, a field of both
+  requests in `@adyen/api-library` that this playground does not send.
+- Three statements are the owner's, from his work with merchants, and were not found on the docs
+  pages read for this change: North-East Asia is mandatory for Japanese schemes in Japan, plugins
+  usually run the Advanced flow, and `deliverAt` is mandatory for travel and reservations.
+- Titles on this page are toplines, some of them jokes, at the owner's request. The UI policy's
+  rule that a title names the thing still holds everywhere else.
+
+**Not chosen.**
+
+- Keeping the story without its drawing: twelve steps of text with nothing to look at.
+- Keeping the technical notes as a third tab: the owner asked for their removal, and their
+  capability table already lives in the Back Office and in
+  [the capability reference](../references/capture-and-refund-capabilities.md).
+- Hand-written sample payloads: they would drift from what the server sends.
+- A CSP for the playground itself: ADR-005 stands. Tip 04 is advice for a merchant's page.
+
+**Consequences.**
+
+- `PaymentStory.tsx`, `StoryStage.tsx`, `story.ts`, its test, the technical page and their styles
+  are deleted. `useActiveStep.ts`, `useReveal.ts` and `gsap.ts` stay.
+- Tip 09 prints live URL shapes (`checkoutshopper-live-us`, `[prefix]-checkout-live`) as text. No
+  code builds or calls one, no link points at one, and `packages/platform/test-only.ts` is
+  unchanged: the playground stays TEST only.
+- The tips link to pages outside Adyen's own sites (OWASP and twelve security news sites). A test
+  pins the list of hosts, so a new one is a reviewed change.
+- The page's copy is public and signed with the owner's first name at his request.

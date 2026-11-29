@@ -5,6 +5,17 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
+## Digital: wiki tips, home pass, seasons (ADR-027) — ACTIVE
+
+- Owner decision: 2026-11-29, in chat: "Oui, go" to the three-lot plan; no answer on a Yoda GIF,
+  so none is committed.
+- State: lot 1 (ten tips at `/wiki/tips`, story and technical notes removed) built and checked
+  locally at 375 and 1440 px; lot 2 (home boarding pass) and lot 3 (seasons) not started.
+- Next: lot 2, then lot 3, each reviewed and pushed to `develop` (who: agent); then the visual
+  yes on the screenshots and the call on a release (who: owner).
+- Blocker: none.
+- Evidence: ADR-027; knowledge/components/adyen-digital.md (`/wiki/tips` row).
+
 ## Digital: the 3DS challenge is unreadable on the dark theme — WAITING-OWNER
 
 - Owner decision: 2026-11-28, in chat, with a screenshot: "c'est une catastrophe la page 3DS sur
@@ -47,33 +58,16 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.14.0 deploy row); GitHub release v0.14.0.
 
-## v0.13.0: Personal Shopper checkout in the chat, Safari fixes — WAITING-OWNER
+## Agentic v0.11.0 to v0.13.0: owner checks in prod — WAITING-OWNER
 
-- Owner decision: 2026-11-27, in chat: the pasted v0.13.0 plan and the Safari fixes, "jusqu'en prod".
-- State: v0.13.0 live (main `d0f8bbc`, tag v0.13.0, CI green); signed-out sheet checked in prod;
-  the chat payment with the step-up, the overlays and the Safari email gate paid locally on TEST.
-- Next: on the iPhone, a signed-in chat payment (step-up, budget, card save) and a website
-  checkout with its email step and order page (who: owner).
+- Owner decision: 2026-11-27, in chat: the v0.11.0 plan and "Merge"; "Oui, merge" for v0.12.0
+  (PR #27); the pasted v0.13.0 plan and the Safari fixes, "jusqu'en prod".
+- State: all three live (CI green); guest modal, guest checkout, Test cards, footer and
+  signed-out sheet checked in prod; payments made locally on TEST only.
+- Next: in prod, a signed-in Pay, a new account's welcome offer and a TEST card through Drop-in;
+  on the iPhone, a signed-in chat payment and a website checkout with its email step (who: owner).
 - Blocker: none.
-- Evidence: knowledge/current/digital-status.md (v0.13.0 deploy row); GitHub release v0.13.0.
-
-## v0.12.0: Drop-in methods and look, Æion Template 4.1.1 — WAITING-OWNER
-
-- Owner decision: 2026-11-27, in chat: "Oui, merge" for v0.12.0 (PR #27), template 4.1.1 first.
-- State: v0.12.0 live (main `b1f4589`, tag v0.12.0, CI green); guest checkout, Test cards and
-  footer checked in prod; Drop-in itself not opened in prod (needs the email step).
-- Next: open Drop-in in prod (brands, holder name, wallets) and pay a TEST card (who: owner).
-  "Save another card" keeps listing saved cards (owner, 2026-11-27: "non" to hiding them).
-- Blocker: none.
-- Evidence: knowledge/current/digital-status.md (v0.12.0 deploy row); GitHub release v0.12.0.
-
-## v0.11.0: Pay email modal, welcome offer, seasons (ADR-020) — WAITING-OWNER
-
-- Owner decision: 2026-11-27, in chat: execute the v0.11.0 plan; "Merge" for prod.
-- State: v0.11.0 live (main `df42173`, tag v0.11.0, CI green); guest modal checked in prod.
-- Next: a signed-in Pay and a new account's welcome offer in prod (who: owner).
-- Blocker: none.
-- Evidence: knowledge/current/digital-status.md (v0.11.0 deploy row); GitHub release v0.11.0.
+- Evidence: knowledge/current/digital-status.md (v0.11.0 to v0.13.0 deploy rows).
 
 ## Flagship storefront on the agentic store (ADR-019) — WAITING-OWNER
 

@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-11-29
+
 - On a phone the digital footer is one sober block on the text's edge: a hairline, the links with
   "Hide ambience" closing their row (on a row of its own under 380 px), then the Sandbox pill and
   the versions. Its focus order follows the screen at every width.

@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-11-29
+
 - The digital and styling playgrounds show the season behind their pages, a month ahead of the
   calendar like the agentic store (ADR-029): snow, petals, warm motes or leaves, a few slow
   particles under the content. "Hide ambience" in the footer stops it, reduced motion never shows

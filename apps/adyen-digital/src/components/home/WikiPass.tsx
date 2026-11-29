@@ -175,6 +175,7 @@ export function WikiPass() {
               <div className="home-pass__route" aria-hidden="true">
                 <Board word="TEST" />
                 <span className="home-pass__track">
+                  <span className="home-pass__dashes" />
                   <span className="home-pass__flight">
                     <span className="home-pass__plane">
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

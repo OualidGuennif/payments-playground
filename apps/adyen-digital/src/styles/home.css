@@ -245,17 +245,33 @@ main:has(> .home) {
 }
 
 .home-pass__track {
+  position: relative;
   display: flex;
   min-width: 28px;
   height: 24px;
   flex: 1;
   align-items: center;
-  /* One dash per 12 px tile, so the dashes can flow towards LIVE by whole tiles. */
+}
+
+/* One dash per 12 px tile, on a strip one tile longer than the track and clipped to it: the strip
+   slides a whole tile towards LIVE with a transform, so the loop has no seam and paints nothing. */
+.home-pass__dashes {
+  position: absolute;
+  inset: calc(50% - 1px) 0 auto;
+  height: 2px;
+  overflow: hidden;
+}
+
+.home-pass__dashes::before {
+  position: absolute;
+  inset: 0 0 0 -12px;
   background:
-    linear-gradient(90deg, var(--pass-tear) 0 6px, transparent 6px) 0 50% / 12px 2px repeat-x;
+    linear-gradient(90deg, var(--pass-tear) 0 6px, transparent 6px) 0 0 / 12px 2px repeat-x;
+  content: "";
 }
 
 .home-pass__flight {
+  position: relative;
   display: flex;
   width: 100%;
   justify-content: center;
@@ -317,7 +333,7 @@ main:has(> .home) {
 
   /* Then the route stays alive (owner, 2026-11-29): the dashes flow towards LIVE and the plane
      rides a little swell. The footer's "Hide ambience" stops both (data-still). */
-  .home-pass:not([data-still]) .home-pass__track {
+  .home-pass:not([data-still]) .home-pass__dashes::before {
     animation: home-pass-route 0.9s linear infinite;
   }
 
@@ -328,7 +344,7 @@ main:has(> .home) {
 
 @keyframes home-pass-route {
   to {
-    background-position-x: 12px;
+    transform: translateX(12px);
   }
 }
 

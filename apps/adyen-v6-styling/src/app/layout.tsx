@@ -1,7 +1,6 @@
 // Spec: knowledge/components/adyen-v6-styling.md
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { SeasonalAmbience } from "@suite/ui/SeasonalAmbience.tsx";
 import { ThemeScript } from "@suite/ui/ThemeScript.tsx";
 import "@suite/ui/styles.css";
 import "@suite/ui/ambience.css";
@@ -33,10 +32,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <ThemeScript />
       </head>
-      <body>
-        <SeasonalAmbience />
-        {children}
-      </body>
+      {/* The season's ambience is mounted by each page, beside the switch that hides it, and
+          not here: a route without that switch, the 404 for one, would loop with no way to stop
+          it (ADR-029). */}
+      <body>{children}</body>
     </html>
   );
 }

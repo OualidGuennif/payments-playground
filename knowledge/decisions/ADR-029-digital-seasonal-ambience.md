@@ -6,7 +6,7 @@ tags: [decision, digital, ui, seasons, motion]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-29T01:58:00Z
+  at: 2026-11-29T05:20:00Z
 sources:
   - id: calendar
     resource: ../../packages/ui/seasons.ts
@@ -56,7 +56,10 @@ example 20 November for winter".
 - The same day the owner asked for the ambience in the styling playground too, so the layer, its
   switch and its stylesheet are shared: `SeasonalAmbience.tsx` and `ambience.css` in `packages/ui`.
   adyen-digital mounts the layer from `DigitalLayout` with the switch in the shell's footer;
-  adyen-v6-styling mounts it in its root layout, with the switch beside its Disclaimer link. Each
+  adyen-v6-styling first mounted it in its root layout with the switch on `/` only, and a review
+  found the loop running on `/disclaimer`, and on the 404, with nothing to stop it. So each of its
+  two pages now mounts the layer itself, with the switch in its footer, and the root layout mounts
+  neither; `src/app/pages.test.tsx` fails a file that mounts the layer without the switch. Each
   host keeps its own choice. The digital front page's pass is named after the season, through the
   same `useSeason`.
 - A page's own ambient decoration reads the same switch through `useAmbienceHidden`, so one

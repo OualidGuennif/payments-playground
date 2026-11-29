@@ -9,8 +9,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 - The digital and styling playgrounds show the season behind their pages, a month ahead of the
   calendar like the agentic store (ADR-029): snow, petals, warm motes or leaves, a few slow
-  particles under the content. "Hide ambience" in the footer stops it, reduced motion never shows
-  it, and `?season=` previews one. The apps' calendars are held together by a test.
+  particles under the content. "Hide ambience" in the footer of every page stops it, the styling
+  playground's disclaimer included; reduced motion never shows it, and `?season=` previews one.
+  The apps' calendars are held together by a test.
 - The digital playground has one header on every page, the front page included: a centred glass
   capsule with Home, Wiki, Implementation and Styling & CSS (the styling playground, in a new
   tab), then a theme button and settings. The theme button turns through auto (your system's

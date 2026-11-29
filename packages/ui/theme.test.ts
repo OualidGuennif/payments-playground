@@ -161,18 +161,19 @@ describe("the theme script", () => {
     expect(new Set([element(), element("dark"), element("light")]).size).toBe(3);
   });
 
-  // What the element renders cannot tell a text chosen from one built on the spot: themeScript
-  // narrows its argument either way. CI's static scan sees the difference, and only CI runs it,
-  // so this reads the source for the same two things and fails here first: the component calls
-  // no text builder, and what it hands the element is not a call's result (the scan takes a
-  // call fed by a prop for the prop itself). How the component chooses is left free.
-  test("the component builds no text while it renders: it chooses one built at load", () => {
+  // An early warning, not the proof. What the element renders cannot tell a text chosen from
+  // one built on the spot (themeScript narrows its argument either way), and the scan that can
+  // tell runs only in CI. So this looks in the source, from the component's first line down, for
+  // the two shapes that scan refused: a call to the text builder, and a call's result handed to
+  // the element. A text built any other way passes here and is left to the scan. If a safe
+  // rewrite ever trips this, the check is what changes.
+  test("the component's source shows neither shape the scan refused", () => {
     const source = readFileSync(join(import.meta.dir, "ThemeScript.tsx"), "utf8");
     const start = source.indexOf("export function ThemeScript");
     expect(start).toBeGreaterThan(0);
     const component = source.slice(start);
     expect(component).toContain("__html:");
-    expect(component).not.toContain("themeScript(");
-    expect(component).not.toMatch(/__html:[^}]*\(/);
+    expect(component).not.toMatch(/\bthemeScript\s*\(/);
+    expect(component).not.toMatch(/__html:[^}]*[\w$\])]\s*\(/);
   });
 });

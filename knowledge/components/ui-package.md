@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-29T03:56:00Z
+  at: 2026-11-29T04:09:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -229,10 +229,12 @@ Each invariant names the check that actually holds it, and says when only one ha
    storage still switches for the page; nothing but `"light"` or `"dark"` reaches the script's
    text, and the `ThemeScript` element holds one of three texts built when the module loads, so a
    caller's value only chooses between them — `packages/ui/theme.test.ts`, which runs the inline
-   script against a stand-in page, renders the element for each value and a hostile one, and reads
-   the component's source for a text built while rendering (what it renders could not tell); CI's
-   `sast-scan` job is the scan that refuses a prop flowing into the element. Which icon the button
-   shows is CSS and is not unit-tested.
+   script against a stand-in page and renders the element for each value and a hostile one. That
+   no prop flows into the element is held by CI's `sast-scan` job, not by a unit test: what the
+   element renders could not tell. The same test file only gives an early warning, by looking in
+   the component's source for the two shapes that scan refused (a call to the text builder, a
+   call's result handed to the element). Which icon the button shows is CSS and is not
+   unit-tested.
 9. The capsule header marks the section being read with `aria-current="page"`, in its row and in
    its phone menu, and names the menu after it ("Menu" when the page is no section); a section on
    another site opens a new tab with `noopener noreferrer` and says so in its name; the capsule

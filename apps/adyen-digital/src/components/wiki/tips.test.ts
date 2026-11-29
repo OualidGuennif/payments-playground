@@ -9,6 +9,7 @@ import {
   TIPS_TITLE,
   type TipBlock,
   tipNumber,
+  titleText,
 } from "./tips.ts";
 
 const paragraphs = (body: readonly TipBlock[]) =>
@@ -23,11 +24,35 @@ describe("the ten implementation tips", () => {
     expect(tipNumber(9)).toBe("10");
   });
 
-  test("every tip is a short title, at least one paragraph and at least one link", () => {
+  test("a title is one to four short lines, one idea per line", () => {
     for (const tip of TIPS) {
-      expect(tip.title.length, tip.id).toBeLessThanOrEqual(60);
-      expect(tip.title.endsWith("."), tip.id).toBe(true);
-      expect(paragraphs(tip.body).length, tip.id).toBeGreaterThan(0);
+      expect(tip.title.length, tip.id).toBeGreaterThan(0);
+      expect(tip.title.length, tip.id).toBeLessThanOrEqual(4);
+      for (const line of tip.title) {
+        expect(line.trim(), tip.id).toBe(line);
+        expect(line.length, tip.id).toBeGreaterThan(0);
+        expect(line.length, tip.id).toBeLessThanOrEqual(32);
+      }
+    }
+  });
+
+  test("a title reads as one sentence to a screen reader", () => {
+    expect(titleText(["Start on GitHub."])).toBe("Start on GitHub.");
+    expect(titleText(["Mind your CSP.", "3DS will thank you."])).toBe(
+      "Mind your CSP. 3DS will thank you.",
+    );
+    expect(titleText(["One API call", "One DOM element", "+200 payment methods"])).toBe(
+      "One API call, One DOM element, +200 payment methods",
+    );
+  });
+
+  // The owner's rule (2026-11-29): respect the reader, a tip is never a wall of text.
+  test("a tip says it in at most two short paragraphs, and gives at least one link", () => {
+    for (const tip of TIPS) {
+      const said = paragraphs(tip.body);
+      expect(said.length, tip.id).toBeGreaterThan(0);
+      expect(said.length, tip.id).toBeLessThanOrEqual(2);
+      for (const paragraph of said) expect(paragraph.length, tip.id).toBeLessThanOrEqual(170);
       expect(tip.links.length, tip.id).toBeGreaterThan(0);
     }
   });
@@ -61,14 +86,15 @@ describe("the ten implementation tips", () => {
     expect(code?.code).toEqual(["frame-src *;", "img-src *;", "connect-src *;", "form-action *;"]);
   });
 
-  test("the regions tip lists five regions and Adyen Web's six hosts", () => {
+  test("the regions tip lists five regions, and keeps Adyen Web's six hosts for who asks", () => {
     const tip = TIPS.find((entry) => entry.id === "regions");
     const regions = tip?.body.find(
       (block): block is { regions: { code: string; name: string }[] } =>
         typeof block === "object" && "regions" in block,
     );
     expect(regions?.regions.map((region) => region.code)).toEqual(["EU", "US", "NEA", "AU", "IN"]);
-    const table = tip?.body.find(
+    expect(TIPS.filter((entry) => entry.more).map((entry) => entry.id)).toEqual(["regions"]);
+    const table = tip?.more?.body.find(
       (
         block,
       ): block is {
@@ -88,7 +114,10 @@ describe("the ten implementation tips", () => {
     expect(new Set(SECURITY_WATCH.map((source) => source.href)).size).toBe(12);
   });
 
-  test("one tip levitates: the one about webhooks", () => {
-    expect(TIPS.filter((tip) => tip.levitates).map((tip) => tip.id)).toEqual(["webhooks"]);
+  test("two tips move as their titles say: webhooks levitates, MCP rises", () => {
+    expect(TIPS.filter((tip) => tip.lift).map((tip) => [tip.id, tip.lift])).toEqual([
+      ["webhooks", "levitates"],
+      ["mcp", "rises"],
+    ]);
   });
 });

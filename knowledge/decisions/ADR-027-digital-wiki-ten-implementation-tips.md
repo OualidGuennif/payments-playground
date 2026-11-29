@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, gsap, ui]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-29T00:10:00Z
+  at: 2026-11-29T03:10:00Z
 sources:
   - id: tips
     resource: ../../apps/adyen-digital/src/components/wiki/tips.ts
@@ -26,6 +26,9 @@ sources:
   - id: live-endpoints
     resource: https://docs.adyen.com/development-resources/live-endpoints
     title: "Adyen: live endpoints, prefix, regions and the Adyen Web URL per region (read 2026-11-29)"
+  - id: apple-principles
+    resource: https://developer.apple.com/design/human-interface-guidelines/design-principles
+    title: "Apple: Human Interface Guidelines, design principles (read 2026-11-29)"
 ---
 
 # ADR-027: The digital wiki is a guide and ten implementation tips
@@ -44,30 +47,38 @@ playground sends.
   `/wiki/payments` and `/wiki/technical` answer a temporary redirect to `/wiki/tips`, so an old
   link still lands in the wiki.
 - The ten tips are data in `components/wiki/tips.ts`: GitHub and the API Explorer; Sessions with
-  Drop-in as the standard, with plugins as "2 bis"; the web best practices; the CSP that keeps
-  3D Secure pages from going blank; the go-live checklist; accessibility; idempotency; OAuth 2.0
-  and HMAC on webhooks; regions, prefixes and the Adyen Web URL that goes with each; the MCP
-  server. Each tip is a title, one to five short paragraphs and its links. The words are the
-  owner's, tightened; facts from the removed notes that still help went into tips 02, 07 and 08.
+  Drop-in as the standard, with plugins as "2 bis"; the web best practices; the CSP that 3D Secure
+  needs; the go-live checklist; accessibility; idempotency; OAuth 2.0 and HMAC on webhooks; regions,
+  prefixes and the Adyen Web URL that goes with each; the MCP server. Each tip is a title of one to
+  four lines, at most two short paragraphs and its links; tip 09's rules and hosts wait in a
+  disclosure. The words are the owner's, tightened; facts from the removed notes that still help
+  went into tips 02, 07 and 08.
 - The scroll mechanism is the story's: `useActiveStep` and its reading line. A sticky rail takes
   the drawing's place: a two-digit numeral that rolls from 01 to 10 and a progress line. The
   rail is decoration (`aria-hidden`); every tip carries its own number and reads in full without
   script and under reduced motion. Under 900 px the rail is a slim bar pinned to the top.
-- Tip 08 quotes Yoda's word order in its title, and its block rises and settles three times when
-  it becomes the one being read. The owner asked for a Yoda GIF; none is committed, because the
-  character belongs to Lucasfilm and the repository is public.
-- A note signed `@Oualid` follows the tips, in the first person: start coding agents from
-  `adyen-examples`, follow three OWASP lists, and automate a weekly security watch, with his
-  twelve sources.
-- The bonus prints two request bodies, `POST /sessions` and `POST /payments`, built on the server
-  by `buildSessionRequest` and `buildPaymentRequest` themselves
+- Tip 08 quotes Yoda's word order in its title, and its block rises and settles three times when it
+  becomes the one being read. Tip 10, "By MCP you will rise.", rises once and stays up while it is
+  read. The owner asked for a Yoda GIF; none is committed, because the character belongs to
+  Lucasfilm and the repository is public.
+- A note signed `@Oualid` follows the tips, plain text with no card, in the first person: start
+  coding agents from `adyen-examples`, follow three OWASP lists, and automate a weekly security
+  watch, with his twelve sources.
+- The bonus prints two request bodies, `POST /sessions` and `POST /payments`, each in a disclosure,
+  built on the server by `buildSessionRequest` and `buildPaymentRequest` themselves
   (`server/samplePayloads.ts`): the merchant account, shopper, order and card values are
-  placeholders. The page prints what the builders return, and a test pins the placeholders and
-  the fields that carry the advice. A line under them tells travel and reservation merchants to add `deliverAt`, a field of both
-  requests in `@adyen/api-library` that this playground does not send.
+  placeholders. The page prints what the builders return, and a test pins the placeholders and the
+  fields that carry the advice. A line under them tells travel and reservation merchants to add
+  `deliverAt`, a field of both requests in `@adyen/api-library` that this playground does not send.
 - Three statements are the owner's, from his work with merchants, and were not found on the docs
   pages read for this change: North-East Asia is mandatory for Japanese schemes in Japan, plugins
   usually run the Advanced flow, and `deliverAt` is mandatory for travel and reservations.
+- Second pass (owner, 2026-11-29, on seeing the first version): respect the reader, with less
+  text and fewer elements, and Apple's design principles as the reference [apple-principles]. A
+  title breaks one idea per line; a tip says it in two short paragraphs and keeps longer detail
+  for who opens it; a title that warned or excluded became a kind one ("3DS will thank you.",
+  "Every shopper is welcome."); the pills, the accent bars and the boxes went, and only the two
+  cards that move are cards. `tips.test.ts` pins the line and paragraph limits.
 - Titles on this page are toplines, some of them jokes, at the owner's request. The UI policy's
   rule that a title names the thing still holds everywhere else.
 

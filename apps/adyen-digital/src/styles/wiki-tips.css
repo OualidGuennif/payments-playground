@@ -181,12 +181,21 @@
 }
 
 .wk-tip__title {
-  max-width: 20ch;
   margin: 0 0 16px;
-  font-size: clamp(2rem, 4.2vw, 3.5rem);
+  font-size: clamp(2rem, 4vw, 3.25rem);
   font-weight: 800;
   letter-spacing: -0.035em;
-  line-height: 1.05;
+  line-height: 1.08;
+}
+
+/* Four lines are a list: a size down, and the last line, the sum, in green. */
+.wk-tip__title--stack {
+  font-size: clamp(1.6rem, 3.2vw, 2.6rem);
+  line-height: 1.16;
+}
+
+.wk-tip__title--stack .wk-tip__line:last-child {
+  color: var(--color-green-dark);
 }
 
 /* Once the script knows which tip is read, the others step back; without it none does. */
@@ -195,22 +204,30 @@
   transition: color 0.22s ease;
 }
 
+.wk-tips.is-live .wk-tip:not(.is-active) .wk-tip__title--stack .wk-tip__line:last-child {
+  color: inherit;
+}
+
 .wk-tips.is-live .wk-tip.is-active .wk-tip__title {
   color: var(--color-ink);
 }
 
-/* A word behind its own mask, so it can rise into place. The mask leaves room for descenders. */
-.wk-tip__word {
-  display: inline-block;
-  margin-right: 0.24em;
-  margin-bottom: -0.14em;
-  padding-bottom: 0.14em;
+/* A line behind its own mask, so it can rise into place. The mask leaves room for descenders. */
+.wk-tip__line {
+  display: block;
+  margin-bottom: -0.12em;
+  padding-bottom: 0.12em;
   overflow: hidden;
-  vertical-align: bottom;
+  text-wrap: balance;
 }
 
-.wk-tip__word > span {
-  display: inline-block;
+.wk-tip__line > span {
+  display: block;
+}
+
+/* A number that counts keeps its width: every digit is as wide as the next. */
+.wk-tip__line [data-count] {
+  font-variant-numeric: tabular-nums;
 }
 
 .wk-tip__aside {
@@ -240,7 +257,6 @@
   margin: 4px 0;
   overflow: hidden;
   border: 1px solid var(--color-border);
-  border-left: 3px solid var(--color-green);
   border-radius: var(--radius-s);
   background: var(--color-surface);
 }
@@ -276,18 +292,18 @@
   font: inherit;
 }
 
+/* Five regions on a line or two: a code and what it covers. */
 .wk-regions {
-  margin: 4px 0;
-  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 2px 0;
 }
 
 .wk-regions div {
-  display: grid;
-  grid-template-columns: 4rem minmax(0, 1fr);
+  display: flex;
   align-items: baseline;
-  gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--color-border);
+  gap: 8px;
 }
 
 .wk-regions dt {
@@ -299,8 +315,8 @@
 
 .wk-regions dd {
   margin: 0;
-  color: var(--color-ink);
-  font-size: 0.95rem;
+  color: var(--color-ink-muted);
+  font-size: 0.92rem;
   line-height: 1.5;
 }
 
@@ -351,64 +367,63 @@
 .wk-note__sources {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 22px 0 0;
+  gap: 0 26px;
+  margin: 12px 0 0;
   padding: 0;
   list-style: none;
 }
 
+/* A link is text and an arrow, 44 px tall for a finger, with no box around it. */
 .wk-tip__links a,
 .wk-note__sources a {
-  display: inline-flex;
+  display: inline-block;
   min-height: 44px;
-  align-items: center;
-  gap: 0.45em;
-  padding: 0 16px;
-  border: 1px solid var(--color-border);
-  border-radius: 99px;
-  background: var(--color-surface);
   color: var(--color-ink);
-  font-size: 0.86rem;
+  font-size: 0.95rem;
   font-weight: 650;
-  text-decoration: none;
+  line-height: 44px;
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
   transition:
-    border-color 0.16s ease,
     color 0.16s ease,
-    transform 0.16s ease;
+    text-decoration-color 0.16s ease;
 }
 
 .wk-tip__links a > span[aria-hidden],
 .wk-note__sources a > span[aria-hidden] {
+  display: inline-block;
+  margin-left: 0.35em;
   color: var(--color-green-dark);
+  transition: transform 0.16s ease;
 }
 
 .wk-tip__links a:hover,
 .wk-note__sources a:hover {
-  border-color: var(--color-green);
   color: var(--color-green-dark);
-  transform: translateY(-1px);
+  text-decoration-color: currentColor;
+}
+
+.wk-tip__links a:hover > span[aria-hidden],
+.wk-note__sources a:hover > span[aria-hidden] {
+  transform: translate(2px, -2px);
 }
 
 /* A second entry under the same number: 2 bis. */
 .wk-tip__also {
   max-width: 62ch;
-  margin-top: 30px;
-  padding: 18px 20px;
-  border: 1px dashed var(--color-border-strong);
-  border-radius: var(--radius-m);
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-border);
 }
 
 .wk-tip__tag,
 .wk-bonus__tag {
-  display: inline-block;
-  margin: 0 0 10px;
-  padding: 3px 10px;
-  border: 1px solid var(--color-green-border);
-  border-radius: 99px;
-  background: var(--color-surface);
+  margin: 0 0 8px;
   color: var(--color-green-dark);
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -426,10 +441,60 @@
 }
 
 .wk-tip__also .wk-tip__links {
-  margin-top: 14px;
+  margin-top: 6px;
 }
 
-/* The tip that levitates is a card, so there is something to lift, and a shadow under it. */
+/* Detail the reader opens: the tip stays short, and nothing is lost. */
+.wk-more {
+  max-width: 78ch;
+  margin-top: 10px;
+}
+
+.wk-more summary,
+.wk-payload summary {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 12px;
+  color: var(--color-ink);
+  cursor: pointer;
+  font-weight: 650;
+  list-style: none;
+}
+
+.wk-more summary {
+  width: fit-content;
+  font-size: 0.95rem;
+}
+
+.wk-more summary::-webkit-details-marker,
+.wk-payload summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A plus that turns into a cross when the detail is open. */
+.wk-more summary::before,
+.wk-payload summary::before {
+  color: var(--color-green-dark);
+  content: "+";
+  font-family: var(--font-mono);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1;
+  transition: transform 0.2s ease;
+}
+
+.wk-more[open] summary::before,
+.wk-payload[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.wk-more .wk-tip__body {
+  padding: 8px 0 10px;
+}
+
+/* Two tips do what their titles say. Each is a card, so there is something to lift, and a shadow
+   under it. */
 .wk-tip--lift .wk-tip__card {
   padding: clamp(22px, 3vw, 36px);
   border: 1px solid var(--color-border);
@@ -448,6 +513,29 @@
   filter: blur(9px);
 }
 
+/* "You will rise": the card goes up once and stays up while it is the tip being read. The
+   levitating card is moved by the script (JourneyTips.tsx). */
+@media (prefers-reduced-motion: no-preference) {
+  .wk-tip[data-lift="rises"] .wk-tip__card {
+    transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .wk-tip[data-lift="rises"] .wk-tip__shadow {
+    transition:
+      transform 0.9s cubic-bezier(0.16, 1, 0.3, 1),
+      opacity 0.9s ease;
+  }
+
+  .wk-tip[data-lift="rises"].is-active .wk-tip__card {
+    transform: translateY(-18px);
+  }
+
+  .wk-tip[data-lift="rises"].is-active .wk-tip__shadow {
+    opacity: 0.45;
+    transform: scaleX(0.84);
+  }
+}
+
 /* ----- After the tips: the signed note and the bonus ----- */
 
 .wk-extras {
@@ -456,16 +544,23 @@
   margin-top: clamp(40px, 8vh, 96px);
 }
 
+/* Beside a rail the tips start in the second column: the note and the bonus keep that left edge. */
+@media (min-width: 900px) {
+  .wk-extras {
+    grid-template-columns: minmax(200px, 0.4fr) minmax(0, 1fr);
+    column-gap: clamp(28px, 5vw, 88px);
+  }
+
+  .wk-extras > * {
+    grid-column: 2;
+  }
+}
+
+/* The owner's note is a letter: his words on the page, with no box around them (owner,
+   2026-11-29). */
 .wk-note {
-  width: 100%;
-  max-width: 880px;
-  margin: 0 auto;
-  padding: clamp(24px, 4vw, 44px);
-  border: 1px solid var(--color-border);
-  border-left: 4px solid var(--color-green);
-  border-radius: var(--radius-l);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-raised);
+  max-width: 640px;
+  margin: 0;
 }
 
 .wk-note blockquote {
@@ -473,57 +568,50 @@
 }
 
 .wk-note__title {
-  margin-bottom: 16px;
-  font-size: clamp(1.4rem, 2.4vw, 1.9rem);
+  margin-bottom: 14px;
+  font-size: clamp(1.3rem, 2vw, 1.6rem);
   letter-spacing: -0.02em;
 }
 
 .wk-note blockquote > p {
-  max-width: 62ch;
-  margin-bottom: 12px;
-  font-size: 1.02rem;
+  margin-bottom: 10px;
+  color: var(--color-ink);
+  font-size: 1.05rem;
   line-height: 1.65;
 }
 
 .wk-note__watch {
-  margin: 28px 0 0;
+  margin: 20px 0 0;
   color: var(--color-ink-muted);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.88rem;
+  font-weight: 650;
 }
 
 .wk-note__sources {
-  margin-top: 12px;
-  gap: 6px;
+  gap: 0 20px;
+  margin-top: 0;
 }
 
 .wk-note__sources a {
-  padding: 0 13px;
-  font-size: 0.8rem;
+  color: var(--color-ink-muted);
+  font-size: 0.88rem;
+  font-weight: 500;
 }
 
 .wk-note__signature {
-  margin-top: 28px;
-  color: var(--color-green-dark);
-  font-family: var(--font-mono);
-  font-size: 1.2rem;
-  font-weight: 800;
-  text-align: right;
-}
-
-.wk-bonus__tag {
-  justify-self: start;
+  margin-top: 16px;
+  color: var(--color-ink);
+  font-size: 1.05rem;
+  font-weight: 700;
 }
 
 .wk-bonus__title {
-  max-width: 22ch;
-  margin-bottom: 16px;
-  font-size: clamp(1.8rem, 3.6vw, 3rem);
+  max-width: 24ch;
+  margin-bottom: 14px;
+  font-size: clamp(1.6rem, 3vw, 2.5rem);
   font-weight: 800;
   letter-spacing: -0.03em;
-  line-height: 1.06;
+  line-height: 1.1;
 }
 
 .wk-bonus__lead {
@@ -532,62 +620,45 @@
   line-height: 1.65;
 }
 
-.wk-bonus__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 16px;
-  margin-top: 26px;
+/* The two bodies, closed until asked for: each is long, and a reader wants one of them. */
+.wk-bonus__bodies {
+  max-width: 880px;
+  margin-top: 18px;
+  border-top: 1px solid var(--color-border);
 }
 
 .wk-payload {
-  margin: 0;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-m);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.wk-payload figcaption {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 13px 16px;
   border-bottom: 1px solid var(--color-border);
-  color: var(--color-ink);
-  font-size: 0.9rem;
-  font-weight: 750;
 }
 
-.wk-payload figcaption code {
+.wk-payload summary {
+  min-height: 56px;
+  font-size: 1rem;
+}
+
+.wk-payload summary code {
+  margin-left: auto;
   color: var(--color-green-dark);
   font-family: var(--font-mono);
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   font-weight: 700;
 }
 
 .wk-payload pre {
-  padding: 16px;
-  font-size: 0.76rem;
+  padding: 2px 0 20px 26px;
+  font-size: 0.8rem;
 }
 
 .wk-bonus__ota {
-  max-width: 78ch;
-  margin: 26px 0 0;
-  padding: 18px 20px;
-  border: 1px solid var(--color-border);
-  border-left: 4px solid var(--color-green);
-  border-radius: var(--radius-m);
-  background: var(--color-surface);
-  font-size: 0.98rem;
+  max-width: 62ch;
+  margin: 22px 0 0;
+  font-size: 1.02rem;
   line-height: 1.65;
 }
 
 .wk-bonus__ota strong {
   color: var(--color-ink);
+  font-weight: 650;
 }
 
 .wk-bonus .wk-bonus__ota code {
@@ -657,8 +728,17 @@
     font-size: clamp(1.8rem, 8.4vw, 2.5rem);
   }
 
-  .wk-bonus__grid {
-    grid-template-columns: minmax(0, 1fr);
+  .wk-tip__title--stack {
+    font-size: clamp(1.4rem, 6.4vw, 2.1rem);
+  }
+
+  .wk-payload pre {
+    padding-left: 0;
+  }
+
+  /* One region per line: a wrapped row would pair them at random. */
+  .wk-regions {
+    flex-direction: column;
   }
 }
 
@@ -671,6 +751,11 @@
 
 /* Phones: a host under its environment's name, so no row scrolls sideways. */
 @media (max-width: 699px) {
+  /* Small enough for the date to stay whole on one line. */
+  .wk-bonus .wk-bonus__ota .wk-bonus__field {
+    font-size: 0.76rem;
+  }
+
   .wk-hosts caption {
     display: block;
   }

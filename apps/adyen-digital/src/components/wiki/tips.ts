@@ -15,15 +15,19 @@ export type TipBlock =
 
 export type Tip = {
   id: string;
-  title: string;
+  /** The topline, one idea per line (owner, 2026-11-29). */
+  title: string[];
   /** A second line under the title: the joke the owner asked to keep. */
   aside?: string;
+  /** What every reader sees: two short paragraphs at most, and what they copy. */
   body: TipBlock[];
+  /** Detail a reader opens when they need it, so the tip itself stays short. */
+  more?: { label: string; body: TipBlock[] };
   /** A second entry under the same number, for readers on another path. */
   also?: { tag: string; title: string; body: string; links: TipLink[] };
   links: TipLink[];
-  /** The block rises and settles when it becomes the tip being read. */
-  levitates?: true;
+  /** How the tip's card moves when it becomes the one being read: it does what its title says. */
+  lift?: "levitates" | "rises";
 };
 
 export const TIPS_TITLE = "10 Implementation Journey tips";
@@ -31,10 +35,10 @@ export const TIPS_TITLE = "10 Implementation Journey tips";
 export const TIPS: readonly Tip[] = [
   {
     id: "github",
-    title: "Start on GitHub.",
+    title: ["Start on GitHub."],
     body: [
-      "Our SDKs and API libraries are open source. Read the code, and open an issue when something looks off: our engineering teams watch them and answer fast.",
-      "Keep the API Explorer open beside it. Every endpoint, field and version is there.",
+      "Our SDKs and API libraries are open source, and our engineers answer issues fast.",
+      "Keep the API Explorer open beside the code.",
     ],
     links: [
       { label: "Adyen on GitHub", href: "https://github.com/Adyen" },
@@ -43,11 +47,14 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: "standard",
-    title: "One call. One element. One webhook.",
+    title: [
+      "One API call",
+      "One DOM element",
+      "One listening webhook endpoint",
+      "+200 payment methods",
+    ],
     body: [
-      "Make the Sessions flow with Drop-in your standard: one API call, one DOM element, one webhook listener, and more than 200 payment methods behind them.",
-      "Your server sends one POST /sessions and Adyen Web runs the rest. The AUTHORISATION webhook settles the order, never the return page.",
-      "One integration takes payments worldwide, and SDK and API updates stay light work for years. On the Sessions path, the standard integration docs show the whole implementation at a glance.",
+      "That is the Sessions flow with Drop-in. Make it your standard, and SDK and API updates stay light work for years.",
     ],
     links: [
       {
@@ -59,15 +66,15 @@ export const TIPS: readonly Tip[] = [
     also: {
       tag: "2 bis",
       title: "On a commerce platform?",
-      body: "Salesforce Commerce Cloud, Magento, SAP Commerce and the like: the plug-and-play plugins usually run the Advanced flow. Their docs are your entry point.",
+      body: "The plugins for Salesforce Commerce Cloud, Magento or SAP Commerce usually run the Advanced flow. Start from their docs.",
       links: [{ label: "Plugins", href: "https://docs.adyen.com/plugins/" }],
     },
   },
   {
     id: "best-practices",
-    title: "Build it the way we would.",
+    title: ["Build it with elegance."],
     body: [
-      "The web best practices keep a standard integration secure, fast and compliant. Read them before your first line of code, and once more before go-live.",
+      "The web best practices keep your integration secure, fast and compliant. Read them before your first line of code.",
     ],
     links: [
       {
@@ -78,10 +85,9 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: "csp",
-    title: "Mind your CSP, or meet a blank 3DS page.",
+    title: ["Mind your CSP.", "3DS will thank you."],
     body: [
-      "PCI DSS v4.0.1 asks you to control the scripts on your payment page, and a Content Security Policy is how most teams do it.",
-      "It bites at go-live. Adyen Web shows the issuer's 3D Secure page inside an iframe, and nobody can list every issuer's domain. Keep at least these four directives open, or your shoppers get a blank 3DS page.",
+      "The issuer's 3D Secure page opens in an iframe, and nobody can list every issuer's domain. Keep these four directives open.",
       {
         label: "Content-Security-Policy, at minimum",
         code: ["frame-src *;", "img-src *;", "connect-src *;", "form-action *;"],
@@ -96,9 +102,9 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: "go-live",
-    title: "Go live, tranquille.",
+    title: ["Go live, tranquille."],
     body: [
-      "The go-live checklist sums up what your organisation needs before the switch. Walk it line by line with your team, and go-live day is a quiet one.",
+      "Walk the go-live checklist line by line with your team, and go-live day is a quiet one.",
     ],
     links: [
       {
@@ -109,10 +115,9 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: "accessibility",
-    title: "Checkout is for everyone.",
+    title: ["Every shopper is welcome."],
     body: [
-      "Accessibility is now the law in many countries. It is also what we want: a checkout, and a global commerce, that every shopper can use.",
-      "Our accessibility page tells you how to get there.",
+      "Accessibility is now the law in many countries. It is also what we want: a checkout every shopper can use.",
     ],
     links: [
       {
@@ -123,11 +128,10 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: "idempotency",
-    title: "Idempotency is consistency.",
+    title: ["Idempotency is consistency."],
     aside: "(I was searching for a word that rhymes.)",
     body: [
-      "Networks fail in the middle of a request. Send an Idempotency-Key with every capture, cancel and refund, and reuse the same key when you retry.",
-      "Adyen answers a repeat with its first response, so one refund never becomes two.",
+      "Send an Idempotency-Key with every capture, cancel and refund, and reuse it when you retry, so one refund never becomes two.",
       { label: "Request header", code: ["Idempotency-Key: <a UUID, the same one on the retry>"] },
     ],
     links: [
@@ -139,11 +143,11 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: "webhooks",
-    title: "OAuth and HMAC, you shall.",
+    title: ["OAuth and HMAC, you shall."],
     aside: "Levitate, this card does.",
     body: [
-      "A webhook endpoint is a public door. OAuth 2.0 tells you the caller is Adyen, and the HMAC signature tells you nobody changed the message on the way. Use both.",
-      "Check the signature first, store the event, answer, then update the order. Events can come twice, late or out of order.",
+      "OAuth 2.0 tells you the caller is Adyen, and the HMAC signature tells you nobody changed the message.",
+      "Events can come twice, late or out of order: verify, store, answer, then update the order.",
     ],
     links: [
       {
@@ -155,49 +159,50 @@ export const TIPS: readonly Tip[] = [
         href: "https://docs.adyen.com/development-resources/webhooks/secure-webhooks",
       },
     ],
-    levitates: true,
+    lift: "levitates",
   },
   {
     id: "regions",
-    title: "Server-to-server latency first, front-end polish second.",
+    title: ["Server-to-server latency first,", "front-end polish second."],
     body: [
-      "Keep your back end close to our servers. In production you reach one region by default, with one prefix: find it in your Customer Area under Developers, then API URLs.",
-      "Need another region? Ask Adyen Support to add its prefix.",
+      "Keep your back end close to ours. In production you reach one region with one prefix: find it in your Customer Area under Developers, then API URLs.",
       {
         regions: [
-          { code: "EU", name: "Europe, the Middle East and Africa" },
+          { code: "EU", name: "Europe, Middle East, Africa" },
           { code: "US", name: "North America" },
-          {
-            code: "NEA",
-            name: "North-East Asia and Asia-Pacific; mandatory for Japanese schemes when you process in Japan",
-          },
+          { code: "NEA", name: "North-East Asia, Asia-Pacific" },
           { code: "AU", name: "Australia" },
           { code: "IN", name: "India" },
         ],
       },
-      "The region you choose can also matter for your shopper data and your tokens. Ask your Adyen contact or Support before you decide.",
-      "Then align the front end with the back end: a US prefix on the API goes with checkoutshopper-live-us for Adyen Web, and with the matching environment in its configuration.",
-      {
-        table: {
-          caption: "Adyen Web, region by region",
-          head: ["Environment", "Load Adyen Web from"],
-          rows: [
-            ["Test", "https://checkoutshopper-test.cdn.adyen.com"],
-            ["Europe (EU) live", "https://checkoutshopper-live.cdn.adyen.com"],
-            ["United States (US) live", "https://checkoutshopper-live-us.cdn.adyen.com"],
-            ["Australia (AU) live", "https://checkoutshopper-live-au.cdn.adyen.com"],
-            ["Northeast Asia (NEA) live", "https://checkoutshopper-live-nea.cdn.adyen.com"],
-            ["India (IN) live", "https://checkoutshopper-live-in.cdn.adyen.com"],
-          ],
-        },
-      },
-      "On the API side the host always says live. Only the prefix changes.",
-      {
-        label: "Live Checkout API",
-        code: ["https://[prefix]-checkout-live.adyenpayments.com/checkout/[version]/[method]"],
-      },
-      "All of this is for production. On TEST, every endpoint and Adyen Web itself use test, in the EU.",
+      "Load Adyen Web from the same region as your API prefix.",
     ],
+    more: {
+      label: "Hosts and rules, region by region",
+      body: [
+        "NEA is mandatory for Japanese schemes when you process in Japan. For another region, ask Adyen Support to add its prefix.",
+        "The region can also matter for your shopper data and your tokens, so ask your Adyen contact before you decide.",
+        {
+          table: {
+            caption: "Adyen Web, region by region",
+            head: ["Environment", "Load Adyen Web from"],
+            rows: [
+              ["Test", "https://checkoutshopper-test.cdn.adyen.com"],
+              ["Europe (EU) live", "https://checkoutshopper-live.cdn.adyen.com"],
+              ["United States (US) live", "https://checkoutshopper-live-us.cdn.adyen.com"],
+              ["Australia (AU) live", "https://checkoutshopper-live-au.cdn.adyen.com"],
+              ["Northeast Asia (NEA) live", "https://checkoutshopper-live-nea.cdn.adyen.com"],
+              ["India (IN) live", "https://checkoutshopper-live-in.cdn.adyen.com"],
+            ],
+          },
+        },
+        {
+          label: "Live Checkout API: only the prefix changes",
+          code: ["https://[prefix]-checkout-live.adyenpayments.com/checkout/[version]/[method]"],
+        },
+        "All of this is for production. On TEST, every endpoint and Adyen Web itself use test, in the EU.",
+      ],
+    },
     links: [
       {
         label: "Live endpoints",
@@ -207,10 +212,9 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: "mcp",
-    title: "By MCP we will rise.",
+    title: ["By MCP you will rise."],
     body: [
-      "Adyen's MCP server lets your LLM client call our APIs in plain language: the Checkout API and the Management API today.",
-      "Start it on TEST with one command.",
+      "Adyen's MCP server lets your LLM client call the Checkout and Management APIs in plain language. Start it on TEST with one command.",
       { label: "Terminal", code: ["npx -y @adyen/mcp --adyenApiKey=YOUR_TEST_API_KEY --env=TEST"] },
     ],
     links: [
@@ -220,6 +224,7 @@ export const TIPS: readonly Tip[] = [
       },
       { label: "adyen-mcp on GitHub", href: "https://github.com/Adyen/adyen-mcp" },
     ],
+    lift: "rises",
   },
 ];
 
@@ -228,8 +233,8 @@ export const OWNER_NOTE = {
   title: "A word on coding agents",
   body: [
     "Coding agents like to close a task fast. When they lack context they guess, and a guessed business rule fails in silence.",
-    "My take: start from one of our official examples and build from there, never from a blank page.",
-    "Follow the OWASP principles as closely as you can, and automate a weekly watch on security threats. Below is what I read.",
+    "My take: start from one of our official examples and build from there.",
+    "Follow OWASP as closely as you can, and automate a weekly security watch.",
   ],
   links: [
     { label: "adyen-examples on GitHub", href: "https://github.com/adyen-examples" },
@@ -240,6 +245,7 @@ export const OWNER_NOTE = {
       href: "https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/",
     },
   ],
+  watch: "What I read every week",
   signature: "@Oualid",
 } as const;
 
@@ -278,6 +284,14 @@ export const TIP_LINK_HOSTS: readonly string[] = [
   "www.securityweek.com",
   "www.zataz.com",
 ];
+
+/** A tip's title as one sentence, for a screen reader and for a copy: lines without their own
+ *  full stop are joined by a comma. */
+export function titleText(lines: readonly string[]): string {
+  return lines
+    .map((line, index) => (index === lines.length - 1 || /[.,!?]$/.test(line) ? line : `${line},`))
+    .join(" ");
+}
 
 /** "03" for the third tip: the number on the tip and on the rail. */
 export function tipNumber(index: number): string {

@@ -5,11 +5,13 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
-- The digital wiki's second tab is "10 Implementation Journey tips" (ADR-027): ten short tips,
-  from Adyen's GitHub to its MCP server, that scroll past a rail counting from 01 to 10. A note
+- The digital wiki's second tab is "10 Implementation Journey tips" (ADR-027): ten short tips, from
+  Adyen's GitHub to its MCP server, that scroll past a rail counting from 01 to 10. A tip is a
+  title, one idea per line, and two short paragraphs at most; longer detail opens on request. A note
   signed @Oualid follows, then a bonus with the `POST /sessions` and `POST /payments` bodies this
-  playground builds and a line on `deliverAt` for travel and reservations. The payment story and
-  the technical notes are gone; `/wiki/payments` and `/wiki/technical` redirect to `/wiki/tips`.
+  playground builds, opened on request, and a line on `deliverAt` for travel and reservations. The
+  payment story and the technical notes are gone; `/wiki/payments` and `/wiki/technical` redirect to
+  `/wiki/tips`.
 
 ## [0.18.0] - 2026-11-28
 

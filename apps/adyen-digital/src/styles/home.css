@@ -433,11 +433,14 @@ main:has(> .home) {
   .home-pass__flight {
     animation: home-pass-fly 1.1s cubic-bezier(0.16, 1, 0.3, 1) 1.05s backwards;
   }
+}
 
-  /* Then the route stays alive (owner, 2026-11-29). In place of the take-off, the plane keeps
-     flying the arc from TEST to LIVE on a small swell, drawing the line it has flown, and LIVE
-     lights up as it lands. One 8 s cycle shared by all, transforms and opacity only; the footer's
-     "Hide ambience" stops it (data-still), and the pass is then the still one with its take-off. */
+/* Then the route stays alive (owner, 2026-11-29). In place of the take-off, the plane keeps flying
+   the arc from TEST to LIVE on a small swell, drawing the line it has flown, and LIVE lights up as
+   it lands. One 8 s cycle shared by all, transforms and opacity only; the footer's "Hide ambience"
+   stops it (data-still), and the pass is then the still one with its take-off. That switch needs
+   script, so without script the loop never starts and the pass keeps its take-off alone. */
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
   .home-pass:not([data-still]) .home-pass__flight {
     animation: home-pass-cruise 8s linear 1.05s infinite backwards;
   }

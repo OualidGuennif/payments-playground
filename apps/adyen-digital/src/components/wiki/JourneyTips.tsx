@@ -299,7 +299,6 @@ export function JourneyTips() {
           const lines = tip.querySelectorAll(".wk-tip__line > span");
           const parts = tip.querySelectorAll(TIP_PARTS);
           const typed = tip.querySelector<HTMLElement>(".wk-type");
-          gsap.set(lines, { yPercent: 110 });
           gsap.set(parts, { opacity: 0, y: 22 });
           const rise = { opacity: 1, y: 0, duration: 0.8, stagger: 0.06 };
           if (typed) {
@@ -315,6 +314,9 @@ export function JourneyTips() {
               .to(parts, rise, ">-0.2");
             continue;
           }
+          // After the typed branch: a typed title has no masked line, and GSAP warns in the
+          // console when it is handed an empty list.
+          gsap.set(lines, { yPercent: 110 });
           gsap
             .timeline({
               defaults: { ease: "expo.out" },

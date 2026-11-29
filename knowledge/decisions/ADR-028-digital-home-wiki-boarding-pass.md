@@ -36,7 +36,8 @@ needs to choose.
 **Decision.**
 
 - A boarding pass sits above "Checkout flows" (`components/home/WikiPass.tsx`): its name, a route
-  drawn as two departure boards, TEST and LIVE, with a paper plane between them, and a stub with the
+  drawn as two departure boards, TEST and LIVE, with a plane between them (a paper plane on a
+  straight line at first, an airliner on an arc since the revision below), and a stub with the
   two ways in: "The Guide" to `/wiki` and the tips' title to `/wiki/tips`. The first version also
   had a title, "The wiki: from TEST to go-live", and a sentence that counted the guide's steps and
   the tips; the owner found that too much text the same day. The name is all the pass says now, and

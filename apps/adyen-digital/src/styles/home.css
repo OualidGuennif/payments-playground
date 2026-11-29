@@ -217,6 +217,13 @@ main:has(> .home) {
   container-type: inline-size;
 }
 
+/* The narrowest phones take smaller tiles, so both words fit and the arc keeps room between them. */
+@media (max-width: 359px) {
+  .home-pass__route {
+    --flap-size: 0.84rem;
+  }
+}
+
 .home-pass__board {
   position: relative;
   display: flex;
@@ -264,19 +271,30 @@ main:has(> .home) {
   display: block;
 }
 
-/* The room between the boards. The arc rises from the boards' middle, 12 px in from each end so
-   the plane never touches a board, to an apex at the top of the content box: its chord is the
-   track less 24 px and it spans twice --phi of a circle. The content box is as tall as the arc
-   (aspect-ratio), the top padding leaves the plane its room and the bottom one is half a board. */
+/* The room between the boards. The arc rises from the boards' middle, half a plane in from each
+   end so the plane never touches a board, to an apex at the top of the content box: its chord is
+   the track less one plane and it spans twice --phi of a circle. The content box is the track's
+   width times tan(--phi / 2) / 2 tall (aspect-ratio), which is the arc's height plus the half plane's
+   share; the bottom padding is half a board less that share, so the arc's ends sit on the boards'
+   middle, and the top padding leaves the plane its room. */
 .home-pass__track {
   --phi: 44deg;
+  --plane: 24px;
 
   position: relative;
   box-sizing: content-box;
-  min-width: 28px;
+  min-width: calc(var(--plane) + 24px);
   flex: 1;
-  padding: 14px 0 calc(0.95 * var(--flap-size));
+  padding: calc(var(--plane) / 2 + 2px) 0
+    calc(0.95 * var(--flap-size) - var(--plane) / 2 * tan(var(--phi) / 2));
   aspect-ratio: 2 / tan(var(--phi) / 2);
+}
+
+/* A narrow row takes a smaller plane, so its arc still shows around it. */
+@container (max-width: 300px) {
+  .home-pass__track {
+    --plane: 18px;
+  }
 }
 
 /* A wider row flattens the arc, so it stays a gentle curve on a laptop and a clear one on a phone. */
@@ -297,9 +315,9 @@ main:has(> .home) {
 .home-pass__sky,
 .home-pass__flight {
   position: absolute;
-  top: 14px;
-  left: calc(50% - (50% - 12px) / sin(var(--phi)));
-  width: calc((100% - 24px) / sin(var(--phi)));
+  top: calc(var(--plane) / 2 + 2px);
+  left: calc(50% - (50% - var(--plane) / 2) / sin(var(--phi)));
+  width: calc((100% - var(--plane)) / sin(var(--phi)));
   aspect-ratio: 1;
 }
 
@@ -343,11 +361,11 @@ main:has(> .home) {
 /* At rest the plane sits on the apex, heading for LIVE. */
 .home-pass__plane {
   position: absolute;
-  top: -12px;
-  left: calc(50% - 12px);
+  top: calc(var(--plane) / -2);
+  left: calc(50% - var(--plane) / 2);
   display: grid;
-  width: 24px;
-  height: 24px;
+  width: var(--plane);
+  height: var(--plane);
   border-radius: 50%;
   background: var(--pass-paper);
   color: var(--color-green-dark);
@@ -355,8 +373,8 @@ main:has(> .home) {
 }
 
 .home-pass__plane svg {
-  width: 18px;
-  height: 18px;
+  width: calc(var(--plane) * 0.75);
+  height: calc(var(--plane) * 0.75);
   fill: currentColor;
 }
 

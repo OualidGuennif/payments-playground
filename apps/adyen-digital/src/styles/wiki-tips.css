@@ -11,6 +11,13 @@
   margin-top: 28px;
 }
 
+/* The palette's green is a shade light for small text on this page's background (4.3 to 1).
+   Mixed with ink it reads at 5.6 to 1 by day, and stays bright by night. */
+.wk-tips,
+.wk-extras {
+  --wk-green-text: color-mix(in srgb, var(--color-green-dark) 82%, var(--color-ink));
+}
+
 .wk-tips[data-active="1"] {
   --wk-tip: 1;
 }
@@ -172,7 +179,7 @@
 }
 
 .wk-tip.is-active .wk-tip__num {
-  color: var(--color-green-dark);
+  color: var(--wk-green-text);
 }
 
 .wk-tip.is-active .wk-tip__num::after {
@@ -232,7 +239,7 @@
 
 .wk-tip__aside {
   margin: -6px 0 16px;
-  color: var(--color-green-dark);
+  color: var(--wk-green-text);
   font-size: 1.05rem;
   font-style: italic;
   font-weight: 650;
@@ -307,7 +314,7 @@
 }
 
 .wk-regions dt {
-  color: var(--color-green-dark);
+  color: var(--wk-green-text);
   font-family: var(--font-mono);
   font-size: 0.86rem;
   font-weight: 800;
@@ -401,7 +408,7 @@
 
 .wk-tip__links a:hover,
 .wk-note__sources a:hover {
-  color: var(--color-green-dark);
+  color: var(--wk-green-text);
   text-decoration-color: currentColor;
 }
 
@@ -421,7 +428,7 @@
 .wk-tip__tag,
 .wk-bonus__tag {
   margin: 0 0 8px;
-  color: var(--color-green-dark);
+  color: var(--wk-green-text);
   font-family: var(--font-mono);
   font-size: 0.78rem;
   font-weight: 800;
@@ -445,12 +452,12 @@
 }
 
 /* Detail the reader opens: the tip stays short, and nothing is lost. */
-.wk-more {
+.wk-detail {
   max-width: 78ch;
   margin-top: 10px;
 }
 
-.wk-more summary,
+.wk-detail summary,
 .wk-payload summary {
   display: flex;
   min-height: 44px;
@@ -462,18 +469,18 @@
   list-style: none;
 }
 
-.wk-more summary {
+.wk-detail summary {
   width: fit-content;
   font-size: 0.95rem;
 }
 
-.wk-more summary::-webkit-details-marker,
+.wk-detail summary::-webkit-details-marker,
 .wk-payload summary::-webkit-details-marker {
   display: none;
 }
 
 /* A plus that turns into a cross when the detail is open. */
-.wk-more summary::before,
+.wk-detail summary::before,
 .wk-payload summary::before {
   color: var(--color-green-dark);
   content: "+";
@@ -484,12 +491,12 @@
   transition: transform 0.2s ease;
 }
 
-.wk-more[open] summary::before,
+.wk-detail[open] summary::before,
 .wk-payload[open] summary::before {
   transform: rotate(45deg);
 }
 
-.wk-more .wk-tip__body {
+.wk-detail .wk-tip__body {
   padding: 8px 0 10px;
 }
 
@@ -638,7 +645,7 @@
 
 .wk-payload summary code {
   margin-left: auto;
-  color: var(--color-green-dark);
+  color: var(--wk-green-text);
   font-family: var(--font-mono);
   font-size: 0.84rem;
   font-weight: 700;

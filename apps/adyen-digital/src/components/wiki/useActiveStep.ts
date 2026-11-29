@@ -32,11 +32,3 @@ export function useActiveStep(scope: RefObject<HTMLElement | null>): number {
   );
   return active;
 }
-
-/** Brings a step to the reading line, smoothly unless the reader asked for reduced motion. */
-export function scrollToStep(scope: HTMLElement | null, index: number) {
-  const step = scope?.querySelectorAll<HTMLElement>("[data-step]")[index];
-  if (!step) return;
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  step.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
-}

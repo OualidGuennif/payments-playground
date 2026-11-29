@@ -11,7 +11,7 @@ import { readingLine, useActiveStep } from "./useActiveStep.ts";
 
 /** What rises after a tip's title, in reading order. */
 const TIP_PARTS =
-  ".wk-tip__num, .wk-tip__aside, .wk-tip__body > *, .wk-tip__card > .wk-tip__links li, .wk-more, .wk-tip__also";
+  ".wk-tip__num, .wk-tip__aside, .wk-tip__body > *, .wk-tip__card > .wk-tip__links li, .wk-detail, .wk-tip__also";
 
 /** "+200 payment methods": a line that opens with a plus and a number counts up to it. */
 const COUNTED = /^\+(\d+)(.*)$/;
@@ -142,7 +142,7 @@ function TipItem(props: { tip: Tip; index: number; active: boolean }) {
           <Blocks blocks={tip.body} />
         </div>
         {tip.more ? (
-          <details className="wk-more">
+          <details className="wk-detail">
             <summary>{tip.more.label}</summary>
             <div className="wk-tip__body">
               <Blocks blocks={tip.more.body} />

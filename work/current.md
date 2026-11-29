@@ -5,15 +5,16 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
-## Digital: wiki tips, home pass, seasons (ADR-027) — ACTIVE
+## Digital: wiki tips, home pass, seasons (ADR-027) — WAITING-OWNER
 
 - Owner decision: 2026-11-29, in chat: "Oui, go" to the three-lot plan; then the header (sections,
   theme button, settings) and "go PR et go main", unasked; no Yoda GIF, no Underground roundel.
-- State: the three lots, a third pass (ADR-027) and the centred header with its light, dark and
-  auto button are on develop.
-- Next: review, push develop, release v0.19.0 to main through ship (who: agent).
+- State: released as v0.19.0 (PR #34, main `4e433d0`) and deployed on 2026-11-29; production was
+  read back, with no payment made there.
+- Next: the owner looks at `/`, `/wiki` and `/wiki/tips` in production, on a phone too, and says
+  what to retouch (who: owner).
 - Blocker: none.
-- Evidence: ADR-027; knowledge/components/adyen-digital.md (`/wiki/tips` row).
+- Evidence: knowledge/current/digital-status.md (v0.19.0 deploy row); ADR-027; GitHub release v0.19.0.
 
 ## Digital: the 3DS challenge is unreadable on the dark theme — WAITING-OWNER
 

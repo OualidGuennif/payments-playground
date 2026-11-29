@@ -3,12 +3,13 @@
 // The wiki's boarding pass on the front page (ADR-028), a cousin of the guide's receipt: it comes
 // out of a slot and its board turns to TEST and LIVE. The entrance is CSS (home.css), so it runs
 // from the first paint and without script. The script here turns the board's tiles and tilts the
-// paper under a mouse; without it, or with reduced motion, the pass is simply there.
-import { useSeason } from "@suite/ui/SeasonalAmbience.tsx";
+// paper under a mouse; without it, or with reduced motion, the pass is simply there. The route
+// keeps moving softly (owner, 2026-11-29) until the footer's switch hides the ambience.
+import { useAmbienceHidden, useSeason } from "@suite/ui/SeasonalAmbience.tsx";
 import type { SeasonId } from "@suite/ui/seasons.ts";
 import { useRef } from "react";
 import { gsap, MOTION_OK, useGSAP } from "../wiki/gsap.ts";
-import { TIPS_TITLE } from "../wiki/tips.ts";
+import { ean13, PASS_NUMBER } from "./barcode.ts";
 import { flapRun } from "./flaps.ts";
 
 /** The pass is named after the season the ambience shows (ADR-029), a month ahead like it. */
@@ -27,6 +28,44 @@ const TURNS = 4;
 const HALF_TURN = 0.08;
 /** The paper is out of its slot by then (home.css), so the board turns in full view. */
 const BOARD_STARTS = 1;
+
+/** The barcode's box, in modules: room for the first digit, the 95 bars, a quiet zone. */
+const CODE = ean13(PASS_NUMBER);
+const QUIET = 9;
+const BAR = 26;
+const GUARD = 31;
+const DIGITS_AT = 39;
+/** Where each printed digit sits: the first before the bars, then six under each half. */
+const digitX = (index: number) =>
+  index === 0 ? QUIET / 2 : QUIET + (index < 7 ? 3 : 8) + 7 * (index - 1) + 3.5;
+
+function Barcode() {
+  return (
+    <svg
+      className="home-pass__code"
+      viewBox={`0 0 ${QUIET + 95 + 7} 40`}
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {CODE.bars.map((bar) => (
+        <rect
+          key={bar.x}
+          x={QUIET + bar.x}
+          y={0}
+          width={bar.width}
+          height={bar.guard ? GUARD : BAR}
+        />
+      ))}
+      {[...CODE.digits].map((digit, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a digit's place is its identity here.
+        <text key={index} x={digitX(index)} y={DIGITS_AT} textAnchor="middle">
+          {digit}
+        </text>
+      ))}
+    </svg>
+  );
+}
 
 function Board(props: { word: string }) {
   let seen = 0;
@@ -47,6 +86,7 @@ function Board(props: { word: string }) {
 export function WikiPass() {
   const scope = useRef<HTMLElement>(null);
   const season = useSeason();
+  const still = useAmbienceHidden();
 
   useGSAP(
     () => {
@@ -117,7 +157,12 @@ export function WikiPass() {
   );
 
   return (
-    <section className="home-pass" aria-labelledby="home-pass-title" ref={scope}>
+    <section
+      className="home-pass"
+      aria-labelledby="home-pass-title"
+      data-still={still ? "" : undefined}
+      ref={scope}
+    >
       <div className="home-pass__tilt">
         <div className="home-pass__feed">
           <div className="home-pass__paper">
@@ -142,13 +187,15 @@ export function WikiPass() {
               </div>
             </div>
             <div className="home-pass__stub">
+              {/* The owner's words for the two ways in (2026-11-29): the guide is where a reader
+                  checks in, the tips are the boarding. */}
               <a className="button button--primary" href="/wiki">
-                The Guide
+                Check-in here
               </a>
               <a className="button button--secondary" href="/wiki/tips">
-                {TIPS_TITLE}
+                Onboarding
               </a>
-              <span className="home-pass__barcode" aria-hidden="true" />
+              <Barcode />
             </div>
           </div>
         </div>

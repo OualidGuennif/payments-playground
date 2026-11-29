@@ -8,7 +8,7 @@
 // A tip says little (owner, 2026-11-29): a title, and under it only what the title cannot say.
 import { useEffect, useRef, useState } from "react";
 import { GapSign } from "./GapSign.tsx";
-import { gsap, MOTION_OK, useGSAP } from "./gsap.ts";
+import { gsap, MOTION_OK, ScrollTrigger, useGSAP } from "./gsap.ts";
 import { Sage } from "./Sage.tsx";
 import { TIPS, type Tip, type TipBlock, type TipLink, tipNumber, titleText } from "./tips.ts";
 import { readingLine, useActiveStep } from "./useActiveStep.ts";
@@ -292,6 +292,19 @@ export function JourneyTips() {
       };
       mm.add(`${MOTION_OK} and (min-width: 900px)`, fillAlong("scaleY"));
       mm.add(`${MOTION_OK} and (max-width: 899px)`, fillAlong("scaleX"));
+      // A phone's bar is clear until it pins, then glass: whatever the motion setting, since it is
+      // what keeps the numeral readable over the tips. The bar is the list's first row, so it pins
+      // when the list's top reaches the window's.
+      mm.add("(max-width: 899px)", () => {
+        const rail = root.querySelector(".wk-rail");
+        if (!rail) return;
+        ScrollTrigger.create({
+          trigger: root,
+          start: "top top",
+          end: "bottom top",
+          toggleClass: { targets: rail, className: "is-stuck" },
+        });
+      });
       mm.add(MOTION_OK, () => {
         const undone: (() => void)[] = [];
         for (const tip of gsap.utils.toArray<HTMLElement>(".wk-tip", root)) {

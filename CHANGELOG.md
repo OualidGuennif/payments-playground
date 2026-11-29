@@ -5,6 +5,12 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- The digital front page's boarding pass reads "Check-in here" and "Onboarding", prints a real
+  EAN-13 barcode with its number under it, and its TEST to LIVE route keeps moving softly until
+  "Hide ambience" (reduced motion never shows it). On a phone the Implementation page loses its
+  holes: each tip is as tall as its words, links stand one per line, the drawings sit above their
+  titles, and the bar under the header stays clear until it pins, then turns to glass.
+
 ## [0.19.0] - 2026-11-29
 
 - The digital and styling playgrounds show the season behind their pages, a month ahead of the

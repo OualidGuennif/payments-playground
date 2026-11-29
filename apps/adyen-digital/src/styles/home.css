@@ -250,9 +250,9 @@ main:has(> .home) {
   height: 24px;
   flex: 1;
   align-items: center;
+  /* One dash per 12 px tile, so the dashes can flow towards LIVE by whole tiles. */
   background:
-    repeating-linear-gradient(90deg, var(--pass-tear) 0 6px, transparent 6px 12px) center / 100% 2px
-    no-repeat;
+    linear-gradient(90deg, var(--pass-tear) 0 6px, transparent 6px) 0 50% / 12px 2px repeat-x;
 }
 
 .home-pass__flight {
@@ -288,19 +288,20 @@ main:has(> .home) {
   text-align: center;
 }
 
-.home-pass__barcode {
-  height: 16px;
-  margin-top: 2px;
-  background: repeating-linear-gradient(
-    90deg,
-    currentColor 0 2px,
-    transparent 2px 5px,
-    currentColor 5px 6px,
-    transparent 6px 8px,
-    currentColor 8px 11px,
-    transparent 11px 13px
-  );
-  opacity: 0.45;
+/* An EAN-13 drawn from its digits (barcode.ts), the number printed under its bars. */
+.home-pass__code {
+  display: block;
+  width: min(100%, 210px);
+  height: auto;
+  margin-top: 4px;
+  justify-self: center;
+  fill: currentColor;
+  opacity: 0.82;
+}
+
+.home-pass__code text {
+  font-family: var(--font-mono);
+  font-size: 8px;
 }
 
 /* The entrance runs once and ends: the paper feeds out of its slot, then the plane takes off.
@@ -312,6 +313,28 @@ main:has(> .home) {
 
   .home-pass__flight {
     animation: home-pass-fly 1.1s cubic-bezier(0.16, 1, 0.3, 1) 1.05s backwards;
+  }
+
+  /* Then the route stays alive (owner, 2026-11-29): the dashes flow towards LIVE and the plane
+     rides a little swell. The footer's "Hide ambience" stops both (data-still). */
+  .home-pass:not([data-still]) .home-pass__track {
+    animation: home-pass-route 0.9s linear infinite;
+  }
+
+  .home-pass:not([data-still]) .home-pass__plane {
+    animation: home-pass-swell 3.6s ease-in-out 2.2s infinite;
+  }
+}
+
+@keyframes home-pass-route {
+  to {
+    background-position-x: 12px;
+  }
+}
+
+@keyframes home-pass-swell {
+  50% {
+    transform: translate(3px, -2px);
   }
 }
 

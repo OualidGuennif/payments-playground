@@ -15,9 +15,8 @@ export function checkDigit(twelve: string): number {
   return (10 - (sum % 10)) % 10;
 }
 
-/** The thirteen digits as an EAN-13 prints them: the first apart, then two groups of six. */
-export function printedGroups(twelve: string): [string, string, string] {
+/** The thirteen digits printed under the strip: the twelve, then their check digit. */
+export function printedDigits(twelve: string): string {
   if (!/^\d{12}$/.test(twelve)) throw new Error("An EAN-13 is printed from twelve digits");
-  const digits = `${twelve}${checkDigit(twelve)}`;
-  return [digits.slice(0, 1), digits.slice(1, 7), digits.slice(7)];
+  return `${twelve}${checkDigit(twelve)}`;
 }

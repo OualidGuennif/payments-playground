@@ -57,7 +57,7 @@ needs to choose.
 - On a phone the stub goes under the pass and the route under its name.
 - Revised the same evening (owner, 2026-11-29): the two ways in read "Check-in here" (`/wiki`) and
   "Onboarding" (`/wiki/tips`); the barcode keeps its drawn strip and gains its number, printed
-  small under it as an EAN-13 prints it (2 026112 900647, in GS1's 200 to 299 range for a store's
+  small under it across its whole width (2026112900647, in GS1's 200 to 299 range for a store's
   own use, so it names no product); the name sits in the pass's top left corner at every width,
   the route under it. In place of the take-off the plane keeps crossing from TEST to LIVE, every
   8 s, on a small swell, drawing the line it has flown, and LIVE's board lights up as it lands.

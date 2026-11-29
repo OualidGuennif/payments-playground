@@ -342,15 +342,14 @@ main:has(> .home) {
   opacity: 0.45;
 }
 
-/* As an EAN-13 prints it: the first digit at the left edge, each group of six under its half. */
+/* The digits share out the strip's whole width (owner, 2026-11-29): the first on its left edge,
+   the last on its right, the others evenly between. */
 .home-pass__number {
-  display: grid;
-  grid-template-columns: auto 1fr 1fr;
-  justify-items: center;
+  display: flex;
+  justify-content: space-between;
   color: var(--color-ink-muted);
   font-family: var(--font-mono);
   font-size: 0.62rem;
-  letter-spacing: 0.24em;
   line-height: 1;
 }
 

@@ -461,6 +461,14 @@
     :is(#main-content, body > footer) {
     visibility: hidden;
   }
+  /* The page behind an open sheet stays still: on iOS Safari a drag on the sheet's header, on the
+     scrim or past the end of the conversation scrolled the page and folded Safari's bars, which
+     moved the sheet with them (owner's iPhone; iPhone simulator, Safari, 2026-11-30). The list
+     scrolls on its own (`overscroll-contain`); ChatOverlayModal holds the page the same way. */
+  html:has(#ask-panel:is([data-sheet="open"], [data-sheet="wide"])) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
   #ask-panel[data-sheet="open"] {
     --sheet-height: min(88dvh, var(--vv-height, 100dvh));
   }

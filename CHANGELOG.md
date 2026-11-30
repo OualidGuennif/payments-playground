@@ -20,6 +20,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   in view, the page no longer shows under it, and the conversation stays at its latest message.
   On a phone the chat reads like a messaging app: its latest message sits just above the message
   field, opening the chat shows it, and a carousel that comes with an answer shows in full.
+  Scrolling the open chat no longer scrolls the page behind it, and the page stays where it was
+  after the keyboard closes, with Safari's address bar at the top or at the bottom.
   Back on Delivery after a bag change, the sheet shows the new total. Sale prices on product cards
   no longer push a phone's page sideways.
 

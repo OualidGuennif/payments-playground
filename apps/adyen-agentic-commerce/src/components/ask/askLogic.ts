@@ -613,6 +613,11 @@ export const afterPage = (state: PanelState, docks: boolean): PanelState =>
 export const afterNavigation = (state: PanelState, docks: boolean, path: string): PanelState =>
   state === "open" && !docks && /^\/(products|checkout)\//.test(path) ? "minimised" : state;
 
+// The panel's `data-sheet` (globals.css). A minimised panel is a bar even when it was made bigger
+// before: an open or wide sheet holds the page still on a phone, a bar never does.
+export const sheetOf = (state: PanelState, wide: boolean): "open" | "wide" | "minimised" =>
+  state === "minimised" ? "minimised" : wide ? "wide" : "open";
+
 // Cmd+K or Ctrl+K: a closed or minimised panel opens on the composer; an open one takes the
 // composer's focus first, and minimises when the composer already had it.
 export function shortcutNext(

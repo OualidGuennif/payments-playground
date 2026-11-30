@@ -26,6 +26,7 @@ import {
   launcherNext,
   afterPage,
   afterNavigation,
+  sheetOf,
   pageHelp,
   shortcutNext,
   type SessionView,
@@ -255,6 +256,13 @@ describe("the panel's states", () => {
     expect(afterNavigation("open", false, "/shop")).toBe("open");
     expect(afterNavigation("open", true, "/products/velune-trench")).toBe("open");
     expect(afterNavigation("closed", false, "/checkout/chk_1")).toBe("closed");
+  });
+
+  test("a minimised panel is a bar, even made bigger before, so the page stays free", () => {
+    expect(sheetOf("open", false)).toBe("open");
+    expect(sheetOf("open", true)).toBe("wide");
+    expect(sheetOf("minimised", true)).toBe("minimised");
+    expect(sheetOf("minimised", false)).toBe("minimised");
   });
 
   test("Cmd or Ctrl+K opens on the composer, then minimises from it", () => {

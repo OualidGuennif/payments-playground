@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T12:30:00Z
+  at: 2026-11-30T09:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -77,7 +77,7 @@ sources:
     title: "OpenAI: product feed schema (read 2026-11-27)"
 verified:
   - at: 2026-11-30
-    check: "Local (:8003, TEST): chat Pay at 375 and 800 px, TEST Visa paid EUR 89.00 and 98.95. iOS Simulator (iPhone 18 Pro Max, Safari): sheet above the keyboard, page strip hidden, latest message on the composer; the real LLM answered with the carousel. Change re-read EUR 178.95."
+    check: "Local TEST: chat Pay paid EUR 89.00 and 98.95 (TEST Visa). iOS Simulator, Safari bar at the top and at the bottom: sheet above the keyboard, page hidden, latest message on the composer, carousels in full, drags leave the page still, page back after a send or a close; real LLM."
   - at: 2026-11-27
     check: "v0.11.0 local (TEST), check green on b866dbc: guest Pay modal opened Drop-in; a new account paid EUR 89.50 with 5 % off and the tote (TEST Visa, Authorised), order and account show both; Shopper widget Pay opened the modal; 1440, 1024 docked, 390 px, light and dark."
   - at: 2026-11-27
@@ -291,7 +291,14 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   (owner's iPhone screenshots, 2026-11-30: it sat under the keyboard). While the keyboard is up
   the page behind an open sheet is hidden (`html[data-ask-keyboard]`, set by `AskPanel`): iOS
   Safari paints the page in the strip under its address pill and keyboard bar, where it clips
-  fixed boxes, so products showed under the composer. As in a messaging app, a
+  fixed boxes, so products showed under the composer. An open or wide sheet on a phone holds the
+  page still (`html:has(#ask-panel…)` in `globals.css`: no overflow, no overscroll): a drag on its
+  header, on the scrim or past the conversation's end scrolled the page behind it and folded
+  Safari's bars (owner, 2026-11-30). iOS still scrolls the page to bring the focused composer into
+  view, so after a keyboard that came up over the sheet, `AskPanel` puts the page back where it
+  stood when the sheet opened (or where a link opened under it landed), once the keyboard is down
+  or the sheet closes or minimises; a docked rail or a minimised bar leaves the page free. Tested
+  with Safari's address bar at the bottom (Compact) and at the top. As in a messaging app, a
   short conversation sits on the composer with its latest message at the bottom, and opening the
   sheet shows the latest message (owner, 2026-11-30). It has Cmd/Ctrl+K, a
   header line and three questions per kind of page (before the first message), the bag's count,

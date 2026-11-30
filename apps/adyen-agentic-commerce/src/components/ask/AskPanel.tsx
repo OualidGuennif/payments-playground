@@ -52,6 +52,7 @@ import {
   deliveryCheckout,
   type SessionView,
   shortcutNext,
+  sheetOf,
   shownMessages,
   siteBagOf,
   stageLabel,
@@ -180,24 +181,60 @@ export function AskPanel() {
     box.scrollTop = box.scrollHeight;
   }, []);
   const listed = shown && !hiddenOn(pathname);
+  // Where the page stood when the sheet opened, or where Next put the page a link opened under it.
+  // It cannot scroll under an open sheet on a phone (globals.css), but iOS scrolls it anyway to
+  // bring the focused composer into view and leaves it there once the keyboard is down, so the page
+  // jumped behind the chat (iPhone simulator, Safari, address bar at the top, 2026-11-30). Only a
+  // keyboard that came up over a phone sheet puts it back: when it goes down, or when the sheet
+  // closes or minimises first. A docked rail or a minimised bar leaves the page free to scroll, so
+  // the shopper's own scroll is never undone.
+  const pageTop = useRef(0);
+  const rewind = useRef(false);
+  const putBack = useCallback(() => {
+    if (rewind.current && window.scrollY !== pageTop.current) window.scrollTo(0, pageTop.current);
+    rewind.current = false;
+  }, []);
+  const keyboardDown = useCallback(() => {
+    const root = document.documentElement;
+    if (root.dataset.askKeyboard === undefined) return;
+    delete root.dataset.askKeyboard;
+    putBack();
+  }, [putBack]);
   // The iOS keyboard is up when the visual viewport falls well short of the layout one: the page
   // then hides behind an open sheet (globals.css), since Safari paints it under its own bars.
   const followViewport = useCallback(() => {
     keepEnd();
     const viewport = window.visualViewport;
     const root = document.documentElement;
-    if (viewport && window.innerHeight - viewport.height > 120) root.dataset.askKeyboard = "";
-    else delete root.dataset.askKeyboard;
-  }, [keepEnd]);
+    if (viewport && window.innerHeight - viewport.height > 120) {
+      if (root.dataset.askKeyboard === undefined) {
+        const sheet = panel.current?.dataset.sheet;
+        rewind.current =
+          (sheet === "open" || sheet === "wide") && !window.matchMedia(DOCKS).matches;
+      }
+      root.dataset.askKeyboard = "";
+    } else keyboardDown();
+  }, [keepEnd, keyboardDown]);
   useVisualViewport(panel, listed, followViewport);
+  // A new page starts where Next put it, never at the last page's offset; this runs before the
+  // effect below, so a page that hides the panel is not moved either.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each new path takes the page's place again
   useEffect(() => {
-    if (!listed) delete document.documentElement.dataset.askKeyboard;
-  }, [listed]);
+    pageTop.current = window.scrollY;
+    rewind.current = false;
+  }, [pathname]);
+  useEffect(() => {
+    if (!listed) keyboardDown();
+  }, [listed, keyboardDown]);
+  useEffect(() => {
+    if (!open) putBack();
+  }, [open, putBack]);
   // Opening shows the latest message; content that then grows under a reader at the end (a
   // widget's frame taking its height) keeps them there, as a messaging app does.
   useEffect(() => {
     const content = list.current?.firstElementChild;
     if (!open || !listed || !content) return;
+    pageTop.current = window.scrollY;
     atEnd.current = true;
     const watch = new ResizeObserver(() => keepEnd());
     watch.observe(content);
@@ -357,6 +394,11 @@ export function AskPanel() {
     setAskState("minimised");
     setWide(false);
   };
+  // "Make it bigger" lasts while the panel is open: the header's button, Cmd/Ctrl+K and a product
+  // or checkout page below 1024 px minimise it without minimise(), and it reopens at its usual size.
+  useEffect(() => {
+    if (!open) setWide(false);
+  }, [open]);
 
   // A page the agent named opens in place once its answer shows, if the browser's own check of
   // the store's pages agrees (spec invariant 21); below 1024 px the panel then steps aside.
@@ -626,7 +668,10 @@ export function AskPanel() {
       ? `Until ${new Date(view.endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
       : until;
   const velune = veluneOf(view);
-  const inner = wide ? "mx-auto w-full max-w-3xl" : "";
+  // A bar is never big, however it was minimised (sheetOf, tested), so its size, its frame and the
+  // page lock in globals.css all follow one name.
+  const sheet = sheetOf(state, wide);
+  const inner = sheet === "wide" ? "mx-auto w-full max-w-3xl" : "";
   const help = pageHelp(pathname);
   const chips = !unavailable && !locked && !ended && !calling && (
     <ul className="flex flex-wrap gap-2" aria-label="Suggested questions">
@@ -659,12 +704,12 @@ export function AskPanel() {
       <aside
         id="ask-panel"
         ref={panel}
-        data-sheet={wide ? "wide" : minimised ? "minimised" : "open"}
+        data-sheet={sheet}
         tabIndex={-1}
         aria-labelledby="ask-title"
         onKeyDown={(event) => event.key === "Escape" && open && minimise()}
         className={`velune-glass fixed ${minimised ? "z-30" : "z-50"} flex flex-col shadow-2xl outline-none ${
-          wide
+          sheet === "wide"
             ? "inset-x-0 bottom-0 h-[96dvh] rounded-t-3xl border-t border-line lg:inset-0 lg:h-auto lg:rounded-none lg:border-0"
             : minimised
               ? "inset-x-3 bottom-3 max-h-[60dvh] rounded-3xl border border-line lg:inset-x-auto lg:right-4 lg:bottom-4 lg:w-[380px]"

@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-11-30
+
 - The agentic store's Personal Shopper pays in one checkout sheet above the chat: Delivery (method,
   address or pickup point, the total with its fee), then Payment (the Test cards fold, as on the
   checkout page, then Drop-in), then Confirmed ("Payment confirmed", amount, order, delivery,

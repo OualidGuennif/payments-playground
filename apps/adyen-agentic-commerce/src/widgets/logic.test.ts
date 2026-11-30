@@ -435,10 +435,11 @@ describe("the checkout card in the store's own panel (ADR-021)", () => {
     expect(payStep(bag(), { ...signedIn, connected: false, grantRemaining: undefined })).toBe(
       "connect",
     );
-    // E: signed in with no card.
-    expect(payStep(bag(), { ...signedIn, cardCount: 0 })).toBe("save-card");
-    // F: a guest with an email.
-    expect(payStep(bag(), guest)).toBe("create-account");
+    // E: signed in with no card pays in Drop-in, which offers to keep the card.
+    expect(payStep(bag(), { ...signedIn, cardCount: 0 })).toBe("dropin");
+    // F: a guest with an email pays in Drop-in, never sent back to the email form (owner,
+    // 2026-11-30: that form refused the email the checkout already had).
+    expect(payStep(bag(), guest)).toBe("dropin");
     // Saved cards the checkout has not listed yet are read again, never called missing.
     expect(payStep(bag(), signedIn)).toBe("refresh");
     expect(payStep(bag({ status: "incomplete" }), signedIn)).toBe("fix");
@@ -457,10 +458,9 @@ describe("the checkout card in the store's own panel (ADR-021)", () => {
     expect(chatLink(store, "raise", "chk_1")).toBe(
       "https://shop.test/checkout/chk_1#velune-budget?mode=raise&checkoutId=chk_1",
     );
-    expect(chatLink(store, "save-card", "chk_1")).toBe(
-      "https://shop.test/checkout/chk_1#velune-save-card?checkoutId=chk_1",
+    expect(chatLink(store, "dropin", "chk_1")).toBe(
+      "https://shop.test/checkout/chk_1#velune-pay?checkoutId=chk_1",
     );
-    expect(chatLink(store, "create-account", "chk_1")).toContain("#velune-create-account?");
     expect(chatLink(store, "email", "chk_1")).toContain("#velune-pay-email?checkoutId=chk_1");
     for (const step of ["pay", "refresh", "fix"] as const)
       expect(chatLink(store, step, "chk_1")).toBeUndefined();

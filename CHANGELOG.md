@@ -5,6 +5,14 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- The agentic store's Personal Shopper lets a guest pay: once the checkout has an email, Pay opens
+  Drop-in above the chat, where it used to reopen the email form and then refuse the email it
+  already had; an account with no saved card pays there too. The email form goes straight on to
+  Drop-in, the "Ask" buttons send their question at once, a tap that changes the card's height
+  scrolls the chat to its end and a shorter view eases down, "Added to bag" shows on the button
+  tapped, the chat is 520 px wide from 1280 px, the modals sit on frosted dark glass and no longer
+  carry the TEST line.
+
 ## [0.20.0] - 2026-11-29
 
 - On a phone the digital footer is one sober block on the text's edge: a hairline, the links with

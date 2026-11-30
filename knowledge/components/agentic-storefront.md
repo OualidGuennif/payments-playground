@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-29T01:03:00Z
+  at: 2026-11-30T00:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -135,13 +135,13 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   account. Header items never wrap onto a second line. Page width (UI policy): every page and the
   footer sit on one centred column of at most 1140 px (`.page-frame`, side margins
   `clamp(16px, 4vw, 48px)`); the header's row takes the wide column, 1240 px with its 12 and 24 px
-  edges, because beside the departments its items need about 1220 px. The Adyen TEST notice stays on the
-  Pay email modal, `/legal` and the footer. The footer (`SiteFooter`, owner 2026-11-27) shows the
+  edges, because beside the departments its items need about 1220 px. The Adyen TEST notice stays on
+  `/legal` and the footer, not on the modals (owner, 2026-11-30). The footer (`SiteFooter`, owner 2026-11-27) shows the
   brand with one line, the departments, the Developers links, then one quiet row: "A fictional
   store on Adyen TEST, a sandbox for demos and play." and the terms; no protocol versions.
 - **Home:** a hero (GSAP), five department tiles, New and trending (badged pieces, New first), a
-  Personal Shopper section whose prompts open the panel with the question in its composer (never
-  sent by itself), and a dark band that opens straight on the three ways to shop (yourself, your
+  Personal Shopper section whose prompts open the panel and send the question at once (owner,
+  2026-11-30), and a dark band that opens straight on the three ways to shop (yourself, your
   agent at the MCP address, the feed links), with no visible title (owner, 2026-11-27).
 - **Shop:** every filter applies in the browser as the shopper taps or types (department, New in,
   for women or men, price band, on sale, colour, size; sort featured, new, price, rating) and the
@@ -213,8 +213,9 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   with a fine pointer. Escape and the backdrop close it, focus stays inside, 16 px fields on touch
   screens. Over the Personal Shopper its buttons say the shopper stays in the chat ("Sign in &
   return to chat", "Create account & apply 5% off").
-  Its backdrop, the filters sheet's and the Personal Shopper sheet's darken the page in both themes
-  (`--color-scrim`: the ink in light, black in dark, where the ink turns light).
+  Its backdrop is frosted dark glass (`.velune-scrim`: blur over the scrim at 55 %, 70 % without
+  blur; owner, 2026-11-30); the filters sheet's and the Personal Shopper sheet's darken the page
+  in both themes (`--color-scrim`: the ink in light, black in dark, where the ink turns light).
 - **Email check** `POST /api/session/check-email` `{ email }`: another site (the proxy, then
   `Origin` and `Sec-Fetch-Site` read again) or no `X-Velune-Check: 1` gets 403 `forbidden`; 15
   calls per client address per 15 minutes, counted before the body is read (429 `rate_limited`
@@ -255,7 +256,7 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   save, budget, chat-pay confirmation) `z-[60]`. Opening the Personal
   Shopper closes the header's menus (`velune:close-menus`); opening the Menu or the account menu on
   a phone minimises an open Personal Shopper.
-- **Personal Shopper:** the Ask panel under its new name: a 440 px rail from 1024 px, a sheet of
+- **Personal Shopper:** the Ask panel under its new name: a rail from 1024 px (440 px, 520 px from 1280 px), a sheet of
   88 or 96 % of the dynamic viewport below with only the composer in its footer, Cmd/Ctrl+K, a
   header line and three questions per kind of page (before the first message), the bag's count,
   and the widget with its delivery block as one card; Pay opens its overlays above it and never

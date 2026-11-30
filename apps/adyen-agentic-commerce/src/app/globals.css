@@ -164,6 +164,26 @@
       backdrop-filter: none;
     }
   }
+  /* Behind a modal the page goes to frosted dark glass (owner, 2026-11-30): blurred and dimmed,
+     so the card reads as the only thing to answer. Plain dimming without blur support or when the
+     shopper asks for less transparency. */
+  .velune-scrim {
+    background: color-mix(in oklab, var(--color-scrim) 55%, transparent);
+    -webkit-backdrop-filter: blur(10px) saturate(0.9);
+    backdrop-filter: blur(10px) saturate(0.9);
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .velune-scrim {
+      background: color-mix(in oklab, var(--color-scrim) 70%, transparent);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .velune-scrim {
+      background: color-mix(in oklab, var(--color-scrim) 70%, transparent);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
   /* A bar towards a threshold (free delivery): the bar in the accent, the rest in the line colour. */
   .gauge {
     @apply block h-1.5 w-full appearance-none overflow-hidden rounded-full border-0 bg-line;
@@ -302,15 +322,21 @@
 }
 
 /* The Personal Shopper docks on the right of a wide screen: the page makes room rather than hide
-   under it. */
+   under it. From 1280 px the rail is 520 px wide, so a conversation and its cards breathe (owner,
+   2026-11-30); the panel's own width follows the same steps (AskPanel.tsx). */
 @media (min-width: 1024px) {
   html[data-ask="docked"] body {
     padding-right: 440px;
   }
 }
-/* Docked beside a page under 1280 px wide (a screen under 1720 px), the header hands the
+@media (min-width: 1280px) {
+  html[data-ask="docked"] body {
+    padding-right: 520px;
+  }
+}
+/* Docked beside a page under 1280 px wide (a screen under 1800 px), the header hands the
    departments and the Developers links to its Menu. */
-@media (min-width: 1024px) and (max-width: 1719px) {
+@media (min-width: 1024px) and (max-width: 1799px) {
   html[data-ask="docked"] .header-departments,
   html[data-ask="docked"] .header-developers {
     display: none;

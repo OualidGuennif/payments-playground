@@ -249,9 +249,9 @@ export function joinSiteBag(site: BagLine[], lineItems: unknown): Json[] | undef
 // The checkout card's actions in the store's own panel (ADR-020, ADR-021): each `#velune-…` link
 // opens an overlay above the chat, never another page. Any other path is a page.
 export type ChatAction =
-  | { kind: "pay-email" | "save-card" | "create-account"; checkoutId: string }
+  | { kind: "pay-email" | "save-card" | "pay"; checkoutId: string }
   | { kind: "budget"; mode: "connect" | "raise"; checkoutId: string };
-const CHAT_ACTION = /#velune-(pay-email|save-card|create-account)\?checkoutId=(chk_[\w-]{1,80})$/;
+const CHAT_ACTION = /#velune-(pay-email|save-card|pay)\?checkoutId=(chk_[\w-]{1,80})$/;
 const BUDGET_ACTION = /#velune-budget\?mode=(connect|raise)&checkoutId=(chk_[\w-]{1,80})$/;
 export function chatAction(path: string): ChatAction | undefined {
   const budget = BUDGET_ACTION.exec(path);
@@ -260,7 +260,7 @@ export function chatAction(path: string): ChatAction | undefined {
   const action = CHAT_ACTION.exec(path);
   if (!action) return undefined;
   return {
-    kind: action[1] as "pay-email" | "save-card" | "create-account",
+    kind: action[1] as "pay-email" | "save-card" | "pay",
     checkoutId: action[2] ?? "",
   };
 }

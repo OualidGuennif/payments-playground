@@ -476,16 +476,10 @@ export function veluneContext(raw: unknown): Velune | undefined {
 
 // The one action the checkout card leads with, in the owner's order: a guest with no email pays
 // (the panel asks for it); connected with a card and the budget, pay in the chat; over the budget,
-// raise it; not connected, allow it; no card, save one; a guest with an email, a new account.
-export type PayStep =
-  | "email"
-  | "pay"
-  | "raise"
-  | "connect"
-  | "save-card"
-  | "create-account"
-  | "refresh"
-  | "fix";
+// raise it; not connected with a card, allow it. A guest with an email, or an account with no saved
+// card, pays in Drop-in above the chat (owner, 2026-11-30: a guest who chose "Pay as guest" was
+// sent back to the email form, which then refused the email it already had).
+export type PayStep = "email" | "pay" | "raise" | "connect" | "dropin" | "refresh" | "fix";
 export function payStep(bag: BagView, v: Velune): PayStep {
   if (bag.codes.includes("missing_buyer_email")) return "email";
   const ready = bag.status === "ready_for_complete";
@@ -495,8 +489,8 @@ export function payStep(bag: BagView, v: Velune): PayStep {
     bag.codes.includes("spend_limit_exceeded") ||
     (ready && v.connected && v.grantRemaining !== undefined && bag.total > v.grantRemaining);
   if (!ready && !over) return "fix";
-  if (!v.signedIn) return "create-account";
-  if (v.cardCount === 0 && bag.instruments.length === 0) return "save-card";
+  if (!v.signedIn) return "dropin";
+  if (v.cardCount === 0 && bag.instruments.length === 0) return "dropin";
   if (!v.connected) return "connect";
   if (over) return "raise";
   // Connected with saved cards the checkout has not listed yet: it was read before the connection.
@@ -510,10 +504,8 @@ export function chatLink(store: string, step: PayStep, checkoutId: string): stri
   switch (step) {
     case "email":
       return `${base}#velune-pay-email?checkoutId=${id}`;
-    case "save-card":
-      return `${base}#velune-save-card?checkoutId=${id}`;
-    case "create-account":
-      return `${base}#velune-create-account?checkoutId=${id}`;
+    case "dropin":
+      return `${base}#velune-pay?checkoutId=${id}`;
     case "raise":
     case "connect":
       return `${base}#velune-budget?mode=${step}&checkoutId=${id}`;

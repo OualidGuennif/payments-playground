@@ -350,12 +350,10 @@ function card(p: UcpProduct) {
   const price = variant?.price ?? p.price_range?.min;
   const label = !available ? "Sold out" : "Add to bag";
   const held = variant ? inBag(state.bag, variant.id) : 0;
+  const added = variant !== undefined && state.added === variant.id;
   return h(
     "li",
     { class: "card" },
-    variant && state.added === variant.id
-      ? h("p", { class: "added", role: "status" }, "Added to bag")
-      : null,
     pictured(image)
       ? h("img", {
           src: image,
@@ -370,7 +368,12 @@ function card(p: UcpProduct) {
     pills(p, choice, "colour"),
     pills(p, choice, "size"),
     variant && state.bag && held > 0
-      ? stepper(state.bag, variant.id, p.title, held)
+      ? h(
+          "div",
+          { class: "slot" },
+          stepper(state.bag, variant.id, p.title, held),
+          added ? h("p", { class: "added", role: "status" }, "Added to bag") : null,
+        )
       : h(
           "button",
           {
@@ -551,21 +554,20 @@ function totals(bag: BagView) {
 
 // The store's own panel: one primary action in the owner's order, then "Continue on website
 // checkout", quieter and last. Every action but paying opens an overlay above the chat.
+// Pay alone says enough where it opens the email form or Drop-in: no line above it (owner,
+// 2026-11-30).
 const LEAD: Record<PayStep, string> = {
-  email: "Add your email to continue to payment.",
+  email: "",
   pay: "Pay with a card saved in your account",
   raise: "This is over your Personal Shopper's budget.",
   connect: "Let your Personal Shopper pay with your saved card, within a budget you set.",
-  "save-card": "No card is saved on your account yet.",
-  "create-account": "Create an account to save a card and pay here, with 5% off a first order.",
+  dropin: "",
   refresh: "Your saved cards are on their way to this checkout.",
   fix: "Fix what the store asks for above, then pay.",
 };
 const ACTION: Partial<Record<PayStep, string>> = {
   raise: "Raise budget & pay in chat",
   connect: "Allow & pay in chat",
-  "save-card": "Save a card & pay in chat",
-  "create-account": "Save a card & pay in chat",
 };
 function storeActions(bag: BagView, v: Velune) {
   const total = money(bag.total, bag.currency);
@@ -619,7 +621,9 @@ function storeActions(bag: BagView, v: Velune) {
             ),
           ),
         )
-      : h("p", { class: "muted" }, `${LEAD[step]}${left}`),
+      : LEAD[step] || left
+        ? h("p", { class: "muted" }, `${LEAD[step]}${left}`)
+        : null,
     primary,
     onStore(bag.continueUrl)
       ? h(

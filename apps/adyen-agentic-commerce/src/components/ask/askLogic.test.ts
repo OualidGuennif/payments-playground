@@ -350,10 +350,16 @@ describe("the MCP Apps host", () => {
       kind: "save-card",
       checkoutId: "chk_ab-1",
     });
-    expect(chatAction(`${at}#velune-create-account?checkoutId=chk_ab-1`)).toEqual({
-      kind: "create-account",
+    expect(chatAction(`${at}#velune-pay?checkoutId=chk_ab-1`)).toEqual({
+      kind: "pay",
       checkoutId: "chk_ab-1",
     });
+    expect(chatAction(`${at}#velune-pay-email?checkoutId=chk_ab-1`)).toEqual({
+      kind: "pay-email",
+      checkoutId: "chk_ab-1",
+    });
+    // The step this replaced is no overlay any more: the link is a page like any other.
+    expect(chatAction(`${at}#velune-create-account?checkoutId=chk_ab-1`)).toBeUndefined();
     expect(chatAction(`${at}#velune-budget?mode=raise&checkoutId=chk_ab-1`)).toEqual({
       kind: "budget",
       mode: "raise",

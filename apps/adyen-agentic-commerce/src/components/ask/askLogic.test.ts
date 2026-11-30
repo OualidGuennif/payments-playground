@@ -429,7 +429,7 @@ describe("the MCP Apps host", () => {
     expect(bagShownAfter(messages, "chk_c", 0)).toBeUndefined();
   });
 
-  test("chat actions: the agent asking again keeps the open sheet mounted; another checkout opens anew", () => {
+  test("chat actions: the agent asking again keeps the open sheet mounted, on its checkout or another", () => {
     const open = { kind: "pay" as const, checkoutId: "chk_a", step: "delivery" as const, at: 1 };
     // Same checkout: the same sheet, asked to move on (the key, its checkout, is unchanged).
     expect(paySheet(open, "chk_a", { step: "payment", at: 2 })).toEqual({
@@ -440,8 +440,10 @@ describe("the MCP Apps host", () => {
     });
     // A tap with no step leaves an open sheet exactly as it is.
     expect(paySheet(open, "chk_a")).toBe(open);
-    // Another checkout, or another overlay, is a new sheet.
-    expect(paySheet(open, "chk_b")).toEqual({ kind: "pay", checkoutId: "chk_b" });
+    // Another checkout waits: the open sheet, maybe mid-payment, stays until the shopper closes it.
+    expect(paySheet(open, "chk_b", { step: "payment", at: 4 })).toBe(open);
+    expect(paySheet(open, "chk_b")).toBe(open);
+    // Another overlay, or none, gives way to a new sheet.
     expect(paySheet({ kind: "email", checkoutId: "chk_a" }, "chk_a")).toEqual({
       kind: "pay",
       checkoutId: "chk_a",

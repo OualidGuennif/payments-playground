@@ -489,7 +489,7 @@ export function AskPanel() {
   );
   // What an answer asked to open (spec invariants 21 and 23): the chat's checkout sheet above the
   // chat, or a store page. A signed-in shopper's checkout with no email yet is the account's once
-  // claimed, as the bag's Pay does, and the sheet then opens on it as the agent said.
+  // claimed, as the bag's Pay does, and the sheet then opens on it, at Delivery.
   const agentPage = useCallback(
     (page: string) => {
       const action = chatAction(page);

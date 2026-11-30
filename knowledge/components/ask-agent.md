@@ -253,7 +253,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   `connected`), `autonomous pay` (yes only with a live grant that may pay, budget
   left, normal mode and a recent proof, invariant 22), `budget left` and `saved cards` (counted,
   for a connected session only);
-  the prompt (agent `ask-6`, "Personal Shopper") never asks a signed-in shopper to sign in or for an
+  the prompt (agent `ask-7`, "Personal Shopper") never asks a signed-in shopper to sign in or for an
   email (`ask/pipeline.test.ts` "the shop context").
   When voice is offered, a round icon of five bars beside Send shows from the panel's first
   opening, before any message; it asks for the password (unlocking starts the conversation when
@@ -394,7 +394,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
    is short and never explains how it was detected. It speaks as an upbeat, enthusiastic boutique
    salesperson, never about itself (being an AI, feelings, family, opinions), and a message that
    is not about shopping here (small talk, a personal question, politics, any other topic) gets
-   only the store's line, the `off_topic` sentence, in the shopper's language (`ask-6`). At most `ASK_MAX_MODEL_CALLS` model calls per message,
+   only the store's line, the `off_topic` sentence, in the shopper's language (`ask-7`). At most `ASK_MAX_MODEL_CALLS` model calls per message,
    retries included; the next one never reaches a provider and ends the message
    (`model_call_cap`). Test: `ask/agent.test.ts` "turn cap", "no task child".
 8. **Stage 5 (output filter):** the canary in an answer blocks it and locks the session (score 0);
@@ -531,10 +531,11 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     in a typed or voiced message of a live session (never a widget's tap). `choose_delivery` and
     `open_checkout` change or open nothing on a paying, paid or closed checkout; `delivery_options`
     only reads. The sheet rides on the answer like a page (invariant 21) and the panel checks it
-    with the chat actions' pattern; a sheet already open on that checkout stays mounted (a card
-    typed in its Drop-in is kept) and only moves on from Delivery to Payment when asked; it reads
-    its checkout again when an answer shows that bag. Test: `ask/agent.test.ts` "delivery and the
-    sheet"; `components/ask/askLogic.test.ts` "chat actions".
+    with the chat actions' pattern; an open sheet stays mounted (a payment in its Drop-in is
+    kept): on its checkout it only moves on from Delivery to Payment when asked, and another
+    checkout's sheet waits until the shopper closes it; it reads its checkout again when an answer
+    shows that bag. Test: `ask/agent.test.ts` "delivery and the sheet";
+    `components/ask/askLogic.test.ts` "chat actions".
 
 ## Determinism
 

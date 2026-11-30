@@ -399,7 +399,9 @@ export function openCheckout(sessionId: string, checkoutId: unknown, step: unkno
   collector.onTool?.({ name: "open_checkout", phase: "end", ok: true });
   return sheet.page.startsWith("#velune-pay-email")
     ? "After your answer the chat asks the shopper for the receipt email, then opens the checkout sheet, where they pay themselves."
-    : `After your answer the chat opens the checkout sheet at ${step === "payment" ? "payment" : "delivery"}, where the shopper pays themselves.`;
+    : step === "payment"
+      ? "After your answer the chat shows the checkout sheet at payment, where the shopper pays themselves."
+      : "After your answer the chat shows the checkout sheet, at delivery unless it is already open at payment: then it stays there, so a card being typed is kept, and Change goes back to the delivery. The shopper pays there themselves.";
 }
 
 type AgentData = { sessionId: string };

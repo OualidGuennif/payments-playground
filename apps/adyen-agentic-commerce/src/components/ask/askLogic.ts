@@ -301,6 +301,21 @@ export function chatAction(path: string): ChatAction | undefined {
     checkoutId: action[2] ?? "",
   };
 }
+// The chat's checkout sheet a pay action opens (spec invariant 23). A sheet already open on that
+// checkout is kept as it is, mounted, so a card typed in its Drop-in is never torn down; the
+// agent's step and time only ask it to move on.
+export type PaySheet = { kind: "pay"; checkoutId: string; step?: SheetAt; at?: number };
+export function paySheet(
+  open: { kind: string; checkoutId?: string } | undefined,
+  checkoutId: string,
+  asked?: { step: SheetAt; at: number },
+): PaySheet {
+  const kept =
+    open?.kind === "pay" && open.checkoutId === checkoutId
+      ? (open as PaySheet)
+      : { kind: "pay" as const, checkoutId };
+  return asked ? { ...kept, ...asked } : kept;
+}
 // An open checkout sheet reads its checkout again when a newer answer showed that bag (a delivery
 // the agent chose, typed or voiced): the newest such answer's time after `after`, else undefined.
 export function bagShownAfter(

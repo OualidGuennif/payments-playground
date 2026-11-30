@@ -94,6 +94,7 @@ function Totals({ view }: { view: CheckoutShown }) {
 export function ChatCheckoutSheet({
   checkoutId,
   startAt,
+  askedAt,
   refresh = 0,
   onClose,
   onPaid,
@@ -102,6 +103,8 @@ export function ChatCheckoutSheet({
   checkoutId: string;
   // The agent's open_checkout may open it at payment (spec invariant 23); a tap opens Delivery.
   startAt?: "delivery" | "payment";
+  // When the agent last asked for this sheet: it stays mounted, and only moves on to Payment.
+  askedAt?: number;
   // Bumped by the panel when an answer shows this bag again: the sheet reads its checkout anew.
   refresh?: number;
   onClose: () => void;
@@ -122,6 +125,11 @@ export function ChatCheckoutSheet({
   // would remount Drop-in mid-payment and clear the card fields typed so far.
   const paid = useRef(onPaid);
   paid.current = onPaid;
+
+  // Asked again while open: on from Delivery to Payment, never back from a payment being typed.
+  useEffect(() => {
+    if (askedAt && startAt === "payment") setStep((at) => (at === "delivery" ? "pay" : at));
+  }, [askedAt, startAt]);
 
   useEffect(() => {
     holdInChat(checkoutId);

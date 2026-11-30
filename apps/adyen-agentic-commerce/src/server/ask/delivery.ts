@@ -124,12 +124,17 @@ export function chooseDelivery(
   };
 }
 
-// The chat's checkout sheet at its step, or the Pay email form first when the checkout has none.
+// The chat's checkout sheet at its step, or the Pay email form first when the checkout has no
+// email, the account's counting as the store counts it (`buyerOf`). A paying, paid or closed
+// checkout opens nothing: the sheet must never open again over a payment in flight.
 export function sheetPage(checkout: Checkout, step: unknown): { page: string } | string {
-  if (checkout.phase === "canceled") return "This checkout was canceled.";
+  if (checkout.phase !== "open")
+    return "This checkout is paid or closed; the bag in the chat shows where it stands.";
+  if (commerce.payingNow(checkout))
+    return "A payment for this bag is in progress in its sheet; leave it as it is.";
   const at = step === "payment" ? "payment" : "delivery";
   return {
-    page: checkout.buyer?.email
+    page: commerce.buyerOf(checkout)?.email
       ? `#velune-pay?checkoutId=${checkout.id}&step=${at}`
       : `#velune-pay-email?checkoutId=${checkout.id}`,
   };

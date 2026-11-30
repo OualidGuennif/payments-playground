@@ -19,6 +19,7 @@ import {
   withAccountEmail,
 } from "./agent";
 import * as commerce from "../commerce/commerce";
+import { saveCheckout } from "../commerce/checkouts";
 import { forgetHouseConnections, HOUSE_CLIENT_NAME } from "./house";
 import { save, sessionById } from "./sessions";
 import { STORE_LINE } from "./refusals";
@@ -233,6 +234,51 @@ describe("delivery and the sheet: the shopper's words act on this chat's checkou
     expect(tapped.ok && tapped.page).toBeFalsy();
     expect(toolResults.join(" ")).toContain("only when the shopper asks");
     expect(commerce.loadCheckout(checkout.id, "browser").delivery).toBeUndefined();
+  });
+
+  test("delivery and the sheet: an account's checkout opens the sheet; a paying or closed one opens nothing", async () => {
+    const { cookie } = await signUpCustomer("sheet.account@example.com");
+    const customer = customerFromCookies(cookie);
+    if (!customer) throw new Error("no customer");
+    // Made on the store's own checkout page: the account, not the checkout, holds the email.
+    const mine = commerce.createCheckout({ line_items: items }, undefined, { customer });
+    expect(mine.buyer?.email).toBeUndefined();
+    const paying = saveCheckout({
+      ...commerce.createCheckout({ line_items: items }, undefined, { customer }),
+      paying: {
+        channel: "web",
+        reference: "ref_1",
+        until: new Date(Date.now() + 60_000).toISOString(),
+      },
+    });
+    const paid = saveCheckout({
+      ...commerce.createCheckout({ line_items: items }, undefined, { customer }),
+      phase: "completed",
+    });
+    const { session, go } = run(6, "voice", customer.id);
+    shown(session.id, mine.id, paying.id, paid.id);
+    faux.setResponses([
+      house("open_checkout", { checkout_id: paying.id, step: "payment" }),
+      house("choose_delivery", { checkout_id: paying.id, method: "express", place_id: "home" }),
+      house("open_checkout", { checkout_id: paid.id, step: "delivery" }),
+      readResults,
+    ]);
+    const refused = await go();
+    expect(refused.ok).toBe(true);
+    if (!refused.ok) return;
+    expect(refused.page).toBeUndefined();
+    const read = toolResults.join(" ");
+    expect(read).toContain("in progress in its sheet");
+    expect(read).toContain("its delivery cannot change now");
+    expect(read).toContain("paid or closed");
+    expect(commerce.loadCheckout(paying.id, "browser").delivery).toBeUndefined();
+
+    faux.setResponses([
+      house("open_checkout", { checkout_id: mine.id, step: "payment" }),
+      readResults,
+    ]);
+    const opened = await go();
+    expect(opened.ok && opened.page).toBe(`#velune-pay?checkoutId=${mine.id}&step=payment`);
   });
 
   test("delivery and the sheet: the options are the store's fees, for this bag or as rates", async () => {

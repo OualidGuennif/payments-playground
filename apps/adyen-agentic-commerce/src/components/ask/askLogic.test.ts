@@ -44,6 +44,7 @@ import {
   payEmailCheckout,
   bagShownAfter,
   chatAction,
+  paySheet,
   veluneOf,
 } from "./askLogic";
 
@@ -426,6 +427,31 @@ describe("the MCP Apps host", () => {
     expect(bagShownAfter(messages, "chk_a", 40)).toBeUndefined();
     expect(bagShownAfter(messages, "chk_b", 20)).toBeUndefined();
     expect(bagShownAfter(messages, "chk_c", 0)).toBeUndefined();
+  });
+
+  test("chat actions: the agent asking again keeps the open sheet mounted; another checkout opens anew", () => {
+    const open = { kind: "pay" as const, checkoutId: "chk_a", step: "delivery" as const, at: 1 };
+    // Same checkout: the same sheet, asked to move on (the key, its checkout, is unchanged).
+    expect(paySheet(open, "chk_a", { step: "payment", at: 2 })).toEqual({
+      kind: "pay",
+      checkoutId: "chk_a",
+      step: "payment",
+      at: 2,
+    });
+    // A tap with no step leaves an open sheet exactly as it is.
+    expect(paySheet(open, "chk_a")).toBe(open);
+    // Another checkout, or another overlay, is a new sheet.
+    expect(paySheet(open, "chk_b")).toEqual({ kind: "pay", checkoutId: "chk_b" });
+    expect(paySheet({ kind: "email", checkoutId: "chk_a" }, "chk_a")).toEqual({
+      kind: "pay",
+      checkoutId: "chk_a",
+    });
+    expect(paySheet(undefined, "chk_a", { step: "delivery", at: 3 })).toEqual({
+      kind: "pay",
+      checkoutId: "chk_a",
+      step: "delivery",
+      at: 3,
+    });
   });
 
   test("the widget hears who is shopping: counts and amounts only, and again on the handshake", async () => {

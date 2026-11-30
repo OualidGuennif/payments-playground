@@ -46,6 +46,8 @@ import {
   launcherNext,
   oneWidget,
   pageHelp,
+  type PaySheet,
+  paySheet,
   preview,
   BAG_URI,
   bagShownAfter,
@@ -53,7 +55,6 @@ import {
   deliveryCheckout,
   type SessionView,
   shortcutNext,
-  type SheetAt,
   sheetOf,
   shownMessages,
   siteBagOf,
@@ -83,9 +84,8 @@ const DOCKS = "(min-width: 1024px)";
 type Overlay =
   | { kind: "email"; checkoutId: string }
   | { kind: "card"; checkoutId: string }
-  // `step` and `at` come from the agent's open_checkout (spec invariant 23): a new `at` opens the
-  // sheet afresh at that step, even over one already open.
-  | { kind: "pay"; checkoutId: string; step?: SheetAt; at?: number }
+  // `step` and `at` come from the agent's open_checkout (spec invariant 23): `paySheet`.
+  | PaySheet
   | { kind: "budget"; checkoutId: string; mode: "connect" | "raise" }
   | { kind: "step-up" };
 
@@ -448,6 +448,23 @@ export function AskPanel() {
     },
     [load, fedBag],
   );
+  // The account takes a checkout it has no email on (the bag's Pay, signed in): true once the
+  // store answered with the bag.
+  const claim = useCallback(
+    async (checkoutId: string) => {
+      const answer = await askCall<{ result: unknown }>("/checkout-claim", {
+        checkoutId,
+        applyWelcomeOffer: true,
+      });
+      if (fedBag(answer.data?.result)) {
+        void load(false);
+        return true;
+      }
+      setNotice(answer.message ?? "The store could not take this checkout. Try again.");
+      return false;
+    },
+    [fedBag, load],
+  );
   const fromWidget = useCallback(
     async (path: string) => {
       const action = chatAction(path);
@@ -455,29 +472,37 @@ export function AskPanel() {
       const { checkoutId } = action;
       // Drop-in above the chat: a guest whose checkout has its email, or an account with no card.
       if (action.kind === "pay")
-        return setOverlay({
-          kind: "pay",
-          checkoutId,
-          ...("step" in action ? { step: action.step, at: Date.now() } : {}),
-        });
+        return setOverlay((open) =>
+          paySheet(
+            open,
+            checkoutId,
+            "step" in action ? { step: action.step, at: Date.now() } : undefined,
+          ),
+        );
       if (!viewNow.current?.signedIn) return setOverlay({ kind: "email", checkoutId });
       if (action.kind === "save-card") return setOverlay({ kind: "card", checkoutId });
       if (action.kind === "budget")
         return setOverlay({ kind: "budget", checkoutId, mode: action.mode });
-      const answer = await askCall<{ result: unknown }>("/checkout-claim", {
-        checkoutId,
-        applyWelcomeOffer: true,
-      });
-      if (fedBag(answer.data?.result)) void load(false);
-      else setNotice(answer.message ?? "The store could not take this checkout. Try again.");
+      await claim(checkoutId);
     },
-    [showPage, fedBag, load],
+    [showPage, claim],
   );
   // What an answer asked to open (spec invariants 21 and 23): the chat's checkout sheet above the
-  // chat, or a store page.
+  // chat, or a store page. A signed-in shopper's checkout with no email yet is the account's once
+  // claimed, as the bag's Pay does, and the sheet then opens on it as the agent said.
   const agentPage = useCallback(
-    (page: string) => (chatAction(page) ? void fromWidget(page) : openPage(page)),
-    [fromWidget, openPage],
+    (page: string) => {
+      const action = chatAction(page);
+      if (!action) return openPage(page);
+      if (action.kind !== "pay-email" || !viewNow.current?.signedIn) return void fromWidget(page);
+      const { checkoutId } = action;
+      void claim(checkoutId).then(
+        (claimed) =>
+          claimed &&
+          setOverlay((open) => paySheet(open, checkoutId, { step: "delivery", at: Date.now() })),
+      );
+    },
+    [fromWidget, openPage, claim],
   );
   // An open sheet reads its checkout again when a newer answer shows that bag: a delivery the
   // agent chose, typed or voiced, shows in the sheet too.
@@ -998,9 +1023,10 @@ export function AskPanel() {
       )}
       {overlay?.kind === "pay" && (
         <ChatCheckoutSheet
-          key={overlay.at ?? 0}
+          key={overlay.checkoutId}
           checkoutId={overlay.checkoutId}
           startAt={overlay.step}
+          askedAt={overlay.at}
           refresh={sheetReads}
           onClose={() => afterOverlay(overlay.checkoutId)}
           onPaid={() => void refreshCheckout(overlay.checkoutId)}

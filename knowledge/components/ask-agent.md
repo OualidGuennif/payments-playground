@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T13:30:00Z
+  at: 2026-11-30T19:15:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -525,13 +525,16 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     through the store's `setDelivery`, as the checkout page does, and shows the bag again with its
     new total; `open_checkout { checkout_id, step }` opens the chat's checkout sheet at Delivery or
     Payment after the answer (`#velune-pay?checkoutId=…&step=`), or the Pay email form first for a
-    checkout without an email; the shopper pays there. Each takes only a checkout this conversation
-    showed (an earlier answer or tap, or this answer) that is no other account's, only in a typed or
-    voiced message of a live session (never a widget's tap); the store refuses a paying or closed
-    checkout. The sheet rides on the answer like a page (invariant 21) and the panel checks it with
-    the chat actions' pattern; an open sheet reads its checkout again when an answer shows that
-    bag. Test: `ask/agent.test.ts` "delivery and the sheet"; `components/ask/askLogic.test.ts`
-    "chat actions".
+    checkout with no email of its own or of its account (`buyerOf`; a signed-in panel claims it for
+    the account, then opens the sheet); the shopper pays there. Each takes only a checkout this
+    conversation showed (an earlier answer or tap, or this answer) that is no other account's, only
+    in a typed or voiced message of a live session (never a widget's tap). `choose_delivery` and
+    `open_checkout` change or open nothing on a paying, paid or closed checkout; `delivery_options`
+    only reads. The sheet rides on the answer like a page (invariant 21) and the panel checks it
+    with the chat actions' pattern; a sheet already open on that checkout stays mounted (a card
+    typed in its Drop-in is kept) and only moves on from Delivery to Payment when asked; it reads
+    its checkout again when an answer shows that bag. Test: `ask/agent.test.ts` "delivery and the
+    sheet"; `components/ask/askLogic.test.ts` "chat actions".
 
 ## Determinism
 

@@ -9,11 +9,12 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   says the store's options with their fees, sets standard, express or a pickup point at one of the
   store's own places when the shopper asks, and the bag in the chat shows the new total. Asked to
   pay, it opens the chat's checkout sheet at Delivery or at Payment, where the shopper pays
-  themselves; an open sheet follows a delivery the shopper changed by voice. It never asks for or
-  writes a street address, and only acts on a checkout the conversation showed, through the same
-  five checks as any message. The voice guides the shopper one step at a time (piece, size, bag,
-  delivery, payment), repeats each choice and its total, and says the card is typed in the sheet,
-  never spoken.
+  themselves; an open sheet follows a delivery the shopper changed by voice, and asking again
+  never reloads it under a card being typed. A signed-in shopper's sheet opens on the account's
+  email. It never asks for or writes a street address, and only acts on a checkout the
+  conversation showed, through the same five checks as any message. The voice guides the shopper
+  one step at a time (piece, size, bag, delivery, payment), repeats each choice and its total, and
+  says the card is typed in the sheet, never spoken.
 
 ## [0.22.0] - 2026-11-30
 

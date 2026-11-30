@@ -7,7 +7,7 @@ status: draft
 scope: component-mcp-apps-widgets
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T23:00:00Z
+  at: 2026-12-01T00:30:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -55,8 +55,11 @@ hold no token, no card data and no authority the agent does not already have.
   when the product's description names it (`compositionOf`), 44 px hit areas) and its cards share
   eight rows, a CSS subgrid (picture, title, composition, price, colours, sizes, action, details),
   so each row starts at one height in every card and a part a card lacks leaves its row empty
-  (owner, 2026-11-30, after Apple's guidance on alignment; checked in the iOS Simulator). The
-  price sits at the right of its row. A product's colours and its sizes each sit on one line the shopper swipes sideways, which keeps
+  (owner, 2026-11-30, after Apple's guidance on alignment; checked in the iOS Simulator). A
+  picture sits in a 4:3 frame of its own (`.pic`): Firefox spread a loaded image's own height
+  over every row of the card (owner's screen, 2026-12-01; checked in Firefox 161 and Chrome). The
+  price sits at the right of its row; the colours, the sizes and the action each stand a little
+  apart from the row above (owner, 2026-12-01). A product's colours and its sizes each sit on one line the shopper swipes sideways, which keeps
   its place after a tap while the rail shows the same answer; under the rail "More" sits in the
   middle and the count ("10 of 42 shown") at the right; in the store's own panel the header has
   no TEST badge, the page already saying it is a sandbox, while another host shows it (owner,

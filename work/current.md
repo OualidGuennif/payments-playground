@@ -5,11 +5,11 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
-## Agentic v0.21.0: Personal Shopper and in-chat checkout fixes, to production — WAITING-OWNER
+## Agentic v0.22.0: in-chat checkout sheet (delivery, test cards, confirmation) — ACTIVE
 
-- Owner decision: 2026-11-30, in chat: "c'est urgent", the 13-point list, "tout en une version", "Merge".
-- State: deployed 2026-11-30 (PR #36, `main` `0fdb7e3`, tag v0.21.0, Render all success).
-- Next: the owner's look in production; known limit: a reload empties the chat's Bag tab.
+- Owner decision: 2026-11-30, in chat: v0.21.0 deployed ("Merge"); then the sheet plan, "Go goo".
+- State: sheet, paid header, checkout-page hold and kept taps built; check green; paid locally on TEST.
+- Next: release v0.22.0, review, PR, merge, deploy, record (agent); then the iPhone look (owner).
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md, the v0.21.0 deploy row; `.aeion/reviews/c8becb4….md`.
 

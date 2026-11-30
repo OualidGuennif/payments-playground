@@ -7,7 +7,7 @@ status: draft
 scope: component-mcp-apps-widgets
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T03:00:00Z
+  at: 2026-11-30T07:32:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -69,7 +69,11 @@ hold no token, no card data and no authority the agent does not already have.
   `spend_limit_exceeded`), and for any other code, or none, a general sentence
   ("The store needs a change to this bag before payment."): the store's own text, written for
   agents, never reaches the shopper, in the bag or after a refused tap (`src/widgets/logic.test.ts`
-  "no store message reaches the shopper in the store's own words"). A missing email reads "Add
+  "no store message reaches the shopper in the store's own words"). A bag the store answered with
+  an order leads with a confirmed header (a 44 px tick, "Payment confirmed", the amount paid and
+  the order's label) and clears any older note; there is no "Paid on Adyen TEST" line (owner,
+  2026-11-30; `src/widgets/logic.test.ts` "only a bag the store answered with an order leads with
+  Payment confirmed"). A missing email reads "Add
   your email to continue to payment." in another host and never sits beside "Checkout ready."; in
   the store's own panel (`veluneHost` in the host context) Pay alone opens
   `#velune-pay-email?checkoutId=` there, in any

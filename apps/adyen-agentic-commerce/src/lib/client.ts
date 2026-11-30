@@ -75,6 +75,15 @@ export function followBag(change: BagChange): void {
   window.dispatchEvent(new CustomEvent<BagChange>(BAG_EVENT, { detail: change }));
 }
 
+// The chat's checkout sheet holds its checkout while open: that checkout's own page then waits to
+// reload, since a reload would tear the sheet down between Delivery and Payment (owner, 2026-11-30).
+// The page reads the checkout again on its next refresh, once the sheet lets go.
+let heldInChat: string | undefined;
+export const chatHolds = (checkoutId: string): boolean => heldInChat === checkoutId;
+export function holdInChat(checkoutId: string | undefined): void {
+  heldInChat = checkoutId;
+}
+
 export function useCart() {
   const [lines, setLines] = useState<CartLine[]>([]);
   useEffect(() => {

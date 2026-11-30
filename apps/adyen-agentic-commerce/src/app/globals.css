@@ -164,6 +164,26 @@
       backdrop-filter: none;
     }
   }
+  /* A modal rises into place, from below on a phone where it is a bottom sheet; still under
+     reduced motion. */
+  .velune-sheet {
+    animation: velune-sheet-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  @keyframes velune-sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .velune-sheet {
+      animation: none;
+    }
+  }
   /* Behind a modal the page goes to frosted dark glass (owner, 2026-11-30): blurred and dimmed,
      so the card reads as the only thing to answer. Plain dimming without blur support or when the
      shopper asks for less transparency. */

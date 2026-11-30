@@ -30,6 +30,7 @@ import {
   money,
   type PayAttempt,
   offered,
+  paidHeader,
   payCall,
   type PayStep,
   payStep,
@@ -116,7 +117,8 @@ function show(data: unknown, stay = false) {
       if (!stay) state.view = "bag";
       if (!bag.instruments.some((i) => i.id === state.instrument))
         state.instrument = bag.instruments[0]?.id;
-      if (bag.order) state.note = { tone: "ok", text: `Paid on Adyen TEST. ${bag.order.label}.` };
+      // The bag's own paid header says it now: a note left from before would only blur it.
+      if (bag.order) state.note = undefined;
     }
   }
   render();
@@ -806,9 +808,23 @@ function bagScreen() {
         "Browse the collection",
       ),
     );
+  const paid = paidHeader(bag);
   return h(
     "section",
     { "aria-label": "Bag" },
+    paid
+      ? h(
+          "div",
+          { class: "paid", role: "status" },
+          h("span", { class: "tick", "aria-hidden": "true" }, "✓"),
+          h(
+            "div",
+            {},
+            h("p", { class: "paid-title" }, paid.title),
+            h("p", { class: "muted" }, paid.detail),
+          ),
+        )
+      : null,
     h(
       "ul",
       { class: "lines" },

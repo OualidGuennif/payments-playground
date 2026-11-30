@@ -41,6 +41,7 @@ import {
   distinctWidgets,
   endedText,
   type Fed,
+  keptTaps,
   launcherNext,
   oneWidget,
   pageHelp,
@@ -53,6 +54,8 @@ import {
   shownMessages,
   siteBagOf,
   stageLabel,
+  TAPS_KEY,
+  tapsToKeep,
   veluneOf,
   voicePage,
   widgetLine,
@@ -60,7 +63,7 @@ import {
 import {
   ChatBudgetModal,
   ChatCardSaveModal,
-  ChatCheckoutPayModal,
+  ChatCheckoutSheet,
   ChatStepUpModal,
 } from "./ChatOverlays";
 import { WidgetFrame } from "./WidgetFrame";
@@ -192,6 +195,21 @@ export function AskPanel() {
     lastTap.current = Date.now();
     setTaps((t) => [...t.filter((x) => x.resourceUri !== fed.resourceUri), fed]);
   }, []);
+  // The first run reads the taps this tab kept before a reload; every later change keeps them.
+  const tapsRead = useRef(false);
+  useEffect(() => {
+    try {
+      if (!tapsRead.current) {
+        tapsRead.current = true;
+        const kept = keptTaps(sessionStorage.getItem(TAPS_KEY));
+        if (kept.length) setTaps(kept);
+        return;
+      }
+      sessionStorage.setItem(TAPS_KEY, tapsToKeep(taps));
+    } catch {
+      /* private mode: the taps last until a reload */
+    }
+  }, [taps]);
   const followTap = useCallback(() => {
     if (Date.now() - lastTap.current > 2_500) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -850,10 +868,14 @@ export function AskPanel() {
         />
       )}
       {overlay?.kind === "pay" && (
-        <ChatCheckoutPayModal
+        <ChatCheckoutSheet
           checkoutId={overlay.checkoutId}
           onClose={() => afterOverlay(overlay.checkoutId)}
-          onPaid={() => afterOverlay(overlay.checkoutId)}
+          onPaid={() => void refreshCheckout(overlay.checkoutId)}
+          onViewOrder={(orderId) => {
+            setOverlay(undefined);
+            showPage(`/orders/${orderId}`);
+          }}
         />
       )}
       {overlay?.kind === "card" && (

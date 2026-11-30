@@ -10,7 +10,7 @@ import { FreeShippingGauge } from "@/components/FreeShippingGauge";
 import { PayIdentityModal, type PayResolved } from "@/components/PayIdentityModal";
 import { StatusPill } from "@/components/StatusPill";
 import { TestCardList } from "@/components/TestCardList";
-import { api, BAG_EVENT, type BagChange } from "@/lib/client";
+import { api, BAG_EVENT, type BagChange, chatHolds } from "@/lib/client";
 import { type Delivery, METHODS, placesFor, placeText } from "@/lib/delivery";
 import { money } from "@/lib/money";
 import { seasonFor } from "@/lib/seasons";
@@ -67,10 +67,14 @@ export function CheckoutPay({
   const shown = useRef(view);
   // A view whose lines or total moved reloads the page: Drop-in's session was priced from the old
   // bag, and a second AdyenCheckout instance on one page leaves its Pay button dead.
+  // A paid checkout shows no Drop-in, so its new total needs no reload; while the chat's sheet holds
+  // this checkout, the page leaves it alone and reads it again once the sheet closes.
   const show = useCallback((next: View, why?: string) => {
+    if (chatHolds(next.id)) return;
     const before = shown.current;
     shown.current = next;
-    if (before.total !== next.total || linesKey(before.lines) !== linesKey(next.lines)) {
+    const moved = before.total !== next.total || linesKey(before.lines) !== linesKey(next.lines);
+    if (moved && !next.order) {
       reloadWith(why);
       return;
     }

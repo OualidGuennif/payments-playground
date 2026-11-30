@@ -176,6 +176,36 @@ export function oneWidget(
 }
 export const fedKey = (item: Fed) => `${item.resourceUri}@${item.at}`;
 
+// The widget's taps outlive a reload in this tab (owner, 2026-11-30): a bag paid in the chat stays
+// paid, and the site's bag never takes back what was just bought from the older transcript. Only
+// the two widgets' feeds are kept, without the buyer block, which nothing here reads.
+export const TAPS_KEY = "velune-ask-taps";
+const KEPT_URIS = new Set([BAG_URI, CAROUSEL_URI]);
+const keptTap = (t: unknown): t is Fed =>
+  record(t) &&
+  typeof t.resourceUri === "string" &&
+  KEPT_URIS.has(t.resourceUri) &&
+  typeof t.at === "number" &&
+  Number.isFinite(t.at) &&
+  record(t.structuredContent);
+export function tapsToKeep(taps: Fed[]): string {
+  return JSON.stringify(
+    taps.filter(keptTap).map(({ resourceUri, at, structuredContent }) => {
+      const { buyer: _buyer, ...kept } = structuredContent as Json;
+      return { resourceUri, at, structuredContent: kept };
+    }),
+  );
+}
+export function keptTaps(raw: string | null): Fed[] {
+  if (!raw) return [];
+  try {
+    const list: unknown = JSON.parse(raw);
+    return Array.isArray(list) ? list.filter(keptTap) : [];
+  } catch {
+    return [];
+  }
+}
+
 // The checkout the newest bag shows, when the store still needs a receipt email for it.
 export function receiptNeeded(feed: Widget[]): string | undefined {
   const bag = feed.filter((w) => w.resourceUri === BAG_URI).at(-1)?.structuredContent;

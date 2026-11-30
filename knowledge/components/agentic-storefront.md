@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T03:00:00Z
+  at: 2026-11-30T07:32:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -70,12 +70,12 @@ sources:
     resource: https://developers.openai.com/commerce/specs/feed
     title: "OpenAI: product feed schema (read 2026-11-27)"
 verified:
+  - at: 2026-11-30
+    check: "Local (:8003, TEST): chat Pay at 375 px dark and 800 px light; Delivery step kept open on the checkout page; Test cards fold; TEST Visa paid EUR 89.00 and EUR 98.95; Confirmed step, then the chat's Payment confirmed header, kept after a reload, site bag 0."
   - at: 2026-11-27
     check: "v0.11.0 local (TEST), check green on b866dbc: guest Pay modal opened Drop-in; a new account paid EUR 89.50 with 5 % off and the tote (TEST Visa, Authorised), order and account show both; Shopper widget Pay opened the modal; 1440, 1024 docked, 390 px, light and dark."
   - at: 2026-11-27
     check: "Local (127.0.0.1:8003, TEST): a guest checkout paid with Adyen's TEST Visa, Authorised (WF5LWXPHDFWRSV75); Pay with no email marked, centred and focused the field; rail 440 px with Ctrl+K at 1440, sheet 447/812 px at 375, light and dark, no overflow."
-  - at: 2026-11-27
-    check: "Prod v0.10.1, signed out: feed 188 JSON rows and JSONL lines; home, shop filter, product page, bag gauge; guest Pay with no email marked and focused the field; rail 440 px with Ctrl+K at 1440; sheet 447/812 px, minimised on a product page, at 375. No payment, no signed-in check."
 ---
 
 # Agentic storefront
@@ -219,11 +219,15 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   seasonal tote's picture and the new total shown) or "Pay as guest" (the standard total, no
   account). A guest email goes through `POST /api/checkouts/:id/email`, set once. When the check
   answers 429, the modal offers Pay as guest and Sign in. A centred card from 640 px; below, a
-  card held to the top of the visual viewport (`ChatOverlayModal`, which follows
-  `window.visualViewport`), so the iOS keyboard and its toolbar never cover the field or the
-  button (owner's iPhone screenshots, 2026-11-27, ADR-021); fields take focus by themselves only
+  bottom sheet that rises (`.velune-sheet`, still under reduced motion) from the bottom of the
+  visual viewport (`ChatOverlayModal`, which follows `window.visualViewport`), so it sits above the
+  iOS keyboard and never under the address bar (owner's iPhone screenshots, 2026-11-27 and
+  2026-11-30, ADR-021); fields take focus by themselves only
   with a fine pointer. Escape and the backdrop close it, focus stays inside, 16 px fields on touch
-  screens. Over the Personal Shopper its buttons say the shopper stays in the chat ("Sign in &
+  screens. The checkout page (`CheckoutPay`) reloads when its total or lines move, so its Drop-in
+  is priced right, but never once the checkout is paid, and never while the chat's checkout sheet
+  holds that checkout (`chatHolds` in `src/lib/client.ts`; owner, 2026-11-30): a delivery changed
+  in the sheet left the page to reload under it and closed the sheet. Over the Personal Shopper its buttons say the shopper stays in the chat ("Sign in &
   return to chat", "Create account & apply 5% off").
   Its backdrop is frosted dark glass (`.velune-scrim`: blur over the scrim at 55 %, 70 % without
   blur; owner, 2026-11-30); the filters sheet's and the Personal Shopper sheet's darken the page

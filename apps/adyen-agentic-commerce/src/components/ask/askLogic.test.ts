@@ -3,6 +3,8 @@
 import { describe, expect, mock, test } from "bun:test";
 import {
   type AskMessage,
+  keptTaps,
+  tapsToKeep,
   blocks,
   clampHeight,
   clockText,
@@ -596,6 +598,37 @@ describe("microphone problems", () => {
     );
     expect(microphoneProblem("NotAllowedError", "denied", false)).toMatch(/no microphone/);
     expect(microphoneProblem(undefined, undefined, true)).toMatch(/could not start/);
+  });
+});
+
+describe("taps kept over a reload", () => {
+  test("a paid bag tap survives the round trip, without its buyer block", () => {
+    const paid = {
+      resourceUri: BAG,
+      at: 5,
+      structuredContent: { id: "chk_1", status: "completed", buyer: { email: "a@b.test" } },
+    };
+    const kept = keptTaps(tapsToKeep([paid]));
+    expect(kept).toEqual([
+      { resourceUri: BAG, at: 5, structuredContent: { id: "chk_1", status: "completed" } },
+    ]);
+    expect(tapsToKeep([paid])).not.toContain("a@b.test");
+    expect(siteBagOf(kept)).toMatchObject({ paid: true, lines: [] });
+  });
+
+  test("anything else read back is dropped, never trusted", () => {
+    expect(keptTaps(null)).toEqual([]);
+    expect(keptTaps("not json")).toEqual([]);
+    expect(keptTaps('{"resourceUri":"x"}')).toEqual([]);
+    const odd = [
+      { resourceUri: "ui://widget/other.html", at: 1, structuredContent: {} },
+      { resourceUri: BAG, at: "1", structuredContent: {} },
+      { resourceUri: BAG, at: 1, structuredContent: "text" },
+      { resourceUri: CAROUSEL, at: 2, structuredContent: { products: [] } },
+    ];
+    expect(keptTaps(JSON.stringify(odd))).toEqual([
+      { resourceUri: CAROUSEL, at: 2, structuredContent: { products: [] } },
+    ]);
   });
 });
 

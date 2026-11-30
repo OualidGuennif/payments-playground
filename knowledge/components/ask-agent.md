@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T03:00:00Z
+  at: 2026-11-30T07:32:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -189,7 +189,10 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   fetch keeps its address. The conversation holds one widget, under the newest message that
   showed one: every carousel and bag the agent shows, in order, and every answer to the widget's
   own taps land in it, so it keeps the collection and the bag and shows the newest; an earlier
-  message keeps a line ("Collection shown", "Bag shown"). When the bag's checkout lacks a receipt
+  message keeps a line ("Collection shown", "Bag shown"). The answers to its taps stay in the
+  tab's `sessionStorage` (`velune-ask-taps`, both widgets only, without the buyer block, emptied
+  with the conversation), so a reload keeps a bag paid in the chat paid and the site's bag empty
+  (owner, 2026-11-30; `askLogic.test.ts` "taps kept over a reload"). When the bag's checkout lacks a receipt
   email, the store's panel shows the Pay button alone, which opens the email form; another host
   shows one calm line, "Add your email to continue to payment", and a Pay button (never "Checkout
   ready." beside a missing email). The panel tells the widget it is the store
@@ -207,8 +210,17 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   budget, Pay in chat (`complete_checkout` with the chosen card); over the budget, Raise budget &
   pay in chat (`#velune-budget?mode=raise`); not connected with a card, Allow & pay in chat
   (`#velune-budget?mode=connect`); a guest with an email, or an account with no saved card, Pay,
-  which opens the checkout's own Drop-in above the chat (`#velune-pay`: its session, `pay-intent`
-  and `session-result`, as on its page; owner, 2026-11-30). Each `#velune-…?checkoutId=` link opens its overlay above the chat:
+  which opens one checkout sheet above the chat (`#velune-pay`, `ChatCheckoutSheet`; owner,
+  2026-11-30) in three steps that never close in between: Delivery (the store's methods and
+  places, saved on the checkout, the total with its fee), Payment (the TEST cards fold, then the
+  checkout's own Drop-in: its session, `pay-intent` and `session-result`, as on its page), and
+  Confirmed ("Payment confirmed", the amount, the order, the delivery, View the order or Back to
+  chat), shown only once the server's `session-result` names an order. While open, the sheet
+  holds its checkout (`holdInChat` in `src/lib/client.ts`): that checkout's own page waits to
+  reload until the sheet closes, so changing the delivery never tears the sheet down. The bag in
+  the widget then leads with "Payment confirmed", the amount paid and the order's short reference
+  (`paidHeader`), with no TEST note. The agent knows the bag's Pay button, so it never says
+  paying in the chat is impossible. Each `#velune-…?checkoutId=` link opens its overlay above the chat:
   a card save in Drop-in (`/api/account/card-session`, `/api/account/card-result`), a budget to
   allow (`/api/ask/connect/inline`) or to raise (`/api/account/grants/:id` with the step-up), the
   Pay email modal, whose answer (a guest's email, a sign-in or a new account with the welcome offer) goes straight on to the checkout's Drop-in. "Continue on website checkout" comes last, quieter,

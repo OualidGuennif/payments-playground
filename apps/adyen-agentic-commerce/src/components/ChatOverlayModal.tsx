@@ -1,8 +1,9 @@
 // Spec: knowledge/components/agentic-storefront.md
 "use client";
 // The one overlay the store's modals share, on a page or above the Personal Shopper (ADR-021): a
-// centred card from 640 px; below, a card held to the top of the visual viewport, which it follows,
-// so the iOS keyboard and its toolbar never cover a field or its button. Focus stays inside, goes
+// centred card from 640 px; below, a sheet that rises from the bottom of the visual viewport, which
+// it follows, so it sits above the iOS keyboard and never under the address bar (owner,
+// 2026-11-30: the card held to the top read as stuck there). Focus stays inside, goes
 // back where it was on close, and lands on a field by itself only with a fine pointer: on a phone
 // that would open the keyboard before the shopper has read the card.
 import { type ReactNode, useEffect, useId, useRef } from "react";
@@ -119,7 +120,7 @@ export function ChatOverlayModal({
       />
       <div
         ref={frame}
-        className="pointer-events-none fixed inset-x-0 top-[var(--vv-top,0px)] z-[60] flex h-[var(--vv-height,100dvh)] items-start justify-center px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 sm:items-center sm:p-6"
+        className="pointer-events-none fixed inset-x-0 top-[var(--vv-top,0px)] z-[60] flex h-[var(--vv-height,100dvh)] items-end justify-center px-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:items-center sm:p-6"
       >
         <div
           ref={dialog}
@@ -127,7 +128,7 @@ export function ChatOverlayModal({
           aria-modal="true"
           aria-labelledby={titleId}
           tabIndex={-1}
-          className="velune-glass-card pointer-events-auto max-h-full w-full space-y-4 overflow-y-auto overscroll-contain rounded-3xl border border-line p-5 text-ink shadow-xl outline-none sm:max-w-md sm:p-7"
+          className="velune-glass-card velune-sheet pointer-events-auto max-h-full w-full space-y-4 overflow-y-auto overscroll-contain rounded-3xl border border-line p-5 text-ink shadow-xl outline-none sm:max-w-md sm:p-7"
         >
           <div className="flex items-start justify-between gap-4">
             <h2 id={titleId} className="text-2xl">

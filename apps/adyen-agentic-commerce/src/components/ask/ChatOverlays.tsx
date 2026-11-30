@@ -1,16 +1,20 @@
 "use client";
 // Spec: knowledge/components/ask-agent.md
-// The checkout card's overlays above the Personal Shopper (ADR-021): the checkout's payment in
-// Drop-in, a card save in Drop-in, a budget to allow or to raise, and the chat-pay confirmation.
+// The checkout card's overlays above the Personal Shopper (ADR-021): the checkout's delivery,
+// payment in Drop-in and confirmation in one sheet, a card save in Drop-in, a budget to allow or to raise, and the chat-pay confirmation.
 // Each uses the store's own routes and step-up; the panel reads the session and the checkout again
 // once one is done.
 import { useCallback, useEffect, useState } from "react";
-import type { accountView } from "@/server/api";
+import type { accountView, checkoutView } from "@/server/api";
 import { AgentLimit } from "@/components/AgentLimit";
 import { ChatOverlayModal } from "@/components/ChatOverlayModal";
+import { DeliveryPicker } from "@/components/DeliveryPicker";
 import { DropinPanel, type SessionInfo } from "@/components/DropinPanel";
 import { type Confirm, StepUp } from "@/components/StepUp";
-import { api } from "@/lib/client";
+import { TestCardList } from "@/components/TestCardList";
+import { api, holdInChat } from "@/lib/client";
+import { type Delivery, METHODS, placesFor, placeText } from "@/lib/delivery";
+import { money } from "@/lib/money";
 import { shopperWords } from "@/lib/shopper-words";
 import { askCall } from "./askClient";
 import { AskConnect } from "./AskConnect";
@@ -18,19 +22,129 @@ import { AskConnect } from "./AskConnect";
 type AccountView = Awaited<ReturnType<typeof accountView>>;
 type Agent = AccountView["agents"][number];
 
-// The checkout's own payment, as on its page: the session priced on the server, the checkout held
-// for this form before Adyen is called, and the result read back from Adyen. A guest pays here
-// without leaving the chat (owner, 2026-11-30).
-export function ChatCheckoutPayModal({
+// The checkout's own payment as one sheet above the chat, in three steps that never close in
+// between (owner, 2026-11-30): the delivery (method and place from the store's lists, the total
+// with its fee), then Drop-in with the TEST cards above it, then a confirmation that says plainly
+// the order is paid. The session is priced on the server after the delivery is saved, the checkout
+// is held for the form before Adyen is called, and the order comes only from Adyen's answer read
+// on the server.
+type CheckoutShown = ReturnType<typeof checkoutView>;
+export type SheetStep = "delivery" | "pay" | "done";
+const STEPS: { id: SheetStep; label: string }[] = [
+  { id: "delivery", label: "Delivery" },
+  { id: "pay", label: "Payment" },
+  { id: "done", label: "Confirmed" },
+];
+const TITLES: Record<SheetStep, string> = {
+  delivery: "Delivery",
+  pay: "Payment",
+  done: "Order confirmed",
+};
+
+// Eden narrows these routes' answers to never once the error branch is ruled out; they return
+// checkoutView's shape.
+const shownOf = (data: unknown): CheckoutShown | undefined =>
+  typeof data === "object" && data !== null && !("error" in data)
+    ? (data as CheckoutShown)
+    : undefined;
+
+function StepLine({ step }: { step: SheetStep }) {
+  const at = STEPS.findIndex((s) => s.id === step);
+  return (
+    <ol className="flex items-center gap-2 text-xs" aria-label="Checkout steps">
+      {STEPS.map((s, i) => (
+        <li
+          key={s.id}
+          aria-current={i === at ? "step" : undefined}
+          className={`flex flex-1 flex-col gap-1.5 ${i <= at ? "text-ink" : "text-muted"}`}
+        >
+          <span
+            aria-hidden="true"
+            className={`h-1 rounded-full ${i <= at ? "bg-accent" : "bg-line"}`}
+          />
+          <span className={i === at ? "font-semibold" : undefined}>{s.label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Totals({ view }: { view: CheckoutShown }) {
+  const count = view.lines.reduce((n, l) => n + l.quantity, 0);
+  return (
+    <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
+      <dt className="text-muted">
+        {count} {count === 1 ? "piece" : "pieces"}
+      </dt>
+      <dd className="tabular-nums">{money(view.subtotal)}</dd>
+      {view.discount ? (
+        <>
+          <dt className="text-muted">Welcome offer</dt>
+          <dd className="text-ok tabular-nums">−{money(view.discount)}</dd>
+        </>
+      ) : null}
+      <dt className="text-muted">Delivery</dt>
+      <dd className="tabular-nums">{view.fulfillment ? money(view.fulfillment) : "Free"}</dd>
+      <dt className="font-semibold">Total</dt>
+      <dd className="font-semibold tabular-nums">{money(view.total)}</dd>
+    </dl>
+  );
+}
+
+export function ChatCheckoutSheet({
   checkoutId,
   onClose,
   onPaid,
+  onViewOrder,
 }: {
   checkoutId: string;
   onClose: () => void;
+  // The order exists: the chat's bag is read again at once, while the sheet shows the confirmation.
   onPaid: () => void;
+  onViewOrder: (orderId: string) => void;
 }) {
+  const [view, setView] = useState<CheckoutShown>();
+  const [step, setStep] = useState<SheetStep>("delivery");
+  const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string>();
+
+  useEffect(() => {
+    holdInChat(checkoutId);
+    return () => holdInChat(undefined);
+  }, [checkoutId]);
+
+  useEffect(() => {
+    let live = true;
+    void api()
+      .checkouts({ id: checkoutId })
+      .get()
+      .then(({ data }) => {
+        const read = shownOf(data);
+        if (!live) return;
+        if (!read) return setNote("This checkout could not be read. Close this and try again.");
+        setView(read);
+        if (read.order) setStep("done");
+      });
+    return () => {
+      live = false;
+    };
+  }, [checkoutId]);
+
+  const choose = async (next: Delivery) => {
+    if (!view) return;
+    const before = view;
+    setView({ ...view, delivery: next });
+    setBusy(true);
+    setNote(undefined);
+    const { data, error } = await api().checkouts({ id: checkoutId }).delivery.post(next);
+    setBusy(false);
+    const saved = error ? undefined : shownOf(data);
+    if (saved) return setView(saved);
+    setView(before);
+    const value = error?.value as { error?: unknown } | undefined;
+    setNote(typeof value?.error === "string" ? value.error : shopperWords("invalid_delivery"));
+  };
+
   const createSession = useCallback(async (): Promise<SessionInfo> => {
     const { data, error } = await api().checkouts({ id: checkoutId }).session.post();
     if (error || !data || "error" in data) throw new Error("The payment form could not be loaded.");
@@ -44,7 +158,7 @@ export function ChatCheckoutPayModal({
       if (!error && data && !("error" in data)) return undefined;
       const code = (error?.value as { code?: unknown } | undefined)?.code;
       if (code === "checkout_changed" || code === "welcome_offer_ineligible")
-        return "This bag changed since the form opened. Close this, check the total, then pay.";
+        return "This bag changed since the form opened. Go back to Delivery, check the total, then pay.";
       return shopperWords(code === "payment_in_progress" ? code : "payment_unavailable");
     },
     [checkoutId],
@@ -54,20 +168,144 @@ export function ChatCheckoutPayModal({
       const { data, error } = await api()
         .checkouts({ id: checkoutId })
         ["session-result"].post({ sessionId, sessionResult });
-      if (error || !data || "error" in data) {
+      const read = error ? undefined : shownOf(data);
+      if (!read) {
         setNote("Adyen has not confirmed the payment yet. Try again in a moment.");
         return;
       }
-      if ((data as { order?: unknown }).order) onPaid();
-      else setNote("The payment did not go through. Try another card or method.");
+      if (!read.order) {
+        setNote("The payment did not go through. Try another card or method.");
+        return;
+      }
+      setView(read);
+      setNote(undefined);
+      setStep("done");
+      onPaid();
     },
     [checkoutId, onPaid],
   );
+
+  const method = view ? METHODS.find((m) => m.id === view.delivery.method) : undefined;
+  const place = view
+    ? placesFor(view.delivery.method).find((p) => p.id === view.delivery.placeId)
+    : undefined;
+
   return (
-    <ChatOverlayModal title="Pay" onClose={onClose}>
-      <DropinPanel createSession={createSession} beforePay={beforePay} onFinished={onFinished} />
+    <ChatOverlayModal title={TITLES[step]} onClose={onClose} busy={busy} focusKey={step}>
+      <StepLine step={step} />
+      {!view ? (
+        note ? null : (
+          <p role="status" className="text-sm text-muted">
+            Loading your bag…
+          </p>
+        )
+      ) : step === "delivery" ? (
+        <div className="space-y-4">
+          <DeliveryPicker
+            value={view.delivery}
+            subtotal={view.subtotal}
+            disabled={busy}
+            onChange={(next) => void choose(next)}
+            quietLegend
+          />
+          <Totals view={view} />
+          <button
+            type="button"
+            className="btn w-full"
+            disabled={busy}
+            data-autofocus
+            onClick={() => {
+              setNote(undefined);
+              setStep("pay");
+            }}
+          >
+            Continue to payment · {money(view.total)}
+          </button>
+        </div>
+      ) : step === "pay" ? (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <p className="min-w-0 truncate">
+              <span className="text-muted">{method?.label ?? "Standard"} · </span>
+              {place ? placeText(place) : null}
+            </p>
+            <button
+              type="button"
+              className="min-h-9 shrink-0 cursor-pointer rounded-full px-3 font-medium underline"
+              onClick={() => {
+                setNote(undefined);
+                setStep("delivery");
+              }}
+            >
+              Change
+            </button>
+          </div>
+          <TestCardList />
+          <DropinPanel
+            createSession={createSession}
+            beforePay={beforePay}
+            onFinished={onFinished}
+          />
+        </div>
+      ) : (
+        <div className="space-y-5">
+          <div className="flex items-center gap-4 rounded-2xl bg-ok/10 p-4">
+            <span
+              aria-hidden="true"
+              className="grid size-12 shrink-0 place-items-center rounded-full bg-ok text-2xl text-paper"
+            >
+              ✓
+            </span>
+            <div className="min-w-0">
+              <p className="font-semibold text-lg">Payment confirmed</p>
+              <p className="text-muted text-sm">
+                {/* The same short reference as the order page and the chat's bag card. */}
+                {money(view.total)} paid
+                {view.order ? ` · Order ${view.order.id.slice(4, 12)}` : ""}
+              </p>
+            </div>
+          </div>
+          <ul className="space-y-1.5 text-sm">
+            {view.lines.map((l) => (
+              <li key={l.id} className="flex justify-between gap-3">
+                <span className="min-w-0">
+                  {l.title}
+                  {l.quantity > 1 ? <span className="text-muted"> × {l.quantity}</span> : null}
+                </span>
+                <span className="shrink-0 tabular-nums">{money(l.amount)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm">
+            <span className="text-muted">{method?.label ?? "Standard"} delivery to </span>
+            {place ? placeText(place) : "your address"}
+            {view.buyer?.email ? (
+              <>
+                <span className="text-muted">. Receipt sent to </span>
+                {view.buyer.email}
+              </>
+            ) : null}
+            .
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {view.order ? (
+              <button
+                type="button"
+                className="btn w-full"
+                data-autofocus
+                onClick={() => view.order && onViewOrder(view.order.id)}
+              >
+                View the order
+              </button>
+            ) : null}
+            <button type="button" className="btn-ghost w-full" onClick={onClose}>
+              Back to chat
+            </button>
+          </div>
+        </div>
+      )}
       {note ? (
-        <p role="status" className="text-sm">
+        <p role="status" className="text-sm text-bad">
           {note}
         </p>
       ) : null}

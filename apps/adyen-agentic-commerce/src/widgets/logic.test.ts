@@ -15,6 +15,7 @@ import {
   GENERAL_PROBLEM,
   inlineImage,
   offered,
+  paidHeader,
   payCall,
   productPage,
   quantityCall,
@@ -400,6 +401,16 @@ describe("in the bag", () => {
     expect(countOf(done)).toBe(0);
     const dropped = cart({ kind: "checkout", id: "chk_1", status: "canceled" });
     expect(countOf(dropped)).toBe(0);
+  });
+
+  test("only a bag the store answered with an order leads with Payment confirmed", () => {
+    expect(paidHeader(cart())).toBeUndefined();
+    const done = cart({ kind: "checkout", id: "chk_1", status: "completed" });
+    expect(paidHeader(done)).toBeUndefined();
+    const paid = paidHeader(cart({ order: { label: "Order ord_1" } }));
+    expect(paid?.title).toBe("Payment confirmed");
+    expect(paid?.detail).toMatch(/^€.+ paid · Order ord_1$/);
+    expect(paid?.detail).not.toContain("TEST");
   });
 });
 

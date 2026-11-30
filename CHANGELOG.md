@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-01
+
 - In Firefox, the agentic chat's carousel cards no longer stretch every row with empty space (a
   loaded picture's own height was spread over the card); the colours, the sizes and Add to bag
   each stand a little apart from the row above (owner, 2026-12-01).

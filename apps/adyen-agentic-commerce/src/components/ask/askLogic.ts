@@ -2,7 +2,8 @@
 // The panel's pure parts, tested without a browser: reading the answer stream, the words shown
 // while it runs, which messages and widgets are drawn, and the MCP Apps host's replies to a widget.
 
-import { isWelcomeGiftVariantId } from "../../lib/seasons";
+import { SEASON_EDITS } from "../../lib/seasonal";
+import { isWelcomeGiftVariantId, type SeasonId, seasonFor } from "../../lib/seasons";
 import { openablePage } from "../../lib/storePages";
 
 type Json = Record<string, unknown>;
@@ -249,9 +250,9 @@ export function joinSiteBag(site: BagLine[], lineItems: unknown): Json[] | undef
 // The checkout card's actions in the store's own panel (ADR-020, ADR-021): each `#velune-…` link
 // opens an overlay above the chat, never another page. Any other path is a page.
 export type ChatAction =
-  | { kind: "pay-email" | "save-card" | "create-account"; checkoutId: string }
+  | { kind: "pay-email" | "save-card" | "pay"; checkoutId: string }
   | { kind: "budget"; mode: "connect" | "raise"; checkoutId: string };
-const CHAT_ACTION = /#velune-(pay-email|save-card|create-account)\?checkoutId=(chk_[\w-]{1,80})$/;
+const CHAT_ACTION = /#velune-(pay-email|save-card|pay)\?checkoutId=(chk_[\w-]{1,80})$/;
 const BUDGET_ACTION = /#velune-budget\?mode=(connect|raise)&checkoutId=(chk_[\w-]{1,80})$/;
 export function chatAction(path: string): ChatAction | undefined {
   const budget = BUDGET_ACTION.exec(path);
@@ -260,7 +261,7 @@ export function chatAction(path: string): ChatAction | undefined {
   const action = CHAT_ACTION.exec(path);
   if (!action) return undefined;
   return {
-    kind: action[1] as "pay-email" | "save-card" | "create-account",
+    kind: action[1] as "pay-email" | "save-card" | "pay",
     checkoutId: action[2] ?? "",
   };
 }
@@ -592,8 +593,12 @@ export function shortcutNext(
   return composerFocused ? { state: "minimised", focus: false } : { state: "open", focus: true };
 }
 
-// What the page is, in the panel's header, and the questions worth one tap there.
-export function pageHelp(path: string): { context: string; chips: string[] } {
+// What the page is, in the panel's header, and the questions worth one tap there; the shop's
+// third question follows the season.
+export function pageHelp(
+  path: string,
+  season: SeasonId = seasonFor().id,
+): { context: string; chips: string[] } {
   if (path.startsWith("/products/"))
     return {
       context: "Here to help with this piece",
@@ -612,7 +617,7 @@ export function pageHelp(path: string): { context: string; chips: string[] } {
   if (path === "/shop")
     return {
       context: "Ask for a style, a size or a budget",
-      chips: ["What's new?", "A gift under €100", "Something for a summer wedding"],
+      chips: ["What's new?", "A gift under €100", SEASON_EDITS[season].chip],
     };
   return {
     context: "Stylist & shop assistant",

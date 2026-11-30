@@ -370,7 +370,6 @@ export function PayIdentityModal({
           {problem}
         </p>
       ) : null}
-      <p className="text-xs text-muted">Adyen TEST: no real money moves.</p>
     </ChatOverlayModal>
   );
 }

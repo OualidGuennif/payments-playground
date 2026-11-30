@@ -94,6 +94,7 @@ export function WidgetFrame({
   onOpen,
   velune,
   onStepUp,
+  onResized,
 }: {
   uri: string;
   feed: Fed[];
@@ -104,12 +105,28 @@ export function WidgetFrame({
   velune?: VeluneContext;
   // A chat payment without a recent proof: the panel asks for it and answers whether it was given.
   onStepUp?: () => Promise<boolean>;
+  // The frame took a new height: the panel may bring the end of the chat into view.
+  onResized?: () => void;
 }) {
   const router = useRouter();
   const ref = useRef<HTMLIFrameElement>(null);
   const [frame, setFrame] = useState<Frame>();
   const [failed, setFailed] = useState(false);
   const [height, setHeight] = useState(320);
+  // A shorter view (the bag after the collection) eases down instead of snapping, which threw
+  // the chat up at once (owner, 2026-11-30); a taller one opens at once, so nothing is cut off.
+  const heightNow = useRef(320);
+  const [easing, setEasing] = useState(false);
+  const resized = useRef(onResized);
+  useEffect(() => {
+    resized.current = onResized;
+  }, [onResized]);
+  const resize = useCallback((next: number) => {
+    setEasing(next < heightNow.current);
+    heightNow.current = next;
+    setHeight(next);
+    resized.current?.();
+  }, []);
   const ready = useRef(false);
   const origin = useRef<string>(undefined);
   const latest = useRef(feed);
@@ -199,7 +216,7 @@ export function WidgetFrame({
         },
         theme: resolvedTheme,
         velune: () => veluneNow.current,
-        resize: setHeight,
+        resize,
         initialized: () => {
           ready.current = true;
           push();
@@ -221,7 +238,7 @@ export function WidgetFrame({
       stopTheme();
       window.removeEventListener("message", onMessage);
     };
-  }, [frame, router, push]);
+  }, [frame, router, push, resize]);
 
   // A sign-in, a connection, a saved card or a new budget: the checkout card hears it at once.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key names the context's content.
@@ -258,7 +275,7 @@ export function WidgetFrame({
       sandbox="allow-scripts"
       srcDoc={frame.html}
       height={height}
-      className="block w-full bg-card"
+      className={`block w-full bg-card ${easing ? "transition-[height] duration-300 ease-out motion-reduce:transition-none" : ""}`}
     />
   );
 }

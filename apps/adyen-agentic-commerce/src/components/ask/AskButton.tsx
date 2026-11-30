@@ -1,6 +1,6 @@
 "use client";
 // Spec: knowledge/components/agentic-storefront.md
-// Opens the Personal Shopper with a question in its composer; the shopper sends it.
+// Opens the Personal Shopper and sends its question at once (owner, 2026-11-30).
 import type { ReactNode } from "react";
 import { askAbout } from "./askClient";
 

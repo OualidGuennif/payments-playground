@@ -5,24 +5,30 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
-## Digital v0.20.0: pass arc, phone tips and footer, to production — ACTIVE
+## Agentic v0.21.0: Personal Shopper and in-chat checkout fixes, to production — ACTIVE
 
-- Owner decision: 2026-11-29, in chat: "push main", then the arc and plane, "Bref déploie en prod".
-- State: e4ff416..65fb7ca, 66fc57e, 8ee630a and the phone bar's fix on develop, not pushed.
-- Next: range review, push, PR, CI, merge, tag, deploy (who: agent).
+- Owner decision: 2026-11-30, in chat: "c'est urgent", the 13-point list, "tout en une version".
+- State: all 13 points done (717404e, then season, 42 pieces, composition); 890 pass; local guest pay OK.
+- Next: release and ship v0.21.0 (agent); known limit: a reload empties the chat's Bag tab.
 - Blocker: none.
-- Evidence: .aeion/tmp/review-*-pi.out; the session handover; ADR-030 kept out in a stash.
+- Evidence: `bun test src` 890 pass; localhost:8003 TEST: hero Ask sent, guest paid in chat Drop-in.
 
-## Digital: wiki tips, home pass, seasons (ADR-027) — WAITING-OWNER
+## Digital v0.19.0 and v0.20.0: wiki tips, home pass, seasons, footer — WAITING-OWNER
 
-- Owner decision: 2026-11-29, in chat: "Oui, go" to the three-lot plan; then the header (sections,
-  theme button, settings) and "go PR et go main", unasked; no Yoda GIF, no Underground roundel.
-- State: released as v0.19.0 (PR #34, main `4e433d0`) and deployed on 2026-11-29; production was
-  read back, with no payment made there.
-- Next: the owner looks at `/`, `/wiki` and `/wiki/tips` in production, on a phone too, and says
-  what to retouch (who: owner).
+- Owner decision: 2026-11-29, in chat: "Oui, go" to the ADR-027 plan and "go PR et go main";
+  then the pass's barcode, name and arc, and "Bref déploie en prod".
+- State: v0.20.0 live (PR #35, main `9f40759`, tag v0.20.0, CI green); read back in prod, no payment.
+- Next: the owner looks at `/`, `/wiki`, `/wiki/tips` in prod, on the iPhone too (who: owner).
 - Blocker: none.
-- Evidence: knowledge/current/digital-status.md (v0.19.0 deploy row); ADR-027; GitHub release v0.19.0.
+- Evidence: knowledge/current/digital-status.md (v0.19.0 and v0.20.0 deploy rows); ADR-027, ADR-028.
+
+## Agentic ADR-030: risk data and WebMCP token, kept out of v0.20.0 — WAITING-OWNER
+
+- Owner decision: 2026-11-29: ADR-030 stays uncommitted until the owner says to commit it.
+- State: only in `git stash` stash@{0} on develop, backed up in `.aeion/tmp/adr030-wip/`.
+- Next: commit it or not, and the three TEST risk fields in the Customer Area (who: owner).
+- Blocker: none.
+- Evidence: `git stash list`; this session's handover.
 
 ## Digital: the 3DS challenge is unreadable on the dark theme — WAITING-OWNER
 
@@ -110,11 +116,9 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 ## ChatGPT pays with a saved card through the v0.6.0 consent — WAITING-OWNER
 
 - Owner decision: 2026-11-18, in chat: test ChatGPT buying with a card saved in the account.
-- State: v0.6.0 released and deployed (main `c072111`, tag `v0.6.0`); no agent has paid with a
-  saved card through the new consent screen yet (the last one on Render was v0.3.3's PAP agent).
-- Next: save an Adyen test card on the account, reconnect ChatGPT (allow "Pay with your saved
-  card", budget above the price), ask it to pay with the saved card (who: owner); then read the
-  Back Office trace and order (who: agent).
+- State: v0.6.0 live (main `c072111`); no agent has paid with a saved card through the consent yet.
+- Next: save a TEST card, reconnect ChatGPT with a budget, ask it to pay (who: owner); read the
+  Back Office trace (who: agent).
 - Blocker: needs the owner's ChatGPT.
 - Evidence: knowledge/current/digital-status.md (v0.6.0 deploy row).
 
@@ -124,25 +128,21 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
   payment and a network token (number and expiry only, ContAuth, brand from /cardDetails).
 - State: v0.4.0 released and deployed (main `e96de08`); passkeys tested only with a software
   authenticator; a network-token payment Authorised locally on Adyen TEST.
-- Next: register a real passkey and sign in with it, on `http://localhost:8003` and on Render
-  (who: owner).
+- Next: register a real passkey and sign in with it, locally on :8003 and on Render (who: owner).
 - Blocker: needs the owner's device.
 - Evidence: knowledge/current/digital-status.md (v0.4.0 row); ADR-015.
 
 ## Client address on Render: two-client check — WAITING-OWNER
 
 - Owner decision: 2026-11-17, v0.3.1 released (the limits key on `CF-Connecting-IP` first).
-- State: on Render one client is limited whatever first `X-Forwarded-For` entry it forges, and
-  Cloudflare refuses a caller-written `CF-Connecting-IP`; seen from that one client only.
-- Next: while one network is at 429 on agentic `/mcp`, a request from another network gets 401,
-  not 429; or Render's logs show the header (who: owner).
+- State: one client is limited whatever `X-Forwarded-For` it forges; seen from one client only.
+- Next: at 429 on agentic `/mcp`, another network still gets 401; or Render's logs (who: owner).
 - Blocker: needs a second network or the Render dashboard.
 - Evidence: knowledge/current/digital-status.md (v0.3.1 deploy row).
 
 ## Render clean-up after v0.2.0 — WAITING-OWNER
 
-- Owner decision: 2026-11-15, Bun + Next.js everywhere (v0.2.0); 2026-11-17, v0.3.0 and v0.3.1
-  released.
+- Owner decision: 2026-11-15, Bun + Next.js everywhere (v0.2.0); 2026-11-17, v0.3.0 and v0.3.1.
 - State: digital, styling and agentic serve v0.3.1 (`main` `7f7a242`, Next 16.4.6).
 - Next: delete the `ipp-endless-aisle` service in the Render dashboard; add
   WEBMCP_ORIGIN_TRIAL_TOKEN to .env.example and Render if wanted (who: owner).

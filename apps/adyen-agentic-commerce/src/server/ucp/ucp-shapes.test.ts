@@ -56,6 +56,14 @@ describe("catalogue", () => {
     }
   });
 
+  test("a description names the composition and the care", async () => {
+    const { body } = await search({ query: "trench" });
+    const trench = body.products.find((p: { id: string }) => p.id === "velune-trench");
+    expect(trench.description.plain).toContain("Composition: 55% linen, 45% cotton; cupro lining.");
+    expect(trench.description.plain).toContain("Care: Dry clean only.");
+    expect(trench.variants[0].description).toEqual(trench.description);
+  });
+
   test("search pages ten by default and its cursor walks the rest once", async () => {
     const first = (await search({})).body;
     expect(first.products).toHaveLength(10);

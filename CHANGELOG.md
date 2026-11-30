@@ -5,6 +5,22 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-11-30
+
+- The agentic store's Personal Shopper lets a guest pay: once the checkout has an email, Pay opens
+  Drop-in above the chat, where it used to reopen the email form and then refuse the email it
+  already had; an account with no saved card pays there too. The email form goes straight on to
+  Drop-in, the "Ask" buttons send their question at once, a tap that changes the card's height
+  scrolls the chat to its end and a shorter view eases down, "Added to bag" shows on the button
+  tapped, the chat is 520 px wide from 1280 px, the modals sit on frosted dark glass and no longer
+  carry the TEST line.
+- The agentic store follows the season: in winter its home page asks "Help me pick an outfit for a
+  winter evening", shows "The winter edit" and turns its hero and pieces each day, the shop's Ask
+  chips and the Personal Shopper know today's date and season. Twelve winter pieces join (42 in
+  all: an overcoat, cashmere, flannel, suede, silk velvet, satin), and each product shows its
+  composition with percentages and its care under the description, on its page, in the chat's
+  cards and to agents over UCP.
+
 ## [0.20.0] - 2026-11-29
 
 - On a phone the digital footer is one sober block on the text's edge: a hairline, the links with

@@ -3,6 +3,7 @@
 // security, deterministic context, the LLM guard, the agent, the output filter. A stage that
 // refuses stops the message; every verdict, score change, model call and cost is recorded.
 import type { Models } from "@earendil-works/pi-ai";
+import { seasonFor } from "../../lib/seasons";
 import type { ToolEvent, Widget } from "./agent";
 import type { AskLimits } from "./config";
 import {
@@ -195,7 +196,10 @@ export function admit(input: {
   const autonomous = Boolean(
     account?.pay && account.remaining > 0 && account.fresh === true && stage2.mode === "normal",
   );
+  // The day and the store's season, so a winter shopper is not offered a spring outfit.
+  const day = new Date(now);
   const context = [
+    `today: ${day.toISOString().slice(0, 10)}, ${seasonFor(day).label.toLowerCase()} in the store`,
     page ? `page: ${page}` : undefined,
     viewing ? `viewing: ${viewing}` : undefined,
     bag ? `bag: ${bag}` : undefined,

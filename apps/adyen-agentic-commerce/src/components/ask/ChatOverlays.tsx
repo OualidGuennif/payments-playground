@@ -1,8 +1,9 @@
 "use client";
 // Spec: knowledge/components/ask-agent.md
-// The checkout card's overlays above the Personal Shopper (ADR-021): a card save in Drop-in, a
-// budget to allow or to raise, and the chat-pay confirmation. Each uses the account's own routes
-// and step-up; the panel reads the session and the checkout again once one is done.
+// The checkout card's overlays above the Personal Shopper (ADR-021): the checkout's payment in
+// Drop-in, a card save in Drop-in, a budget to allow or to raise, and the chat-pay confirmation.
+// Each uses the store's own routes and step-up; the panel reads the session and the checkout again
+// once one is done.
 import { useCallback, useEffect, useState } from "react";
 import type { accountView } from "@/server/api";
 import { AgentLimit } from "@/components/AgentLimit";
@@ -10,13 +11,69 @@ import { ChatOverlayModal } from "@/components/ChatOverlayModal";
 import { DropinPanel, type SessionInfo } from "@/components/DropinPanel";
 import { type Confirm, StepUp } from "@/components/StepUp";
 import { api } from "@/lib/client";
+import { shopperWords } from "@/lib/shopper-words";
 import { askCall } from "./askClient";
 import { AskConnect } from "./AskConnect";
 
 type AccountView = Awaited<ReturnType<typeof accountView>>;
 type Agent = AccountView["agents"][number];
 
-const TEST_NOTE = <p className="text-xs text-muted">Adyen TEST: no real money moves.</p>;
+// The checkout's own payment, as on its page: the session priced on the server, the checkout held
+// for this form before Adyen is called, and the result read back from Adyen. A guest pays here
+// without leaving the chat (owner, 2026-11-30).
+export function ChatCheckoutPayModal({
+  checkoutId,
+  onClose,
+  onPaid,
+}: {
+  checkoutId: string;
+  onClose: () => void;
+  onPaid: () => void;
+}) {
+  const [note, setNote] = useState<string>();
+  const createSession = useCallback(async (): Promise<SessionInfo> => {
+    const { data, error } = await api().checkouts({ id: checkoutId }).session.post();
+    if (error || !data || "error" in data) throw new Error("The payment form could not be loaded.");
+    return data as SessionInfo;
+  }, [checkoutId]);
+  const beforePay = useCallback(
+    async (sessionId: string) => {
+      const { data, error } = await api()
+        .checkouts({ id: checkoutId })
+        ["pay-intent"].post({ sessionId });
+      if (!error && data && !("error" in data)) return undefined;
+      const code = (error?.value as { code?: unknown } | undefined)?.code;
+      if (code === "checkout_changed" || code === "welcome_offer_ineligible")
+        return "This bag changed since the form opened. Close this, check the total, then pay.";
+      return shopperWords(code === "payment_in_progress" ? code : "payment_unavailable");
+    },
+    [checkoutId],
+  );
+  const onFinished = useCallback(
+    async (sessionId: string, sessionResult: string) => {
+      const { data, error } = await api()
+        .checkouts({ id: checkoutId })
+        ["session-result"].post({ sessionId, sessionResult });
+      if (error || !data || "error" in data) {
+        setNote("Adyen has not confirmed the payment yet. Try again in a moment.");
+        return;
+      }
+      if ((data as { order?: unknown }).order) onPaid();
+      else setNote("The payment did not go through. Try another card or method.");
+    },
+    [checkoutId, onPaid],
+  );
+  return (
+    <ChatOverlayModal title="Pay" onClose={onClose}>
+      <DropinPanel createSession={createSession} beforePay={beforePay} onFinished={onFinished} />
+      {note ? (
+        <p role="status" className="text-sm">
+          {note}
+        </p>
+      ) : null}
+    </ChatOverlayModal>
+  );
+}
 
 export function ChatCardSaveModal({
   onClose,
@@ -59,7 +116,6 @@ export function ChatCardSaveModal({
           {note}
         </p>
       ) : null}
-      {TEST_NOTE}
     </ChatOverlayModal>
   );
 }
@@ -125,7 +181,6 @@ export function ChatBudgetModal({
       ) : (
         <AskConnect onConnected={onDone} onCancel={onClose} />
       )}
-      {TEST_NOTE}
     </ChatOverlayModal>
   );
 }
@@ -155,7 +210,6 @@ export function ChatStepUpModal({
         onConfirm={confirm}
         onCancel={() => onDone(false)}
       />
-      {TEST_NOTE}
     </ChatOverlayModal>
   );
 }

@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-27T17:00:00Z
+  at: 2026-11-30T03:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -157,7 +157,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   A shopper never sees scores, verdicts, models, costs or other sessions.
 - **Panel:** the Personal Shopper (ADR-019). A "Personal Shopper" button in the header (icon only
   under 640 px) or Cmd/Ctrl+K opens it on the composer (the shortcut minimises it from the
-  composer; `askLogic.test.ts` "Cmd or Ctrl+K"). From 1024 px it is a 440 px rail and the page makes
+  composer; `askLogic.test.ts` "Cmd or Ctrl+K"). From 1024 px it is a rail (440 px, 520 px from 1280 px) and the page makes
   room for it (the header then hands its departments and Developers links to the Menu below a
   1720 px screen); below, a sheet of 88 % of the dynamic viewport over a dimmed page, 96 % with
   "Make it bigger", which is full screen from 1024 px (ADR-021). Below 1024 px a product or
@@ -165,9 +165,11 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   checkout page"). Its header names the page's help ("Here to help with this piece" and so on) and,
   in its subtitle, the closing time ("Until 16:20") and, when connected, "Connected · €X left" (the
   budget alone on a phone, re-read after a payment in the chat); three questions
-  fit the page as chips on the empty conversation only; the footer holds the composer alone (the
+  fit the page as chips on the empty conversation only (the shop's third follows the season,
+  "A warm layer for winter" in winter); the footer holds the composer alone (the
   budget card lives in the checkout card's overlays); a bar shows the site bag's count
   with "View bag", and the widget, the delivery block and the receipt block read as one card.
+  A page's Ask button opens it and sends its question at once (owner, 2026-11-30).
   Escape minimises it; it reopens, open or minimised, after a reload in the same tab. It is absent on `/console`, `/back-office`, `/consent`,
   `/device` and `/oauth`. Answers are light Markdown parsed to data and drawn by React (no HTML;
   a link opens in place only to a page `open_page` may open, the list of invariant 21; any other
@@ -175,7 +177,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   `srcdoc` frame (`allow-scripts` only, so an opaque origin) as an MCP Apps host: `ui/initialize`
   with the page's theme, `tools/call` sent to `POST /api/ask/widget`, `ui/message` refused,
   `ui/open-link` for the store's pages only (opened as the panel opens a page, below), size
-  changes clamped to 120 to 900 px; the theme follows the page's `data-theme` and the system's
+  changes clamped to 120 to 900 px (a shorter view eases down, and a tap's new height scrolls the
+  chat to its end, owner 2026-11-30); the theme follows the page's `data-theme` and the system's
   at once. The carousel is compact and aligned (about two cards across the panel, one height per row,
   4:3 pictures, two-line titles, actions at the bottom, as tall as the tallest
   content) and each card has Add to bag and "View product details", which opens the product's
@@ -187,8 +190,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   showed one: every carousel and bag the agent shows, in order, and every answer to the widget's
   own taps land in it, so it keeps the collection and the bag and shows the newest; an earlier
   message keeps a line ("Collection shown", "Bag shown"). When the bag's checkout lacks a receipt
-  email, the widget shows one calm line, "Add your email to continue to payment", and a Pay button
-  (never "Checkout ready." beside a missing email). The panel tells the widget it is the store
+  email, the store's panel shows the Pay button alone, which opens the email form; another host
+  shows one calm line, "Add your email to continue to payment", and a Pay button (never "Checkout
+  ready." beside a missing email). The panel tells the widget it is the store
   (`veluneHost` in the host context), so Pay sends `ui/open-link` to `#velune-pay-email?checkoutId=`;
   in any other host Pay opens `continue_url` as before. On that link a signed-in shopper's checkout
   is claimed at once (`/checkout-claim`, no question); a guest gets the store's Pay email modal
@@ -202,12 +206,12 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   in this order: a guest with no email, Pay (the Pay email modal); connected with a card and the
   budget, Pay in chat (`complete_checkout` with the chosen card); over the budget, Raise budget &
   pay in chat (`#velune-budget?mode=raise`); not connected with a card, Allow & pay in chat
-  (`#velune-budget?mode=connect`); no card, Save a card & pay in chat (`#velune-save-card`); a
-  guest with an email, Save a card & pay in chat through a new account
-  (`#velune-create-account`). Each `#velune-…?checkoutId=` link opens its overlay above the chat:
+  (`#velune-budget?mode=connect`); a guest with an email, or an account with no saved card, Pay,
+  which opens the checkout's own Drop-in above the chat (`#velune-pay`: its session, `pay-intent`
+  and `session-result`, as on its page; owner, 2026-11-30). Each `#velune-…?checkoutId=` link opens its overlay above the chat:
   a card save in Drop-in (`/api/account/card-session`, `/api/account/card-result`), a budget to
   allow (`/api/ask/connect/inline`) or to raise (`/api/account/grants/:id` with the step-up), the
-  Pay email modal, whose new email leads to a new account with the welcome offer. "Continue on website checkout" comes last, quieter,
+  Pay email modal, whose answer (a guest's email, a sign-in or a new account with the welcome offer) goes straight on to the checkout's Drop-in. "Continue on website checkout" comes last, quieter,
   and opens `/checkout/<id>` like any store page; it is the only way the panel leaves the chat
   for the checkout. "No card is saved" shows only when the store, read with the account's token,
   lists none. A paying tap answered 401 `step_up_required` opens the chat-pay confirmation over
@@ -227,7 +231,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   `/cart`) takes its lines and the open checkout page hears of it at once; a completed bag empties
   the site's bag. The agent hears the site's bag in `<shop_context>` as `bag:` with catalogue titles
   and ids; on a `/checkout/chk_…` page, that checkout's lines instead (open, and the session's
-  account's or no account's). It also hears `viewing:` (a product page's title, id and subtitle),
+  account's or no account's). It also hears `today:` (the UTC date and the store's season, so it suggests what suits
+  the season; `pipeline.test.ts` "names today"), `viewing:` (a product page's title, id and subtitle),
   `signed in`, `account connected` (a live grant read at that message, like the console's
   `connected`), `autonomous pay` (yes only with a live grant that may pay, budget
   left, normal mode and a recent proof, invariant 22), `budget left` and `saved cards` (counted,

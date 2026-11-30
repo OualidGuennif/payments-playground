@@ -114,7 +114,7 @@ export function ChatOverlayModal({
         type="button"
         tabIndex={-1}
         aria-label="Close"
-        className="fixed inset-0 z-[60] cursor-default bg-scrim/40"
+        className="velune-scrim fixed inset-0 z-[60] cursor-default"
         onClick={() => !busy && onClose()}
       />
       <div

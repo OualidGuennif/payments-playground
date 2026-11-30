@@ -7,7 +7,7 @@ status: draft
 scope: component-mcp-apps-widgets
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-27T17:00:00Z
+  at: 2026-11-30T03:00:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -51,9 +51,11 @@ hold no token, no card data and no authority the agent does not already have.
   the host shows the product carousel or the bag inside the conversation. Its buttons call the UCP
   tools through the host themselves (search, next page, add to bag, quantities, checkout, pay with
   a listed saved card); it never writes to the assistant. The carousel is compact (about two cards
-  across the Ask panel, one height per row, 4:3 pictures, two-line titles, actions at the bottom,
+  across the Ask panel, one height per row, 4:3 pictures, two-line titles, the composition under the title
+  when the product's description names it (`compositionOf`), actions at the bottom,
   44 px hit areas). A tap on Add to bag keeps the collection in view: the card's button becomes a
-  `−` count `+` stepper for that variant, "Added to bag" shows briefly, and the Bag tab carries a
+  `−` count `+` stepper for that variant, "Added to bag" shows briefly as a green pill over that
+  stepper, where the shopper tapped (owner, 2026-11-30), and the Bag tab carries a
   round count that bumps; only a bag the agent shows, or a tap on the Bag tab, opens the bag. The
   two views slide in (none under reduced motion) (`src/widgets/logic.test.ts` "in the bag"). Each
   card's "View product
@@ -68,14 +70,15 @@ hold no token, no card data and no authority the agent does not already have.
   ("The store needs a change to this bag before payment."): the store's own text, written for
   agents, never reaches the shopper, in the bag or after a refused tap (`src/widgets/logic.test.ts`
   "no store message reaches the shopper in the store's own words"). A missing email reads "Add
-  your email to continue to payment." and never sits beside "Checkout ready."; in the store's own
-  panel (`veluneHost` in the host context) Pay opens `#velune-pay-email?checkoutId=` there, in any
+  your email to continue to payment." in another host and never sits beside "Checkout ready."; in
+  the store's own panel (`veluneHost` in the host context) Pay alone opens
+  `#velune-pay-email?checkoutId=` there, in any
   other host `continue_url`. When that panel also says who is shopping (`velune` in the host
   context and in `host-context-changed`: signed in, connected, saved-card count, budget left;
   [ADR-021](../decisions/ADR-021-durable-ask-grant-step-up-and-in-chat-checkout.md)), an open
   checkout leads with one action: Pay (email), Pay in chat (a listed saved card), Raise budget &
-  pay in chat, Allow & pay in chat, Save a card & pay in chat (signed in, or through a new account
-  for a guest with an email), or "Show my saved cards" when the checkout was read before the
+  pay in chat, Allow & pay in chat, Pay in the checkout's Drop-in (`#velune-pay`: a guest with an
+  email, or an account with no saved card), or "Show my saved cards" when the checkout was read before the
   connection; a budget leads only when nothing else is to fix; each but paying opens
   `#velune-…?checkoutId=` in the panel, and "Continue on website checkout" comes last (`src/widgets/logic.test.ts` "one action leads"). A welcome offer ([ADR-020](../decisions/ADR-020-pay-identity-welcome-offer-and-seasons.md))
   shows as a "Welcome offer (-5%)" row and the tote as a line with no stepper, never sent back in

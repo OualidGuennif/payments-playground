@@ -1,13 +1,13 @@
 ---
 type: Component
-title: "Agentic storefront: the flagship pages, the 30-piece catalogue, its OpenAI product feed and the Personal Shopper's place on the page"
+title: "Agentic storefront: the flagship pages, the 42-piece catalogue, its OpenAI product feed and the Personal Shopper's place on the page"
 description: "The human face of the agentic store: catalogue data, product feed, header and Developers menu, GSAP motion, cart and unified checkout, and the Personal Shopper rail and sheet (ADR-019)."
 tags: [component, agentic, storefront, catalog, feed, gsap, checkout]
 status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-29T01:03:00Z
+  at: 2026-11-30T03:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -23,7 +23,7 @@ sources:
     title: "The Ask agent's spec: the chat behind the Personal Shopper"
   - id: catalog
     resource: ../../apps/adyen-agentic-commerce/src/server/catalog
-    title: "The catalogue data (products.ts: 30 products, colours, sizes, feed attributes) and the OpenAI feed (openai-feed.ts)"
+    title: "The catalogue data (products.ts: 42 products, colours, sizes, feed attributes) and the OpenAI feed (openai-feed.ts)"
   - id: pages
     resource: ../../apps/adyen-agentic-commerce/src/app/page.tsx
     title: "The home page"
@@ -51,6 +51,9 @@ sources:
   - id: seasons
     resource: ../../apps/adyen-agentic-commerce/src/lib/seasons.ts
     title: "The season of a UTC date: its tote, its top bar line, its ambience"
+  - id: seasonal
+    resource: ../../apps/adyen-agentic-commerce/src/lib/seasonal.ts
+    title: "The season's home copy and Ask questions, and the day's turn of its pieces"
   - id: payment-methods
     resource: ../../apps/adyen-agentic-commerce/src/lib/payment-methods.ts
     title: "The card brands a session names, Cartes Bancaires first"
@@ -89,9 +92,10 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
 
 | Source                                  | What is read                                                | Owner | Freshness          |
 | --------------------------------------- | ----------------------------------------------------------- | ----- | ------------------ |
-| `src/server/catalog/products.ts`        | 30 products: ids, colours, sizes, prices, feed attributes   | Repo  | Shipped with build |
+| `src/server/catalog/products.ts`        | 42 products: ids, colours, sizes, prices, feed attributes   | Repo  | Shipped with build |
 | `src/server/catalog/art.ts`             | One original SVG drawing per product shape and colour       | Repo  | Shipped with build |
 | `src/lib/seasons.ts` and the clock (UTC) | The season: its tote, top bar line and ambience            | Repo  | Per request        |
+| `src/lib/seasonal.ts` and the clock (UTC) | The season's home copy, Ask questions and the day's pieces | Repo  | Per request        |
 | The store's orders                      | Whether an account has ordered (welcome offer)              | App   | Per request        |
 | The site session and the Ask session    | Signed in or not, the account email, an agent connection    | App   | Per request        |
 
@@ -105,9 +109,12 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
 ## Outputs and refusals
 
 - **Catalogue:** five categories in this order: clothing, footwear, bags, accessories, essentials
-  (9, 5, 6, 6 and 4 pieces). Every product has a subtitle, a description of two or three
+  (14, 7, 7, 9 and 5 pieces; twelve winter pieces joined on 2026-11-30, owner: "more pieces,
+  always classy"). Every product has a subtitle, a description of two or three
   sentences, material, care, fit, origin, three highlights, gender, weight in grams, packed
-  dimensions in centimetres and a demo rating with a review count, shown as demo data. A markdown
+  dimensions in centimetres and a demo rating with a review count, shown as demo data. Over UCP,
+  a product's and a variant's `description.plain` ends with "Composition: … Care: …", so an agent
+  can say what a piece is made of and how to wash it (owner, 2026-11-30; `ucp-shapes.test.ts`). A markdown
   keeps the paid price in `price` and the earlier one in `compareAt`. Pictures are the SVG drawings
   at `/api/art/<variant>.svg`.
 - **Product feed:** one row per variant with the spec's current names: `item_id` (the variant id),
@@ -135,13 +142,17 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   account. Header items never wrap onto a second line. Page width (UI policy): every page and the
   footer sit on one centred column of at most 1140 px (`.page-frame`, side margins
   `clamp(16px, 4vw, 48px)`); the header's row takes the wide column, 1240 px with its 12 and 24 px
-  edges, because beside the departments its items need about 1220 px. The Adyen TEST notice stays on the
-  Pay email modal, `/legal` and the footer. The footer (`SiteFooter`, owner 2026-11-27) shows the
+  edges, because beside the departments its items need about 1220 px. The Adyen TEST notice stays on
+  `/legal` and the footer, not on the modals (owner, 2026-11-30). The footer (`SiteFooter`, owner 2026-11-27) shows the
   brand with one line, the departments, the Developers links, then one quiet row: "A fictional
   store on Adyen TEST, a sandbox for demos and play." and the terms; no protocol versions.
-- **Home:** a hero (GSAP), five department tiles, New and trending (badged pieces, New first), a
-  Personal Shopper section whose prompts open the panel with the question in its composer (never
-  sent by itself), and a dark band that opens straight on the three ways to shop (yourself, your
+- **Home:** follows the store's season (`src/lib/seasonal.ts`, owner 2026-11-30: no spring outfit
+  in winter): the eyebrow "Winter edition · 42 pieces", the hero's materials line, its Ask question
+  ("Help me pick an outfit for a winter evening") and its picture, one of the season's hero pieces
+  that turns each UTC day; five department tiles; "The winter edit", eight of the season's pieces
+  that turn by one place each UTC day (`src/lib/seasonal.test.ts`); a Personal Shopper section
+  with the season's three questions, which open the panel and send the question at once (owner,
+  2026-11-30), and a dark band that opens straight on the three ways to shop (yourself, your
   agent at the MCP address, the feed links), with no visible title (owner, 2026-11-27).
 - **Shop:** every filter applies in the browser as the shopper taps or types (department, New in,
   for women or men, price band, on sale, colour, size; sort featured, new, price, rating) and the
@@ -151,8 +162,9 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   its swatches shows that colour's picture and points the card's link at that variant.
 - **Product page:** sticky picture with colour thumbnails, badge, demo rating labelled "(demo
   data)", price with the struck earlier price on a markdown, colour swatches, a size grid, Add to
-  bag, "Ask your Personal Shopper about this piece", folds (details, material and care, fit,
-  delivery and returns), an "OpenAI feed & UCP data" fold with the variant's UCP id and feed row,
+  bag, "Ask your Personal Shopper about this piece", the composition with
+  percentages and the care under the description, in view (owner, 2026-11-30), folds (details,
+  fit, delivery and returns), an "OpenAI feed & UCP data" fold with the variant's UCP id and feed row,
   and Complete the look (the best-rated piece of up to four other departments that suits the same
   shopper). Opening a fold never widens the page: both columns may shrink (`min-w-0`) and the feed
   row scrolls inside its box.
@@ -213,8 +225,9 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   with a fine pointer. Escape and the backdrop close it, focus stays inside, 16 px fields on touch
   screens. Over the Personal Shopper its buttons say the shopper stays in the chat ("Sign in &
   return to chat", "Create account & apply 5% off").
-  Its backdrop, the filters sheet's and the Personal Shopper sheet's darken the page in both themes
-  (`--color-scrim`: the ink in light, black in dark, where the ink turns light).
+  Its backdrop is frosted dark glass (`.velune-scrim`: blur over the scrim at 55 %, 70 % without
+  blur; owner, 2026-11-30); the filters sheet's and the Personal Shopper sheet's darken the page
+  in both themes (`--color-scrim`: the ink in light, black in dark, where the ink turns light).
 - **Email check** `POST /api/session/check-email` `{ email }`: another site (the proxy, then
   `Origin` and `Sec-Fetch-Site` read again) or no `X-Velune-Check: 1` gets 403 `forbidden`; 15
   calls per client address per 15 minutes, counted before the body is read (429 `rate_limited`
@@ -255,7 +268,7 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   save, budget, chat-pay confirmation) `z-[60]`. Opening the Personal
   Shopper closes the header's menus (`velune:close-menus`); opening the Menu or the account menu on
   a phone minimises an open Personal Shopper.
-- **Personal Shopper:** the Ask panel under its new name: a 440 px rail from 1024 px, a sheet of
+- **Personal Shopper:** the Ask panel under its new name: a rail from 1024 px (440 px, 520 px from 1280 px), a sheet of
   88 or 96 % of the dynamic viewport below with only the composer in its footer, Cmd/Ctrl+K, a
   header line and three questions per kind of page (before the first message), the bag's count,
   and the widget with its delivery block as one card; Pay opens its overlays above it and never

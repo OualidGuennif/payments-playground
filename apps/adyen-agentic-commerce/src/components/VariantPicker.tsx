@@ -24,6 +24,9 @@ type P = {
   badge?: string;
   rating: number;
   reviews: number;
+  // Composition with percentages and how to wash it, shown with the description (owner, 2026-11-30).
+  material: string;
+  care: string;
 };
 
 function Stars({ rating }: { rating: number }) {
@@ -156,6 +159,12 @@ export function VariantPicker({
             )}
           </p>
           <p className="text-muted">{product.description}</p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-line border-t pt-3 text-sm">
+            <dt className="text-muted">Composition</dt>
+            <dd>{product.material}</dd>
+            <dt className="text-muted">Care</dt>
+            <dd>{product.care}</dd>
+          </dl>
         </div>
         <fieldset className="space-y-2.5">
           <legend className="eyebrow">Colour: {chosen.colour}</legend>

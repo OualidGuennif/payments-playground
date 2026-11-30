@@ -57,7 +57,12 @@ import {
   voicePage,
   widgetLine,
 } from "./askLogic";
-import { ChatBudgetModal, ChatCardSaveModal, ChatStepUpModal } from "./ChatOverlays";
+import {
+  ChatBudgetModal,
+  ChatCardSaveModal,
+  ChatCheckoutPayModal,
+  ChatStepUpModal,
+} from "./ChatOverlays";
 import { WidgetFrame } from "./WidgetFrame";
 
 // Pages where the assistant has no place: the owner's tools and the consent screens.
@@ -70,6 +75,7 @@ const DOCKS = "(min-width: 1024px)";
 type Overlay =
   | { kind: "email"; checkoutId: string }
   | { kind: "card"; checkoutId: string }
+  | { kind: "pay"; checkoutId: string }
   | { kind: "budget"; checkoutId: string; mode: "connect" | "raise" }
   | { kind: "step-up" };
 
@@ -179,27 +185,47 @@ export function AskPanel() {
     if (answer.data.messages.length === 0) setTaps([]);
   }, []);
 
-  const onResult = useCallback(
-    (fed: Fed) => setTaps((t) => [...t.filter((x) => x.resourceUri !== fed.resourceUri), fed]),
-    [],
-  );
+  // A tap in the widget (Bag, Checkout, Pay) ends with the chat's end in view once the frame has
+  // its new height (owner, 2026-11-30): the next thing to do sits at the bottom.
+  const lastTap = useRef(0);
+  const onResult = useCallback((fed: Fed) => {
+    lastTap.current = Date.now();
+    setTaps((t) => [...t.filter((x) => x.resourceUri !== fed.resourceUri), fed]);
+  }, []);
+  const followTap = useCallback(() => {
+    if (Date.now() - lastTap.current > 2_500) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(
+      () => bottom.current?.scrollIntoView({ block: "end", behavior: still ? "auto" : "smooth" }),
+      320,
+    );
+  }, []);
 
   // Opening, and every page change while shown: signing in or out changes the session.
   useEffect(() => {
     if (shown && pathname && !busy.current) void load(true);
   }, [shown, pathname, load]);
 
-  // A page's "Ask about this" button fills the composer; the shopper sends it.
+  // A page's "Ask" button sends its question at once, after the conversation so far (owner,
+  // 2026-11-30: it used to wait in the composer). Busy while the transcript is read, so the
+  // opening's own read cannot replace the question once it shows; a refusal puts it back in the
+  // composer with the reason.
+  const sendNow = useRef<(text: string) => Promise<string | undefined>>(undefined);
   useEffect(() => {
-    const fill = (event: Event) => {
+    const ask = async (event: Event) => {
       const text = (event as CustomEvent<unknown>).detail;
       if (typeof text !== "string") return;
-      setDraft(text.slice(0, MAX_CHARS));
-      requestAnimationFrame(() => input.current?.focus());
+      // A second tap while the first is still on its way waits in the composer, never lost.
+      if (busy.current) return setDraft(text.slice(0, MAX_CHARS));
+      busy.current = true;
+      await load(true);
+      busy.current = false;
+      const refused = await sendNow.current?.(text);
+      if (refused) setDraft(text.slice(0, MAX_CHARS));
     };
-    window.addEventListener(ASK_ABOUT_EVENT, fill);
-    return () => window.removeEventListener(ASK_ABOUT_EVENT, fill);
-  }, []);
+    window.addEventListener(ASK_ABOUT_EVENT, ask);
+    return () => window.removeEventListener(ASK_ABOUT_EVENT, ask);
+  }, [load]);
 
   // Cmd or Ctrl+K, from anywhere the panel may show.
   useEffect(() => {
@@ -325,6 +351,8 @@ export function AskPanel() {
       const action = chatAction(path);
       if (!action) return showPage(path);
       const { checkoutId } = action;
+      // Drop-in above the chat: a guest whose checkout has its email, or an account with no card.
+      if (action.kind === "pay") return setOverlay({ kind: "pay", checkoutId });
       if (!viewNow.current?.signedIn) return setOverlay({ kind: "email", checkoutId });
       if (action.kind === "save-card") return setOverlay({ kind: "card", checkoutId });
       if (action.kind === "budget")
@@ -338,8 +366,10 @@ export function AskPanel() {
     },
     [showPage, fedBag, load],
   );
-  const emailed = ({ data }: PayResolved) => {
-    setOverlay(undefined);
+  // Once the email form has its answer (a guest's email, a sign-in, a new account), the payment
+  // goes on at once in Drop-in: the shopper tapped Pay and is never asked to tap it again.
+  const emailed = (checkoutId: string, { data }: PayResolved) => {
+    setOverlay({ kind: "pay", checkoutId });
     fedBag((data as { result?: unknown } | undefined)?.result);
     void load(false);
   };
@@ -487,6 +517,8 @@ export function AskPanel() {
     [pathname, startNew, load, openPage],
   );
 
+  sendNow.current = send;
+
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
     const text = draft;
@@ -579,7 +611,7 @@ export function AskPanel() {
             ? "inset-x-0 bottom-0 h-[96dvh] rounded-t-3xl border-t border-line lg:inset-0 lg:h-auto lg:rounded-none lg:border-0"
             : minimised
               ? "inset-x-3 bottom-3 max-h-[60dvh] rounded-3xl border border-line lg:inset-x-auto lg:right-4 lg:bottom-4 lg:w-[380px]"
-              : "inset-x-0 bottom-0 h-[88dvh] rounded-t-3xl border-t border-line lg:inset-x-auto lg:top-0 lg:right-0 lg:h-dvh lg:w-[440px] lg:rounded-none lg:border-t-0 lg:border-l"
+              : "inset-x-0 bottom-0 h-[88dvh] rounded-t-3xl border-t border-line lg:inset-x-auto lg:top-0 lg:right-0 lg:h-dvh lg:w-[440px] xl:w-[520px] lg:rounded-none lg:border-t-0 lg:border-l"
         }`}
       >
         <header className={`border-b border-line px-4 ${minimised ? "py-2" : "py-3"}`}>
@@ -697,7 +729,7 @@ export function AskPanel() {
                 </p>
                 <p className="text-sm text-muted">
                   It shops this store with you and hands you the checkout to pay; signed in, you may
-                  let it pay with a saved card. Adyen TEST: no real money moves.
+                  let it pay with a saved card.
                 </p>
                 <div className="pt-1">{chips}</div>
               </div>
@@ -718,6 +750,7 @@ export function AskPanel() {
                           onOpen={(path) => void fromWidget(path)}
                           velune={velune}
                           onStepUp={askStepUp}
+                          onResized={followTap}
                         />
                         {delivery && (
                           <AskDelivery
@@ -813,7 +846,14 @@ export function AskPanel() {
           subtotal={delivery?.id === overlay.checkoutId ? (delivery.subtotal ?? 0) : 0}
           total={delivery?.id === overlay.checkoutId ? (delivery.total ?? 0) : 0}
           onClose={() => setOverlay(undefined)}
-          onResolved={emailed}
+          onResolved={(resolved) => emailed(overlay.checkoutId, resolved)}
+        />
+      )}
+      {overlay?.kind === "pay" && (
+        <ChatCheckoutPayModal
+          checkoutId={overlay.checkoutId}
+          onClose={() => afterOverlay(overlay.checkoutId)}
+          onPaid={() => afterOverlay(overlay.checkoutId)}
         />
       )}
       {overlay?.kind === "card" && (

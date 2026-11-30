@@ -397,11 +397,12 @@ export function openCheckout(sessionId: string, checkoutId: unknown, step: unkno
   if (typeof sheet === "string") return sheet;
   collector.page = sheet.page;
   collector.onTool?.({ name: "open_checkout", phase: "end", ok: true });
-  return sheet.page.startsWith("#velune-pay-email")
+  const opens = sheet.page.startsWith("#velune-pay-email")
     ? "After your answer the chat asks the shopper for the receipt email, then opens the checkout sheet, where they pay themselves."
     : step === "payment"
       ? "After your answer the chat shows the checkout sheet at payment, where the shopper pays themselves."
       : "After your answer the chat shows the checkout sheet, at delivery unless it is already open at payment: then it stays there, so a card being typed is kept, and Change goes back to the delivery. The shopper pays there themselves.";
+  return `${opens} If another bag's checkout is open in the chat, it stays, and the chat asks the shopper to close it first.`;
 }
 
 type AgentData = { sessionId: string };

@@ -427,6 +427,8 @@ export function AskPanel() {
   // panel reads the session and the checkout again where it is. A signed-in shopper's checkout
   // without an email becomes the account's at once.
   const [overlay, setOverlay] = useState<Overlay>();
+  const overlayNow = useRef<Overlay>(undefined);
+  overlayNow.current = overlay;
   const stepUpDone = useRef<(confirmed: boolean) => void>(undefined);
   const fedBag = useCallback(
     (result: unknown) => {
@@ -489,11 +491,15 @@ export function AskPanel() {
   );
   // What an answer asked to open (spec invariants 21 and 23): the chat's checkout sheet above the
   // chat, or a store page. A signed-in shopper's checkout with no email yet is the account's once
-  // claimed, as the bag's Pay does, and the sheet then opens on it, at Delivery.
+  // claimed, as the bag's Pay does, and the sheet then opens on it, at Delivery. An open sheet is
+  // never replaced, whatever opens next, so a payment in its Drop-in is kept: the chat says why.
   const agentPage = useCallback(
     (page: string) => {
       const action = chatAction(page);
       if (!action) return openPage(page);
+      const open = overlayNow.current;
+      if (open?.kind === "pay" && open.checkoutId !== action.checkoutId)
+        return setNotice("Close the checkout that is open to pay for the other bag in the chat.");
       if (action.kind !== "pay-email" || !viewNow.current?.signedIn) return void fromWidget(page);
       const { checkoutId } = action;
       void claim(checkoutId).then(

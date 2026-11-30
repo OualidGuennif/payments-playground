@@ -42,7 +42,10 @@ import {
   voicePage,
   joinSiteBag,
   payEmailCheckout,
+  bagShownAfter,
   chatAction,
+  paySheet,
+  sheetKept,
   veluneOf,
 } from "./askLogic";
 
@@ -375,6 +378,15 @@ describe("the MCP Apps host", () => {
       kind: "pay-email",
       checkoutId: "chk_ab-1",
     });
+    // The agent's open_checkout names the sheet's step (spec invariant 23).
+    expect(chatAction("#velune-pay?checkoutId=chk_ab-1&step=payment")).toEqual({
+      kind: "pay",
+      checkoutId: "chk_ab-1",
+      step: "payment",
+    });
+    expect(chatAction("#velune-pay?checkoutId=chk_ab-1&step=delivery")).toMatchObject({
+      step: "delivery",
+    });
     // The step this replaced is no overlay any more: the link is a page like any other.
     expect(chatAction(`${at}#velune-create-account?checkoutId=chk_ab-1`)).toBeUndefined();
     expect(chatAction(`${at}#velune-budget?mode=raise&checkoutId=chk_ab-1`)).toEqual({
@@ -392,8 +404,62 @@ describe("the MCP Apps host", () => {
       `${at}#velune-save-card?checkoutId=cart_1`,
       `${at}#velune-save-card?checkoutId=chk_1&next=//x`,
       `${at}#velune-delete-card?checkoutId=chk_1`,
+      "#velune-pay?checkoutId=chk_1&step=done",
+      "#velune-pay?checkoutId=chk_1&step=payment&next=//x",
+      "#velune-pay?step=payment&checkoutId=chk_1",
     ])
       expect(chatAction(path)).toBeUndefined();
+  });
+
+  test("chat actions: an open sheet reads again only for a newer answer showing its own bag", () => {
+    const bag = (id: string) => ({ resourceUri: BAG, structuredContent: { id } });
+    const said = (
+      at: number,
+      widgets: AskMessage["widgets"],
+      role: AskMessage["role"] = "assistant",
+    ) => ({ role, text: "", widgets, at }) as AskMessage;
+    const messages = [
+      said(10, [bag("chk_a")]),
+      said(20, [bag("chk_b")]),
+      said(30, [], "shopper"),
+      said(40, [bag("chk_a")]),
+    ];
+    expect(bagShownAfter(messages, "chk_a", 0)).toBe(40);
+    expect(bagShownAfter(messages, "chk_a", 40)).toBeUndefined();
+    expect(bagShownAfter(messages, "chk_b", 20)).toBeUndefined();
+    expect(bagShownAfter(messages, "chk_c", 0)).toBeUndefined();
+  });
+
+  test("chat actions: the agent asking again keeps the open sheet mounted, on its checkout or another", () => {
+    const open = { kind: "pay" as const, checkoutId: "chk_a", step: "delivery" as const, at: 1 };
+    // Same checkout: the same sheet, asked to move on (the key, its checkout, is unchanged).
+    expect(paySheet(open, "chk_a", { step: "payment", at: 2 })).toEqual({
+      kind: "pay",
+      checkoutId: "chk_a",
+      step: "payment",
+      at: 2,
+    });
+    // A tap with no step leaves an open sheet exactly as it is.
+    expect(paySheet(open, "chk_a")).toBe(open);
+    // Another checkout opens nothing: the open sheet, maybe mid-payment, stays as it is.
+    expect(paySheet(open, "chk_b", { step: "payment", at: 4 })).toBe(open);
+    expect(paySheet(open, "chk_b")).toBe(open);
+    // Nor does the agent's email form or claim for it: only the open sheet's own checkout acts.
+    expect(sheetKept(open, "chk_b")).toBe(true);
+    expect(sheetKept(open, "chk_a")).toBe(false);
+    expect(sheetKept({ kind: "email", checkoutId: "chk_a" }, "chk_b")).toBe(false);
+    expect(sheetKept(undefined, "chk_b")).toBe(false);
+    // Another overlay, or none, gives way to a new sheet.
+    expect(paySheet({ kind: "email", checkoutId: "chk_a" }, "chk_a")).toEqual({
+      kind: "pay",
+      checkoutId: "chk_a",
+    });
+    expect(paySheet(undefined, "chk_a", { step: "delivery", at: 3 })).toEqual({
+      kind: "pay",
+      checkoutId: "chk_a",
+      step: "delivery",
+      at: 3,
+    });
   });
 
   test("the widget hears who is shopping: counts and amounts only, and again on the handshake", async () => {

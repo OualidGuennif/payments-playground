@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T12:40:00Z
+  at: 2026-11-30T19:15:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -253,7 +253,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   `connected`), `autonomous pay` (yes only with a live grant that may pay, budget
   left, normal mode and a recent proof, invariant 22), `budget left` and `saved cards` (counted,
   for a connected session only);
-  the prompt (agent `ask-6`, "Personal Shopper") never asks a signed-in shopper to sign in or for an
+  the prompt (agent `ask-7`, "Personal Shopper") never asks a signed-in shopper to sign in or for an
   email (`ask/pipeline.test.ts` "the shop context").
   When voice is offered, a round icon of five bars beside Send shows from the panel's first
   opening, before any message; it asks for the password (unlocking starts the conversation when
@@ -326,8 +326,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
    decides at each call: no tool runs outside a shopper message, `complete_checkout` with a saved
    card needs a connected account and normal mode, card data (a network token) is always refused,
    handing the checkout to the shopper always passes; the door reads the instruments where the
-   store does (`checkout.payment`), and a top-level `payment` too. Beside them it has one house
-   tool, `open_page` (invariant 21), which calls nothing and only names a store page. The house
+   store does (`checkout.payment`), and a top-level `payment` too. Beside them it has four house
+   tools: `open_page` (invariant 21), which calls nothing and only names a store page, and
+   `delivery_options`, `choose_delivery` and `open_checkout` (invariant 23). The house
    client's access tokens live in the process's memory only (the database keeps their hashes, as
    for every token). The grant is the account's and outlives a conversation (ADR-021): a normal end
    forgets and revokes the session's access token only, a lock (any path, also after a restart)
@@ -393,7 +394,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
    is short and never explains how it was detected. It speaks as an upbeat, enthusiastic boutique
    salesperson, never about itself (being an AI, feelings, family, opinions), and a message that
    is not about shopping here (small talk, a personal question, politics, any other topic) gets
-   only the store's line, the `off_topic` sentence, in the shopper's language (`ask-6`). At most `ASK_MAX_MODEL_CALLS` model calls per message,
+   only the store's line, the `off_topic` sentence, in the shopper's language (`ask-7`). At most `ASK_MAX_MODEL_CALLS` model calls per message,
    retries included; the next one never reaches a provider and ends the message
    (`model_call_cap`). Test: `ask/agent.test.ts` "turn cap", "no task child".
 8. **Stage 5 (output filter):** the canary in an answer blocks it and locks the session (score 0);
@@ -443,7 +444,10 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     ended session, a session out of normal mode or the switch turned off closes it. The voice
     is told to stay silent and not delegate when the shopper is talking to someone else, and a
     delegation reaches the agent with the fact that it is a voice transcript that may hold words
-    meant for someone nearby (judged by the models, best effort). Muting stops the browser's
+    meant for someone nearby (judged by the models, best effort). It delegates delivery and the
+    checkout sheet like any request (invariant 23), guides the shopper one step at a time (piece,
+    size, bag, delivery, payment), repeats each choice in the delegation's words, and says the card
+    is typed in the sheet, never spoken (owner, 2026-11-30). Muting stops the browser's
     microphone track only. Its seconds and cost land on the session and
     on a note the day's totals count, even when the sideband is lost. The voice model's own words
     outside a delegation pass no stage: it has no tool, its instructions keep it to the shop, the
@@ -513,6 +517,26 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     bag, the checkout and the session view still work. `POST /api/ask/confirm-pay` refreshes it
     only on the account's own successful check. Test: `ask/api.test.ts` "a chat payment asks for
     a recent proof"; `accounts/customers.test.ts` "session freshness".
+23. **Delivery and the checkout sheet, on this conversation's checkouts only** (owner, 2026-11-30,
+    typed or voiced): `delivery_options { checkout_id? }` reads the methods, their timing and their
+    fee for that bag (store prices, so stage 5 keeps them) and the store's places;
+    `choose_delivery { checkout_id, method, place_id }` sets standard, express or a pickup point
+    with one of the store's own places (`parseDelivery`: no address is ever typed or spoken)
+    through the store's `setDelivery`, as the checkout page does, and shows the bag again with its
+    new total; `open_checkout { checkout_id, step }` opens the chat's checkout sheet at Delivery or
+    Payment after the answer (`#velune-pay?checkoutId=…&step=`), or the Pay email form first for a
+    checkout with no email of its own or of its account (`buyerOf`; a signed-in panel claims it for
+    the account, then opens the sheet); the shopper pays there. Each takes only a checkout this
+    conversation showed (an earlier answer or tap, or this answer) that is no other account's, only
+    in a typed or voiced message of a live session (never a widget's tap). `choose_delivery` and
+    `open_checkout` change or open nothing on a paying, paid or closed checkout; `delivery_options`
+    only reads. The sheet rides on the answer like a page (invariant 21) and the panel checks it
+    with the chat actions' pattern; an open sheet stays mounted (a payment in its Drop-in is
+    kept): on its checkout it only moves on from Delivery to Payment when asked, and the agent's
+    other checkout opens nothing over it (no sheet, no email form, no claim): its answer asks the
+    shopper to close it first, then tap that bag's Pay; it reads its checkout again when an answer
+    shows that bag. Test: `ask/agent.test.ts` "delivery and the sheet";
+    `components/ask/askLogic.test.ts` "chat actions".
 
 ## Determinism
 

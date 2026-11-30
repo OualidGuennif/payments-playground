@@ -274,6 +274,10 @@ describe("starting a call", () => {
       store: false,
     });
     expect(sent.session.client.data_channel.allowed_client_events).toEqual([]);
+    // The voice guides the shopper to delivery and payment, and never takes a card by voice.
+    expect(sent.session.instructions).toContain("one step at a time");
+    expect(sent.session.instructions).toContain("Delivery: when the shopper says how");
+    expect(sent.session.instructions).toContain("never ask them to say a card number");
     expect(
       sent.session.client.data_channel.allowed_server_events.map((e: { type: string }) => e.type),
     ).not.toContain("session.delegation.created");

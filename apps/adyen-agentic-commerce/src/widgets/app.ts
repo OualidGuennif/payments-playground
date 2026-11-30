@@ -30,6 +30,7 @@ import {
   money,
   type PayAttempt,
   offered,
+  paidHeader,
   payCall,
   type PayStep,
   payStep,
@@ -116,7 +117,8 @@ function show(data: unknown, stay = false) {
       if (!stay) state.view = "bag";
       if (!bag.instruments.some((i) => i.id === state.instrument))
         state.instrument = bag.instruments[0]?.id;
-      if (bag.order) state.note = { tone: "ok", text: `Paid on Adyen TEST. ${bag.order.label}.` };
+      // The bag's own paid header says it now: a note left from before would only blur it.
+      if (bag.order) state.note = undefined;
     }
   }
   render();
@@ -292,7 +294,11 @@ function pills(p: UcpProduct, choice: Choice, name: "colour" | "size") {
   const currentKey = name === "colour" ? (current?.id ?? current?.label) : current?.label;
   return h(
     "div",
-    { class: "pills", role: "group", "aria-label": name === "colour" ? "Colour" : "Size" },
+    {
+      class: `pills ${name === "colour" ? "colours" : "sizes"}`,
+      role: "group",
+      "aria-label": name === "colour" ? "Colour" : "Size",
+    },
     ...values.map((value) => {
       const key = name === "colour" ? (value.id ?? value.label) : value.label;
       return h(
@@ -806,9 +812,23 @@ function bagScreen() {
         "Browse the collection",
       ),
     );
+  const paid = paidHeader(bag);
   return h(
     "section",
     { "aria-label": "Bag" },
+    paid
+      ? h(
+          "div",
+          { class: "paid", role: "status" },
+          h("span", { class: "tick", "aria-hidden": "true" }, "✓"),
+          h(
+            "div",
+            {},
+            h("p", { class: "paid-title" }, paid.title),
+            h("p", { class: "muted" }, paid.detail),
+          ),
+        )
+      : null,
     h(
       "ul",
       { class: "lines" },
@@ -828,6 +848,7 @@ function bagScreen() {
 // The view last drawn: a change of view slides in from its tab's side, any other render stays put.
 // Like the Bag tab's bump, the slide holds only while the code that changed the view runs.
 let drawnView = state.view;
+let drawnCatalog: CatalogView | undefined;
 let sliding: string | undefined;
 
 function render() {
@@ -840,6 +861,11 @@ function render() {
   }
   drawnView = state.view;
   if (sliding) screen.classList.add(sliding);
+  // The rail is drawn anew on every tap; while it shows the same answer it keeps its place, or it
+  // jumped back to its first card and hid the card just tapped (owner's iPhone, 2026-11-30). A new
+  // answer (a search, More, the agent's next carousel) starts at its first card.
+  const rail = root.querySelector<HTMLElement>(".rail");
+  const left = rail && state.catalog === drawnCatalog ? rail.scrollLeft : undefined;
   root.replaceChildren(
     header(),
     screen,
@@ -849,6 +875,9 @@ function render() {
       state.busy ? `${state.busy}…` : (state.note?.text ?? ""),
     ),
   );
+  drawnCatalog = state.catalog;
+  const drawn = root.querySelector<HTMLElement>(".rail");
+  if (drawn && left !== undefined) drawn.scrollLeft = left;
 }
 
 function setTheme(theme: Theme) {

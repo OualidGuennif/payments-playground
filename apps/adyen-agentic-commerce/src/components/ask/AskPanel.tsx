@@ -21,6 +21,7 @@ import { AskText } from "./AskText";
 import { MuteButton, useVoice, VoiceButton, VoicePanel } from "./AskVoice";
 import { SESSION_EVENT } from "@/components/AccountMenu";
 import { PayIdentityModal, type PayResolved } from "@/components/PayIdentityModal";
+import { useVisualViewport } from "@/components/ChatOverlayModal";
 import { closeHeaderMenus } from "@/components/useHeaderMenu";
 import { followBag, readCart, useCart } from "@/lib/client";
 import { money } from "@/lib/money";
@@ -41,6 +42,7 @@ import {
   distinctWidgets,
   endedText,
   type Fed,
+  keptTaps,
   launcherNext,
   oneWidget,
   pageHelp,
@@ -50,9 +52,13 @@ import {
   deliveryCheckout,
   type SessionView,
   shortcutNext,
+  sheetOf,
   shownMessages,
   siteBagOf,
   stageLabel,
+  stillAtEnd,
+  TAPS_KEY,
+  tapsToKeep,
   veluneOf,
   voicePage,
   widgetLine,
@@ -60,7 +66,7 @@ import {
 import {
   ChatBudgetModal,
   ChatCardSaveModal,
-  ChatCheckoutPayModal,
+  ChatCheckoutSheet,
   ChatStepUpModal,
 } from "./ChatOverlays";
 import { WidgetFrame } from "./WidgetFrame";
@@ -162,6 +168,78 @@ export function AskPanel() {
   const restore = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  // On a phone the sheet follows the visual viewport (globals.css, `#ask-panel[data-sheet]`): the iOS
+  // keyboard moves it, never the layout one, so a sheet held to the page's bottom sat under the
+  // keyboard (owner's iPhone, 2026-11-30). A conversation read to its end stays at its end when
+  // the keyboard shortens it.
+  const atEnd = useRef(true);
+  const sized = useRef({ scrollHeight: 0, clientHeight: 0 });
+  const keepEnd = useCallback(() => {
+    const box = list.current;
+    if (!box || !atEnd.current) return;
+    box.scrollTop = box.scrollHeight;
+  }, []);
+  const listed = shown && !hiddenOn(pathname);
+  // Where the page stood when the sheet opened, or where Next put the page a link opened under it.
+  // It cannot scroll under an open sheet on a phone (globals.css), but iOS scrolls it anyway to
+  // bring the focused composer into view and leaves it there once the keyboard is down, so the page
+  // jumped behind the chat (iPhone simulator, Safari, address bar at the top, 2026-11-30). Only a
+  // keyboard that came up over a phone sheet puts it back: when it goes down, or when the sheet
+  // closes or minimises first. A docked rail or a minimised bar leaves the page free to scroll, so
+  // the shopper's own scroll is never undone.
+  const pageTop = useRef(0);
+  const rewind = useRef(false);
+  const putBack = useCallback(() => {
+    if (rewind.current && window.scrollY !== pageTop.current) window.scrollTo(0, pageTop.current);
+    rewind.current = false;
+  }, []);
+  const keyboardDown = useCallback(() => {
+    const root = document.documentElement;
+    if (root.dataset.askKeyboard === undefined) return;
+    delete root.dataset.askKeyboard;
+    putBack();
+  }, [putBack]);
+  // The iOS keyboard is up when the visual viewport falls well short of the layout one: the page
+  // then hides behind an open sheet (globals.css), since Safari paints it under its own bars.
+  const followViewport = useCallback(() => {
+    keepEnd();
+    const viewport = window.visualViewport;
+    const root = document.documentElement;
+    if (viewport && window.innerHeight - viewport.height > 120) {
+      if (root.dataset.askKeyboard === undefined) {
+        const sheet = panel.current?.dataset.sheet;
+        rewind.current =
+          (sheet === "open" || sheet === "wide") && !window.matchMedia(DOCKS).matches;
+      }
+      root.dataset.askKeyboard = "";
+    } else keyboardDown();
+  }, [keepEnd, keyboardDown]);
+  useVisualViewport(panel, listed, followViewport);
+  // A new page starts where Next put it, never at the last page's offset; this runs before the
+  // effect below, so a page that hides the panel is not moved either.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each new path takes the page's place again
+  useEffect(() => {
+    pageTop.current = window.scrollY;
+    rewind.current = false;
+  }, [pathname]);
+  useEffect(() => {
+    if (!listed) keyboardDown();
+  }, [listed, keyboardDown]);
+  useEffect(() => {
+    if (!open) putBack();
+  }, [open, putBack]);
+  // Opening shows the latest message; content that then grows under a reader at the end (a
+  // widget's frame taking its height) keeps them there, as a messaging app does.
+  useEffect(() => {
+    const content = list.current?.firstElementChild;
+    if (!open || !listed || !content) return;
+    pageTop.current = window.scrollY;
+    atEnd.current = true;
+    const watch = new ResizeObserver(() => keepEnd());
+    watch.observe(content);
+    return () => watch.disconnect();
+  }, [open, listed, keepEnd]);
   useEffect(() => {
     viewNow.current = view;
   }, [view]);
@@ -192,6 +270,21 @@ export function AskPanel() {
     lastTap.current = Date.now();
     setTaps((t) => [...t.filter((x) => x.resourceUri !== fed.resourceUri), fed]);
   }, []);
+  // The first run reads the taps this tab kept before a reload; every later change keeps them.
+  const tapsRead = useRef(false);
+  useEffect(() => {
+    try {
+      if (!tapsRead.current) {
+        tapsRead.current = true;
+        const kept = keptTaps(sessionStorage.getItem(TAPS_KEY));
+        if (kept.length) setTaps(kept);
+        return;
+      }
+      sessionStorage.setItem(TAPS_KEY, tapsToKeep(taps));
+    } catch {
+      /* private mode: the taps last until a reload */
+    }
+  }, [taps]);
   const followTap = useCallback(() => {
     if (Date.now() - lastTap.current > 2_500) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -301,6 +394,11 @@ export function AskPanel() {
     setAskState("minimised");
     setWide(false);
   };
+  // "Make it bigger" lasts while the panel is open: the header's button, Cmd/Ctrl+K and a product
+  // or checkout page below 1024 px minimise it without minimise(), and it reopens at its usual size.
+  useEffect(() => {
+    if (!open) setWide(false);
+  }, [open]);
 
   // A page the agent named opens in place once its answer shows, if the browser's own check of
   // the store's pages agrees (spec invariant 21); below 1024 px the panel then steps aside.
@@ -570,7 +668,10 @@ export function AskPanel() {
       ? `Until ${new Date(view.endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
       : until;
   const velune = veluneOf(view);
-  const inner = wide ? "mx-auto w-full max-w-3xl" : "";
+  // A bar is never big, however it was minimised (sheetOf, tested), so its size, its frame and the
+  // page lock in globals.css all follow one name.
+  const sheet = sheetOf(state, wide);
+  const inner = sheet === "wide" ? "mx-auto w-full max-w-3xl" : "";
   const help = pageHelp(pathname);
   const chips = !unavailable && !locked && !ended && !calling && (
     <ul className="flex flex-wrap gap-2" aria-label="Suggested questions">
@@ -603,11 +704,12 @@ export function AskPanel() {
       <aside
         id="ask-panel"
         ref={panel}
+        data-sheet={sheet}
         tabIndex={-1}
         aria-labelledby="ask-title"
         onKeyDown={(event) => event.key === "Escape" && open && minimise()}
         className={`velune-glass fixed ${minimised ? "z-30" : "z-50"} flex flex-col shadow-2xl outline-none ${
-          wide
+          sheet === "wide"
             ? "inset-x-0 bottom-0 h-[96dvh] rounded-t-3xl border-t border-line lg:inset-0 lg:h-auto lg:rounded-none lg:border-0"
             : minimised
               ? "inset-x-3 bottom-3 max-h-[60dvh] rounded-3xl border border-line lg:inset-x-auto lg:right-4 lg:bottom-4 lg:w-[380px]"
@@ -701,13 +803,24 @@ export function AskPanel() {
           </div>
         </header>
 
-        {/* Hidden, never unmounted, while minimised: the widget keeps its frame and its state. */}
+        {/* Hidden, never unmounted, while minimised: the widget keeps its frame and its state.
+            As a phone's sheet, a short conversation sits on the composer, its latest message at
+            the bottom like a messaging app's (owner's iPhone, 2026-11-30): the auto margin, unlike
+            justify-end, leaves a long one scrollable from its first message. */}
         <div
+          ref={list}
+          onScroll={(event) => {
+            const box = event.currentTarget;
+            atEnd.current = stillAtEnd(box, atEnd.current, sized.current);
+            sized.current = { scrollHeight: box.scrollHeight, clientHeight: box.clientHeight };
+          }}
           className={
-            minimised ? "hidden" : "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4"
+            minimised
+              ? "hidden"
+              : "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 max-lg:flex max-lg:flex-col"
           }
         >
-          <div className={`space-y-4 ${inner}`}>
+          <div className={`space-y-4 max-lg:mt-auto ${inner}`}>
             {bagCount > 0 && (
               <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-card px-3.5 py-2 text-sm">
                 <span>
@@ -850,10 +963,14 @@ export function AskPanel() {
         />
       )}
       {overlay?.kind === "pay" && (
-        <ChatCheckoutPayModal
+        <ChatCheckoutSheet
           checkoutId={overlay.checkoutId}
           onClose={() => afterOverlay(overlay.checkoutId)}
-          onPaid={() => afterOverlay(overlay.checkoutId)}
+          onPaid={() => void refreshCheckout(overlay.checkoutId)}
+          onViewOrder={(orderId) => {
+            setOverlay(undefined);
+            showPage(`/orders/${orderId}`);
+          }}
         />
       )}
       {overlay?.kind === "card" && (

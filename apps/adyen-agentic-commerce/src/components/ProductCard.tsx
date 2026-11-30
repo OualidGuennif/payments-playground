@@ -58,12 +58,14 @@ export function ProductCard({
         </div>
         <div className="mt-3 flex items-baseline justify-between gap-3">
           <Heading className="font-serif text-base leading-snug">{product.title}</Heading>
-          <span className="shrink-0 text-sm tabular-nums">
+          {/* A sale price stacks over the old one: side by side they overflowed a 375 px phone's
+              half-width card and the page scrolled sideways. */}
+          <span className="shrink-0 text-right text-sm tabular-nums">
             {product.compareAt ? (
               <>
                 <span className="sr-only">Now </span>
                 <span className="text-bad">{money(product.price)}</span>{" "}
-                <s className="text-muted">
+                <s className="block text-muted">
                   <span className="sr-only">was </span>
                   {money(product.compareAt)}
                 </s>

@@ -3,6 +3,8 @@
 import { describe, expect, mock, test } from "bun:test";
 import {
   type AskMessage,
+  keptTaps,
+  tapsToKeep,
   blocks,
   clampHeight,
   clockText,
@@ -24,6 +26,7 @@ import {
   launcherNext,
   afterPage,
   afterNavigation,
+  sheetOf,
   pageHelp,
   shortcutNext,
   type SessionView,
@@ -33,6 +36,7 @@ import {
   shownMessages,
   siteBagOf,
   stageLabel,
+  stillAtEnd,
   storePath,
   voiceEvent,
   voicePage,
@@ -252,6 +256,13 @@ describe("the panel's states", () => {
     expect(afterNavigation("open", false, "/shop")).toBe("open");
     expect(afterNavigation("open", true, "/products/velune-trench")).toBe("open");
     expect(afterNavigation("closed", false, "/checkout/chk_1")).toBe("closed");
+  });
+
+  test("a minimised panel is a bar, even made bigger before, so the page stays free", () => {
+    expect(sheetOf("open", false)).toBe("open");
+    expect(sheetOf("open", true)).toBe("wide");
+    expect(sheetOf("minimised", true)).toBe("minimised");
+    expect(sheetOf("minimised", false)).toBe("minimised");
   });
 
   test("Cmd or Ctrl+K opens on the composer, then minimises from it", () => {
@@ -599,6 +610,37 @@ describe("microphone problems", () => {
   });
 });
 
+describe("taps kept over a reload", () => {
+  test("a paid bag tap survives the round trip, without its buyer block", () => {
+    const paid = {
+      resourceUri: BAG,
+      at: 5,
+      structuredContent: { id: "chk_1", status: "completed", buyer: { email: "a@b.test" } },
+    };
+    const kept = keptTaps(tapsToKeep([paid]));
+    expect(kept).toEqual([
+      { resourceUri: BAG, at: 5, structuredContent: { id: "chk_1", status: "completed" } },
+    ]);
+    expect(tapsToKeep([paid])).not.toContain("a@b.test");
+    expect(siteBagOf(kept)).toMatchObject({ paid: true, lines: [] });
+  });
+
+  test("anything else read back is dropped, never trusted", () => {
+    expect(keptTaps(null)).toEqual([]);
+    expect(keptTaps("not json")).toEqual([]);
+    expect(keptTaps('{"resourceUri":"x"}')).toEqual([]);
+    const odd = [
+      { resourceUri: "ui://widget/other.html", at: 1, structuredContent: {} },
+      { resourceUri: BAG, at: "1", structuredContent: {} },
+      { resourceUri: BAG, at: 1, structuredContent: "text" },
+      { resourceUri: CAROUSEL, at: 2, structuredContent: { products: [] } },
+    ];
+    expect(keptTaps(JSON.stringify(odd))).toEqual([
+      { resourceUri: CAROUSEL, at: 2, structuredContent: { products: [] } },
+    ]);
+  });
+});
+
 describe("site bag", () => {
   const line = (id: string, quantity: number) => ({ item: { id, title: "x" }, quantity });
   const fed = (data: unknown) => [{ resourceUri: BAG, structuredContent: data }];
@@ -711,5 +753,24 @@ describe("voice pages (spec invariant 21)", () => {
   test("a shopper's or a note's page, or one before the call, opens nothing", () => {
     const messages = [said(3, "/cart"), said(9, "/cart", "shopper"), said(10, "/cart", "note")];
     expect(voicePage(messages, 5, new Set()).page).toBeUndefined();
+  });
+});
+
+describe("stillAtEnd", () => {
+  const size = (scrollHeight: number) => ({ scrollHeight, clientHeight: 556 });
+  test("a frame that grows under a reader at the end keeps them there", () => {
+    // The browser pane's trace: the answer took 1405 px to 1565 with the list 16 px higher.
+    expect(stillAtEnd({ ...size(1565), scrollTop: 834 }, true, size(1405))).toBe(true);
+  });
+  test("the keyboard shortening the list keeps a reader at the end there", () => {
+    const box = { scrollHeight: 1565, clientHeight: 300, scrollTop: 1000 };
+    expect(stillAtEnd(box, true, size(1565))).toBe(true);
+  });
+  test("a scroll back up leaves the end", () => {
+    expect(stillAtEnd({ ...size(1565), scrollTop: 800 }, true, size(1565))).toBe(false);
+  });
+  test("a reader away from the end stays away while content grows, until they come back", () => {
+    expect(stillAtEnd({ ...size(1915), scrollTop: 500 }, false, size(1565))).toBe(false);
+    expect(stillAtEnd({ ...size(1915), scrollTop: 1350 }, false, size(1915))).toBe(true);
   });
 });

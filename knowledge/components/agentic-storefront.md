@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T03:00:00Z
+  at: 2026-11-30T09:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -63,6 +63,12 @@ sources:
   - id: payment-session
     resource: ../../apps/adyen-agentic-commerce/src/server/payments/adyen.ts
     title: "The Adyen session request: the order's methods, the card save's brands, the store mode"
+  - id: checkout-refresh
+    resource: ../../apps/adyen-agentic-commerce/src/lib/checkoutRefresh.ts
+    title: "When the checkout page reloads, waits for the chat's sheet or shows a fresh read (refreshOf)"
+  - id: checkout-refresh-tests
+    resource: ../../apps/adyen-agentic-commerce/src/lib/checkoutRefresh.test.ts
+    title: "refreshOf's tests: reload a moved unpaid bag, never a paid one, wait while the chat holds it"
   - id: test-cards
     resource: ../../apps/adyen-agentic-commerce/src/lib/testCards.ts
     title: "The Adyen TEST cards and the 3-D Secure TEST password shown above Drop-in on the checkout"
@@ -70,12 +76,12 @@ sources:
     resource: https://developers.openai.com/commerce/specs/feed
     title: "OpenAI: product feed schema (read 2026-11-27)"
 verified:
+  - at: 2026-11-30
+    check: "Local TEST: chat Pay paid EUR 89.00 and 98.95 (TEST Visa). iOS Simulator, Safari bar at the top and at the bottom: sheet above the keyboard, page hidden, latest message on the composer, carousels in full, drags leave the page still, page back after a send or a close; real LLM."
   - at: 2026-11-27
     check: "v0.11.0 local (TEST), check green on b866dbc: guest Pay modal opened Drop-in; a new account paid EUR 89.50 with 5 % off and the tote (TEST Visa, Authorised), order and account show both; Shopper widget Pay opened the modal; 1440, 1024 docked, 390 px, light and dark."
   - at: 2026-11-27
     check: "Local (127.0.0.1:8003, TEST): a guest checkout paid with Adyen's TEST Visa, Authorised (WF5LWXPHDFWRSV75); Pay with no email marked, centred and focused the field; rail 440 px with Ctrl+K at 1440, sheet 447/812 px at 375, light and dark, no overflow."
-  - at: 2026-11-27
-    check: "Prod v0.10.1, signed out: feed 188 JSON rows and JSONL lines; home, shop filter, product page, bag gauge; guest Pay with no email marked and focused the field; rail 440 px with Ctrl+K at 1440; sheet 447/812 px, minimised on a product page, at 375. No payment, no signed-in check."
 ---
 
 # Agentic storefront
@@ -158,7 +164,9 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   for women or men, price band, on sale, colour, size; sort featured, new, price, rating) and the
   address follows (`/shop?category=…&q=…` and the rest), so links and the Personal Shopper's
   `open_page` open the same view; 2 columns, 3 from 768 px, 4 from 1280 px; under 1024 px the
-  filters are a bottom sheet. A card says "1 colour" or "N colours"; tapping or hovering one of
+  filters are a bottom sheet. A card's markdown price stacks over its struck earlier price, which
+  side by side overflowed a 375 px card and scrolled the page sideways (2026-11-30). A card says
+  "1 colour" or "N colours"; tapping or hovering one of
   its swatches shows that colour's picture and points the card's link at that variant.
 - **Product page:** sticky picture with colour thumbnails, badge, demo rating labelled "(demo
   data)", price with the struck earlier price on a markdown, colour swatches, a size grid, Add to
@@ -219,11 +227,17 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   seasonal tote's picture and the new total shown) or "Pay as guest" (the standard total, no
   account). A guest email goes through `POST /api/checkouts/:id/email`, set once. When the check
   answers 429, the modal offers Pay as guest and Sign in. A centred card from 640 px; below, a
-  card held to the top of the visual viewport (`ChatOverlayModal`, which follows
-  `window.visualViewport`), so the iOS keyboard and its toolbar never cover the field or the
-  button (owner's iPhone screenshots, 2026-11-27, ADR-021); fields take focus by themselves only
+  bottom sheet that rises (`.velune-sheet`, still under reduced motion) from the bottom of the
+  visual viewport (`ChatOverlayModal`, which follows `window.visualViewport`), so it sits above the
+  iOS keyboard and never under the address bar (owner's iPhone screenshots, 2026-11-27 and
+  2026-11-30, ADR-021); fields take focus by themselves only
   with a fine pointer. Escape and the backdrop close it, focus stays inside, 16 px fields on touch
-  screens. Over the Personal Shopper its buttons say the shopper stays in the chat ("Sign in &
+  screens. The checkout page (`CheckoutPay`) reloads when its total or lines move, so its Drop-in
+  is priced right, but never once the checkout is paid, and never while the chat's checkout sheet
+  holds that checkout (`chatHolds` in `src/lib/client.ts`; owner, 2026-11-30): a delivery changed
+  in the sheet left the page to reload under it and closed the sheet. The rule is `refreshOf`
+  (`src/lib/checkoutRefresh.ts`, tested): wait while held, reload an unpaid bag that moved, else
+  show. Over the Personal Shopper its buttons say the shopper stays in the chat ("Sign in &
   return to chat", "Create account & apply 5% off").
   Its backdrop is frosted dark glass (`.velune-scrim`: blur over the scrim at 55 %, 70 % without
   blur; owner, 2026-11-30); the filters sheet's and the Personal Shopper sheet's darken the page
@@ -269,7 +283,24 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   Shopper closes the header's menus (`velune:close-menus`); opening the Menu or the account menu on
   a phone minimises an open Personal Shopper.
 - **Personal Shopper:** the Ask panel under its new name: a rail from 1024 px (440 px, 520 px from 1280 px), a sheet of
-  88 or 96 % of the dynamic viewport below with only the composer in its footer, Cmd/Ctrl+K, a
+  88 or 96 % of the dynamic viewport below with only the composer in its footer, held to the
+  bottom of the visual viewport (`#ask-panel[data-sheet]` in `globals.css`, `useVisualViewport`):
+  the iOS keyboard shrinks it to the visible height with its header and composer in view, the
+  minimised bar rides 12 px above the keyboard, and a conversation read to its end stays there,
+  also while an answer's widget takes its height (`stillAtEnd` in `askLogic.ts`, tested)
+  (owner's iPhone screenshots, 2026-11-30: it sat under the keyboard). While the keyboard is up
+  the page behind an open sheet is hidden (`html[data-ask-keyboard]`, set by `AskPanel`): iOS
+  Safari paints the page in the strip under its address pill and keyboard bar, where it clips
+  fixed boxes, so products showed under the composer. An open or wide sheet on a phone holds the
+  page still (`html:has(#ask-panel…)` in `globals.css`: no overflow, no overscroll): a drag on its
+  header, on the scrim or past the conversation's end scrolled the page behind it and folded
+  Safari's bars (owner, 2026-11-30). iOS still scrolls the page to bring the focused composer into
+  view, so after a keyboard that came up over the sheet, `AskPanel` puts the page back where it
+  stood when the sheet opened (or where a link opened under it landed), once the keyboard is down
+  or the sheet closes or minimises; a docked rail or a minimised bar leaves the page free. Tested
+  with Safari's address bar at the bottom (Compact) and at the top. As in a messaging app, a
+  short conversation sits on the composer with its latest message at the bottom, and opening the
+  sheet shows the latest message (owner, 2026-11-30). It has Cmd/Ctrl+K, a
   header line and three questions per kind of page (before the first message), the bag's count,
   and the widget with its delivery block as one card; Pay opens its overlays above it and never
   leaves the chat unless the shopper taps "Continue on website checkout"; it reads the site

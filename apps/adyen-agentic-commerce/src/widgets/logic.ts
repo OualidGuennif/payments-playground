@@ -456,6 +456,16 @@ export function contextDataFor(bag: BagView): Record<string, unknown> {
   };
 }
 
+// A paid bag says so first, in the shopper's words: the order exists only once the store's
+// answer carries it, so this never shows from a tap alone (owner, 2026-11-30).
+export function paidHeader(bag: BagView): { title: string; detail: string } | undefined {
+  if (!bag.order) return undefined;
+  return {
+    title: "Payment confirmed",
+    detail: `${money(bag.total, bag.currency)} paid · ${bag.order.label}`,
+  };
+}
+
 // --- the checkout card in the store's own panel (ADR-021, decision 5) ---------------------------
 
 // Who is shopping, as the store's panel tells it: counts and amounts only.

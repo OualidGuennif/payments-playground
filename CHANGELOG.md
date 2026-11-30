@@ -5,6 +5,29 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-11-30
+
+- The agentic store's Personal Shopper pays in one checkout sheet above the chat: Delivery (method,
+  address or pickup point, the total with its fee), then Payment (the Test cards fold, as on the
+  checkout page, then Drop-in), then Confirmed ("Payment confirmed", amount, order, delivery,
+  receipt email). On a phone, the sheet and the email form rise from the bottom of the screen, so
+  they never sit under the address bar. The chat's bag then leads with "Payment confirmed" and
+  the amount paid instead of "Paid on Adyen TEST. Order …", and keeps it after a reload, with the
+  site's bag left empty. Changing the delivery in the sheet no longer reloads the checkout page
+  underneath and closes it. The Personal Shopper no longer tells a guest that paying in the chat
+  is impossible.
+- On an iPhone, the Personal Shopper rises above the keyboard: its header and message field stay
+  in view, the page no longer shows under it, and the conversation stays at its latest message.
+  On a phone the chat reads like a messaging app: its latest message sits just above the message
+  field, opening the chat shows it, and a carousel that comes with an answer shows in full.
+  Scrolling the open chat no longer scrolls the page behind it, and the page stays where it was
+  after the keyboard closes, with Safari's address bar at the top or at the bottom.
+  Back on Delivery after a bag change, the sheet shows the new total. Sale prices on product cards
+  no longer push a phone's page sideways.
+- The cards in the chat's carousel line up row by row: title, composition, price, colours, sizes
+  and buttons start at the same height in every card, whatever the others hold. Adding a piece to
+  the bag keeps the carousel where it was, so the card just tapped stays in view.
+
 ## [0.21.0] - 2026-11-30
 
 - The agentic store's Personal Shopper lets a guest pay: once the checkout has an email, Pay opens

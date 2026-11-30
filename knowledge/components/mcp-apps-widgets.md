@@ -7,7 +7,7 @@ status: draft
 scope: component-mcp-apps-widgets
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T03:00:00Z
+  at: 2026-11-30T10:30:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -51,10 +51,15 @@ hold no token, no card data and no authority the agent does not already have.
   the host shows the product carousel or the bag inside the conversation. Its buttons call the UCP
   tools through the host themselves (search, next page, add to bag, quantities, checkout, pay with
   a listed saved card); it never writes to the assistant. The carousel is compact (about two cards
-  across the Ask panel, one height per row, 4:3 pictures, two-line titles, the composition under the title
-  when the product's description names it (`compositionOf`), actions at the bottom,
-  44 px hit areas). A tap on Add to bag keeps the collection in view: the card's button becomes a
-  `−` count `+` stepper for that variant, "Added to bag" shows briefly as a green pill over that
+  across the Ask panel, 4:3 pictures, two-line titles, the composition under the title
+  when the product's description names it (`compositionOf`), 44 px hit areas) and its cards share
+  eight rows, a CSS subgrid (picture, title, composition, price, colours, sizes, action, details),
+  so each row starts at one height in every card and a part a card lacks leaves its row empty
+  (owner, 2026-11-30, after Apple's guidance on alignment; checked in the iOS Simulator). A tap on
+  a card (Add to bag, a chip, the stepper) redraws the rail at the same place, so the card tapped
+  stays in view; a new answer (a search, "More", the agent's next carousel) and a return from the
+  Bag tab start at the first card (the DOM is not unit-tested; checked in the iOS Simulator). A
+  tap on Add to bag keeps the collection in view: the card's button becomes a `−` count `+` stepper for that variant, "Added to bag" shows briefly as a green pill over that
   stepper, where the shopper tapped (owner, 2026-11-30), and the Bag tab carries a
   round count that bumps; only a bag the agent shows, or a tap on the Bag tab, opens the bag. The
   two views slide in (none under reduced motion) (`src/widgets/logic.test.ts` "in the bag"). Each
@@ -69,7 +74,11 @@ hold no token, no card data and no authority the agent does not already have.
   `spend_limit_exceeded`), and for any other code, or none, a general sentence
   ("The store needs a change to this bag before payment."): the store's own text, written for
   agents, never reaches the shopper, in the bag or after a refused tap (`src/widgets/logic.test.ts`
-  "no store message reaches the shopper in the store's own words"). A missing email reads "Add
+  "no store message reaches the shopper in the store's own words"). A bag the store answered with
+  an order leads with a confirmed header (a 44 px tick, "Payment confirmed", the amount paid and
+  the order's label) and clears any older note; there is no "Paid on Adyen TEST" line (owner,
+  2026-11-30; `src/widgets/logic.test.ts` "only a bag the store answered with an order leads with
+  Payment confirmed"). A missing email reads "Add
   your email to continue to payment." in another host and never sits beside "Checkout ready."; in
   the store's own panel (`veluneHost` in the host context) Pay alone opens
   `#velune-pay-email?checkoutId=` there, in any

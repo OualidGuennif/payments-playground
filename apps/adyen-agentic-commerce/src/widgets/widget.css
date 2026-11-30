@@ -175,7 +175,6 @@ input:focus-visible {
 .slot {
   position: relative;
   display: grid;
-  margin-top: auto;
 }
 .added {
   position: absolute;
@@ -279,28 +278,41 @@ input:focus-visible {
   opacity: 0.45;
   cursor: not-allowed;
 }
-/* Cards in a row share one height (ADR-021): 4:3 pictures, titles held to two lines, actions at the
-   bottom, so prices and buttons line up across the rail. */
+/* Cards share the rail's rows (ADR-021; owner, 2026-11-30, after Apple's guidance on alignment):
+   each card is a subgrid of eight rows (picture, title, composition, price, colours, sizes, action,
+   details), so every row starts at one height across the rail whatever the other cards hold, and a
+   part a card lacks leaves its row empty there. Without subgrid a card still stacks its rows. */
 .rail {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
+  display: grid;
+  grid-auto-flow: column;
+  /* About two cards across a phone's panel: the conversation stays in view. */
+  grid-auto-columns: min(176px, 47%);
+  grid-template-rows: repeat(8, auto);
+  column-gap: 8px;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   list-style: none;
   margin: 0;
   padding: 0 0 8px;
 }
-/* About two cards across a phone's panel: the conversation stays in view. */
 .card {
-  flex: 0 0 min(176px, 47%);
+  grid-row: span 8;
+  display: grid;
+  grid-template-rows: subgrid;
+  row-gap: 0;
   scroll-snap-align: start;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 8px;
+}
+/* Each part keeps its own height at the top of its row: a row as tall as another card's wrapped
+   chips must not stretch this card's chips. Spaced by margins, not a gap: a row no card fills takes
+   no room. */
+.card > * {
+  align-self: start;
+}
+.card > * + * {
+  margin-top: 4px;
 }
 .card img,
 .noimg {
@@ -318,12 +330,6 @@ input:focus-visible {
   line-clamp: 2;
   overflow: hidden;
   min-height: 2.6em;
-}
-.card .btn {
-  margin-top: 4px;
-}
-.card .btn:not(.details) {
-  margin-top: auto;
 }
 .price {
   color: var(--muted);
@@ -443,6 +449,36 @@ input:focus-visible {
 .muted.ok {
   color: var(--ok);
 }
+/* The paid bag leads with its confirmation, so nobody wonders whether it went through. */
+.paid {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ok) 10%, var(--bg));
+}
+.paid p {
+  margin: 0;
+}
+.paid .tick {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ok);
+  color: var(--bg);
+  font-size: 22px;
+  font-weight: 700;
+}
+.paid-title {
+  font-weight: 700;
+  color: var(--ok);
+}
 .problems {
   color: var(--bad);
   padding-left: 18px;
@@ -514,9 +550,38 @@ input:focus-visible {
 .details {
   position: relative;
 }
+/* Its label on one line in a 176 px card. */
 .card .details {
-  margin-top: 0;
+  padding: 0 8px;
   font-size: 13px;
+}
+/* A card's eight rows (see .rail), after each part's own rule. */
+.card > img,
+.card > .noimg {
+  grid-row: 1;
+}
+.card > h3 {
+  grid-row: 2;
+  margin-top: 8px;
+}
+.card > .fabric {
+  grid-row: 3;
+}
+.card > .price {
+  grid-row: 4;
+}
+.card > .colours {
+  grid-row: 5;
+}
+.card > .sizes {
+  grid-row: 6;
+}
+.card > .slot,
+.card > .btn:not(.details) {
+  grid-row: 7;
+}
+.card > .details {
+  grid-row: 8;
 }
 /* Safari on a phone zooms into a field under 16 px; the frame's search must not. */
 @media (pointer: coarse) {

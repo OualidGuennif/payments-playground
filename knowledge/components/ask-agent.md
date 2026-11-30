@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T00:00:00Z
+  at: 2026-11-30T03:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -165,7 +165,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   checkout page"). Its header names the page's help ("Here to help with this piece" and so on) and,
   in its subtitle, the closing time ("Until 16:20") and, when connected, "Connected · €X left" (the
   budget alone on a phone, re-read after a payment in the chat); three questions
-  fit the page as chips on the empty conversation only; the footer holds the composer alone (the
+  fit the page as chips on the empty conversation only (the shop's third follows the season,
+  "A warm layer for winter" in winter); the footer holds the composer alone (the
   budget card lives in the checkout card's overlays); a bar shows the site bag's count
   with "View bag", and the widget, the delivery block and the receipt block read as one card.
   A page's Ask button opens it and sends its question at once (owner, 2026-11-30).
@@ -230,7 +231,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   `/cart`) takes its lines and the open checkout page hears of it at once; a completed bag empties
   the site's bag. The agent hears the site's bag in `<shop_context>` as `bag:` with catalogue titles
   and ids; on a `/checkout/chk_…` page, that checkout's lines instead (open, and the session's
-  account's or no account's). It also hears `viewing:` (a product page's title, id and subtitle),
+  account's or no account's). It also hears `today:` (the UTC date and the store's season, so it suggests what suits
+  the season; `pipeline.test.ts` "names today"), `viewing:` (a product page's title, id and subtitle),
   `signed in`, `account connected` (a live grant read at that message, like the console's
   `connected`), `autonomous pay` (yes only with a live grant that may pay, budget
   left, normal mode and a recent proof, invariant 22), `budget left` and `saved cards` (counted,

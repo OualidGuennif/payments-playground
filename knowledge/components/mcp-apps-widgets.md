@@ -7,7 +7,7 @@ status: draft
 scope: component-mcp-apps-widgets
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T00:00:00Z
+  at: 2026-11-30T03:00:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -51,7 +51,8 @@ hold no token, no card data and no authority the agent does not already have.
   the host shows the product carousel or the bag inside the conversation. Its buttons call the UCP
   tools through the host themselves (search, next page, add to bag, quantities, checkout, pay with
   a listed saved card); it never writes to the assistant. The carousel is compact (about two cards
-  across the Ask panel, one height per row, 4:3 pictures, two-line titles, actions at the bottom,
+  across the Ask panel, one height per row, 4:3 pictures, two-line titles, the composition under the title
+  when the product's description names it (`compositionOf`), actions at the bottom,
   44 px hit areas). A tap on Add to bag keeps the collection in view: the card's button becomes a
   `−` count `+` stepper for that variant, "Added to bag" shows briefly as a green pill over that
   stepper, where the shopper tapped (owner, 2026-11-30), and the Bag tab carries a

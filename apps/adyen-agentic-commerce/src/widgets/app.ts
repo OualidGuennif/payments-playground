@@ -19,6 +19,7 @@ import {
   chatLink,
   checkoutCall,
   choose,
+  compositionOf,
   coloursOf,
   contextDataFor,
   contextFor,
@@ -351,6 +352,7 @@ function card(p: UcpProduct) {
   const label = !available ? "Sold out" : "Add to bag";
   const held = variant ? inBag(state.bag, variant.id) : 0;
   const added = variant !== undefined && state.added === variant.id;
+  const fabric = compositionOf(p);
   return h(
     "li",
     { class: "card" },
@@ -364,6 +366,7 @@ function card(p: UcpProduct) {
         })
       : h("div", { class: "noimg", "aria-hidden": "true" }),
     h("h3", {}, p.title),
+    fabric ? h("p", { class: "fabric" }, fabric) : null,
     price ? h("p", { class: "price" }, money(price.amount, price.currency)) : null,
     pills(p, choice, "colour"),
     pills(p, choice, "size"),

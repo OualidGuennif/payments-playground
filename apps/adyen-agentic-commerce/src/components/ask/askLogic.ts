@@ -2,7 +2,8 @@
 // The panel's pure parts, tested without a browser: reading the answer stream, the words shown
 // while it runs, which messages and widgets are drawn, and the MCP Apps host's replies to a widget.
 
-import { isWelcomeGiftVariantId } from "../../lib/seasons";
+import { SEASON_EDITS } from "../../lib/seasonal";
+import { isWelcomeGiftVariantId, type SeasonId, seasonFor } from "../../lib/seasons";
 import { openablePage } from "../../lib/storePages";
 
 type Json = Record<string, unknown>;
@@ -592,8 +593,12 @@ export function shortcutNext(
   return composerFocused ? { state: "minimised", focus: false } : { state: "open", focus: true };
 }
 
-// What the page is, in the panel's header, and the questions worth one tap there.
-export function pageHelp(path: string): { context: string; chips: string[] } {
+// What the page is, in the panel's header, and the questions worth one tap there; the shop's
+// third question follows the season.
+export function pageHelp(
+  path: string,
+  season: SeasonId = seasonFor().id,
+): { context: string; chips: string[] } {
   if (path.startsWith("/products/"))
     return {
       context: "Here to help with this piece",
@@ -612,7 +617,7 @@ export function pageHelp(path: string): { context: string; chips: string[] } {
   if (path === "/shop")
     return {
       context: "Ask for a style, a size or a budget",
-      chips: ["What's new?", "A gift under €100", "Something for a summer wedding"],
+      chips: ["What's new?", "A gift under €100", SEASON_EDITS[season].chip],
     };
   return {
     context: "Stylist & shop assistant",

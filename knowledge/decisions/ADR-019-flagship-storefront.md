@@ -52,6 +52,11 @@ step. Agents and humans shop the same catalogue, so richer product data serves b
    asks a signed-in shopper to sign in or for an email, and may take a spend limit in one click
    for the signed-in account (a real grant, revocable on the account page).
 
+**Amended 2026-11-30 (owner).** Twelve winter pieces join the catalogue (42 products: 14, 7, 7,
+9 and 5 per department; the 13 first ids unchanged). The home page follows the season and turns
+its pieces each day ([storefront](../components/agentic-storefront.md)); a product's composition
+and care show under its description and reach agents in the UCP description.
+
 ## Consequences
 
 - Category filters (MCP, UCP REST, WebMCP) accept five categories; tests that counted 13 products

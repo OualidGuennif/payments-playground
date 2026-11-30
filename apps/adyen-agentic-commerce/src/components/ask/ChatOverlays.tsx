@@ -65,12 +65,7 @@ export function ChatCheckoutPayModal({
   );
   return (
     <ChatOverlayModal title="Pay" onClose={onClose}>
-      <DropinPanel
-        label="Pay"
-        createSession={createSession}
-        beforePay={beforePay}
-        onFinished={onFinished}
-      />
+      <DropinPanel createSession={createSession} beforePay={beforePay} onFinished={onFinished} />
       {note ? (
         <p role="status" className="text-sm">
           {note}

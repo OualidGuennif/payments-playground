@@ -8,10 +8,10 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 ## Agentic v0.21.0: Personal Shopper and in-chat checkout fixes, to production — ACTIVE
 
 - Owner decision: 2026-11-30, in chat: "c'est urgent", the 13-point list, "tout en une version".
-- State: chat fixes done and tested (881 pass), uncommitted; specs, season and catalogue to do.
-- Next: the handover's Remaining, then review, PR, merge, tag, deploy (who: agent).
+- State: all 13 points done (717404e, then season, 42 pieces, composition); 890 pass; local guest pay OK.
+- Next: release and ship v0.21.0 (agent); known limit: a reload empties the chat's Bag tab.
 - Blocker: none.
-- Evidence: this session's handover; `bun test src` in apps/adyen-agentic-commerce, 881 pass.
+- Evidence: `bun test src` 890 pass; localhost:8003 TEST: hero Ask sent, guest paid in chat Drop-in.
 
 ## Digital v0.19.0 and v0.20.0: wiki tips, home pass, seasons, footer — WAITING-OWNER
 

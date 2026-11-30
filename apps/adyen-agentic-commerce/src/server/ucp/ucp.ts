@@ -252,12 +252,19 @@ const featuredFirst = (variants: Variant[]) => {
   return top ? [top, ...variants.filter((v) => v !== top)] : [];
 };
 
+// The description an agent reads carries the composition and care, so it can answer "what is it
+// made of, how do I wash it" from the tools (owner, 2026-11-30); the widget's card reads the
+// composition back from it (src/widgets/logic.ts compositionOf).
+const described = (p: Product) => ({
+  plain: `${p.description} Composition: ${p.material}. Care: ${p.care}`,
+});
+
 export function renderVariant(p: Product, v: Variant) {
   return {
     id: v.id,
     sku: v.id,
     title: v.title,
-    description: { plain: p.description },
+    description: described(p),
     url: `${config().publicOrigin}/products/${p.id}?variant=${v.id}`,
     price: money(v.price),
     availability: { available: v.available, status: v.available ? "in_stock" : "out_of_stock" },
@@ -274,7 +281,7 @@ export function renderProduct(p: Product, variants: Variant[] = featuredFirst(va
     id: p.id,
     handle: p.id,
     title: p.title,
-    description: { plain: p.description },
+    description: described(p),
     url: `${config().publicOrigin}/products/${p.id}`,
     categories: [{ value: p.category, taxonomy: "atelier-velune" }],
     price_range: { min: money(Math.min(...prices)), max: money(Math.max(...prices)) },

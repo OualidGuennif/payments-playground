@@ -33,6 +33,13 @@ type UcpLine = {
 };
 type UcpMessage = { type?: string; code?: string; content?: string };
 
+// The composition the store's description names ("Composition: 55% linen, 45% cotton. Care: …"),
+// for the card's line under the title; none when the description does not say it.
+export function compositionOf(p: UcpProduct): string | undefined {
+  const named = /Composition: (.+?)\. Care: /.exec(p.description?.plain ?? "")?.[1]?.trim();
+  return named ? named.slice(0, 120) : undefined;
+}
+
 // The store writes its messages for the agent (field paths, minor units, URLs to hand on); the
 // shopper reads these instead. null: the pay area already says it, with its buttons. A code
 // missing here gets GENERAL_PROBLEM: the store's own words never reach the shopper.

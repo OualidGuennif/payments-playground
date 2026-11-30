@@ -6,6 +6,8 @@ import { GsapReveal } from "@/components/motion/GsapReveal";
 import { GsapStaggerGrid } from "@/components/motion/GsapStaggerGrid";
 import { cardOf } from "@/components/cardOf";
 import { ProductCard } from "@/components/ProductCard";
+import { SEASON_EDITS, turnOf } from "@/lib/seasonal";
+import { seasonFor } from "@/lib/seasons";
 import { CATEGORIES, PRODUCTS, productById, variantsOf } from "@/server/catalog/catalog";
 import { config } from "@/server/core/config";
 
@@ -29,39 +31,43 @@ const art = (productId: string, colour = 0) => {
   return variant ? `/api/art/${variant.id}.svg` : "";
 };
 
-const PROMPTS = [
-  "Find me a gift under €100",
-  "What goes with the linen trench?",
-  "Pack a weekend bag for Lisbon in May",
-];
+// The hero names its piece and colour, as the old fixed trench did.
+const heroAlt = (productId: string) => {
+  const product = productById(productId);
+  const colour = product?.colours[0]?.label.toLowerCase();
+  return product && colour ? `The ${product.title.toLowerCase()} in ${colour}` : "";
+};
 
 export default function Home() {
   const origin = config().publicOrigin;
-  const rank = { New: 0, Bestseller: 1, Sale: 2 } as const;
-  const trending = PRODUCTS.filter((p) => p.badge)
-    .sort((a, b) => rank[a.badge ?? "Sale"] - rank[b.badge ?? "Sale"])
+  // The season's copy and the day's turn of its pieces (owner, 2026-11-30).
+  const now = new Date();
+  const season = seasonFor(now);
+  const edit = SEASON_EDITS[season.id];
+  const hero = turnOf(edit.heroes, now).find((id) => productById(id)) ?? "velune-trench";
+  const picks = turnOf(edit.picks, now)
+    .map((id) => productById(id))
+    .filter((p) => p !== undefined)
     .slice(0, 8);
   return (
     <div className="space-y-20 sm:space-y-28">
       <GsapHero className="grid items-center gap-8 md:grid-cols-[1.1fr_1fr] md:gap-12">
         <div className="space-y-6">
           <p data-hero="line" className="eyebrow">
-            The new season · 30 pieces
+            {season.label} edition · {PRODUCTS.length} pieces
           </p>
           <h1 data-hero="line" className="text-5xl leading-[1.02] sm:text-6xl lg:text-7xl">
             Quiet pieces, made to last.
           </h1>
           <p data-hero="line" className="max-w-lg text-lg text-muted">
-            Linen, merino and leather, most of it made in Portugal, Italy and Spain. Shop it
-            yourself, ask your Personal Shopper, or let your own AI agent buy for you.
+            {edit.materials}, most of it made in Portugal, Italy and Spain. Shop it yourself, ask
+            your Personal Shopper, or let your own AI agent buy for you.
           </p>
           <div data-hero="line" className="flex flex-wrap gap-3">
             <Link href="/shop?collection=new" className="btn">
               Shop new in
             </Link>
-            <AskButton question="Help me pick an outfit for spring">
-              Ask your Personal Shopper
-            </AskButton>
+            <AskButton question={edit.ask}>Ask your Personal Shopper</AskButton>
           </div>
         </div>
         <div
@@ -70,8 +76,8 @@ export default function Home() {
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- local SVG drawings need no optimiser */}
           <img
-            src={art("velune-trench")}
-            alt="The linen-blend trench coat in sand"
+            src={art(hero)}
+            alt={heroAlt(hero)}
             width={640}
             height={640}
             className="aspect-square w-full"
@@ -116,13 +122,13 @@ export default function Home() {
 
       <GsapReveal as="section" className="space-y-6">
         <div className="flex items-baseline justify-between gap-4">
-          <h2 className="text-3xl">New &amp; trending</h2>
+          <h2 className="text-3xl">The {season.label.toLowerCase()} edit</h2>
           <Link href="/shop?sort=new" className="text-sm underline">
             See more
           </Link>
         </div>
         <GsapStaggerGrid className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 lg:grid-cols-4">
-          {trending.map((p) => (
+          {picks.map((p) => (
             <ProductCard key={p.id} product={cardOf(p)} />
           ))}
         </GsapStaggerGrid>
@@ -141,7 +147,7 @@ export default function Home() {
           </p>
         </div>
         <ul className="grid gap-2">
-          {PROMPTS.map((q) => (
+          {edit.prompts.map((q) => (
             <li key={q}>
               <AskButton
                 question={q}

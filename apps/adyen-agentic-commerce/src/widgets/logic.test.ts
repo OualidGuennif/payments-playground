@@ -9,6 +9,7 @@ import {
   bagView,
   catalogView,
   choose,
+  compositionOf,
   contextDataFor,
   contextFor,
   GENERAL_PROBLEM,
@@ -477,5 +478,29 @@ describe("the checkout card in the store's own panel (ADR-021)", () => {
     expect(veluneContext({ signedIn: true, connected: true, cardCount: -3 })).toMatchObject({
       cardCount: 0,
     });
+  });
+});
+
+describe("the card's composition line", () => {
+  const product = (plain?: string): UcpProduct => ({
+    id: "velune-trench",
+    title: "Linen-blend trench coat",
+    ...(plain === undefined ? {} : { description: { plain } }),
+  });
+
+  test("reads the composition the store's description names, decimals included", () => {
+    expect(
+      compositionOf(product("A trench. Composition: 55% linen, 45% cotton. Care: Dry clean only.")),
+    ).toBe("55% linen, 45% cotton");
+    expect(
+      compositionOf(
+        product("Soft. Composition: 100% extra-fine merino wool (18.5 micron). Care: Dry flat."),
+      ),
+    ).toBe("100% extra-fine merino wool (18.5 micron)");
+  });
+
+  test("a description that names none, or none at all, draws no line", () => {
+    expect(compositionOf(product("A trench."))).toBeUndefined();
+    expect(compositionOf(product())).toBeUndefined();
   });
 });

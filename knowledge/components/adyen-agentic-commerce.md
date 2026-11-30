@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T00:00:00Z
+  at: 2026-11-30T03:00:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -43,7 +43,7 @@ sources:
 
 ## Intent
 
-A demo store (30 pieces in five categories, SVG art; pages: [storefront](agentic-storefront.md)) a shopper
+A demo store (42 pieces in five categories, SVG art; pages: [storefront](agentic-storefront.md)) a shopper
 can use directly and that **any MCP-capable LLM** can shop on their behalf from the site address
 alone. It shows merchants the full chain: discovery (PAP 1.0), catalogue, cart and checkout (UCP
 2026-08-25 over REST and MCP), sign-in with a spend limit, and a **real Adyen TEST payment** that

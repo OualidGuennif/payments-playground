@@ -243,6 +243,13 @@ describe("the shop context", () => {
     expect(shown).toContain("saved cards: 2");
   });
 
+  test("names today and the store's season", () => {
+    const winter = contextOf({ now: Date.parse("2026-11-30T09:00:00Z") });
+    expect(winter).toContain("today: 2026-11-30, winter in the store");
+    const spring = contextOf({ now: Date.parse("2027-03-01T09:00:00Z") });
+    expect(spring).toContain("today: 2027-03-01, spring in the store");
+  });
+
   test("no grant, a spent budget or a product that does not exist add nothing", () => {
     const none = contextOf({ page: "/products/velune-nothing" });
     expect(none).not.toContain("viewing:");

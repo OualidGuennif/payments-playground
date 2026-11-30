@@ -279,6 +279,7 @@ describe("the tools", () => {
       "velune-laptop-backpack",
       "velune-bucket-bag",
       "velune-sling-pack",
+      "velune-satin-evening-bag",
     ]);
     // The navy weekender is sold out: only what can be bought is offered.
     expect(bags.products[2].colours).not.toContain("Navy");

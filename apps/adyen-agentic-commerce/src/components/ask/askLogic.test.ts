@@ -263,10 +263,16 @@ describe("the panel's states", () => {
 
   test("each kind of page has its own header line and three questions", () => {
     const paths = ["/products/velune-trench", "/checkout/chk_1", "/cart", "/shop", "/", "/account"];
-    const helps = paths.map(pageHelp);
+    const helps = paths.map((path) => pageHelp(path));
     for (const help of helps) expect(help.chips).toHaveLength(3);
     expect(new Set(helps.slice(0, 5).map((h) => h.context)).size).toBe(5);
     expect(pageHelp("/account")).toEqual(pageHelp("/"));
+  });
+
+  test("the shop's chips follow the season: no summer wedding in winter", () => {
+    expect(pageHelp("/shop", "winter").chips).toContain("A warm layer for winter");
+    expect(pageHelp("/shop", "winter").chips.join(" ")).not.toMatch(/summer|spring/i);
+    expect(pageHelp("/shop", "summer").chips).toContain("Something for a summer wedding");
   });
 
   test("a reload restores the panel as it was", () => {

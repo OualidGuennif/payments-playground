@@ -111,6 +111,8 @@ export default async function ProductPage({
             badge: product.badge,
             rating: product.rating,
             reviews: product.reviews,
+            material: product.material,
+            care: product.care,
           }}
           variants={variants}
           initial={variants.some((v) => v.id === variant) ? variant : undefined}
@@ -123,10 +125,6 @@ export default async function ProductPage({
               ))}
             </ul>
             <p>Made in {product.madeIn}.</p>
-          </Fold>
-          <Fold title="Material and care">
-            <p>{product.material}</p>
-            <p>{product.care}</p>
           </Fold>
           <Fold title="Fit">
             <p>{product.fit}</p>

@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T10:40:00Z
+  at: 2026-11-30T11:20:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -287,7 +287,9 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   bottom of the visual viewport (`#ask-panel[data-sheet]` in `globals.css`, `useVisualViewport`):
   the iOS keyboard shrinks it to the visible height with its header and composer in view, the
   minimised bar rides 12 px above the keyboard, and a conversation read to its end stays there
-  (owner's iPhone screenshots, 2026-11-30: it sat under the keyboard), Cmd/Ctrl+K, a
+  (owner's iPhone screenshots, 2026-11-30: it sat under the keyboard); as in a messaging app, a
+  short conversation sits on the composer with its latest message at the bottom, and opening the
+  sheet shows the latest message (owner, 2026-11-30), Cmd/Ctrl+K, a
   header line and three questions per kind of page (before the first message), the bag's count,
   and the widget with its delivery block as one card; Pay opens its overlays above it and never
   leaves the chat unless the shopper taps "Continue on website checkout"; it reads the site

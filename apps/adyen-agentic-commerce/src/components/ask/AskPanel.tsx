@@ -176,7 +176,18 @@ export function AskPanel() {
     const box = list.current;
     if (box && atEnd.current) box.scrollTop = box.scrollHeight;
   }, []);
-  useVisualViewport(panel, shown && !hiddenOn(pathname), keepEnd);
+  const listed = shown && !hiddenOn(pathname);
+  useVisualViewport(panel, listed, keepEnd);
+  // Opening shows the latest message; content that then grows under a reader at the end (a
+  // widget's frame taking its height) keeps them there, as a messaging app does.
+  useEffect(() => {
+    const content = list.current?.firstElementChild;
+    if (!open || !listed || !content) return;
+    atEnd.current = true;
+    const watch = new ResizeObserver(() => keepEnd());
+    watch.observe(content);
+    return () => watch.disconnect();
+  }, [open, listed, keepEnd]);
   useEffect(() => {
     viewNow.current = view;
   }, [view]);
@@ -732,7 +743,10 @@ export function AskPanel() {
           </div>
         </header>
 
-        {/* Hidden, never unmounted, while minimised: the widget keeps its frame and its state. */}
+        {/* Hidden, never unmounted, while minimised: the widget keeps its frame and its state.
+            As a phone's sheet, a short conversation sits on the composer, its latest message at
+            the bottom like a messaging app's (owner's iPhone, 2026-11-30): the auto margin, unlike
+            justify-end, leaves a long one scrollable from its first message. */}
         <div
           ref={list}
           onScroll={(event) => {
@@ -740,10 +754,12 @@ export function AskPanel() {
             atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
           }}
           className={
-            minimised ? "hidden" : "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4"
+            minimised
+              ? "hidden"
+              : "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 max-lg:flex max-lg:flex-col"
           }
         >
-          <div className={`space-y-4 ${inner}`}>
+          <div className={`space-y-4 max-lg:mt-auto ${inner}`}>
             {bagCount > 0 && (
               <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-card px-3.5 py-2 text-sm">
                 <span>

@@ -441,6 +441,32 @@
   }
 }
 
+/* Below the docked width the Personal Shopper is a sheet held to the bottom of the visual
+   viewport, which the iOS keyboard shrinks and moves while the layout viewport stays: the sheet
+   rises above the keyboard with its header and composer in view, and nothing of the page shows
+   under it (owner's iPhone, 2026-11-30). AskPanel.tsx sets `--vv-top` and `--vv-height`; without
+   them the sheet sits where the bottom-0 classes put it. Unlayered, so it wins over the utilities. */
+@media (max-width: 1023.98px) {
+  #ask-panel[data-sheet="open"],
+  #ask-panel[data-sheet="wide"] {
+    bottom: auto;
+    top: calc(var(--vv-top, 0px) + var(--vv-height, 100dvh) - var(--sheet-height));
+    height: var(--sheet-height);
+  }
+  #ask-panel[data-sheet="open"] {
+    --sheet-height: min(88dvh, var(--vv-height, 100dvh));
+  }
+  #ask-panel[data-sheet="wide"] {
+    --sheet-height: min(96dvh, var(--vv-height, 100dvh));
+  }
+  #ask-panel[data-sheet="minimised"] {
+    bottom: auto;
+    top: calc(var(--vv-top, 0px) + var(--vv-height, 100dvh) - 0.75rem);
+    translate: 0 -100%;
+    max-height: min(60dvh, calc(var(--vv-height, 100dvh) - 1.5rem));
+  }
+}
+
 /* Minimised, its bar floats over the bottom of the page: the page's end can scroll above it. */
 html[data-ask="minimised"] body {
   padding-bottom: 12rem;

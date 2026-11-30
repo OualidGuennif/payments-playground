@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T07:32:00Z
+  at: 2026-11-30T10:40:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -63,6 +63,12 @@ sources:
   - id: payment-session
     resource: ../../apps/adyen-agentic-commerce/src/server/payments/adyen.ts
     title: "The Adyen session request: the order's methods, the card save's brands, the store mode"
+  - id: checkout-refresh
+    resource: ../../apps/adyen-agentic-commerce/src/lib/checkoutRefresh.ts
+    title: "When the checkout page reloads, waits for the chat's sheet or shows a fresh read (refreshOf)"
+  - id: checkout-refresh-tests
+    resource: ../../apps/adyen-agentic-commerce/src/lib/checkoutRefresh.test.ts
+    title: "refreshOf's tests: reload a moved unpaid bag, never a paid one, wait while the chat holds it"
   - id: test-cards
     resource: ../../apps/adyen-agentic-commerce/src/lib/testCards.ts
     title: "The Adyen TEST cards and the 3-D Secure TEST password shown above Drop-in on the checkout"
@@ -71,7 +77,7 @@ sources:
     title: "OpenAI: product feed schema (read 2026-11-27)"
 verified:
   - at: 2026-11-30
-    check: "Local (:8003, TEST): chat Pay at 375 px dark and 800 px light; Delivery step kept open on the checkout page; Test cards fold; TEST Visa paid EUR 89.00 and EUR 98.95; Confirmed step, then the chat's Payment confirmed header, kept after a reload, site bag 0."
+    check: "Local (:8003, TEST): chat Pay at 375 and 800 px, TEST Visa paid EUR 89.00 and 98.95, Payment confirmed kept after a reload. 375 px keyboard simulated (--vv-height 430): open, wide and minimised panel in view; Change re-read EUR 178.95; no sideways scroll."
   - at: 2026-11-27
     check: "v0.11.0 local (TEST), check green on b866dbc: guest Pay modal opened Drop-in; a new account paid EUR 89.50 with 5 % off and the tote (TEST Visa, Authorised), order and account show both; Shopper widget Pay opened the modal; 1440, 1024 docked, 390 px, light and dark."
   - at: 2026-11-27
@@ -158,7 +164,9 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   for women or men, price band, on sale, colour, size; sort featured, new, price, rating) and the
   address follows (`/shop?category=…&q=…` and the rest), so links and the Personal Shopper's
   `open_page` open the same view; 2 columns, 3 from 768 px, 4 from 1280 px; under 1024 px the
-  filters are a bottom sheet. A card says "1 colour" or "N colours"; tapping or hovering one of
+  filters are a bottom sheet. A card's markdown price stacks over its struck earlier price, which
+  side by side overflowed a 375 px card and scrolled the page sideways (2026-11-30). A card says
+  "1 colour" or "N colours"; tapping or hovering one of
   its swatches shows that colour's picture and points the card's link at that variant.
 - **Product page:** sticky picture with colour thumbnails, badge, demo rating labelled "(demo
   data)", price with the struck earlier price on a markdown, colour swatches, a size grid, Add to
@@ -227,7 +235,9 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   screens. The checkout page (`CheckoutPay`) reloads when its total or lines move, so its Drop-in
   is priced right, but never once the checkout is paid, and never while the chat's checkout sheet
   holds that checkout (`chatHolds` in `src/lib/client.ts`; owner, 2026-11-30): a delivery changed
-  in the sheet left the page to reload under it and closed the sheet. Over the Personal Shopper its buttons say the shopper stays in the chat ("Sign in &
+  in the sheet left the page to reload under it and closed the sheet. The rule is `refreshOf`
+  (`src/lib/checkoutRefresh.ts`, tested): wait while held, reload an unpaid bag that moved, else
+  show. Over the Personal Shopper its buttons say the shopper stays in the chat ("Sign in &
   return to chat", "Create account & apply 5% off").
   Its backdrop is frosted dark glass (`.velune-scrim`: blur over the scrim at 55 %, 70 % without
   blur; owner, 2026-11-30); the filters sheet's and the Personal Shopper sheet's darken the page
@@ -273,7 +283,11 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   Shopper closes the header's menus (`velune:close-menus`); opening the Menu or the account menu on
   a phone minimises an open Personal Shopper.
 - **Personal Shopper:** the Ask panel under its new name: a rail from 1024 px (440 px, 520 px from 1280 px), a sheet of
-  88 or 96 % of the dynamic viewport below with only the composer in its footer, Cmd/Ctrl+K, a
+  88 or 96 % of the dynamic viewport below with only the composer in its footer, held to the
+  bottom of the visual viewport (`#ask-panel[data-sheet]` in `globals.css`, `useVisualViewport`):
+  the iOS keyboard shrinks it to the visible height with its header and composer in view, the
+  minimised bar rides 12 px above the keyboard, and a conversation read to its end stays there
+  (owner's iPhone screenshots, 2026-11-30: it sat under the keyboard), Cmd/Ctrl+K, a
   header line and three questions per kind of page (before the first message), the bag's count,
   and the widget with its delivery block as one card; Pay opens its overlays above it and never
   leaves the chat unless the shopper taps "Continue on website checkout"; it reads the site

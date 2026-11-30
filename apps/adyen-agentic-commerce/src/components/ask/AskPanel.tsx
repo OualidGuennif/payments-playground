@@ -21,6 +21,7 @@ import { AskText } from "./AskText";
 import { MuteButton, useVoice, VoiceButton, VoicePanel } from "./AskVoice";
 import { SESSION_EVENT } from "@/components/AccountMenu";
 import { PayIdentityModal, type PayResolved } from "@/components/PayIdentityModal";
+import { useVisualViewport } from "@/components/ChatOverlayModal";
 import { closeHeaderMenus } from "@/components/useHeaderMenu";
 import { followBag, readCart, useCart } from "@/lib/client";
 import { money } from "@/lib/money";
@@ -165,6 +166,17 @@ export function AskPanel() {
   const restore = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  // On a phone the sheet follows the visual viewport (globals.css, `#ask-panel[data-sheet]`): the iOS
+  // keyboard moves it, never the layout one, so a sheet held to the page's bottom sat under the
+  // keyboard (owner's iPhone, 2026-11-30). A conversation read to its end stays at its end when
+  // the keyboard shortens it.
+  const atEnd = useRef(true);
+  const keepEnd = useCallback(() => {
+    const box = list.current;
+    if (box && atEnd.current) box.scrollTop = box.scrollHeight;
+  }, []);
+  useVisualViewport(panel, shown && !hiddenOn(pathname), keepEnd);
   useEffect(() => {
     viewNow.current = view;
   }, [view]);
@@ -621,6 +633,7 @@ export function AskPanel() {
       <aside
         id="ask-panel"
         ref={panel}
+        data-sheet={wide ? "wide" : minimised ? "minimised" : "open"}
         tabIndex={-1}
         aria-labelledby="ask-title"
         onKeyDown={(event) => event.key === "Escape" && open && minimise()}
@@ -721,6 +734,11 @@ export function AskPanel() {
 
         {/* Hidden, never unmounted, while minimised: the widget keeps its frame and its state. */}
         <div
+          ref={list}
+          onScroll={(event) => {
+            const box = event.currentTarget;
+            atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+          }}
           className={
             minimised ? "hidden" : "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4"
           }

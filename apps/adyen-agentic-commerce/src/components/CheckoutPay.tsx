@@ -10,6 +10,7 @@ import { FreeShippingGauge } from "@/components/FreeShippingGauge";
 import { PayIdentityModal, type PayResolved } from "@/components/PayIdentityModal";
 import { StatusPill } from "@/components/StatusPill";
 import { TestCardList } from "@/components/TestCardList";
+import { linesKey, refreshOf } from "@/lib/checkoutRefresh";
 import { api, BAG_EVENT, type BagChange, chatHolds } from "@/lib/client";
 import { type Delivery, METHODS, placesFor, placeText } from "@/lib/delivery";
 import { money } from "@/lib/money";
@@ -28,8 +29,6 @@ function reloadWith(why?: string) {
   }
   window.location.reload();
 }
-const linesKey = (lines: { variantId: string; quantity: number }[]) =>
-  lines.map((l) => `${l.variantId}×${l.quantity}`).join(",");
 
 export function CheckoutPay({
   initial,
@@ -65,16 +64,12 @@ export function CheckoutPay({
   // Set once this page's own payment is under way: nothing may remount the form until it ends.
   const [payingHere, setPayingHere] = useState(false);
   const shown = useRef(view);
-  // A view whose lines or total moved reloads the page: Drop-in's session was priced from the old
-  // bag, and a second AdyenCheckout instance on one page leaves its Pay button dead.
-  // A paid checkout shows no Drop-in, so its new total needs no reload; while the chat's sheet holds
-  // this checkout, the page leaves it alone and reads it again once the sheet closes.
+  // When a fresh read reloads the page, waits or shows: `refreshOf` (src/lib/checkoutRefresh.ts).
   const show = useCallback((next: View, why?: string) => {
-    if (chatHolds(next.id)) return;
-    const before = shown.current;
+    const what = refreshOf(shown.current, next, chatHolds(next.id));
+    if (what === "wait") return;
     shown.current = next;
-    const moved = before.total !== next.total || linesKey(before.lines) !== linesKey(next.lines);
-    if (moved && !next.order) {
+    if (what === "reload") {
       reloadWith(why);
       return;
     }

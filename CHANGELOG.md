@@ -16,6 +16,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   site's bag left empty. Changing the delivery in the sheet no longer reloads the checkout page
   underneath and closes it. The Personal Shopper no longer tells a guest that paying in the chat
   is impossible.
+- On an iPhone, the Personal Shopper rises above the keyboard: its header and message field stay
+  in view, the page no longer shows under it, and the conversation stays at its latest message.
+  Back on Delivery after a bag change, the sheet shows the new total. Sale prices on product cards
+  no longer push a phone's page sideways.
 
 ## [0.21.0] - 2026-11-30
 

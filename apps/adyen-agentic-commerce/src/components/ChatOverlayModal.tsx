@@ -6,7 +6,37 @@
 // 2026-11-30: the card held to the top read as stuck there). Focus stays inside, goes
 // back where it was on close, and lands on a field by itself only with a fine pointer: on a phone
 // that would open the keyboard before the shopper has read the card.
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useId, useRef } from "react";
+
+// iOS keeps the layout viewport when its keyboard opens and moves the visual one: a box that must
+// stay in view (this overlay, the Personal Shopper's sheet) reads the visual viewport's top and
+// height as `--vv-top` and `--vv-height`. Set through the CSSOM, never a style attribute. `onChange`
+// runs after each change, once the box has its new size.
+export function useVisualViewport(
+  box: RefObject<HTMLElement | null>,
+  active = true,
+  onChange?: () => void,
+) {
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  useEffect(() => {
+    const target = box.current;
+    const viewport = window.visualViewport;
+    if (!active || !target || !viewport) return;
+    const follow = () => {
+      target.style.setProperty("--vv-top", `${Math.max(0, viewport.offsetTop)}px`);
+      target.style.setProperty("--vv-height", `${viewport.height}px`);
+      requestAnimationFrame(() => changed.current?.());
+    };
+    follow();
+    viewport.addEventListener("resize", follow);
+    viewport.addEventListener("scroll", follow);
+    return () => {
+      viewport.removeEventListener("resize", follow);
+      viewport.removeEventListener("scroll", follow);
+    };
+  }, [box, active]);
+}
 
 const FOCUSABLE =
   "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]):not([hidden]), select:not([disabled]), textarea:not([disabled]), iframe";
@@ -47,24 +77,7 @@ export function ChatOverlayModal({
     };
   }, []);
 
-  // iOS keeps the layout viewport when its keyboard opens and moves the visual one: the card
-  // follows the visual viewport's top and height. Set through the CSSOM, never a style attribute.
-  useEffect(() => {
-    const target = frame.current;
-    const viewport = window.visualViewport;
-    if (!target || !viewport) return;
-    const follow = () => {
-      target.style.setProperty("--vv-top", `${Math.max(0, viewport.offsetTop)}px`);
-      target.style.setProperty("--vv-height", `${viewport.height}px`);
-    };
-    follow();
-    viewport.addEventListener("resize", follow);
-    viewport.addEventListener("scroll", follow);
-    return () => {
-      viewport.removeEventListener("resize", follow);
-      viewport.removeEventListener("scroll", follow);
-    };
-  }, []);
+  useVisualViewport(frame);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: each step draws new fields to focus
   useEffect(() => {

@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T07:32:00Z
+  at: 2026-11-30T10:40:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -215,7 +215,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   places, saved on the checkout, the total with its fee), Payment (the TEST cards fold, then the
   checkout's own Drop-in: its session, `pay-intent` and `session-result`, as on its page), and
   Confirmed ("Payment confirmed", the amount, the order, the delivery, View the order or Back to
-  chat), shown only once the server's `session-result` names an order. While open, the sheet
+  chat), shown only when the server's answer names an order (its `session-result`, or the read of
+  a checkout already paid when the sheet opens). Change, or a payment refused because the bag
+  changed, reads the checkout again, so Delivery shows its current total. While open, the sheet
   holds its checkout (`holdInChat` in `src/lib/client.ts`): that checkout's own page waits to
   reload until the sheet closes, so changing the delivery never tears the sheet down. The bag in
   the widget then leads with "Payment confirmed", the amount paid and the order's short reference

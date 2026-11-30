@@ -4,7 +4,7 @@
 // payment in Drop-in and confirmation in one sheet, a card save in Drop-in, a budget to allow or to raise, and the chat-pay confirmation.
 // Each uses the store's own routes and step-up; the panel reads the session and the checkout again
 // once one is done.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { accountView, checkoutView } from "@/server/api";
 import { AgentLimit } from "@/components/AgentLimit";
 import { ChatOverlayModal } from "@/components/ChatOverlayModal";
@@ -107,20 +107,27 @@ export function ChatCheckoutSheet({
   const [step, setStep] = useState<SheetStep>("delivery");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string>();
+  // Bumped to read the checkout again: back on Delivery after Change, or after the store refused a
+  // payment because the bag changed, the totals shown must be the checkout's own, not those read
+  // at open. `reads` lets only the latest read land, so an older answer never undoes a newer one.
+  const [readKey, setReadKey] = useState(0);
+  const reads = useRef(0);
 
   useEffect(() => {
     holdInChat(checkoutId);
     return () => holdInChat(undefined);
   }, [checkoutId]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: readKey asks for a new read
   useEffect(() => {
     let live = true;
+    const mine = ++reads.current;
     void api()
       .checkouts({ id: checkoutId })
       .get()
       .then(({ data }) => {
         const read = shownOf(data);
-        if (!live) return;
+        if (!live || mine !== reads.current) return;
         if (!read) return setNote("This checkout could not be read. Close this and try again.");
         setView(read);
         if (read.order) setStep("done");
@@ -128,10 +135,11 @@ export function ChatCheckoutSheet({
     return () => {
       live = false;
     };
-  }, [checkoutId]);
+  }, [checkoutId, readKey]);
 
   const choose = async (next: Delivery) => {
     if (!view) return;
+    reads.current++;
     const before = view;
     setView({ ...view, delivery: next });
     setBusy(true);
@@ -157,8 +165,10 @@ export function ChatCheckoutSheet({
         ["pay-intent"].post({ sessionId });
       if (!error && data && !("error" in data)) return undefined;
       const code = (error?.value as { code?: unknown } | undefined)?.code;
-      if (code === "checkout_changed" || code === "welcome_offer_ineligible")
+      if (code === "checkout_changed" || code === "welcome_offer_ineligible") {
+        setReadKey((n) => n + 1);
         return "This bag changed since the form opened. Go back to Delivery, check the total, then pay.";
+      }
       return shopperWords(code === "payment_in_progress" ? code : "payment_unavailable");
     },
     [checkoutId],
@@ -234,6 +244,7 @@ export function ChatCheckoutSheet({
               className="min-h-9 shrink-0 cursor-pointer rounded-full px-3 font-medium underline"
               onClick={() => {
                 setNote(undefined);
+                setReadKey((n) => n + 1);
                 setStep("delivery");
               }}
             >

@@ -5,6 +5,24 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-11-30
+
+- The agentic store's chat carousel is tidier (owner, 2026-11-30): a piece's colours and its sizes
+  each sit on one line the shopper swipes sideways, which keeps its place after a tap; "More" sits
+  in the middle under the cards with the count at the right; the store's own chat no longer shows
+  a TEST badge beside "Atelier Velune" (another host still does). Enlarged on a large screen, the
+  chat grows to 1024 px from 1280 px and 1152 px from 1536 px, so the carousel shows more cards,
+  while its text keeps a readable line. A card's price sits at the right of its row.
+- Paying in the agentic store's chat is one sheet from the bag to the confirmation (owner,
+  2026-11-30): the bag's "Checkout · €X" opens it at once, a guest's email, sign-in or new account
+  is its first step, Contact, instead of two modals, and Delivery, Payment and Confirmed follow
+  without closing it. The title "Checkout · €X", the close button and the steps stay in view while
+  it scrolls; the bag sits folded at the top of Delivery and Payment with its pictures, pieces and
+  total; Drop-in is drawn flat inside the sheet; the confirmation says "Arrives by" a working day,
+  shows the lines, the delivery and the total, and offers Continue shopping and View the order.
+  Every action in the chat, the bag included in any host, now wears the store's black (its light
+  ink in dark mode); amounts sit at the right, and the bag reads "Delivery" and "Free".
+
 ## [0.23.0] - 2026-11-30
 
 - The agentic store's Personal Shopper, typed or by voice, now takes the delivery in hand: it

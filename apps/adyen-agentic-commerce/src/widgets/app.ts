@@ -30,6 +30,7 @@ import {
   money,
   type PayAttempt,
   offered,
+  opensSheet,
   paidHeader,
   payCall,
   type PayStep,
@@ -169,6 +170,12 @@ async function run(label: string, call: Call | undefined, stay?: { added?: strin
       state.note = { tone: "info", text: "Checkout ready." };
     if (!result.isError && state.bag && call.name !== "search_catalog")
       host.tellModel(contextFor(state.bag), contextDataFor(state.bag));
+    // In the store's own panel the bag's Checkout goes straight on to its checkout sheet.
+    const bag = state.bag;
+    if (!result.isError && call.name === "create_checkout" && bag && isOpen(bag) && !bag.order) {
+      const step = state.store && state.velune ? payStep(bag, state.velune) : undefined;
+      if (step && opensSheet(step)) void open(chatLink(STORE, step, bag.id));
+    }
   } catch (error) {
     // The attempt stays: the same checkout and card retry with the same key, never a second payment.
     state.note = { tone: "bad", text: error instanceof Error ? error.message : String(error) };
@@ -241,7 +248,8 @@ function header() {
       { class: "brand" },
       h("span", { class: "mark", "aria-hidden": "true" }, "AV"),
       h("span", { class: "name" }, "Atelier Velune"),
-      h("span", { class: "badge" }, "TEST"),
+      // The store's own page already says it is a sandbox; another host needs the word (owner, 2026-11-30).
+      state.store ? null : h("span", { class: "badge" }, "TEST"),
     ),
     h(
       "nav",
@@ -296,6 +304,7 @@ function pills(p: UcpProduct, choice: Choice, name: "colour" | "size") {
     "div",
     {
       class: `pills ${name === "colour" ? "colours" : "sizes"}`,
+      "data-pills": `${p.id}:${name}`,
       role: "group",
       "aria-label": name === "colour" ? "Colour" : "Size",
     },
@@ -452,10 +461,17 @@ function catalogScreen() {
             "Show all items",
           ),
         ),
-    view?.total !== undefined && view.products.length
-      ? h("p", { class: "count" }, `${view.products.length} of ${view.total} shown`)
-      : null,
-    more,
+    // More in the middle, the count at the right (owner, 2026-11-30).
+    view?.products.length
+      ? h(
+          "div",
+          { class: "foot" },
+          more || null,
+          view.total !== undefined
+            ? h("p", { class: "count" }, `${view.products.length} of ${view.total} shown`)
+            : null,
+        )
+      : more || null,
   );
 }
 
@@ -463,6 +479,14 @@ function catalogScreen() {
 
 function line(bag: BagView, l: BagLine) {
   const editable = isOpen(bag) && !bag.order;
+  // The line's amount reads at the right of its title, the unit price under it when there are
+  // several (owner, 2026-11-30); a paid line says its quantity there instead of on a row of its own.
+  const unit = money(Math.round(l.amount / Math.max(1, l.quantity)), bag.currency);
+  const detail = editable
+    ? l.quantity > 1
+      ? `${l.quantity} × ${unit}`
+      : null
+    : `Qty ${l.quantity}${l.quantity > 1 ? ` · ${unit} each` : ""}`;
   const step = (delta: number, text: string, aria: string) =>
     h(
       "button",
@@ -487,8 +511,13 @@ function line(bag: BagView, l: BagLine) {
     h(
       "div",
       { class: "what" },
-      h("p", { class: "title" }, l.title),
-      h("p", { class: "muted" }, money(l.amount, bag.currency)),
+      h(
+        "div",
+        { class: "head" },
+        h("p", { class: "title" }, l.title),
+        h("p", { class: "amount" }, money(l.amount, bag.currency)),
+      ),
+      detail ? h("p", { class: "muted" }, detail) : null,
     ),
     editable
       ? h(
@@ -512,7 +541,7 @@ function line(bag: BagView, l: BagLine) {
               )
             : null,
         )
-      : h("span", { class: "muted" }, `× ${l.quantity}`),
+      : null,
   );
 }
 
@@ -527,22 +556,27 @@ function giftLine(gift: BagLine) {
     h(
       "div",
       { class: "what" },
-      h("p", { class: "title" }, gift.title),
-      h("p", { class: "muted ok" }, "Free with your welcome offer"),
+      h(
+        "div",
+        { class: "head" },
+        h("p", { class: "title" }, gift.title),
+        h("p", { class: "amount ok" }, "Free"),
+      ),
+      h("p", { class: "muted ok" }, "With your welcome offer"),
     ),
-    h("span", { class: "muted" }, "× 1"),
   );
 }
 
 function totals(bag: BagView) {
-  const row = (label: string, amount: number | undefined, strong = false) =>
+  // The same words as the chat's checkout sheet: "Delivery", and "Free" for nothing to pay.
+  const row = (label: string, amount: number | undefined, strong = false, free = false) =>
     amount === undefined
       ? null
       : h(
           "div",
           { class: strong ? "row strong" : "row" },
           h("dt", {}, label),
-          h("dd", {}, money(amount, bag.currency)),
+          h("dd", {}, free && amount === 0 ? "Free" : money(amount, bag.currency)),
         );
   return h(
     "dl",
@@ -556,7 +590,7 @@ function totals(bag: BagView) {
           h("dd", {}, `-${money(bag.discount, bag.currency)}`),
         )
       : null,
-    row("Shipping", bag.shipping),
+    row("Delivery", bag.shipping, false, true),
     row("Total", bag.total, true),
   );
 }
@@ -672,7 +706,7 @@ function payArea(bag: BagView) {
             act(choose("Starting checkout", () => checkoutCall(bag.id)));
           },
         },
-        "Checkout",
+        bag.total ? `Checkout · ${money(bag.total, bag.currency)}` : "Checkout",
       ),
     );
   if (!isOpen(bag)) return null;
@@ -866,6 +900,14 @@ function render() {
   // answer (a search, More, the agent's next carousel) starts at its first card.
   const rail = root.querySelector<HTMLElement>(".rail");
   const left = rail && state.catalog === drawnCatalog ? rail.scrollLeft : undefined;
+  // Each card's colour and size line keeps its place the same way: a size chosen at the end of a
+  // swiped line stays in view.
+  const chips = new Map(
+    [...root.querySelectorAll<HTMLElement>(".pills[data-pills]")].map((row) => [
+      row.dataset.pills,
+      row.scrollLeft,
+    ]),
+  );
   root.replaceChildren(
     header(),
     screen,
@@ -877,7 +919,11 @@ function render() {
   );
   drawnCatalog = state.catalog;
   const drawn = root.querySelector<HTMLElement>(".rail");
-  if (drawn && left !== undefined) drawn.scrollLeft = left;
+  if (drawn && left !== undefined) {
+    drawn.scrollLeft = left;
+    for (const row of root.querySelectorAll<HTMLElement>(".pills[data-pills]"))
+      row.scrollLeft = chips.get(row.dataset.pills) ?? 0;
+  }
 }
 
 function setTheme(theme: Theme) {

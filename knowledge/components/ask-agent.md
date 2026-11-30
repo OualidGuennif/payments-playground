@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T19:15:00Z
+  at: 2026-11-30T23:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -95,12 +95,12 @@ voice mode (GPT-Live) talks to the same agent through the same gate.
 - **Receipt email** `POST /api/ask/checkout-email` `{ checkoutId, email }` or `{ checkoutId,
   account: true }` (signed in: the account's email, read on the server), for a checkout this
   conversation's widgets showed that has no email yet; answered with the checkout as the widget
-  sees it. No model, transcript or widget data ever holds the address. The Pay email modal's
-  guest choice uses it.
+  sees it. No model, transcript or widget data ever holds the address. The guest choice of the
+  checkout sheet's Contact step uses it.
 - **Checkout claim** `POST /api/ask/checkout-claim` `{ checkoutId, applyWelcomeOffer? }` (signed
   in, else 401 `not_signed_in`; a checkout this conversation showed, else 404 `checkout_unknown`):
-  the store's claim ([storefront spec](agentic-storefront.md), Welcome offer), for the Pay email
-  modal and a shopper who signed in after the bag was made; answered like the receipt email, but
+  the store's claim ([storefront spec](agentic-storefront.md), Welcome offer), for the checkout
+  sheet's Contact step and a shopper who signed in after the bag was made; answered like the receipt email, but
   the claimed checkout's buyer (the account's) no longer reaches the agent, masked or not. The
   claim first resumes the account's grant (normal mode), so its answer already lists the saved
   cards and the budget, and it carries the session view (`session`) beside `result`.
@@ -160,7 +160,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   composer; `askLogic.test.ts` "Cmd or Ctrl+K"). From 1024 px it is a rail (440 px, 520 px from 1280 px) and the page makes
   room for it (the header then hands its departments and Developers links to the Menu below a
   1720 px screen); below, a sheet of 88 % of the dynamic viewport over a dimmed page, 96 % with
-  "Make it bigger", which is full screen from 1024 px (ADR-021). Below 1024 px a product or
+  "Make it bigger", which is full screen from 1024 px (ADR-021), its column 768 px wide, 1024 px
+  from 1280 px and 1152 px from 1536 px, with text bubbles kept to a readable line (owner,
+  2026-11-30: on a large screen it stayed small). Below 1024 px a product or
   checkout page the shopper opens minimises it (`askLogic.test.ts` "below 1024 px a product or
   checkout page"). Its header names the page's help ("Here to help with this piece" and so on) and,
   in its subtitle, the closing time ("Until 16:20") and, when connected, "Connected · €X left" (the
@@ -194,29 +196,37 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   tab's `sessionStorage` (`velune-ask-taps`, both widgets only, without the buyer block, emptied
   with the conversation), so a reload keeps a bag paid in the chat paid and the site's bag empty
   (owner, 2026-11-30; `askLogic.test.ts` "taps kept over a reload"). When the bag's checkout lacks a receipt
-  email, the store's panel shows the Pay button alone, which opens the email form; another host
+  email, the store's panel shows the Pay button alone, which opens the checkout sheet at Contact; another host
   shows one calm line, "Add your email to continue to payment", and a Pay button (never "Checkout
   ready." beside a missing email). The panel tells the widget it is the store
   (`veluneHost` in the host context), so Pay sends `ui/open-link` to `#velune-pay-email?checkoutId=`;
   in any other host Pay opens `continue_url` as before. On that link a signed-in shopper's checkout
-  is claimed at once (`/checkout-claim`, no question); a guest gets the store's Pay email modal
-  over the panel ([storefront spec](agentic-storefront.md)), which ends on `/checkout-claim` or
-  `/checkout-email`. The panel then reads the session and the checkout (`get_checkout`) again and
+  is claimed at once (`/checkout-claim`, no question), and with no saved card the sheet opens at
+  Delivery; a guest gets the checkout sheet over the panel at its first step, Contact: the Pay
+  email steps (`PayIdentityStep`, [storefront spec](agentic-storefront.md)), which end on
+  `/checkout-claim` or `/checkout-email` and move the same sheet on to Delivery, never a modal of
+  their own (owner, 2026-11-30). The panel then reads the session and the checkout (`get_checkout`) again and
   stays where it is (ADR-021): the widget shows a welcome offer's discount and tote, the account's
   saved cards and the budget. When the store refuses an email because one is set, the panel
   re-reads the checkout too. **The checkout card's actions** (ADR-021, decision 5): the host
   tells the widget `velune: { signedIn, connected, cardCount, grantRemaining?, grantLimit? }`
   in its context and again on every change; with it the widget leads with one primary action,
-  in this order: a guest with no email, Pay (the Pay email modal); connected with a card and the
+  in this order: a guest with no email, Pay (the sheet at Contact); connected with a card and the
   budget, Pay in chat (`complete_checkout` with the chosen card); over the budget, Raise budget &
   pay in chat (`#velune-budget?mode=raise`); not connected with a card, Allow & pay in chat
   (`#velune-budget?mode=connect`); a guest with an email, or an account with no saved card, Pay,
   which opens one checkout sheet above the chat (`#velune-pay`, `ChatCheckoutSheet`; owner,
-  2026-11-30) in three steps that never close in between: Delivery (the store's methods and
-  places, saved on the checkout, the total with its fee), Payment (the TEST cards fold, then the
-  checkout's own Drop-in: its session, `pay-intent` and `session-result`, as on its page), and
-  Confirmed ("Payment confirmed", the amount, the order, the delivery, View the order or Back to
-  chat), shown only when the server's answer names an order (its `session-result`, or the read of
+  2026-11-30) in steps that never close in between: Contact for a guest with no email, Delivery
+  (the bag folded to its pictures, pieces and total; the store's methods and places, saved on the
+  checkout; the totals, amounts at the right), Payment (the folded bag with its totals, the
+  delivery and Change, the TEST cards fold, then the checkout's own Drop-in drawn flat in the
+  sheet: its session, `pay-intent` and `session-result`, as on its page), and Confirmed ("Payment
+  confirmed" once with the amount and the order, "Arrives by" the method's longest timing in
+  working days from the payment, `arrivesBy` in `src/lib/delivery.ts`, the place, the receipt,
+  the lines with their pictures and the totals, then Continue shopping, which closes the sheet,
+  and View the order). Its title is "Checkout" with the total until paid; the title, the close
+  button and the step bar, in the store's ink, stay in view while the body scrolls
+  (`ChatOverlayModal`'s `header`). Confirmed is shown only when the server's answer names an order (its `session-result`, or the read of
   a checkout already paid when the sheet opens). Change, or a payment refused because the bag
   changed, reads the checkout again, so Delivery shows its current total. While open, the sheet
   holds its checkout (`holdInChat` in `src/lib/client.ts`): that checkout's own page waits to
@@ -227,7 +237,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   `onFinished` keeps one identity and a panel re-render never remounts Drop-in mid-payment. Each `#velune-…?checkoutId=` link opens its overlay above the chat:
   a card save in Drop-in (`/api/account/card-session`, `/api/account/card-result`), a budget to
   allow (`/api/ask/connect/inline`) or to raise (`/api/account/grants/:id` with the step-up), the
-  Pay email modal, whose answer (a guest's email, a sign-in or a new account with the welcome offer) goes straight on to the checkout's Drop-in. "Continue on website checkout" comes last, quieter,
+  checkout sheet's Contact step, whose answer (a guest's email, a sign-in or a new account with the welcome offer) moves the same sheet on to Delivery. "Continue on website checkout" comes last, quieter,
   and opens `/checkout/<id>` like any store page; it is the only way the panel leaves the chat
   for the checkout. "No card is saved" shows only when the store, read with the account's token,
   lists none. A paying tap answered 401 `step_up_required` opens the chat-pay confirmation over
@@ -481,8 +491,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     The block's sign-in posts to the store's own session and passkey routes, like `/sign-in`; the
     conversation only gains the note "Signed in". It counts as signed in only on an answer that
     names the customer, and a passkey picked after the sign-in step was left signs in without
-    setting the email. The Pay email modal (ADR-020) replaced the block; its sign-in and the
-    claim follow the same rules. A signed-in session never needs the block: a guest checkout it starts or
+    setting the email. The Pay email steps (ADR-020), now the checkout sheet's Contact step,
+    replaced the block; their sign-in and the claim follow the same rules. A signed-in session never needs the block: a guest checkout it starts or
     changes (`create_checkout`, `update_checkout`, from the agent or a widget) gets the account's
     email put in by the in-process door, never by the model, which reads it masked. Test:
     `ask/api.test.ts` "receipt email" (with "checkout claim"); `ask/agent.test.ts` "a signed-in
@@ -568,8 +578,8 @@ store's tools and Adyen, and links and amounts pass stage 5.
   carry on and the bar shows them; navigate and reload, the bar stays; "take me to my account"
   opens `/account` (the panel minimises at 375 px, stays docked at 1440 px); a link to another
   site in an answer shows as text; "View product details" on a carousel card opens the product's
-  page (the panel minimises at 390 px); on an iPhone, focusing the composer or the modal's email
-  does not zoom; a guest with an account signs in inside the Pay email modal and the receipt takes
+  page (the panel minimises at 390 px); on an iPhone, focusing the composer or the Contact step's
+  email does not zoom; a guest with an account signs in at the checkout sheet's Contact step and the receipt takes
   the account's email; the site's bag shows in the widget's Bag tab, and a carousel add joins it;
   the theme switch changes the widget's theme at once.
 
@@ -580,7 +590,7 @@ store's tools and Adyen, and links and amounts pass stage 5.
 - Voice on Anthropic, Mistral or DeepSeek conversations; voice without the password.
 - Opening a page the shopper did not ask for (no automatic navigation); opening or linking any
   page of another site.
-- The agent telling a shopper whether an email has an account (only the store's Pay email modal
-  does, ADR-020).
+- The agent telling a shopper whether an email has an account (only the store's Pay email steps
+  do, ADR-020).
 - LIVE payments; any payment path the store's MCP tools do not already have.
 - Keeping transcripts beyond the store's database (no external tracing or analytics).

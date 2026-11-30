@@ -514,6 +514,13 @@ export function payStep(bag: BagView, v: Velune): PayStep {
   return bag.instruments.length > 0 ? "pay" : "refresh";
 }
 
+// The steps the store's panel takes in its checkout sheet (an email, or Drop-in): the bag's
+// Checkout opens that sheet at once, so the shopper never taps Pay a second time (owner,
+// 2026-11-30). Paying with a saved card or a budget stays a tap of its own.
+export function opensSheet(step: PayStep): boolean {
+  return step === "email" || step === "dropin";
+}
+
 // The panel's overlay for an action; it never leaves the chat.
 export function chatLink(store: string, step: PayStep, checkoutId: string): string | undefined {
   const id = encodeURIComponent(checkoutId);

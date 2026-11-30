@@ -3,7 +3,9 @@
 import { describe, expect, test } from "bun:test";
 import {
   ADDRESSES,
+  arrivesBy,
   DEFAULT_DELIVERY,
+  dayText,
   deliveryFee,
   EXPRESS_FEE,
   FREE_SHIPPING_FROM,
@@ -76,5 +78,27 @@ describe("choices", () => {
       method: "pickup",
       placeId: PICKUP_POINTS[0]!.id,
     });
+  });
+});
+
+describe("arrival", () => {
+  const on = (iso: string) => new Date(iso);
+  test("counts the method's longest timing in working days, never a weekend", () => {
+    // Monday 30 November 2026: five working days is the next Monday.
+    expect(arrivesBy("standard", on("2026-11-30T10:00:00Z")).toISOString()).toBe(
+      "2026-12-07T00:00:00.000Z",
+    );
+    // Friday: the next working day is Monday.
+    expect(arrivesBy("express", on("2026-12-04T23:59:00Z")).toISOString()).toBe(
+      "2026-12-07T00:00:00.000Z",
+    );
+    // Saturday: four working days from the Monday after.
+    expect(arrivesBy("pickup", on("2026-12-05T08:00:00Z")).toISOString()).toBe(
+      "2026-12-10T00:00:00.000Z",
+    );
+  });
+
+  test("reads as a day and a month, the same in every browser", () => {
+    expect(dayText(on("2026-12-07T00:00:00Z"))).toBe("Monday 7 December");
   });
 });

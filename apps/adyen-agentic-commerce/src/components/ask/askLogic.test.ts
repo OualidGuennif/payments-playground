@@ -45,6 +45,7 @@ import {
   bagShownAfter,
   chatAction,
   paySheet,
+  sheetKept,
   veluneOf,
 } from "./askLogic";
 
@@ -440,9 +441,14 @@ describe("the MCP Apps host", () => {
     });
     // A tap with no step leaves an open sheet exactly as it is.
     expect(paySheet(open, "chk_a")).toBe(open);
-    // Another checkout waits: the open sheet, maybe mid-payment, stays until the shopper closes it.
+    // Another checkout opens nothing: the open sheet, maybe mid-payment, stays as it is.
     expect(paySheet(open, "chk_b", { step: "payment", at: 4 })).toBe(open);
     expect(paySheet(open, "chk_b")).toBe(open);
+    // Nor does the agent's email form or claim for it: only the open sheet's own checkout acts.
+    expect(sheetKept(open, "chk_b")).toBe(true);
+    expect(sheetKept(open, "chk_a")).toBe(false);
+    expect(sheetKept({ kind: "email", checkoutId: "chk_a" }, "chk_b")).toBe(false);
+    expect(sheetKept(undefined, "chk_b")).toBe(false);
     // Another overlay, or none, gives way to a new sheet.
     expect(paySheet({ kind: "email", checkoutId: "chk_a" }, "chk_a")).toEqual({
       kind: "pay",

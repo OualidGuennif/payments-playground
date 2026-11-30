@@ -402,7 +402,7 @@ export function openCheckout(sessionId: string, checkoutId: unknown, step: unkno
     : step === "payment"
       ? "After your answer the chat shows the checkout sheet at payment, where the shopper pays themselves."
       : "After your answer the chat shows the checkout sheet, at delivery unless it is already open at payment: then it stays there, so a card being typed is kept, and Change goes back to the delivery. The shopper pays there themselves.";
-  return `${opens} If another bag's checkout is open in the chat, it stays, and the chat asks the shopper to close it first.`;
+  return `${opens} If another bag's checkout is already open in the chat, it stays open and this one does not: then tell the shopper to close it first and tap Pay on this bag.`;
 }
 
 type AgentData = { sessionId: string };

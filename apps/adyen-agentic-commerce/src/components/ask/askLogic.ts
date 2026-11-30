@@ -303,8 +303,13 @@ export function chatAction(path: string): ChatAction | undefined {
 }
 // The chat's checkout sheet a pay action opens (spec invariant 23). An open sheet is kept as it is,
 // mounted, so a payment in its Drop-in is never torn down: on its own checkout the agent's step
-// and time only ask it to move on, and another checkout waits until the shopper closes it.
+// and time only ask it to move on, and another checkout opens nothing over it.
 export type PaySheet = { kind: "pay"; checkoutId: string; step?: SheetAt; at?: number };
+// The agent's sheet, email form or claim for another checkout while a sheet is open: nothing opens.
+export const sheetKept = (
+  open: { kind: string; checkoutId?: string } | undefined,
+  checkoutId: string,
+) => open?.kind === "pay" && open.checkoutId !== checkoutId;
 export function paySheet(
   open: { kind: string; checkoutId?: string } | undefined,
   checkoutId: string,

@@ -154,6 +154,8 @@ describe("delivery and the sheet: the shopper's words act on this chat's checkou
     expect(outcome.prices).toContain(total);
     expect(outcome.prices).toContain(995);
     expect(toolResults.join(" ")).toContain("Delivery set: Express");
+    // Another bag's sheet already open stays: the agent is told to say so.
+    expect(toolResults.join(" ")).toContain("tell the shopper to close it first");
     // The bag in the chat is the store's own read, with the new total.
     const bag = outcome.widgets.find((w) => w.resourceUri === BAG);
     expect(JSON.stringify(bag?.structuredContent)).toContain(checkout.id);

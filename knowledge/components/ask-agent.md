@@ -533,9 +533,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     only reads. The sheet rides on the answer like a page (invariant 21) and the panel checks it
     with the chat actions' pattern; an open sheet stays mounted (a payment in its Drop-in is
     kept): on its checkout it only moves on from Delivery to Payment when asked, and the agent's
-    other checkout opens nothing over it (no sheet, no email form): the chat asks the shopper to
-    close it first, and the other bag's Pay is theirs to tap; it reads its checkout again when an
-    answer shows that bag. Test: `ask/agent.test.ts` "delivery and the sheet";
+    other checkout opens nothing over it (no sheet, no email form, no claim): its answer asks the
+    shopper to close it first, then tap that bag's Pay; it reads its checkout again when an answer
+    shows that bag. Test: `ask/agent.test.ts` "delivery and the sheet";
     `components/ask/askLogic.test.ts` "chat actions".
 
 ## Determinism

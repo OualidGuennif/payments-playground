@@ -93,8 +93,8 @@ export function setAskState(next: PanelState) {
   for (const listener of listeners) listener();
 }
 
-// A page's button that asks the Personal Shopper about something: the panel opens with the
-// question in its composer, for the shopper to send or change. Nothing is sent by itself.
+// A page's button that asks the Personal Shopper about something: the panel opens and sends the
+// question (AskPanel's ASK_ABOUT_EVENT handler); a refused or overlapping one waits in the composer.
 export const ASK_ABOUT_EVENT = "velune-ask-about";
 export function askAbout(text: string) {
   setAskState("open");

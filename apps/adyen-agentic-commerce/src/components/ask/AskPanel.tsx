@@ -214,7 +214,9 @@ export function AskPanel() {
   useEffect(() => {
     const ask = async (event: Event) => {
       const text = (event as CustomEvent<unknown>).detail;
-      if (typeof text !== "string" || busy.current) return;
+      if (typeof text !== "string") return;
+      // A second tap while the first is still on its way waits in the composer, never lost.
+      if (busy.current) return setDraft(text.slice(0, MAX_CHARS));
       busy.current = true;
       await load(true);
       busy.current = false;

@@ -8,7 +8,7 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 ## Agentic v0.24.0: chat carousel tidy and one-sheet chat checkout in black — ACTIVE
 
 - Owner decision: 2026-11-30: "Oui, go" (carousel); "Oui, go en noir" (seven-point checkout plan).
-- State: built, verified locally (TEST payment, Simulator) and committed, `bun run check` green.
+- State: committed, check green; guest flow verified (TEST payment, Simulator), signed-in not run.
 - Next: review receipt, release v0.24.0, check prod (agent).
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.23.0 deploy row); ask-agent.md invariant 23.

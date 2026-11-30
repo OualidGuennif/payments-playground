@@ -578,8 +578,8 @@ store's tools and Adyen, and links and amounts pass stage 5.
   carry on and the bar shows them; navigate and reload, the bar stays; "take me to my account"
   opens `/account` (the panel minimises at 375 px, stays docked at 1440 px); a link to another
   site in an answer shows as text; "View product details" on a carousel card opens the product's
-  page (the panel minimises at 390 px); on an iPhone, focusing the composer or the modal's email
-  does not zoom; a guest with an account signs in at the checkout sheet's Contact step and the receipt takes
+  page (the panel minimises at 390 px); on an iPhone, focusing the composer or the Contact step's
+  email does not zoom; a guest with an account signs in at the checkout sheet's Contact step and the receipt takes
   the account's email; the site's bag shows in the widget's Bag tab, and a carousel add joins it;
   the theme switch changes the widget's theme at once.
 

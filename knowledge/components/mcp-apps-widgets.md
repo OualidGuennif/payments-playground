@@ -7,7 +7,7 @@ status: draft
 scope: component-mcp-apps-widgets
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T10:10:00Z
+  at: 2026-11-30T10:30:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -55,11 +55,11 @@ hold no token, no card data and no authority the agent does not already have.
   when the product's description names it (`compositionOf`), 44 px hit areas) and its cards share
   eight rows, a CSS subgrid (picture, title, composition, price, colours, sizes, action, details),
   so each row starts at one height in every card and a part a card lacks leaves its row empty
-  (owner, 2026-11-30, after Apple's guidance on alignment; checked in the iOS Simulator). A tap
-  redraws the rail at the same place while it shows the same answer, so the card tapped stays in
-  view; a new answer (a search, "More", the agent's next carousel) starts at its first card (the
-  DOM is not unit-tested; checked in the iOS Simulator). A tap on Add to bag keeps the collection in view: the card's button becomes a
-  `−` count `+` stepper for that variant, "Added to bag" shows briefly as a green pill over that
+  (owner, 2026-11-30, after Apple's guidance on alignment; checked in the iOS Simulator). A tap on
+  a card (Add to bag, a chip, the stepper) redraws the rail at the same place, so the card tapped
+  stays in view; a new answer (a search, "More", the agent's next carousel) and a return from the
+  Bag tab start at the first card (the DOM is not unit-tested; checked in the iOS Simulator). A
+  tap on Add to bag keeps the collection in view: the card's button becomes a `−` count `+` stepper for that variant, "Added to bag" shows briefly as a green pill over that
   stepper, where the shopper tapped (owner, 2026-11-30), and the Bag tab carries a
   round count that bumps; only a bag the agent shows, or a tap on the Bag tab, opens the bag. The
   two views slide in (none under reduced motion) (`src/widgets/logic.test.ts` "in the bag"). Each

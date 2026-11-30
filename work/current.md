@@ -8,8 +8,8 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 ## Agentic v0.22.0: in-chat checkout sheet (delivery, test cards, confirmation) — ACTIVE
 
 - Owner decision: 2026-11-30, in chat: v0.21.0 deployed ("Merge"); then the sheet plan, "Go goo".
-- State: sheet, paid header, page hold, kept taps, iPhone keyboard and card fixes built; check green.
-- Next: owner's yes to ship now (voice delivery as v0.23.0); PR, merge, deploy (agent); iPhone look.
+- State: PR #37 open; carousel aligned row by row (bb7799c and its doc fix, Pi OK); check green.
+- Next: owner's yes to merge PR #37 and deploy (who: owner); voice delivery waits as v0.23.0.
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md, the v0.21.0 deploy row; `.aeion/reviews/c8becb4….md`.
 

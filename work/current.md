@@ -5,13 +5,13 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
-## Agentic v0.21.0: Personal Shopper and in-chat checkout fixes, to production — ACTIVE
+## Agentic v0.21.0: Personal Shopper and in-chat checkout fixes, to production — WAITING-OWNER
 
-- Owner decision: 2026-11-30, in chat: "c'est urgent", the 13-point list, "tout en une version".
-- State: all 13 points done (717404e, then season, 42 pieces, composition); 890 pass; local guest pay OK.
-- Next: release and ship v0.21.0 (agent); known limit: a reload empties the chat's Bag tab.
+- Owner decision: 2026-11-30, in chat: "c'est urgent", the 13-point list, "tout en une version", "Merge".
+- State: deployed 2026-11-30 (PR #36, `main` `0fdb7e3`, tag v0.21.0, Render all success).
+- Next: the owner's look in production; known limit: a reload empties the chat's Bag tab.
 - Blocker: none.
-- Evidence: `bun test src` 890 pass; localhost:8003 TEST: hero Ask sent, guest paid in chat Drop-in.
+- Evidence: knowledge/current/digital-status.md, the v0.21.0 deploy row; `.aeion/reviews/c8becb4….md`.
 
 ## Digital v0.19.0 and v0.20.0: wiki tips, home pass, seasons, footer — WAITING-OWNER
 

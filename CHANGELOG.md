@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-11-30
+
 - The agentic store's Personal Shopper lets a guest pay: once the checkout has an email, Pay opens
   Drop-in above the chat, where it used to reopen the email form and then refuse the email it
   already had; an account with no saved card pays there too. The email form goes straight on to

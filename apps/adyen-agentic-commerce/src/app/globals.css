@@ -453,6 +453,14 @@
     top: calc(var(--vv-top, 0px) + var(--vv-height, 100dvh) - var(--sheet-height));
     height: var(--sheet-height);
   }
+  /* With the keyboard up the open sheet fills the visible area, but Safari still paints the page
+     in the strip under its floating address pill and keyboard bar, where it clips fixed boxes:
+     the page hides behind the sheet meanwhile, so that strip shows the paper (iPhone simulator,
+     Safari, 2026-11-30). AskPanel.tsx sets `data-ask-keyboard`. */
+  html[data-ask-keyboard]:has(#ask-panel:is([data-sheet="open"], [data-sheet="wide"]))
+    :is(#main-content, body > footer) {
+    visibility: hidden;
+  }
   #ask-panel[data-sheet="open"] {
     --sheet-height: min(88dvh, var(--vv-height, 100dvh));
   }

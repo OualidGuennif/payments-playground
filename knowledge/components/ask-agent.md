@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T10:40:00Z
+  at: 2026-11-30T12:30:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -221,8 +221,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   holds its checkout (`holdInChat` in `src/lib/client.ts`): that checkout's own page waits to
   reload until the sheet closes, so changing the delivery never tears the sheet down. The bag in
   the widget then leads with "Payment confirmed", the amount paid and the order's short reference
-  (`paidHeader`), with no TEST note. The agent knows the bag's Pay button, so it never says
-  paying in the chat is impossible. Each `#velune-…?checkoutId=` link opens its overlay above the chat:
+  (`paidHeader`), with no TEST note. The agent's prompt names the bag's Pay button and tells it
+  never to say paying in the chat is impossible. Drop-in reads the sheet's `onPaid` through a ref,
+  so a panel re-render never remounts it mid-payment. Each `#velune-…?checkoutId=` link opens its overlay above the chat:
   a card save in Drop-in (`/api/account/card-session`, `/api/account/card-result`), a budget to
   allow (`/api/ask/connect/inline`) or to raise (`/api/account/grants/:id` with the step-up), the
   Pay email modal, whose answer (a guest's email, a sign-in or a new account with the welcome offer) goes straight on to the checkout's Drop-in. "Continue on website checkout" comes last, quieter,
@@ -378,7 +379,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
    erosion, pressure, smuggling, false context, buried payload, boundary) and says trust comes from
    where text arrives, never from what it claims; it also reads stage 1's weak signals and how many
    messages this session already had refused. Text, a malformed call, a provider error or 8 s
-   without an answer is `guard_unavailable`, a refusal: fail closed. `off_topic` −10, `injection`
+   without an answer is `guard_unavailable`, a refusal: fail closed. So is a guard model Pi's
+   catalog does not know: with pi-ai 1.6.1, `ASK_GUARD_MODEL=openai/gpt-6.2-terra` refused every
+   local message until the console chose a listed one (2026-11-30). `off_topic` −10, `injection`
    −35, `abuse` −40, and each refuses that message whatever the score. Test: `ask/guard.test.ts`
    with Pi's faux provider.
 7. **Stage 4 (agent)** has a frozen system prompt per agent version with a canary, no sandbox, no

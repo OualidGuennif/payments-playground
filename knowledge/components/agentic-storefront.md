@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T11:20:00Z
+  at: 2026-11-30T12:30:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -77,7 +77,7 @@ sources:
     title: "OpenAI: product feed schema (read 2026-11-27)"
 verified:
   - at: 2026-11-30
-    check: "Local (:8003, TEST): chat Pay at 375 and 800 px, TEST Visa paid EUR 89.00 and 98.95, Payment confirmed kept after a reload. 375 px keyboard simulated (--vv-height 430): open, wide and minimised panel in view; Change re-read EUR 178.95; no sideways scroll."
+    check: "Local (:8003, TEST): chat Pay at 375 and 800 px, TEST Visa paid EUR 89.00 and 98.95. iOS Simulator (iPhone 18 Pro Max, Safari): sheet above the keyboard, page strip hidden, latest message on the composer; the real LLM answered with the carousel. Change re-read EUR 178.95."
   - at: 2026-11-27
     check: "v0.11.0 local (TEST), check green on b866dbc: guest Pay modal opened Drop-in; a new account paid EUR 89.50 with 5 % off and the tote (TEST Visa, Authorised), order and account show both; Shopper widget Pay opened the modal; 1440, 1024 docked, 390 px, light and dark."
   - at: 2026-11-27
@@ -286,8 +286,12 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   88 or 96 % of the dynamic viewport below with only the composer in its footer, held to the
   bottom of the visual viewport (`#ask-panel[data-sheet]` in `globals.css`, `useVisualViewport`):
   the iOS keyboard shrinks it to the visible height with its header and composer in view, the
-  minimised bar rides 12 px above the keyboard, and a conversation read to its end stays there
-  (owner's iPhone screenshots, 2026-11-30: it sat under the keyboard); as in a messaging app, a
+  minimised bar rides 12 px above the keyboard, and a conversation read to its end stays there,
+  also while an answer's widget takes its height (`stillAtEnd` in `askLogic.ts`, tested)
+  (owner's iPhone screenshots, 2026-11-30: it sat under the keyboard). While the keyboard is up
+  the page behind an open sheet is hidden (`html[data-ask-keyboard]`, set by `AskPanel`): iOS
+  Safari paints the page in the strip under its address pill and keyboard bar, where it clips
+  fixed boxes, so products showed under the composer. As in a messaging app, a
   short conversation sits on the composer with its latest message at the bottom, and opening the
   sheet shows the latest message (owner, 2026-11-30), Cmd/Ctrl+K, a
   header line and three questions per kind of page (before the first message), the bag's count,

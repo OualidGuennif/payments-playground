@@ -112,6 +112,10 @@ export function ChatCheckoutSheet({
   // at open. `reads` lets only the latest read land, so an older answer never undoes a newer one.
   const [readKey, setReadKey] = useState(0);
   const reads = useRef(0);
+  // Read through a ref: the panel passes a new function on each render, and a new `onFinished`
+  // would remount Drop-in mid-payment and clear the card fields typed so far.
+  const paid = useRef(onPaid);
+  paid.current = onPaid;
 
   useEffect(() => {
     holdInChat(checkoutId);
@@ -187,12 +191,13 @@ export function ChatCheckoutSheet({
         setNote("The payment did not go through. Try another card or method.");
         return;
       }
+      reads.current++;
       setView(read);
       setNote(undefined);
       setStep("done");
-      onPaid();
+      paid.current();
     },
-    [checkoutId, onPaid],
+    [checkoutId],
   );
 
   const method = view ? METHODS.find((m) => m.id === view.delivery.method) : undefined;

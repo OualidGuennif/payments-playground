@@ -673,3 +673,16 @@ export function preview(messages: AskMessage[]): string | undefined {
     .trim()
     .slice(0, 160);
 }
+
+export type ListSize = { scrollHeight: number; clientHeight: number };
+export type ListScroll = ListSize & { scrollTop: number };
+
+// Whether a reader at the end of the conversation is still there after a scroll event. A scroll
+// that comes with a change of size (a widget's frame taking its height, the keyboard) is the
+// layout's, fired before the list follows the new end, and leaves the reader where they were.
+export function stillAtEnd(box: ListScroll, wasAtEnd: boolean, before: ListSize): boolean {
+  const near = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  const resized =
+    box.scrollHeight !== before.scrollHeight || box.clientHeight !== before.clientHeight;
+  return near || (resized && wasAtEnd);
+}

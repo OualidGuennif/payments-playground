@@ -55,6 +55,7 @@ import {
   shownMessages,
   siteBagOf,
   stageLabel,
+  stillAtEnd,
   TAPS_KEY,
   tapsToKeep,
   veluneOf,
@@ -172,12 +173,26 @@ export function AskPanel() {
   // keyboard (owner's iPhone, 2026-11-30). A conversation read to its end stays at its end when
   // the keyboard shortens it.
   const atEnd = useRef(true);
+  const sized = useRef({ scrollHeight: 0, clientHeight: 0 });
   const keepEnd = useCallback(() => {
     const box = list.current;
-    if (box && atEnd.current) box.scrollTop = box.scrollHeight;
+    if (!box || !atEnd.current) return;
+    box.scrollTop = box.scrollHeight;
   }, []);
   const listed = shown && !hiddenOn(pathname);
-  useVisualViewport(panel, listed, keepEnd);
+  // The iOS keyboard is up when the visual viewport falls well short of the layout one: the page
+  // then hides behind an open sheet (globals.css), since Safari paints it under its own bars.
+  const followViewport = useCallback(() => {
+    keepEnd();
+    const viewport = window.visualViewport;
+    const root = document.documentElement;
+    if (viewport && window.innerHeight - viewport.height > 120) root.dataset.askKeyboard = "";
+    else delete root.dataset.askKeyboard;
+  }, [keepEnd]);
+  useVisualViewport(panel, listed, followViewport);
+  useEffect(() => {
+    if (!listed) delete document.documentElement.dataset.askKeyboard;
+  }, [listed]);
   // Opening shows the latest message; content that then grows under a reader at the end (a
   // widget's frame taking its height) keeps them there, as a messaging app does.
   useEffect(() => {
@@ -751,7 +766,8 @@ export function AskPanel() {
           ref={list}
           onScroll={(event) => {
             const box = event.currentTarget;
-            atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+            atEnd.current = stillAtEnd(box, atEnd.current, sized.current);
+            sized.current = { scrollHeight: box.scrollHeight, clientHeight: box.clientHeight };
           }}
           className={
             minimised

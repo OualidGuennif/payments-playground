@@ -24,6 +24,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   after the keyboard closes, with Safari's address bar at the top or at the bottom.
   Back on Delivery after a bag change, the sheet shows the new total. Sale prices on product cards
   no longer push a phone's page sideways.
+- The cards in the chat's carousel line up row by row: title, composition, price, colours, sizes
+  and buttons start at the same height in every card, whatever the others hold. Adding a piece to
+  the bag keeps the carousel where it was, so the card just tapped stays in view.
 
 ## [0.21.0] - 2026-11-30
 

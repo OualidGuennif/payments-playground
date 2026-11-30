@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T12:30:00Z
+  at: 2026-11-30T12:40:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -179,8 +179,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   `ui/open-link` for the store's pages only (opened as the panel opens a page, below), size
   changes clamped to 120 to 900 px (a shorter view eases down, and a tap's new height scrolls the
   chat to its end, owner 2026-11-30); the theme follows the page's `data-theme` and the system's
-  at once. The carousel is compact and aligned (about two cards across the panel, one height per row,
-  4:3 pictures, two-line titles, actions at the bottom, as tall as the tallest
+  at once. The carousel is compact and aligned row by row (about two cards across the panel, eight
+  rows shared by every card, [MCP Apps widgets](mcp-apps-widgets.md#inputs), 4:3 pictures,
+  two-line titles, as tall as the tallest
   content) and each card has Add to bag and "View product details", which opens the product's
   page (below 1024 px the panel minimises first, and the page opens without a reload); in ChatGPT
   it opens as a link. Chromium refuses an opaque-origin frame's requests to a loopback address, so the host

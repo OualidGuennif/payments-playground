@@ -294,7 +294,11 @@ function pills(p: UcpProduct, choice: Choice, name: "colour" | "size") {
   const currentKey = name === "colour" ? (current?.id ?? current?.label) : current?.label;
   return h(
     "div",
-    { class: "pills", role: "group", "aria-label": name === "colour" ? "Colour" : "Size" },
+    {
+      class: `pills ${name === "colour" ? "colours" : "sizes"}`,
+      role: "group",
+      "aria-label": name === "colour" ? "Colour" : "Size",
+    },
     ...values.map((value) => {
       const key = name === "colour" ? (value.id ?? value.label) : value.label;
       return h(
@@ -844,6 +848,7 @@ function bagScreen() {
 // The view last drawn: a change of view slides in from its tab's side, any other render stays put.
 // Like the Bag tab's bump, the slide holds only while the code that changed the view runs.
 let drawnView = state.view;
+let drawnCatalog: CatalogView | undefined;
 let sliding: string | undefined;
 
 function render() {
@@ -856,6 +861,11 @@ function render() {
   }
   drawnView = state.view;
   if (sliding) screen.classList.add(sliding);
+  // The rail is drawn anew on every tap; while it shows the same answer it keeps its place, or it
+  // jumped back to its first card and hid the card just tapped (owner's iPhone, 2026-11-30). A new
+  // answer (a search, More, the agent's next carousel) starts at its first card.
+  const rail = root.querySelector<HTMLElement>(".rail");
+  const left = rail && state.catalog === drawnCatalog ? rail.scrollLeft : undefined;
   root.replaceChildren(
     header(),
     screen,
@@ -865,6 +875,9 @@ function render() {
       state.busy ? `${state.busy}…` : (state.note?.text ?? ""),
     ),
   );
+  drawnCatalog = state.catalog;
+  const drawn = root.querySelector<HTMLElement>(".rail");
+  if (drawn && left !== undefined) drawn.scrollLeft = left;
 }
 
 function setTheme(theme: Theme) {

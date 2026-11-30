@@ -7,7 +7,7 @@ status: draft
 scope: component-mcp-apps-widgets
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T07:32:00Z
+  at: 2026-11-30T10:10:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -51,9 +51,14 @@ hold no token, no card data and no authority the agent does not already have.
   the host shows the product carousel or the bag inside the conversation. Its buttons call the UCP
   tools through the host themselves (search, next page, add to bag, quantities, checkout, pay with
   a listed saved card); it never writes to the assistant. The carousel is compact (about two cards
-  across the Ask panel, one height per row, 4:3 pictures, two-line titles, the composition under the title
-  when the product's description names it (`compositionOf`), actions at the bottom,
-  44 px hit areas). A tap on Add to bag keeps the collection in view: the card's button becomes a
+  across the Ask panel, 4:3 pictures, two-line titles, the composition under the title
+  when the product's description names it (`compositionOf`), 44 px hit areas) and its cards share
+  eight rows, a CSS subgrid (picture, title, composition, price, colours, sizes, action, details),
+  so each row starts at one height in every card and a part a card lacks leaves its row empty
+  (owner, 2026-11-30, after Apple's guidance on alignment; checked in the iOS Simulator). A tap
+  redraws the rail at the same place while it shows the same answer, so the card tapped stays in
+  view; a new answer (a search, "More", the agent's next carousel) starts at its first card (the
+  DOM is not unit-tested; checked in the iOS Simulator). A tap on Add to bag keeps the collection in view: the card's button becomes a
   `−` count `+` stepper for that variant, "Added to bag" shows briefly as a green pill over that
   stepper, where the shopper tapped (owner, 2026-11-30), and the Bag tab carries a
   round count that bumps; only a bag the agent shows, or a tap on the Bag tab, opens the bag. The

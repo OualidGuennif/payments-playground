@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-11-30
+
 - The agentic store's chat carousel is tidier (owner, 2026-11-30): a piece's colours and its sizes
   each sit on one line the shopper swipes sideways, which keeps its place after a tap; "More" sits
   in the middle under the cards with the count at the right; the store's own chat no longer shows

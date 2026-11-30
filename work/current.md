@@ -5,13 +5,13 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
-## Agentic v0.22.0: in-chat checkout sheet (delivery, test cards, confirmation) — ACTIVE
+## Agentic v0.22.0: in-chat checkout sheet, iPhone chat, aligned carousel — WAITING-OWNER
 
-- Owner decision: 2026-11-30, in chat: v0.21.0 deployed ("Merge"); then the sheet plan, "Go goo".
-- State: PR #37 open; carousel aligned row by row (bb7799c and its doc fix, Pi OK); check green.
-- Next: owner's yes to merge PR #37 and deploy (who: owner); voice delivery waits as v0.23.0.
+- Owner decision: 2026-11-30, in chat: the sheet plan, "Go goo"; then "T'as push main et pr ?".
+- State: v0.22.0 live (PR #37, main `78d805c`, tag v0.22.0, CI green); read back in prod, no payment.
+- Next: iPhone in prod: keyboard, carousel rows, a chat Pay (owner); voice delivery v0.23.0 waits.
 - Blocker: none.
-- Evidence: knowledge/current/digital-status.md, the v0.21.0 deploy row; `.aeion/reviews/c8becb4….md`.
+- Evidence: knowledge/current/digital-status.md (v0.22.0 deploy row); GitHub release v0.22.0.
 
 ## Digital v0.19.0 and v0.20.0: wiki tips, home pass, seasons, footer — WAITING-OWNER
 

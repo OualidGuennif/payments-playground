@@ -42,6 +42,7 @@ import {
   voicePage,
   joinSiteBag,
   payEmailCheckout,
+  bagShownAfter,
   chatAction,
   veluneOf,
 } from "./askLogic";
@@ -375,6 +376,15 @@ describe("the MCP Apps host", () => {
       kind: "pay-email",
       checkoutId: "chk_ab-1",
     });
+    // The agent's open_checkout names the sheet's step (spec invariant 23).
+    expect(chatAction("#velune-pay?checkoutId=chk_ab-1&step=payment")).toEqual({
+      kind: "pay",
+      checkoutId: "chk_ab-1",
+      step: "payment",
+    });
+    expect(chatAction("#velune-pay?checkoutId=chk_ab-1&step=delivery")).toMatchObject({
+      step: "delivery",
+    });
     // The step this replaced is no overlay any more: the link is a page like any other.
     expect(chatAction(`${at}#velune-create-account?checkoutId=chk_ab-1`)).toBeUndefined();
     expect(chatAction(`${at}#velune-budget?mode=raise&checkoutId=chk_ab-1`)).toEqual({
@@ -392,8 +402,30 @@ describe("the MCP Apps host", () => {
       `${at}#velune-save-card?checkoutId=cart_1`,
       `${at}#velune-save-card?checkoutId=chk_1&next=//x`,
       `${at}#velune-delete-card?checkoutId=chk_1`,
+      "#velune-pay?checkoutId=chk_1&step=done",
+      "#velune-pay?checkoutId=chk_1&step=payment&next=//x",
+      "#velune-pay?step=payment&checkoutId=chk_1",
     ])
       expect(chatAction(path)).toBeUndefined();
+  });
+
+  test("chat actions: an open sheet reads again only for a newer answer showing its own bag", () => {
+    const bag = (id: string) => ({ resourceUri: BAG, structuredContent: { id } });
+    const said = (
+      at: number,
+      widgets: AskMessage["widgets"],
+      role: AskMessage["role"] = "assistant",
+    ) => ({ role, text: "", widgets, at }) as AskMessage;
+    const messages = [
+      said(10, [bag("chk_a")]),
+      said(20, [bag("chk_b")]),
+      said(30, [], "shopper"),
+      said(40, [bag("chk_a")]),
+    ];
+    expect(bagShownAfter(messages, "chk_a", 0)).toBe(40);
+    expect(bagShownAfter(messages, "chk_a", 40)).toBeUndefined();
+    expect(bagShownAfter(messages, "chk_b", 20)).toBeUndefined();
+    expect(bagShownAfter(messages, "chk_c", 0)).toBeUndefined();
   });
 
   test("the widget hears who is shopping: counts and amounts only, and again on the handshake", async () => {

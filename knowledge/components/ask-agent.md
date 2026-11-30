@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T12:40:00Z
+  at: 2026-11-30T13:30:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -326,8 +326,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
    decides at each call: no tool runs outside a shopper message, `complete_checkout` with a saved
    card needs a connected account and normal mode, card data (a network token) is always refused,
    handing the checkout to the shopper always passes; the door reads the instruments where the
-   store does (`checkout.payment`), and a top-level `payment` too. Beside them it has one house
-   tool, `open_page` (invariant 21), which calls nothing and only names a store page. The house
+   store does (`checkout.payment`), and a top-level `payment` too. Beside them it has four house
+   tools: `open_page` (invariant 21), which calls nothing and only names a store page, and
+   `delivery_options`, `choose_delivery` and `open_checkout` (invariant 23). The house
    client's access tokens live in the process's memory only (the database keeps their hashes, as
    for every token). The grant is the account's and outlives a conversation (ADR-021): a normal end
    forgets and revokes the session's access token only, a lock (any path, also after a restart)
@@ -443,7 +444,10 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     ended session, a session out of normal mode or the switch turned off closes it. The voice
     is told to stay silent and not delegate when the shopper is talking to someone else, and a
     delegation reaches the agent with the fact that it is a voice transcript that may hold words
-    meant for someone nearby (judged by the models, best effort). Muting stops the browser's
+    meant for someone nearby (judged by the models, best effort). It delegates delivery and the
+    checkout sheet like any request (invariant 23), guides the shopper one step at a time (piece,
+    size, bag, delivery, payment), repeats each choice in the delegation's words, and says the card
+    is typed in the sheet, never spoken (owner, 2026-11-30). Muting stops the browser's
     microphone track only. Its seconds and cost land on the session and
     on a note the day's totals count, even when the sideband is lost. The voice model's own words
     outside a delegation pass no stage: it has no tool, its instructions keep it to the shop, the
@@ -513,6 +517,21 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     bag, the checkout and the session view still work. `POST /api/ask/confirm-pay` refreshes it
     only on the account's own successful check. Test: `ask/api.test.ts` "a chat payment asks for
     a recent proof"; `accounts/customers.test.ts` "session freshness".
+23. **Delivery and the checkout sheet, on this conversation's checkouts only** (owner, 2026-11-30,
+    typed or voiced): `delivery_options { checkout_id? }` reads the methods, their timing and their
+    fee for that bag (store prices, so stage 5 keeps them) and the store's places;
+    `choose_delivery { checkout_id, method, place_id }` sets standard, express or a pickup point
+    with one of the store's own places (`parseDelivery`: no address is ever typed or spoken)
+    through the store's `setDelivery`, as the checkout page does, and shows the bag again with its
+    new total; `open_checkout { checkout_id, step }` opens the chat's checkout sheet at Delivery or
+    Payment after the answer (`#velune-pay?checkoutId=…&step=`), or the Pay email form first for a
+    checkout without an email; the shopper pays there. Each takes only a checkout this conversation
+    showed (an earlier answer or tap, or this answer) that is no other account's, only in a typed or
+    voiced message of a live session (never a widget's tap); the store refuses a paying or closed
+    checkout. The sheet rides on the answer like a page (invariant 21) and the panel checks it with
+    the chat actions' pattern; an open sheet reads its checkout again when an answer shows that
+    bag. Test: `ask/agent.test.ts` "delivery and the sheet"; `components/ask/askLogic.test.ts`
+    "chat actions".
 
 ## Determinism
 

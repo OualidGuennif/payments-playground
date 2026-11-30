@@ -93,18 +93,24 @@ function Totals({ view }: { view: CheckoutShown }) {
 
 export function ChatCheckoutSheet({
   checkoutId,
+  startAt,
+  refresh = 0,
   onClose,
   onPaid,
   onViewOrder,
 }: {
   checkoutId: string;
+  // The agent's open_checkout may open it at payment (spec invariant 23); a tap opens Delivery.
+  startAt?: "delivery" | "payment";
+  // Bumped by the panel when an answer shows this bag again: the sheet reads its checkout anew.
+  refresh?: number;
   onClose: () => void;
   // The order exists: the chat's bag is read again at once, while the sheet shows the confirmation.
   onPaid: () => void;
   onViewOrder: (orderId: string) => void;
 }) {
   const [view, setView] = useState<CheckoutShown>();
-  const [step, setStep] = useState<SheetStep>("delivery");
+  const [step, setStep] = useState<SheetStep>(startAt === "payment" ? "pay" : "delivery");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string>();
   // Bumped to read the checkout again: back on Delivery after Change, or after the store refused a
@@ -139,7 +145,7 @@ export function ChatCheckoutSheet({
     return () => {
       live = false;
     };
-  }, [checkoutId, readKey]);
+  }, [checkoutId, readKey, refresh]);
 
   const choose = async (next: Delivery) => {
     if (!view) return;

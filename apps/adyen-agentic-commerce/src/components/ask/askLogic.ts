@@ -279,12 +279,18 @@ export function joinSiteBag(site: BagLine[], lineItems: unknown): Json[] | undef
 
 // The checkout card's actions in the store's own panel (ADR-020, ADR-021): each `#velune-…` link
 // opens an overlay above the chat, never another page. Any other path is a page.
+// The agent's open_checkout names the sheet's step (spec invariant 23); a widget's Pay names none.
+export type SheetAt = "delivery" | "payment";
 export type ChatAction =
   | { kind: "pay-email" | "save-card" | "pay"; checkoutId: string }
+  | { kind: "pay"; checkoutId: string; step: SheetAt }
   | { kind: "budget"; mode: "connect" | "raise"; checkoutId: string };
 const CHAT_ACTION = /#velune-(pay-email|save-card|pay)\?checkoutId=(chk_[\w-]{1,80})$/;
+const PAY_AT = /#velune-pay\?checkoutId=(chk_[\w-]{1,80})&step=(delivery|payment)$/;
 const BUDGET_ACTION = /#velune-budget\?mode=(connect|raise)&checkoutId=(chk_[\w-]{1,80})$/;
 export function chatAction(path: string): ChatAction | undefined {
+  const at = PAY_AT.exec(path);
+  if (at) return { kind: "pay", checkoutId: at[1] ?? "", step: at[2] as SheetAt };
   const budget = BUDGET_ACTION.exec(path);
   if (budget)
     return { kind: "budget", mode: budget[1] as "connect" | "raise", checkoutId: budget[2] ?? "" };
@@ -294,6 +300,26 @@ export function chatAction(path: string): ChatAction | undefined {
     kind: action[1] as "pay-email" | "save-card" | "pay",
     checkoutId: action[2] ?? "",
   };
+}
+// An open checkout sheet reads its checkout again when a newer answer showed that bag (a delivery
+// the agent chose, typed or voiced): the newest such answer's time after `after`, else undefined.
+export function bagShownAfter(
+  messages: AskMessage[],
+  checkoutId: string,
+  after: number,
+): number | undefined {
+  const shown = messages.filter(
+    (m) =>
+      m.role === "assistant" &&
+      m.at > after &&
+      m.widgets.some(
+        (w) =>
+          w.resourceUri === BAG_URI &&
+          record(w.structuredContent) &&
+          w.structuredContent.id === checkoutId,
+      ),
+  );
+  return shown.at(-1)?.at;
 }
 export const payEmailCheckout = (path: string): string | undefined => {
   const action = chatAction(path);

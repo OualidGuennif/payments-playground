@@ -18,7 +18,9 @@ import {
   type ToolEvent,
   withAccountEmail,
 } from "./agent";
+import * as commerce from "../commerce/commerce";
 import { forgetHouseConnections, HOUSE_CLIENT_NAME } from "./house";
+import { save, sessionById } from "./sessions";
 import { STORE_LINE } from "./refusals";
 
 const toolUse = (name: string, args: Parameters<typeof fauxToolCall>[1] = {}) =>
@@ -113,6 +115,147 @@ describe("open_page: the agent names a store page for the panel (spec invariant 
     if (!outcome.ok) return;
     expect(outcome.page).toBeUndefined();
     expect(toolResults.join(" ")).toContain("only when the shopper asks");
+  });
+});
+
+describe("delivery and the sheet: the shopper's words act on this chat's checkouts only (spec invariant 23)", () => {
+  const SOCKS = "velune-rib-socks-oat-one-size";
+  const items = [{ item: { id: SOCKS }, quantity: 1 }];
+  const house = (name: string, args: Parameters<typeof fauxToolCall>[1]) =>
+    fauxAssistantMessage(fauxToolCall(name, args), { stopReason: "toolUse" });
+  const shown = (sessionId: string, ...ids: string[]) => {
+    const session = sessionById(sessionId);
+    if (!session) throw new Error("no session");
+    save({ ...session, checkouts: ids });
+  };
+  beforeEach(() => {
+    toolResults.length = 0;
+  });
+
+  test("delivery and the sheet: a voiced choice sets the store's place, shows the new total and opens the sheet", async () => {
+    const checkout = commerce.createCheckout({
+      line_items: items,
+      buyer: { email: "a@example.com" },
+    });
+    const { session, go, tools } = run(6, "voice");
+    shown(session.id, checkout.id);
+    faux.setResponses([
+      house("choose_delivery", { checkout_id: checkout.id, method: "express", place_id: "office" }),
+      house("open_checkout", { checkout_id: checkout.id, step: "payment" }),
+      readResults,
+    ]);
+    const outcome = await go();
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    const saved = commerce.loadCheckout(checkout.id, "browser");
+    expect(saved.delivery).toEqual({ method: "express", placeId: "office" });
+    const total = commerce.checkoutPrice(saved).total;
+    expect(outcome.prices).toContain(total);
+    expect(outcome.prices).toContain(995);
+    expect(toolResults.join(" ")).toContain("Delivery set: Express");
+    // The bag in the chat is the store's own read, with the new total.
+    const bag = outcome.widgets.find((w) => w.resourceUri === BAG);
+    expect(JSON.stringify(bag?.structuredContent)).toContain(checkout.id);
+    expect(outcome.page).toBe(`#velune-pay?checkoutId=${checkout.id}&step=payment`);
+    expect(tools.map((t) => `${t.name}:${t.phase}`)).toContain("choose_delivery:end");
+    const traced = recentTrace(50).find((t) => t.path === "choose_delivery");
+    expect(traced).toMatchObject({ actor: HOUSE_CLIENT_NAME, ref: checkout.id });
+  });
+
+  test("delivery and the sheet: a checkout made in this answer counts; one with no email opens the email form first", async () => {
+    faux.setResponses([
+      toolUse("create_checkout", { checkout: { line_items: items } }),
+      (context: unknown) => {
+        const id = /chk_[\w-]+/.exec(JSON.stringify(context))?.[0] ?? "";
+        return house("open_checkout", { checkout_id: id, step: "delivery" });
+      },
+      readResults,
+    ]);
+    const outcome = await run().go();
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.page).toMatch(/^#velune-pay-email\?checkoutId=chk_[\w-]+$/);
+  });
+
+  test("delivery and the sheet: no other checkout, no address of the shopper's own, no widget tap", async () => {
+    const checkout = commerce.createCheckout({ line_items: items });
+    const other = commerce.createCheckout({ line_items: items }, undefined, {
+      customer: { id: "cus_someone_else" } as Parameters<typeof commerce.createCheckout>[2] extends
+        | { customer?: infer C }
+        | undefined
+        ? C
+        : never,
+    });
+    const { session, go } = run();
+    shown(session.id, other.id);
+    faux.setResponses([
+      // Never shown in this chat.
+      house("choose_delivery", { checkout_id: checkout.id, method: "express", place_id: "home" }),
+      // Another account's.
+      house("choose_delivery", { checkout_id: other.id, method: "express", place_id: "home" }),
+      house("open_checkout", { checkout_id: other.id, step: "payment" }),
+      readResults,
+    ]);
+    const outcome = await go();
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    expect(toolResults.join(" ")).toContain("has not shown that checkout");
+    expect(toolResults.join(" ")).toContain("cannot be found");
+    expect(outcome.page).toBeUndefined();
+    expect(commerce.loadCheckout(checkout.id, "browser").delivery).toBeUndefined();
+    expect(commerce.loadCheckout(other.id, "browser").delivery).toBeUndefined();
+
+    // A place the store does not list is no delivery at all.
+    shown(session.id, checkout.id);
+    toolResults.length = 0;
+    faux.setResponses([
+      house("choose_delivery", { checkout_id: checkout.id, method: "pickup", place_id: "home" }),
+      house("choose_delivery", {
+        checkout_id: checkout.id,
+        method: "standard",
+        place_id: "12 rue de Rivoli",
+      }),
+      readResults,
+    ]);
+    await go();
+    expect(toolResults.join(" ")).toContain("The store delivers nowhere else");
+    expect(commerce.loadCheckout(checkout.id, "browser").delivery).toBeUndefined();
+
+    // A widget's tap is not the shopper asking.
+    const tap = run(6, "widget");
+    shown(tap.session.id, checkout.id);
+    toolResults.length = 0;
+    faux.setResponses([
+      house("choose_delivery", { checkout_id: checkout.id, method: "express", place_id: "home" }),
+      readResults,
+    ]);
+    const tapped = await tap.go();
+    expect(tapped.ok && tapped.page).toBeFalsy();
+    expect(toolResults.join(" ")).toContain("only when the shopper asks");
+    expect(commerce.loadCheckout(checkout.id, "browser").delivery).toBeUndefined();
+  });
+
+  test("delivery and the sheet: the options are the store's fees, for this bag or as rates", async () => {
+    const checkout = commerce.createCheckout({ line_items: items });
+    const { session, go } = run();
+    shown(session.id, checkout.id);
+    faux.setResponses([
+      house("delivery_options", {}),
+      house("delivery_options", { checkout_id: checkout.id }),
+      readResults,
+    ]);
+    const outcome = await go();
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    const read = toolResults.join(" ");
+    expect(read).toContain("free from €100.00");
+    expect(read).toContain("relay-roquette");
+    // A place is named, never its street.
+    expect(read).not.toContain("rue de la Roquette");
+    expect(outcome.prices).toEqual(expect.arrayContaining([495, 995, 10000]));
+    expect(outcome.prices).toContain(
+      commerce.price(checkout.lines, { method: "express", placeId: "" }).total,
+    );
   });
 });
 
@@ -355,5 +498,9 @@ describe("the prompt", () => {
     expect(prompt).toContain("cheerfully offer the closest pieces instead of a no");
     expect(prompt).toContain(STORE_LINE.en);
     expect(STORE_TOOLS).toContain("complete_checkout");
+    // Delivery from the store's own places, and the sheet where the shopper pays (invariant 23).
+    expect(prompt).toContain("call choose_delivery");
+    expect(prompt).toContain("Never ask for, take or write a street address");
+    expect(prompt).toContain("call open_checkout");
   });
 });

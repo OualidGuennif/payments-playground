@@ -48,10 +48,12 @@ import {
   pageHelp,
   preview,
   BAG_URI,
+  bagShownAfter,
   chatAction,
   deliveryCheckout,
   type SessionView,
   shortcutNext,
+  type SheetAt,
   sheetOf,
   shownMessages,
   siteBagOf,
@@ -81,7 +83,9 @@ const DOCKS = "(min-width: 1024px)";
 type Overlay =
   | { kind: "email"; checkoutId: string }
   | { kind: "card"; checkoutId: string }
-  | { kind: "pay"; checkoutId: string }
+  // `step` and `at` come from the agent's open_checkout (spec invariant 23): a new `at` opens the
+  // sheet afresh at that step, even over one already open.
+  | { kind: "pay"; checkoutId: string; step?: SheetAt; at?: number }
   | { kind: "budget"; checkoutId: string; mode: "connect" | "raise" }
   | { kind: "step-up" };
 
@@ -450,7 +454,12 @@ export function AskPanel() {
       if (!action) return showPage(path);
       const { checkoutId } = action;
       // Drop-in above the chat: a guest whose checkout has its email, or an account with no card.
-      if (action.kind === "pay") return setOverlay({ kind: "pay", checkoutId });
+      if (action.kind === "pay")
+        return setOverlay({
+          kind: "pay",
+          checkoutId,
+          ...("step" in action ? { step: action.step, at: Date.now() } : {}),
+        });
       if (!viewNow.current?.signedIn) return setOverlay({ kind: "email", checkoutId });
       if (action.kind === "save-card") return setOverlay({ kind: "card", checkoutId });
       if (action.kind === "budget")
@@ -464,6 +473,16 @@ export function AskPanel() {
     },
     [showPage, fedBag, load],
   );
+  // What an answer asked to open (spec invariants 21 and 23): the chat's checkout sheet above the
+  // chat, or a store page.
+  const agentPage = useCallback(
+    (page: string) => (chatAction(page) ? void fromWidget(page) : openPage(page)),
+    [fromWidget, openPage],
+  );
+  // An open sheet reads its checkout again when a newer answer shows that bag: a delivery the
+  // agent chose, typed or voiced, shows in the sheet too.
+  const [sheetReads, setSheetReads] = useState(0);
+  const sheetFrom = useRef<{ id: string; at: number }>(undefined);
   // Once the email form has its answer (a guest's email, a sign-in, a new account), the payment
   // goes on at once in Drop-in: the shopper tapped Pay and is never asked to tap it again.
   const emailed = (checkoutId: string, { data }: PayResolved) => {
@@ -535,8 +554,23 @@ export function AskPanel() {
     if (callFrom.current === undefined) return;
     const { page, seen } = voicePage(messages, callFrom.current, openedPages.current);
     for (const at of seen) openedPages.current.add(at);
-    if (page) openPage(page);
-  }, [messages, openPage]);
+    if (page) agentPage(page);
+  }, [messages, agentPage]);
+  useEffect(() => {
+    if (overlay?.kind !== "pay") {
+      sheetFrom.current = undefined;
+      return;
+    }
+    const newest = messages.at(-1)?.at ?? 0;
+    if (sheetFrom.current?.id !== overlay.checkoutId) {
+      sheetFrom.current = { id: overlay.checkoutId, at: newest };
+      return;
+    }
+    const at = bagShownAfter(messages, overlay.checkoutId, sheetFrom.current.at);
+    if (at === undefined) return;
+    sheetFrom.current = { id: overlay.checkoutId, at };
+    setSheetReads((n) => n + 1);
+  }, [messages, overlay]);
 
   // During a voice call the conversation fills from the server: each voiced turn is a message.
   useEffect(() => {
@@ -580,7 +614,7 @@ export function AskPanel() {
               ...m,
               { role: "assistant", text: event.text, widgets: event.widgets, at: Date.now() },
             ]);
-            if (event.page) openPage(event.page);
+            if (event.page) agentPage(event.page);
           } else if (event.type === "error") {
             settled = true;
             setNotice("Your Personal Shopper could not answer this time. Please try again.");
@@ -612,7 +646,7 @@ export function AskPanel() {
       void load(false);
       return undefined;
     },
-    [pathname, startNew, load, openPage],
+    [pathname, startNew, load, agentPage],
   );
 
   sendNow.current = send;
@@ -964,7 +998,10 @@ export function AskPanel() {
       )}
       {overlay?.kind === "pay" && (
         <ChatCheckoutSheet
+          key={overlay.at ?? 0}
           checkoutId={overlay.checkoutId}
+          startAt={overlay.step}
+          refresh={sheetReads}
           onClose={() => afterOverlay(overlay.checkoutId)}
           onPaid={() => void refreshCheckout(overlay.checkoutId)}
           onViewOrder={(orderId) => {

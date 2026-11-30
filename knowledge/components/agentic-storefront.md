@@ -293,7 +293,7 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   Safari paints the page in the strip under its address pill and keyboard bar, where it clips
   fixed boxes, so products showed under the composer. As in a messaging app, a
   short conversation sits on the composer with its latest message at the bottom, and opening the
-  sheet shows the latest message (owner, 2026-11-30), Cmd/Ctrl+K, a
+  sheet shows the latest message (owner, 2026-11-30). It has Cmd/Ctrl+K, a
   header line and three questions per kind of page (before the first message), the bag's count,
   and the widget with its delivery block as one card; Pay opens its overlays above it and never
   leaves the chat unless the shopper taps "Continue on website checkout"; it reads the site

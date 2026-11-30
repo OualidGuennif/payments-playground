@@ -222,8 +222,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   reload until the sheet closes, so changing the delivery never tears the sheet down. The bag in
   the widget then leads with "Payment confirmed", the amount paid and the order's short reference
   (`paidHeader`), with no TEST note. The agent's prompt names the bag's Pay button and tells it
-  never to say paying in the chat is impossible. Drop-in reads the sheet's `onPaid` through a ref,
-  so a panel re-render never remounts it mid-payment. Each `#velune-…?checkoutId=` link opens its overlay above the chat:
+  never to say paying in the chat is impossible. The sheet reads `onPaid` through a ref, so its
+  `onFinished` keeps one identity and a panel re-render never remounts Drop-in mid-payment. Each `#velune-…?checkoutId=` link opens its overlay above the chat:
   a card save in Drop-in (`/api/account/card-session`, `/api/account/card-result`), a budget to
   allow (`/api/ask/connect/inline`) or to raise (`/api/account/grants/:id` with the step-up), the
   Pay email modal, whose answer (a guest's email, a sign-in or a new account with the welcome offer) goes straight on to the checkout's Drop-in. "Continue on website checkout" comes last, quieter,

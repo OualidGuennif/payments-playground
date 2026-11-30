@@ -1,7 +1,7 @@
 "use client";
 // Spec: knowledge/components/ask-agent.md
-// The checkout card's overlays above the Personal Shopper (ADR-021): the checkout's delivery,
-// payment in Drop-in and confirmation in one sheet, a card save in Drop-in, a budget to allow or to raise, and the chat-pay confirmation.
+// The checkout card's overlays above the Personal Shopper (ADR-021): the checkout's contact,
+// delivery, payment in Drop-in and confirmation in one sheet, a card save in Drop-in, a budget to allow or to raise, and the chat-pay confirmation.
 // Each uses the store's own routes and step-up; the panel reads the session and the checkout again
 // once one is done.
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -10,10 +10,11 @@ import { AgentLimit } from "@/components/AgentLimit";
 import { ChatOverlayModal } from "@/components/ChatOverlayModal";
 import { DeliveryPicker } from "@/components/DeliveryPicker";
 import { DropinPanel, type SessionInfo } from "@/components/DropinPanel";
+import { type PayResolved, PayIdentityStep } from "@/components/PayIdentityModal";
 import { type Confirm, StepUp } from "@/components/StepUp";
 import { TestCardList } from "@/components/TestCardList";
 import { api, holdInChat } from "@/lib/client";
-import { type Delivery, METHODS, placesFor, placeText } from "@/lib/delivery";
+import { arrivesBy, dayText, type Delivery, METHODS, placesFor, placeText } from "@/lib/delivery";
 import { money } from "@/lib/money";
 import { shopperWords } from "@/lib/shopper-words";
 import { askCall } from "./askClient";
@@ -22,24 +23,21 @@ import { AskConnect } from "./AskConnect";
 type AccountView = Awaited<ReturnType<typeof accountView>>;
 type Agent = AccountView["agents"][number];
 
-// The checkout's own payment as one sheet above the chat, in three steps that never close in
-// between (owner, 2026-11-30): the delivery (method and place from the store's lists, the total
-// with its fee), then Drop-in with the TEST cards above it, then a confirmation that says plainly
-// the order is paid. The session is priced on the server after the delivery is saved, the checkout
-// is held for the form before Adyen is called, and the order comes only from Adyen's answer read
-// on the server.
+// The checkout's own payment as one sheet above the chat, in steps that never close in between
+// (owner, 2026-11-30): a guest's contact (the email, then sign in, a new account or a guest), the
+// delivery (method and place from the store's lists, the total with its fee), then Drop-in with
+// the TEST cards above it, then a confirmation that says plainly the order is paid and when it
+// arrives. The session is priced on the server after the delivery is saved, the checkout is held
+// for the form before Adyen is called, and the order comes only from Adyen's answer read on the
+// server.
 type CheckoutShown = ReturnType<typeof checkoutView>;
-export type SheetStep = "delivery" | "pay" | "done";
+export type SheetStep = "contact" | "delivery" | "pay" | "done";
 const STEPS: { id: SheetStep; label: string }[] = [
+  { id: "contact", label: "Contact" },
   { id: "delivery", label: "Delivery" },
   { id: "pay", label: "Payment" },
   { id: "done", label: "Confirmed" },
 ];
-const TITLES: Record<SheetStep, string> = {
-  delivery: "Delivery",
-  pay: "Payment",
-  done: "Order confirmed",
-};
 
 // Eden narrows these routes' answers to never once the error branch is ruled out; they return
 // checkoutView's shape.
@@ -48,11 +46,15 @@ const shownOf = (data: unknown): CheckoutShown | undefined =>
     ? (data as CheckoutShown)
     : undefined;
 
-function StepLine({ step }: { step: SheetStep }) {
-  const at = STEPS.findIndex((s) => s.id === step);
+const pieces = (view: CheckoutShown) => view.lines.reduce((n, l) => n + l.quantity, 0);
+
+// The step bar wears the store's one action colour, its ink (owner, 2026-11-30: "go en noir").
+function StepLine({ step, contact }: { step: SheetStep; contact: boolean }) {
+  const steps = contact ? STEPS : STEPS.slice(1);
+  const at = steps.findIndex((s) => s.id === step);
   return (
     <ol className="flex items-center gap-2 text-xs" aria-label="Checkout steps">
-      {STEPS.map((s, i) => (
+      {steps.map((s, i) => (
         <li
           key={s.id}
           aria-current={i === at ? "step" : undefined}
@@ -60,7 +62,7 @@ function StepLine({ step }: { step: SheetStep }) {
         >
           <span
             aria-hidden="true"
-            className={`h-1 rounded-full ${i <= at ? "bg-accent" : "bg-line"}`}
+            className={`h-1 rounded-full ${i <= at ? "bg-ink" : "bg-line"}`}
           />
           <span className={i === at ? "font-semibold" : undefined}>{s.label}</span>
         </li>
@@ -69,25 +71,112 @@ function StepLine({ step }: { step: SheetStep }) {
   );
 }
 
+function Thumb({ src, small = false }: { src: string; small?: boolean }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- local SVG drawings need no optimiser
+    <img
+      src={src}
+      alt=""
+      width={small ? 32 : 40}
+      height={small ? 40 : 50}
+      className={`aspect-[4/5] shrink-0 rounded-md border border-line bg-card object-cover ${small ? "w-8" : "w-10"}`}
+    />
+  );
+}
+
+// Each line with its drawing, its amount at the right and, past one piece, the unit price under
+// its name (the same reading as the chat's bag card).
+function Lines({ view }: { view: CheckoutShown }) {
+  return (
+    <ul className="divide-y divide-line text-sm">
+      {view.lines.map((l) => (
+        <li key={l.id} className="flex items-center gap-3 py-2">
+          <Thumb src={`/api/art/${l.variantId}.svg`} />
+          <span className="min-w-0 flex-1">
+            <span className="block">{l.title}</span>
+            {l.quantity > 1 ? (
+              <span className="block text-muted text-xs tabular-nums">
+                {l.quantity} × {money(l.unitPrice)}
+              </span>
+            ) : null}
+          </span>
+          <span className="shrink-0 text-right tabular-nums">{money(l.amount)}</span>
+        </li>
+      ))}
+      {view.gift ? (
+        <li className="flex items-center gap-3 py-2">
+          <Thumb src={view.gift.image} />
+          <span className="min-w-0 flex-1">
+            <span className="block">{view.gift.title}</span>
+            <span className="block text-muted text-xs">With your welcome offer</span>
+          </span>
+          <span className="shrink-0 text-right text-ok">Free</span>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
 function Totals({ view }: { view: CheckoutShown }) {
-  const count = view.lines.reduce((n, l) => n + l.quantity, 0);
   return (
     <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
-      <dt className="text-muted">
-        {count} {count === 1 ? "piece" : "pieces"}
-      </dt>
-      <dd className="tabular-nums">{money(view.subtotal)}</dd>
+      <dt className="text-muted">Subtotal</dt>
+      <dd className="text-right tabular-nums">{money(view.subtotal)}</dd>
       {view.discount ? (
         <>
           <dt className="text-muted">Welcome offer</dt>
-          <dd className="text-ok tabular-nums">−{money(view.discount)}</dd>
+          <dd className="text-right text-ok tabular-nums">−{money(view.discount)}</dd>
         </>
       ) : null}
       <dt className="text-muted">Delivery</dt>
-      <dd className="tabular-nums">{view.fulfillment ? money(view.fulfillment) : "Free"}</dd>
+      <dd className="text-right tabular-nums">
+        {view.fulfillment ? money(view.fulfillment) : "Free"}
+      </dd>
       <dt className="font-semibold">Total</dt>
-      <dd className="font-semibold tabular-nums">{money(view.total)}</dd>
+      <dd className="text-right font-semibold tabular-nums">{money(view.total)}</dd>
     </dl>
+  );
+}
+
+// The bag, folded, at the top of Delivery and Payment: its pictures, how many pieces and the total
+// in one row, the lines (and on Payment the totals) one tap away.
+function BagSummary({ view, breakdown = false }: { view: CheckoutShown; breakdown?: boolean }) {
+  const count = pieces(view);
+  const pictures = [
+    ...view.lines.map((l) => ({ id: l.id, src: `/api/art/${l.variantId}.svg` })),
+    ...(view.gift ? [{ id: view.gift.id, src: view.gift.image }] : []),
+  ];
+  return (
+    <details className="group rounded-2xl border border-line bg-card">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3 py-2 text-sm [&::-webkit-details-marker]:hidden">
+        <span className="flex shrink-0 -space-x-3">
+          {pictures.slice(0, 3).map((p) => (
+            <Thumb key={p.id} src={p.src} small />
+          ))}
+        </span>
+        <span className="min-w-0 flex-1">
+          {count} {count === 1 ? "piece" : "pieces"}
+          {view.gift ? <span className="text-muted"> + gift</span> : null}
+        </span>
+        <span className="shrink-0 text-right font-medium tabular-nums">{money(view.total)}</span>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </summary>
+      <div className="space-y-3 border-line border-t px-3 pt-1 pb-3">
+        <Lines view={view} />
+        {breakdown ? <Totals view={view} /> : null}
+      </div>
+    </details>
   );
 }
 
@@ -96,6 +185,8 @@ export function ChatCheckoutSheet({
   startAt,
   askedAt,
   refresh = 0,
+  contact = false,
+  onContact,
   onClose,
   onPaid,
   onViewOrder,
@@ -107,13 +198,24 @@ export function ChatCheckoutSheet({
   askedAt?: number;
   // Bumped by the panel when an answer shows this bag again: the sheet reads its checkout anew.
   refresh?: number;
+  // A guest's checkout with no email opens on Contact, the Pay email steps, instead of a modal of
+  // their own (owner, 2026-11-30): one sheet from the bag's Checkout to the confirmation.
+  contact?: boolean;
+  // The checkout has its email (a guest's, or an account's after a sign-in or a new account).
+  onContact?: (resolved: PayResolved) => void;
   onClose: () => void;
   // The order exists: the chat's bag is read again at once, while the sheet shows the confirmation.
   onPaid: () => void;
   onViewOrder: (orderId: string) => void;
 }) {
   const [view, setView] = useState<CheckoutShown>();
-  const [step, setStep] = useState<SheetStep>(startAt === "payment" ? "pay" : "delivery");
+  // Contact stays in the step bar once passed: the shopper sees where they came from.
+  const [withContact] = useState(contact);
+  const [step, setStep] = useState<SheetStep>(
+    contact ? "contact" : startAt === "payment" ? "pay" : "delivery",
+  );
+  // Contact's own screens (email, sign in, new account): each starts focus again on its field.
+  const [contactAt, setContactAt] = useState("email");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string>();
   // Bumped to read the checkout again: back on Delivery after Change, or after the store refused a
@@ -126,7 +228,8 @@ export function ChatCheckoutSheet({
   const paid = useRef(onPaid);
   paid.current = onPaid;
 
-  // Asked again while open: on from Delivery to Payment, never back from a payment being typed.
+  // Asked again while open: on from Delivery to Payment, never back from a payment being typed,
+  // and never past Contact before the checkout has its email.
   useEffect(() => {
     if (askedAt && startAt === "payment") setStep((at) => (at === "delivery" ? "pay" : at));
   }, [askedAt, startAt]);
@@ -149,11 +252,20 @@ export function ChatCheckoutSheet({
         if (!read) return setNote("This checkout could not be read. Close this and try again.");
         setView(read);
         if (read.order) setStep("done");
+        // An email given meanwhile (another tab, the agent's form) leaves nothing to ask.
+        else if (read.buyer?.email) setStep((at) => (at === "contact" ? "delivery" : at));
       });
     return () => {
       live = false;
     };
   }, [checkoutId, readKey, refresh]);
+
+  const contacted = (resolved: PayResolved) => {
+    setNote(undefined);
+    setReadKey((n) => n + 1);
+    setStep("delivery");
+    onContact?.(resolved);
+  };
 
   const choose = async (next: Delivery) => {
     if (!view) return;
@@ -218,18 +330,47 @@ export function ChatCheckoutSheet({
   const place = view
     ? placesFor(view.delivery.method).find((p) => p.id === view.delivery.placeId)
     : undefined;
+  const where =
+    view?.delivery.method === "pickup"
+      ? "Collect at "
+      : `${method?.label ?? "Standard"} delivery to `;
+  // One title for every step, with what the bag costs until it is paid (owner, 2026-11-30).
+  const title = (
+    <>
+      Checkout
+      {view && step !== "done" ? (
+        <span className="text-muted tabular-nums"> · {money(view.total)}</span>
+      ) : null}
+    </>
+  );
 
   return (
-    <ChatOverlayModal title={TITLES[step]} onClose={onClose} busy={busy} focusKey={step}>
-      <StepLine step={step} />
+    <ChatOverlayModal
+      title={title}
+      header={<StepLine step={step} contact={withContact} />}
+      onClose={onClose}
+      busy={busy}
+      focusKey={step === "contact" ? `contact-${contactAt}` : step}
+    >
       {!view ? (
         note ? null : (
           <p role="status" className="text-sm text-muted">
             Loading your bag…
           </p>
         )
+      ) : step === "contact" ? (
+        <PayIdentityStep
+          checkoutId={checkoutId}
+          source="ask"
+          subtotal={view.subtotal}
+          total={view.total}
+          onBusy={setBusy}
+          onStep={setContactAt}
+          onResolved={contacted}
+        />
       ) : step === "delivery" ? (
         <div className="space-y-4">
+          <BagSummary view={view} />
           <DeliveryPicker
             value={view.delivery}
             subtotal={view.subtotal}
@@ -253,6 +394,7 @@ export function ChatCheckoutSheet({
         </div>
       ) : step === "pay" ? (
         <div className="space-y-4">
+          <BagSummary view={view} breakdown />
           <div className="flex items-center justify-between gap-3 text-sm">
             <p className="min-w-0 truncate">
               <span className="text-muted">{method?.label ?? "Standard"} · </span>
@@ -275,6 +417,7 @@ export function ChatCheckoutSheet({
             createSession={createSession}
             beforePay={beforePay}
             onFinished={onFinished}
+            flat
           />
         </div>
       ) : (
@@ -295,42 +438,42 @@ export function ChatCheckoutSheet({
               </p>
             </div>
           </div>
-          <ul className="space-y-1.5 text-sm">
-            {view.lines.map((l) => (
-              <li key={l.id} className="flex justify-between gap-3">
-                <span className="min-w-0">
-                  {l.title}
-                  {l.quantity > 1 ? <span className="text-muted"> × {l.quantity}</span> : null}
-                </span>
-                <span className="shrink-0 tabular-nums">{money(l.amount)}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="text-sm">
-            <span className="text-muted">{method?.label ?? "Standard"} delivery to </span>
-            {place ? placeText(place) : "your address"}
+          <div className="space-y-1 text-sm">
+            <p className="font-medium">
+              Arrives by{" "}
+              {dayText(
+                arrivesBy(
+                  view.delivery.method,
+                  view.order?.createdAt ? new Date(view.order.createdAt) : new Date(),
+                ),
+              )}
+            </p>
+            <p>
+              <span className="text-muted">{where}</span>
+              {place ? placeText(place) : "your address"}
+            </p>
             {view.buyer?.email ? (
-              <>
-                <span className="text-muted">. Receipt sent to </span>
+              <p className="min-w-0 break-all">
+                <span className="text-muted">Receipt sent to </span>
                 {view.buyer.email}
-              </>
+              </p>
             ) : null}
-            .
-          </p>
+          </div>
+          <Lines view={view} />
+          <Totals view={view} />
           <div className="grid gap-2 sm:grid-cols-2">
+            <button type="button" className="btn w-full" data-autofocus onClick={onClose}>
+              Continue shopping
+            </button>
             {view.order ? (
               <button
                 type="button"
-                className="btn w-full"
-                data-autofocus
+                className="btn-ghost w-full"
                 onClick={() => view.order && onViewOrder(view.order.id)}
               >
                 View the order
               </button>
             ) : null}
-            <button type="button" className="btn-ghost w-full" onClick={onClose}>
-              Back to chat
-            </button>
           </div>
         </div>
       )}

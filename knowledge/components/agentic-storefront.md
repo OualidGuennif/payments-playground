@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T09:00:00Z
+  at: 2026-11-30T23:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -216,9 +216,12 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   ring, corners, type). The card fields, drawn in Adyen's frames, take the theme's text and
   background when Drop-in mounts; a switch of the header's theme mounts Drop-in again on the same
   Adyen session, with no new session (a card number typed before the switch is typed again), but
-  never while a payment is in flight or once Adyen has answered it.
-- **Pay email modal** (`PayIdentityModal`, on `/checkout` and over the Personal Shopper): "Add your
-  email address", one field and Continue, then the email check below. An account's email shows
+  never while a payment is in flight or once Adyen has answered it. In the chat's checkout sheet the
+  form drops its own frame (`DropinPanel` `flat`, `.dropin-surface.flat`): the sheet is the card
+  (owner, 2026-11-30).
+- **Pay email modal** (`PayIdentityModal` on `/checkout`; over the Personal Shopper the same steps,
+  `PayIdentityStep`, are the first step, Contact, of the chat's checkout sheet, owner 2026-11-30):
+  "Add your email address", one field and Continue, then the email check below. An account's email shows
   "Welcome back" with the email and Change, a password ("Sign in & continue to payment") or a
   passkey; the checkout is then claimed for the account with the welcome offer asked (the store
   grants it to a first order only), and the header and the Personal Shopper follow at once
@@ -230,7 +233,8 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   bottom sheet that rises (`.velune-sheet`, still under reduced motion) from the bottom of the
   visual viewport (`ChatOverlayModal`, which follows `window.visualViewport`), so it sits above the
   iOS keyboard and never under the address bar (owner's iPhone screenshots, 2026-11-27 and
-  2026-11-30, ADR-021); fields take focus by themselves only
+  2026-11-30, ADR-021); its title and close button, and a `header` such as the chat sheet's steps,
+  stay in view while its body scrolls (owner, 2026-11-30); fields take focus by themselves only
   with a fine pointer. Escape and the backdrop close it, focus stays inside, 16 px fields on touch
   screens. The checkout page (`CheckoutPay`) reloads when its total or lines move, so its Drop-in
   is priced right, but never once the checkout is paid, and never while the chat's checkout sheet

@@ -491,6 +491,8 @@ export function checkoutView(checkout: commerce.Checkout, viewer?: Customer) {
           status: order.status,
           pspReference: order.pspReference,
           paidBy: order.paidBy,
+          // The chat's confirmation counts "Arrives by" from the payment, not from a reopening.
+          createdAt: order.createdAt,
         }
       : undefined,
     paymentsReady: paymentsConfigured(),

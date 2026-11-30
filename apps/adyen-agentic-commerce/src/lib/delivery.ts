@@ -16,6 +16,30 @@ export const METHODS: ReadonlyArray<{ id: DeliveryMethod; label: string; timing:
   { id: "pickup", label: "Pickup point", timing: "3 to 4 working days" },
 ];
 
+// The longest of each method's timing above, in working days: what "Arrives by" promises.
+const WORKING_DAYS: Record<DeliveryMethod, number> = { standard: 5, express: 1, pickup: 4 };
+
+// The day an order paid at `from` arrives by, counting Monday to Friday only (UTC), so a promise
+// never lands on a weekend and reads the same on the server and in any browser.
+export function arrivesBy(method: DeliveryMethod, from: Date): Date {
+  const day = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
+  let left = WORKING_DAYS[method];
+  while (left > 0) {
+    day.setUTCDate(day.getUTCDate() + 1);
+    const weekday = day.getUTCDay();
+    if (weekday !== 0 && weekday !== 6) left--;
+  }
+  return day;
+}
+
+export const dayText = (day: Date) =>
+  day.toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+
 // Ordinary French streets, for a TEST store where nothing ships: the shopper picks, never types.
 export const ADDRESSES: ReadonlyArray<Place> = [
   { id: "home", name: "Home", street: "7 avenue Daumesnil", postalCode: "75012", city: "Paris" },

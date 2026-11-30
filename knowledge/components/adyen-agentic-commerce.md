@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T10:30:00Z
+  at: 2026-11-30T23:00:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -30,7 +30,7 @@ sources:
     title: "Pages (app/), API (app/api), server modules (server/: api.ts and protocol.ts at the top, one folder per domain: core, payments, catalog, commerce, accounts, oauth, ucp, mcp, pap, back-office, ask; oauth.ts and commerce.ts re-export their folder's files, one per responsibility)"
   - id: widgets
     resource: ../../apps/adyen-agentic-commerce/src/widgets
-    title: "MCP Apps widgets (a compact carousel whose cards share their rows, open the product page with View product details and step what the bag holds after Add to bag, the bag with a round count on its tab), their bridge and logic"
+    title: "MCP Apps widgets (a compact carousel whose cards share their rows, one swipeable line per colour or size, More centred, open the product page with View product details and step what the bag holds after Add to bag, the bag with a round count on its tab), their bridge and logic"
   - id: plugin
     resource: ../../apps/adyen-agentic-commerce/plugin/atelier-velune
     title: "The plugin package served as a ZIP"
@@ -286,17 +286,17 @@ before, every deploy or restart emptied orders, agents and grants.
   never counts against the agent's limit. An agent that completes with no instrument hands the checkout over: from then on
   agents see it `requires_escalation` (`shopper_pays`) and the shopper pays at `continue_url` in Drop-in. A checkout
   whose only missing detail is the receipt's email (an agent shopping as a guest) asks for it there:
-  `POST /api/checkouts/:id/email` `{ email }` fills that gap once, never replaces an email already set or
-  an account's, and answers 404 for another account's checkout (`src/server/accounts/customers.test.ts`,
-  "takes one at its link, once"); a signed-in viewer's page posts the account's email at once. Delivery (owner,
-  2026-11-26): standard (4.95 EUR, free from 100 EUR), express (9.95 EUR) or a pickup point (free), to a demo
-  address or pickup point on ordinary French streets (`src/lib/delivery.ts`), preselected; `POST
-  /api/checkouts/:id/delivery` `{ method, placeId }` (open, not held, the viewer's or no account's; else 400
-  `invalid_delivery`, 409 or 404). The fee is the `fulfillment` total; no choice is standard to the first
-  address; the payment and the order keep the delivery they priced, and another place at the same price chosen
-  before Pay is taken at the claim (`commerce.test.ts` "delivery", `src/lib/delivery.test.ts`).
-  Drop-in's `beforeSubmit` first claims it (`POST /api/checkouts/:id/pay-intent` `{ sessionId }`);
-  409 `payment_in_progress` or `checkout_changed` (the page reloads) stops the payment. The page
+  `POST /api/checkouts/:id/email` `{ email }` fills that gap once, never replaces an email already set or an
+  account's, and answers 404 for another account's checkout (`src/server/accounts/customers.test.ts`, "takes one at
+  its link, once"); a signed-in viewer's page posts the account's email at once. Delivery (owner, 2026-11-26):
+  standard (4.95 EUR, free from 100 EUR), express (9.95 EUR) or a pickup point (free), to a demo address or pickup
+  point on ordinary French streets (`src/lib/delivery.ts`), preselected; `POST /api/checkouts/:id/delivery` `{
+  method, placeId }` (open, not held, the viewer's or no account's; else 400 `invalid_delivery`, 409 or 404). The
+  fee is the `fulfillment` total; no choice is standard to the first address; the payment and the order keep the
+  delivery they priced, and another place at the same price chosen before Pay is taken at the claim
+  (`commerce.test.ts` "delivery", `src/lib/delivery.test.ts`). The chat's "Arrives by" counts from the order's
+  `createdAt` (`arrivesBy`). Drop-in's `beforeSubmit` first claims it (`POST /api/checkouts/:id/pay-intent` `{
+  sessionId }`); 409 `payment_in_progress` or `checkout_changed` (the page reloads) stops the payment. The page
   follows the shopper's one bag (Ask spec): it refreshes when its checkout changes, and a `web`
   checkout takes the bag's lines through `POST /api/checkouts/:id/lines` `{ lines }` (open, not
   held, the viewer's or no account's; else 409 or 404). A person reads every refusal in plain words:

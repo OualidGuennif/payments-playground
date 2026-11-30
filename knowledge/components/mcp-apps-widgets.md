@@ -7,7 +7,7 @@ status: draft
 scope: component-mcp-apps-widgets
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-30T10:30:00Z
+  at: 2026-11-30T23:00:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -55,7 +55,12 @@ hold no token, no card data and no authority the agent does not already have.
   when the product's description names it (`compositionOf`), 44 px hit areas) and its cards share
   eight rows, a CSS subgrid (picture, title, composition, price, colours, sizes, action, details),
   so each row starts at one height in every card and a part a card lacks leaves its row empty
-  (owner, 2026-11-30, after Apple's guidance on alignment; checked in the iOS Simulator). A tap on
+  (owner, 2026-11-30, after Apple's guidance on alignment; checked in the iOS Simulator). The
+  price sits at the right of its row. A product's colours and its sizes each sit on one line the shopper swipes sideways, which keeps
+  its place after a tap while the rail shows the same answer; under the rail "More" sits in the
+  middle and the count ("10 of 42 shown") at the right; in the store's own panel the header has
+  no TEST badge, the page already saying it is a sandbox, while another host shows it (owner,
+  2026-11-30). A tap on
   a card (Add to bag, a chip, the stepper) redraws the rail at the same place, so the card tapped
   stays in view; a new answer (a search, "More", the agent's next carousel) and a return from the
   Bag tab start at the first card (the DOM is not unit-tested; checked in the iOS Simulator). A
@@ -91,7 +96,15 @@ hold no token, no card data and no authority the agent does not already have.
   connection; a budget leads only when nothing else is to fix; each but paying opens
   `#velune-…?checkoutId=` in the panel, and "Continue on website checkout" comes last (`src/widgets/logic.test.ts` "one action leads"). A welcome offer ([ADR-020](../decisions/ADR-020-pay-identity-welcome-offer-and-seasons.md))
   shows as a "Welcome offer (-5%)" row and the tote as a line with no stepper, never sent back in
-  an update (`src/widgets/logic.test.ts` "the welcome offer").
+  an update (`src/widgets/logic.test.ts` "the welcome offer"). In the bag a line's amount sits at
+  the right of its name, with "2 × €119.00" under it past one piece (a paid line reads "Qty 2 ·
+  €119.00 each"), the tote reads "Free", and the totals say "Delivery", "Free" at no cost. Every
+  action wears the store's ink, black in light and the light ink in dark, in every host (owner,
+  2026-11-30: "go en noir"). The bag's button reads "Checkout · €X"; in the store's own panel, once
+  `create_checkout` answers, a next step of the email or Drop-in (`opensSheet`) opens the panel's
+  checkout sheet at once, so the shopper never taps Pay a second time, while paying with a saved
+  card or a budget stays a tap of its own (`src/widgets/logic.test.ts` "Checkout opens the sheet
+  only for the email or Drop-in, never a payment").
 
 ## Outputs
 

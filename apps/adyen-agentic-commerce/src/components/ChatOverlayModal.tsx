@@ -53,9 +53,12 @@ export function ChatOverlayModal({
   onClose,
   busy = false,
   focusKey,
+  header,
   children,
 }: {
   title: ReactNode;
+  // Stays in view with the title while the body scrolls (the checkout sheet's steps).
+  header?: ReactNode;
   onClose: () => void;
   // While busy, Escape, the backdrop and the close button wait for the answer.
   busy?: boolean;
@@ -141,23 +144,29 @@ export function ChatOverlayModal({
           aria-modal="true"
           aria-labelledby={titleId}
           tabIndex={-1}
-          className="velune-glass-card velune-sheet pointer-events-auto max-h-full w-full space-y-4 overflow-y-auto overscroll-contain rounded-3xl border border-line p-5 text-ink shadow-xl outline-none sm:max-w-md sm:p-7"
+          className="velune-glass-card velune-sheet pointer-events-auto flex max-h-full w-full flex-col overflow-hidden rounded-3xl border border-line text-ink shadow-xl outline-none sm:max-w-md"
         >
-          <div className="flex items-start justify-between gap-4">
-            <h2 id={titleId} className="text-2xl">
-              {title}
-            </h2>
-            <button
-              type="button"
-              aria-label="Close"
-              className="btn-ghost size-11 min-h-11 shrink-0 p-0"
-              disabled={busy}
-              onClick={onClose}
-            >
-              <span aria-hidden="true">×</span>
-            </button>
+          {/* The title and the close button never scroll away (owner, 2026-11-30). */}
+          <div className="shrink-0 space-y-3 px-5 pt-5 pb-2 sm:px-7 sm:pt-7">
+            <div className="flex items-start justify-between gap-4">
+              <h2 id={titleId} className="min-w-0 text-2xl">
+                {title}
+              </h2>
+              <button
+                type="button"
+                aria-label="Close"
+                className="btn-ghost size-11 min-h-11 shrink-0 p-0"
+                disabled={busy}
+                onClick={onClose}
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </div>
+            {header}
           </div>
-          {children}
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 pt-2 pb-5 sm:px-7 sm:pb-7">
+            {children}
+          </div>
         </div>
       </div>
     </>

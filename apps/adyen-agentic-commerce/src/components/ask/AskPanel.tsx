@@ -20,7 +20,7 @@ import { AskDelivery } from "./AskDelivery";
 import { AskText } from "./AskText";
 import { MuteButton, useVoice, VoiceButton, VoicePanel } from "./AskVoice";
 import { SESSION_EVENT } from "@/components/AccountMenu";
-import { PayIdentityModal, type PayResolved } from "@/components/PayIdentityModal";
+import type { PayResolved } from "@/components/PayIdentityModal";
 import { useVisualViewport } from "@/components/ChatOverlayModal";
 import { closeHeaderMenus } from "@/components/useHeaderMenu";
 import { followBag, readCart, useCart } from "@/lib/client";
@@ -130,14 +130,14 @@ function Bubble({ message, widget }: { message: AskMessage; widget?: ReactNode }
     return <li className="text-center text-xs text-muted">{message.text}</li>;
   if (message.role === "shopper")
     return (
-      <li className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-ink px-3.5 py-2 text-sm text-paper [overflow-wrap:anywhere]">
+      <li className="ml-auto max-w-[min(85%,36rem)] whitespace-pre-wrap rounded-2xl rounded-br-md bg-ink px-3.5 py-2 text-sm text-paper [overflow-wrap:anywhere]">
         <span className="sr-only">You: </span>
         {message.text}
       </li>
     );
   return (
     <li className="space-y-3">
-      <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-line bg-card px-3.5 py-2.5">
+      <div className="max-w-[min(92%,44rem)] rounded-2xl rounded-bl-md border border-line bg-card px-3.5 py-2.5">
         <span className="sr-only">Personal Shopper: </span>
         <AskText text={message.text} />
       </div>
@@ -486,7 +486,11 @@ export function AskPanel() {
       if (action.kind === "save-card") return setOverlay({ kind: "card", checkoutId });
       if (action.kind === "budget")
         return setOverlay({ kind: "budget", checkoutId, mode: action.mode });
-      await claim(checkoutId);
+      // A signed-in shopper is never asked who they are: the checkout becomes theirs, and with no
+      // saved card to pay by the next step is Drop-in, so the sheet opens on it at Delivery.
+      const claimed = await claim(checkoutId);
+      if (claimed && viewNow.current?.cardCount === 0)
+        setOverlay((open) => paySheet(open, checkoutId, { step: "delivery", at: Date.now() }));
     },
     [showPage, claim],
   );
@@ -736,7 +740,9 @@ export function AskPanel() {
   // A bar is never big, however it was minimised (sheetOf, tested), so its size, its frame and the
   // page lock in globals.css all follow one name.
   const sheet = sheetOf(state, wide);
-  const inner = sheet === "wide" ? "mx-auto w-full max-w-3xl" : "";
+  // Enlarged, the chat grows with a large screen (owner, 2026-11-30): the carousel shows more
+  // cards, while the text bubbles keep a readable line.
+  const inner = sheet === "wide" ? "mx-auto w-full max-w-3xl xl:max-w-5xl 2xl:max-w-6xl" : "";
   const help = pageHelp(pathname);
   const chips = !unavailable && !locked && !ended && !calling && (
     <ul className="flex flex-wrap gap-2" aria-label="Suggested questions">
@@ -1017,24 +1023,20 @@ export function AskPanel() {
           </div>
         </footer>
       </aside>
-      {overlay?.kind === "email" && (
-        <PayIdentityModal
-          checkoutId={overlay.checkoutId}
-          source="ask"
-          subtotal={delivery?.id === overlay.checkoutId ? (delivery.subtotal ?? 0) : 0}
-          total={delivery?.id === overlay.checkoutId ? (delivery.total ?? 0) : 0}
-          onClose={() => setOverlay(undefined)}
-          onResolved={(resolved) => emailed(overlay.checkoutId, resolved)}
-        />
-      )}
-      {overlay?.kind === "pay" && (
+      {/* One sheet from Contact to the confirmation: the same element for "email" and "pay", so
+          the email given moves it on to Delivery without remounting it (owner, 2026-11-30). */}
+      {(overlay?.kind === "email" || overlay?.kind === "pay") && (
         <ChatCheckoutSheet
           key={overlay.checkoutId}
           checkoutId={overlay.checkoutId}
-          startAt={overlay.step}
-          askedAt={overlay.at}
+          startAt={overlay.kind === "pay" ? overlay.step : undefined}
+          askedAt={overlay.kind === "pay" ? overlay.at : undefined}
           refresh={sheetReads}
-          onClose={() => afterOverlay(overlay.checkoutId)}
+          contact={overlay.kind === "email"}
+          onContact={(resolved) => emailed(overlay.checkoutId, resolved)}
+          onClose={() =>
+            overlay.kind === "email" ? setOverlay(undefined) : afterOverlay(overlay.checkoutId)
+          }
           onPaid={() => void refreshCheckout(overlay.checkoutId)}
           onViewOrder={(orderId) => {
             setOverlay(undefined);

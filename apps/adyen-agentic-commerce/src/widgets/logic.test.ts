@@ -25,6 +25,7 @@ import {
   type UcpProduct,
   variantFor,
   chatLink,
+  opensSheet,
   countOf,
   inBag,
   payStep,
@@ -463,6 +464,13 @@ describe("the checkout card in the store's own panel (ADR-021)", () => {
     expect(
       payStep(bag({ ...over, status: "requires_escalation", codes: ["shopper_pays"] }), signedIn),
     ).toBe("fix");
+  });
+
+  test("Checkout opens the sheet only for the email or Drop-in, never a payment", () => {
+    expect(opensSheet("email")).toBe(true);
+    expect(opensSheet("dropin")).toBe(true);
+    for (const step of ["pay", "raise", "connect", "refresh", "fix"] as const)
+      expect(opensSheet(step)).toBe(false);
   });
 
   test("each action is an overlay link on the store, never a payment", () => {

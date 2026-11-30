@@ -108,7 +108,7 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
 ## Inputs
 
 - **Shopper:** category, search and filter choices; colour and size; bag edits; delivery choice;
-  in the Pay email modal an email, then a password (sign in or a new account) or Pay as guest, and
+  in the Pay email steps (the `/checkout` modal, or the chat sheet's Contact step) an email, then a password (sign in or a new account) or Pay as guest, and
   the welcome offer; Drop-in; the Personal Shopper's messages and one-click budget.
 - **Feed reader:** `GET /api/feeds/openai.json` and `GET /api/feeds/openai.jsonl`, no credentials.
 

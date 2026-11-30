@@ -95,12 +95,12 @@ voice mode (GPT-Live) talks to the same agent through the same gate.
 - **Receipt email** `POST /api/ask/checkout-email` `{ checkoutId, email }` or `{ checkoutId,
   account: true }` (signed in: the account's email, read on the server), for a checkout this
   conversation's widgets showed that has no email yet; answered with the checkout as the widget
-  sees it. No model, transcript or widget data ever holds the address. The Pay email modal's
-  guest choice uses it.
+  sees it. No model, transcript or widget data ever holds the address. The guest choice of the
+  checkout sheet's Contact step uses it.
 - **Checkout claim** `POST /api/ask/checkout-claim` `{ checkoutId, applyWelcomeOffer? }` (signed
   in, else 401 `not_signed_in`; a checkout this conversation showed, else 404 `checkout_unknown`):
-  the store's claim ([storefront spec](agentic-storefront.md), Welcome offer), for the Pay email
-  modal and a shopper who signed in after the bag was made; answered like the receipt email, but
+  the store's claim ([storefront spec](agentic-storefront.md), Welcome offer), for the checkout
+  sheet's Contact step and a shopper who signed in after the bag was made; answered like the receipt email, but
   the claimed checkout's buyer (the account's) no longer reaches the agent, masked or not. The
   claim first resumes the account's grant (normal mode), so its answer already lists the saved
   cards and the budget, and it carries the session view (`session`) beside `result`.
@@ -491,8 +491,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     The block's sign-in posts to the store's own session and passkey routes, like `/sign-in`; the
     conversation only gains the note "Signed in". It counts as signed in only on an answer that
     names the customer, and a passkey picked after the sign-in step was left signs in without
-    setting the email. The Pay email modal (ADR-020) replaced the block; its sign-in and the
-    claim follow the same rules. A signed-in session never needs the block: a guest checkout it starts or
+    setting the email. The Pay email steps (ADR-020), now the checkout sheet's Contact step,
+    replaced the block; their sign-in and the claim follow the same rules. A signed-in session never needs the block: a guest checkout it starts or
     changes (`create_checkout`, `update_checkout`, from the agent or a widget) gets the account's
     email put in by the in-process door, never by the model, which reads it masked. Test:
     `ask/api.test.ts` "receipt email" (with "checkout claim"); `ask/agent.test.ts` "a signed-in
@@ -579,7 +579,7 @@ store's tools and Adyen, and links and amounts pass stage 5.
   opens `/account` (the panel minimises at 375 px, stays docked at 1440 px); a link to another
   site in an answer shows as text; "View product details" on a carousel card opens the product's
   page (the panel minimises at 390 px); on an iPhone, focusing the composer or the modal's email
-  does not zoom; a guest with an account signs in inside the Pay email modal and the receipt takes
+  does not zoom; a guest with an account signs in at the checkout sheet's Contact step and the receipt takes
   the account's email; the site's bag shows in the widget's Bag tab, and a carousel add joins it;
   the theme switch changes the widget's theme at once.
 
@@ -590,7 +590,7 @@ store's tools and Adyen, and links and amounts pass stage 5.
 - Voice on Anthropic, Mistral or DeepSeek conversations; voice without the password.
 - Opening a page the shopper did not ask for (no automatic navigation); opening or linking any
   page of another site.
-- The agent telling a shopper whether an email has an account (only the store's Pay email modal
-  does, ADR-020).
+- The agent telling a shopper whether an email has an account (only the store's Pay email steps
+  do, ADR-020).
 - LIVE payments; any payment path the store's MCP tools do not already have.
 - Keeping transcripts beyond the store's database (no external tracing or analytics).

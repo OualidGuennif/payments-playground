@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-28T19:30:00Z
+  at: 2026-12-01T08:00:00Z
 sources:
   - id: tasks
     resource: ../../package.json
@@ -97,7 +97,7 @@ Suites import `testing/assert.ts`, a small `@std/assert`-shaped helper on `bun:t
 
 Per app: `bun run --cwd apps/<app> <dev|build|start|test|typecheck>`.
 
-Bun 1.4.4 (`oven/bun:1.4.4` in the images, `bun-version: 1.4.4` in CI) and Python 3.12+ (excluding
+Bun 1.4.5 (`oven/bun:1.4.5` in the images, `bun-version: 1.4.5` in CI) and Python 3.12+ (excluding
 3.14.1) are required; `bun.lock` is the source of truth for dependency versions; see
 [the upgrade runbook](adyen-web-upgrade.md) before touching it.
 

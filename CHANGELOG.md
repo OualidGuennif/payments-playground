@@ -5,6 +5,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Move `cross-spawn` to 7.1.2 for GHSA-ghv9-86vm-4v8m, which turned `main`'s dependency scan red, and
+  the toolchain to Bun 1.4.5, Elysia 1.4.32, Tailwind 4.3.5 and `@types/bun` 1.4.5 (2026-12-01).
+
 ## [0.24.1] - 2026-12-01
 
 - In Firefox, the agentic chat's carousel cards no longer stretch every row with empty space (a

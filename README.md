@@ -29,7 +29,7 @@ with no build step and no server.
 
 ## Getting started
 
-Requires Bun 1.4.4. The repository checks also need Python 3.12+ (excluding 3.14.1).
+Requires Bun 1.4.5. The repository checks also need Python 3.12+ (excluding 3.14.1).
 
 ```bash
 bun install
@@ -86,10 +86,10 @@ same model on PostgreSQL plus a webhook queue.
 
 | Dependency           | Version | Notes                                             |
 | -------------------- | ------- | ------------------------------------------------- |
-| Bun                  | 1.4.4   | Runtime, package manager, test runner             |
+| Bun                  | 1.4.5   | Runtime, package manager, test runner             |
 | Next.js              | 16.4.6  | Pages, route handlers, standalone build           |
 | React                | 19.3.1  | Server and client components                      |
-| Elysia               | 1.4.30  | API router behind each app's `/api/*` handler     |
+| Elysia               | 1.4.32  | API router behind each app's `/api/*` handler     |
 | Eden                 | 1.4.9   | Typed browser client for that API                 |
 | Adyen Web            | 6.48.1  | Client-side components                            |
 | `@adyen/api-library` | 32.3.0  | Server-side calls, over its own node:https client |

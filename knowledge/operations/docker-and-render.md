@@ -7,7 +7,7 @@ status: stable
 scope: docker-and-render
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-27T06:57:00Z
+  at: 2026-12-01T08:00:00Z
 sources:
   - id: dockerfile
     resource: ../../apps/adyen-digital/Dockerfile
@@ -53,7 +53,7 @@ SQLite file, `.next`, `node_modules` and `.git` out of it
 ([ADR-009](../decisions/ADR-009-no-secrets-in-images.md)): credentials only ever reach a container
 as environment variables. `--env-file` keeps quotes around values; the app strips them.
 
-Every image builds inside the Bun workspace on `oven/bun:1.4.4`: it copies the root manifests and
+Every image builds inside the Bun workspace on `oven/bun:1.4.5`: it copies the root manifests and
 every member's `package.json`, runs `bun install --frozen-lockfile`, copies `packages`, `testing`,
 `tools/build` and the app, type-checks and builds it (the agentic store also runs `bun test`), then
 boots the standalone server once for the SSR assertion. The agentic image copies only `tools/build`

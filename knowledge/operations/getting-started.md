@@ -6,7 +6,7 @@ status: stable
 review_after: 2027-01-29
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-15T21:00:00Z
+  at: 2026-12-01T08:00:00Z
 sources:
   - resource: ../../README.md
     title: "Project setup and deployment"
@@ -28,7 +28,7 @@ gate mode, plugins and loops are described in [the overview](../../README.md#ena
 
 Git and **Python 3.12+** for the checks and hooks. Shell tools support macOS, Linux and WSL. Install
 `gh` for the GitHub PR workflow and your chosen agent separately. The playgrounds and `bun run check` need
-**Bun 1.4.4**:
+**Bun 1.4.5**:
 
 - [Claude Code](https://code.claude.com/docs/en/setup)
 - [Codex](https://learn.chatgpt.com/docs/cli)

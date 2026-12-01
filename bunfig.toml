@@ -6,8 +6,9 @@ exact = true
 # A version must be a week old before an install resolves it: a hijacked release is usually
 # caught and pulled within days (semgrep bun-missing-minimum-release-age).
 minimumReleaseAge = 604800
-# Owner's choice, 2026-11-25 then 2026-11-26: Pi 1.6.1 (its four packages, published 2026-11-25)
-# for the Ask agent, pinned exactly by the lockfile. Remove this line once it is a week old (2 Dec).
+# Owner's choice, 2026-11-25, 2026-11-26, then 2026-12-01: Pi 1.7.0 (its four packages, published
+# 2026-11-27) for the Ask agent, pinned exactly by the lockfile. Remove these four lines once it is
+# a week old (4 Dec).
 minimumReleaseAgeExcludes = [
   "@earendil-works/pi-ai",
   "@earendil-works/pi-agent-core",

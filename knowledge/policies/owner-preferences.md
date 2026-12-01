@@ -5,7 +5,7 @@ description: "Durable project preferences: Render at the root, TEST only, the fa
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-01T08:00:00Z
+  at: 2026-12-01T09:30:00Z
 sources:
   - resource: ../../AGENTS.md
     title: "Project rules and owner"
@@ -69,6 +69,9 @@ What the owner asked for that a reviewer should not have to ask again.
 
 - Bun 1.4.5 (owner's yes to bump the toolchain, 2026-12-01; 1.4.4 since 2026-11-15) and Python
   3.12+ (excluding 3.14.1); Deno, Fresh, Hono and Vite are gone (2026-11-15).
+- The apps' shared dependencies are managed in one place, the root `package.json`'s
+  `workspaces.catalog`; the latest versions are wanted, majors included, once checks pass
+  (2026-12-01).
 - Æion Template v4.1.1 through `template-update` (2026-11-27, owner's yes; v4.0.3 since 2026-11-15); Graphify and Archify are removed and
   must not come back; aeion-framework mode stays off by default
   ([ADR-013](../decisions/ADR-013-aeion-template-v4-without-source-analysis.md)). The owner sets

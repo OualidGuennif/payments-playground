@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-29T22:15:00Z
+  at: 2026-12-01T09:30:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -65,7 +65,8 @@ Two boundaries define the package.
   ambience's particles ([ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)).
 - **Adyen Web.** This package configures Adyen Web and never wraps it: card fields are rendered by
   Adyen inside its own iframes, so no PAN or CVC enters this code or the DOM around it. The SDK
-  version is pinned exactly in every `package.json` and hoisted once into the root `node_modules`,
+  version is pinned exactly once, in the root `package.json`'s `workspaces.catalog`, which every
+  manifest names as `"catalog:"`, and hoisted once into the root `node_modules`,
   so every app and this package use the same `@adyen/adyen-web` and the same React
   ([ADR-014](../decisions/ADR-014-every-playground-on-bun-and-next.md)).
 
@@ -77,7 +78,7 @@ Two boundaries define the package.
 | Same-origin `/api/*`                                       | JSON bodies                                                  | this server         | per call                                    |
 | `localStorage["playground-theme"]`, `prefers-color-scheme` | The stored mode (`light`, `dark` or `auto`), else the theme the app names for a new visitor, else `auto`, which follows the system preference | browser | at load, then on toggle and system change |
 | `<html data-theme>`, `<meta name="theme-color">`           | What the page currently shows; `<html data-theme-mode>` holds the mode chosen                                | this browser        | read and updated by the theme script        |
-| Each `package.json`, hoisted by `bunfig.toml`              | `@adyen/adyen-web` 6.48.1 and `react` 19.3.1                 | this repo           | pinned per release                          |
+| The root catalog, hoisted by `bunfig.toml`                 | `@adyen/adyen-web` 6.48.1 and `react` 19.3.1                 | this repo           | pinned per release                          |
 | `packages/platform/markets.ts`                             | `ZERO_DECIMAL_CURRENCIES`                                    | this repo           | static; the only platform import, pure data |
 | Adyen's published TEST credentials                         | Card numbers and alternative-method samples in `testData.ts` | Adyen documentation | copied by hand, so it can drift             |
 | `styles.css`                                               | The token sets and shared shell, form and button styles      | this repo           | static                                      |

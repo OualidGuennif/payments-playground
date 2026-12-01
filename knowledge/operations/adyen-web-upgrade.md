@@ -1,17 +1,17 @@
 ---
 type: Runbook
 title: "Upgrading Adyen Web"
-description: "The checklist for moving @adyen/adyen-web to a new version: release notes, every package.json pin, a minimal bun.lock change, the token audit, version strings, and the checks that prove it."
+description: "The checklist for moving @adyen/adyen-web to a new version: release notes, its one catalog pin, a minimal bun.lock change, the token audit, version strings, and the checks that prove it."
 tags: [runbook, adyen-web, dependencies]
 status: stable
 scope: adyen-web-upgrade
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-25T13:00:00Z
+  at: 2026-12-01T09:30:00Z
 sources:
   - id: root
     resource: ../../package.json
-    title: Workspace members whose package.json pins Adyen Web
+    title: "The workspace catalog that pins Adyen Web once"
   - id: audit
     resource: ../../apps/adyen-v6-styling/src/options/css-tokens.test.ts
     title: Token audit against the real adyen.css
@@ -31,8 +31,8 @@ verified:
    (`gh api repos/Adyen/adyen-web/releases`). Note breaking changes and versions flagged "do not
    use" (6.45.1 was). The version must be at least a week old: `bunfig.toml`'s
    `minimumReleaseAge` keeps `bun install` from resolving anything newer.
-2. **Bump every pin**: `@adyen/adyen-web` in `packages/ui/package.json` and in each
-   `apps/*/package.json`, to the same exact version
+2. **Bump the one pin**: `@adyen/adyen-web` in the root `package.json`'s `workspaces.catalog`,
+   which `packages/ui` and every app name as `"catalog:"` since 2026-12-01
    ([ADR-014](../decisions/ADR-014-every-playground-on-bun-and-next.md)). The hoisted linker must
    end with one copy: `ls node_modules/@adyen` shows a single `adyen-web`.
 3. **Keep the lockfile change minimal.** `bun install` after the bump; `git diff bun.lock` should

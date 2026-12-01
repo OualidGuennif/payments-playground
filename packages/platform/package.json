@@ -6,7 +6,7 @@
     "./*": "./*"
   },
   "dependencies": {
-    "@adyen/api-library": "32.3.0",
-    "elysia": "1.4.32"
+    "@adyen/api-library": "catalog:",
+    "elysia": "catalog:"
   }
 }

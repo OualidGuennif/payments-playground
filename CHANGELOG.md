@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.24.3] - 2026-12-01
+
 - TypeScript 7.0.2, Biome 2.6.8, `jose` 6.2.18 and Pi 1.7.0; the apps' shared dependencies now have
   their versions once, in the root `package.json`'s Bun catalog (owner, 2026-12-01).
 

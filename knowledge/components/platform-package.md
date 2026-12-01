@@ -7,7 +7,7 @@ scope: component-platform
 tags: [component, platform, server]
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T22:03:00Z
+  at: 2026-12-01T08:30:00Z
 sources:
   - resource: ../../packages/platform
     title: "The package, its tests next to each module, and its migrations"
@@ -53,7 +53,7 @@ verification, and the pure functions that derive an order's state, its ledger an
 next. A module belongs here when a second app could plausibly want it. The Bun app
 `adyen-agentic-commerce` does not import it
 ([ADR-012](../decisions/ADR-012-agentic-app-on-bun-and-next.md)); the app ids are `digital` and
-`styling` only since 2026-11-15. `base-api.ts` reports Adyen
+`styling` only since 2026-11-15. `base-api.ts` reports Next.js 16.4.6, Elysia 1.4.32, Adyen
 Web 6.48.1 and `@adyen/api-library` 32.3.0 in `/api/health`.
 
 Two boundaries are absolute.

@@ -16,7 +16,7 @@
     "@gsap/react": "2.1.2",
     "@suite/platform": "workspace:*",
     "@suite/ui": "workspace:*",
-    "elysia": "1.4.30",
+    "elysia": "1.4.32",
     "gsap": "3.15.1",
     "next": "16.4.6",
     "react": "19.3.1",

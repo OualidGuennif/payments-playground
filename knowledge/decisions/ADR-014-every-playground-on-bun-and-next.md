@@ -6,7 +6,7 @@ tags: [decision, bun, nextjs, elysia, eden, workspace]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T21:00:00Z
+  at: 2026-12-01T08:00:00Z
 sources:
   - id: workspace
     resource: ../../package.json
@@ -55,7 +55,7 @@ repository health, Biome, `tsc` per package and app, `bun test`, the three build
 on each standalone server and the template suites. Biome 2.6.6 (owner's yes, 2026-11-15) replaces
 `deno fmt` and `deno lint` with the same style; Markdown stays unformatted because Biome's Markdown
 formatter rewrites YAML frontmatter. `bunfig.toml` sets `minimumReleaseAge` to one week, so an
-install never resolves a version published in the last seven days (CI's semgrep asks for it). Docker images build inside the workspace on `oven/bun:1.4.4` and run
+install never resolves a version published in the last seven days (CI's semgrep asks for it). Docker images build inside the workspace on `oven/bun:1.4.5` (1.4.4 until 2026-12-01) and run
 `bun apps/<app>/server.js` as uid 1993. The required CI check "Deno check" became "Bun check".
 
 **Amended 2026-11-17.** The root `bun.lock` gains `@simplewebauthn/server` 14.1.0 and
@@ -81,3 +81,11 @@ release-age rule when installed.
 **Amended 2026-11-28.** The digital app depends on the same `gsap` 3.15.1 and `@gsap/react` 2.1.2
 for its wiki ([ADR-025](ADR-025-digital-wiki-guide-notes-and-story.md)); `bun.lock` only lists
 them under its workspace, and no package was added.
+
+**Amended 2026-12-01.** On the owner's yes the toolchain moves to Bun 1.4.5 (`oven/bun:1.4.5` in the
+images, `bun-version: 1.4.5` in CI), Elysia 1.4.32, Tailwind 4.3.5 and `@types/bun` 1.4.5, each
+over a week old. `cross-spawn` (pulled in by `@modelcontextprotocol/client`) moves from 7.0.6 to
+7.1.2, published 2026-11-29, for GHSA-ghv9-86vm-4v8m, which turned `main`'s dependency scan red:
+it sits in `minimumReleaseAgeExcludes` until 2026-12-06. Next.js 16.4.6, React 19.3.1, Adyen Web
+6.48.1 and the API library 32.3.0 were already the latest; TypeScript 7 (a major) and versions
+under a week old stay out.

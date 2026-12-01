@@ -13,6 +13,9 @@ minimumReleaseAgeExcludes = [
   "@earendil-works/pi-agent-core",
   "@earendil-works/pi-schema",
   "@earendil-works/pi-telemetry",
+  # Owner's yes, 2026-12-01: cross-spawn 7.1.2 (2026-11-29) fixes GHSA-ghv9-86vm-4v8m, which
+  # failed main's dependency scan. Remove this line once it is a week old (6 Dec).
+  "cross-spawn",
 ]
 
 [test]

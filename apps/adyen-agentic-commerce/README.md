@@ -12,7 +12,7 @@ Spec: [knowledge/components/adyen-agentic-commerce.md](../../knowledge/component
 
 ## Run it
 
-Needs Bun 1.4.4. Copy `.env.example` to `.env` and fill in the TEST credentials, then
+Needs Bun 1.4.5. Copy `.env.example` to `.env` and fill in the TEST credentials, then
 from the repository root:
 
 ```bash

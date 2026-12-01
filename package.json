@@ -2,12 +2,30 @@
   "name": "payments-playground",
   "private": true,
   "type": "module",
-  "workspaces": [
-    "packages/*",
-    "apps/adyen-digital",
-    "apps/adyen-v6-styling",
-    "apps/adyen-agentic-commerce"
-  ],
+  "workspaces": {
+    "packages": [
+      "packages/*",
+      "apps/adyen-digital",
+      "apps/adyen-v6-styling",
+      "apps/adyen-agentic-commerce"
+    ],
+    "catalog": {
+      "@adyen/adyen-web": "6.48.1",
+      "@adyen/api-library": "32.3.0",
+      "@elysiajs/eden": "1.4.9",
+      "@gsap/react": "2.1.2",
+      "@types/bun": "1.4.5",
+      "@types/node": "26.6.6",
+      "@types/react": "19.3.0",
+      "@types/react-dom": "19.3.0",
+      "elysia": "1.4.32",
+      "gsap": "3.15.1",
+      "next": "16.4.6",
+      "react": "19.3.1",
+      "react-dom": "19.3.1",
+      "typescript": "7.0.2"
+    }
+  },
   "scripts": {
     "dev:all": "bun tools/dev/run-all.ts dev",
     "dev:digital": "bun tools/dev/bun-app.ts apps/adyen-digital dev --port 8001",
@@ -33,12 +51,12 @@
     "check": "bun run knowledge:check && bun run docs:links && bun run repo:health && bun run biome:ci && bun run types && bun run test && bun run build && bun run ssr:assert && bun run template:test"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.6",
-    "@types/bun": "1.4.5",
-    "@types/node": "26.6.6",
-    "@types/react": "19.3.0",
-    "@types/react-dom": "19.3.0",
-    "typescript": "5.9.3"
+    "@biomejs/biome": "2.6.8",
+    "@types/bun": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "typescript": "catalog:"
   },
   "overrides": {
     "@modelcontextprotocol/client": "2.3.1"

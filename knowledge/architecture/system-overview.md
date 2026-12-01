@@ -7,7 +7,7 @@ status: stable
 scope: system-overview
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-26T01:20:00Z
+  at: 2026-12-01T09:30:00Z
 sources:
   - id: architecture-doc
     resource: git-history:docs/ARCHITECTURE.md
@@ -46,7 +46,9 @@ payments-playground/
 └── render.yaml                  one Blueprint for the landing page and the three services
 ```
 
-Versions are exact in every `package.json`; `bunfig.toml` hoists one copy of each into the root
+Versions are exact. A package more than one manifest names has its version once, in the root
+`package.json`'s `workspaces.catalog`, and each manifest names it as `"catalog:"` (owner,
+2026-12-01); a package one app alone uses keeps its version in that app. `bunfig.toml` hoists one copy of each into the root
 `node_modules`, refuses versions published in the last week (`minimumReleaseAge`), and `bun.lock`
 is the one lockfile. The root `overrides` raises one transitive package past a vulnerable pin
 (`@modelcontextprotocol/client`, under Flue: [ADR-018](../decisions/ADR-018-ask-agent-flue-in-process.md)).

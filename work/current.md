@@ -10,7 +10,7 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 - Owner decision: 2026-11-30: "Oui, go" (carousel); "Oui, go en noir" (seven-point checkout plan).
 - State: v0.24.0 live (PR #39) and v0.24.1 live (PR #40, Firefox carousel rows), prod checked.
 - Next: the owner tries the chat checkout and Firefox; signed-in sheet not run (who: owner).
-- Blocker: none; remove the Pi (12-02) and `cross-spawn` (12-06) release-age excludes (who: agent).
+- Blocker: none; remove the Pi (12-04) and `cross-spawn` (12-06) release-age excludes (who: agent).
 - Evidence: knowledge/current/digital-status.md (v0.24.0, v0.24.1 rows); ask-agent.md inv. 23.
 
 ## Digital v0.19.0 and v0.20.0: wiki tips, home pass, seasons, footer — WAITING-OWNER

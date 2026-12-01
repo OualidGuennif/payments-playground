@@ -6,7 +6,7 @@ tags: [decision, bun, nextjs, elysia, eden, workspace]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-01T08:00:00Z
+  at: 2026-12-01T09:30:00Z
 sources:
   - id: workspace
     resource: ../../package.json
@@ -87,5 +87,14 @@ images, `bun-version: 1.4.5` in CI), Elysia 1.4.32, Tailwind 4.3.5 and `@types/b
 over a week old. `cross-spawn` (pulled in by `@modelcontextprotocol/client`) moves from 7.0.6 to
 7.1.2, published 2026-11-29, for GHSA-ghv9-86vm-4v8m, which turned `main`'s dependency scan red:
 it sits in `minimumReleaseAgeExcludes` until 2026-12-06. Next.js 16.4.6, React 19.3.1, Adyen Web
-6.48.1 and the API library 32.3.0 were already the latest; TypeScript 7 (a major) and versions
-under a week old stay out.
+6.48.1 and the API library 32.3.0 were already the latest.
+
+**Amended 2026-12-01, later.** On the owner's ask ("pousse quand même") TypeScript moves to 7.0.2,
+the native compiler (published 2026-07-08; `tsc --noEmit` passes in every package and app), Biome
+to 2.6.8, `jose` to 6.2.18 and the four Pi packages to 1.7.0 (published 2026-11-27: their
+`minimumReleaseAgeExcludes` entry now ends on 2026-12-04; Pi's catalogue still lists the Ask
+agent's default models). The owner also asked that the apps' dependencies be managed in one place:
+every external package that more than one manifest names (Next.js, React, Elysia, Eden, Adyen Web,
+the API library, GSAP, TypeScript and the shared `@types`) now has its version once, in the root
+`package.json`'s `workspaces.catalog`, and each manifest names it as `"catalog:"`; a package only
+one app uses keeps its exact version in that app's manifest.

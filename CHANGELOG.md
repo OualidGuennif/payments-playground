@@ -5,6 +5,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- TypeScript 7.0.2, Biome 2.6.8, `jose` 6.2.18 and Pi 1.7.0; the apps' shared dependencies now have
+  their versions once, in the root `package.json`'s Bun catalog (owner, 2026-12-01).
+
 ## [0.24.2] - 2026-12-01
 
 - Move `cross-spawn` to 7.1.2 for GHSA-ghv9-86vm-4v8m, which turned `main`'s dependency scan red, and

@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-01T08:00:00Z
+  at: 2026-12-01T09:30:00Z
 sources:
   - id: tasks
     resource: ../../package.json
@@ -76,7 +76,7 @@ packages, testing and tools, then each app's `tsc --noEmit`), `test`, `build`, `
 install never resolves a version published in the last seven days (CI's semgrep asks for it), so a
 new pin must be at least that old.
 
-Biome 2.6.6 replaced `deno fmt` and `deno lint` on 2026-11-15 with the same style (`biome.json`:
+Biome (2.6.6, 2.6.8 since 2026-12-01) replaced `deno fmt` and `deno lint` on 2026-11-15 with the same style (`biome.json`:
 spaces, indent 2, line width 100, double quotes, semicolons) and its recommended rules. `biome:ci`
 fails on a formatting difference or a lint error and hides warnings; `bun run lint` lists them (about
 110, mostly non-null assertions). Markdown is not formatted: Biome's Markdown formatter turns YAML

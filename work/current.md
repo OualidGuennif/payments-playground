@@ -8,10 +8,10 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 ## Agentic v0.24.0: chat carousel tidy and one-sheet chat checkout in black — WAITING-OWNER
 
 - Owner decision: 2026-11-30: "Oui, go" (carousel); "Oui, go en noir" (seven-point checkout plan).
-- State: live (PR #39, tag v0.24.0), prod checked in the Simulator to Contact, unpaid.
-- Next: the owner tries the chat checkout on the iPhone; signed-in sheet not run (who: owner).
-- Blocker: none.
-- Evidence: knowledge/current/digital-status.md (v0.24.0 deploy row); ask-agent.md invariant 23.
+- State: v0.24.0 live (PR #39) and v0.24.1 live (PR #40, Firefox carousel rows), prod checked.
+- Next: the owner tries the chat checkout and Firefox; signed-in sheet not run (who: owner).
+- Blocker: `main` dependency-scan red on `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m); lock refresh needs a yes.
+- Evidence: knowledge/current/digital-status.md (v0.24.0, v0.24.1 rows); ask-agent.md inv. 23.
 
 ## Digital v0.19.0 and v0.20.0: wiki tips, home pass, seasons, footer — WAITING-OWNER
 

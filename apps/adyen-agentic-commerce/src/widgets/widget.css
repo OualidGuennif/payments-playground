@@ -314,13 +314,19 @@ input:focus-visible {
 .card > * + * {
   margin-top: 4px;
 }
-.card img,
+.card .pic,
 .noimg {
   width: 100%;
   height: auto;
   aspect-ratio: 4 / 3;
+  overflow: hidden;
   border-radius: 10px;
   background: var(--soft);
+}
+.card .pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
 }
 .card h3 {
@@ -598,7 +604,7 @@ input:focus-visible {
   font-size: 13px;
 }
 /* A card's eight rows (see .rail), after each part's own rule. */
-.card > img,
+.card > .pic,
 .card > .noimg {
   grid-row: 1;
 }
@@ -615,15 +621,19 @@ input:focus-visible {
   justify-self: end;
   text-align: right;
 }
+/* The price, the colours, the sizes and the action each get a little air (owner, 2026-12-01). */
 .card > .colours {
   grid-row: 5;
+  margin-top: 10px;
 }
 .card > .sizes {
   grid-row: 6;
+  margin-top: 8px;
 }
 .card > .slot,
 .card > .btn:not(.details) {
   grid-row: 7;
+  margin-top: 12px;
 }
 .card > .details {
   grid-row: 8;

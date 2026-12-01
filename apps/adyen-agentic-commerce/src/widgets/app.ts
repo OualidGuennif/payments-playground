@@ -371,14 +371,20 @@ function card(p: UcpProduct) {
   return h(
     "li",
     { class: "card" },
+    // The picture sits in a frame of its own: Firefox spread a loaded image's own height over
+    // every row of the card (owner's screen, 2026-12-01); the frame's 4:3 is all it sizes by.
     pictured(image)
-      ? h("img", {
-          src: image,
-          alt: variant?.title ?? p.title,
-          width: "480",
-          height: "480",
-          loading: "lazy",
-        })
+      ? h(
+          "div",
+          { class: "pic" },
+          h("img", {
+            src: image,
+            alt: variant?.title ?? p.title,
+            width: "480",
+            height: "480",
+            loading: "lazy",
+          }),
+        )
       : h("div", { class: "noimg", "aria-hidden": "true" }),
     h("h3", {}, p.title),
     fabric ? h("p", { class: "fabric" }, fabric) : null,

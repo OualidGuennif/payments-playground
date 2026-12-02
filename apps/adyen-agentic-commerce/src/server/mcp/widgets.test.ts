@@ -258,9 +258,10 @@ describe("the widget's own requests against the store", () => {
       { type: "text", text: JSON.stringify(result.structuredContent) },
       { type: "text", text: WEBMCP_HANDOFF_HINT },
     ]);
-    // The URL is the checkout's own page and nothing else; the body names no hint.
+    // The URL is the checkout's own page and nothing else; the body names no hint. A checkout's
+    // id may hold a hyphen (`chk_Hq6yaijf9sb-` failed this once in sixty-odd runs).
     expect(result.structuredContent.continue_url).toMatch(
-      new RegExp(`^${ORIGIN}/checkout/[A-Za-z0-9_]+$`),
+      new RegExp(`^${ORIGIN}/checkout/chk_[A-Za-z0-9_-]+$`),
     );
     expect(JSON.stringify(result.structuredContent)).not.toContain("WebMCP");
   });

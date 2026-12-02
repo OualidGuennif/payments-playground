@@ -8,8 +8,8 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 ## Agentic: bag kept on Back, guest details, chat express, WebMCP hint — ACTIVE
 
 - Owner decision: 2026-12-02, in chat: five slices; "an express checkout should stay an express checkout"; no payment sheet in the middle of the chat.
-- State: five slices committed locally on develop (`237ac12`, `2f3a8cc`, `76cbceb`, `e6692be`, `44a4a5a`), 949 tests pass; seen in the browser and the iOS Simulator (Google Pay and PayPal drawn, no Apple Pay on http localhost, no wallet payment made); not pushed, not reviewed, not deployed; no returning-guest prefill.
-- Next: owner said "Yes, review and push" (2026-12-02): `pr-review` on `origin/develop..HEAD`, receipt, push develop (who: agent); then a release word, and in prod Apple Pay, Google Pay and PayPal express with a guest, WebMCP in Chrome with the flag (who: owner).
+- State: five slices plus the review fixes (`8caa616`, `c857d76`: a wallet claims only once authorised) and the owner's two local reports fixed (one shared express session per checkout; the chat's Bag tab shows the site's bag) on develop; seen in the browser (wallets drawn, the site's bag opened in the chat), no wallet payment made by the agent; no returning-guest prefill.
+- Next: owner said "push to main", "do it until prod and then check in prod" without asking (2026-12-02): independent review OK on the final HEAD, push develop, release v0.25.0 by pull request to main, read-only checks in prod (who: agent); Apple Pay, Google Pay and PayPal express in prod with a guest, WebMCP in Chrome with the flag (who: owner).
 - Blocker: none; a wallet payment and a real WebMCP browser need the owner.
 - Evidence: work/handovers/9375a988-c978-49ba-bef5-00c36780c280.md; the five commits' messages.
 

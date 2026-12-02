@@ -40,6 +40,8 @@ import {
   refreshCheckoutCall,
   searchCall,
   shopperNote,
+  siteBagCall,
+  siteBagCount,
   sizesOf,
   type UcpProduct,
   type Velune,
@@ -201,8 +203,15 @@ async function open(url: string | undefined) {
 let drawnCount = 0;
 let bumping = false;
 
+// The site's own pieces, in the store's panel, while the widget has no lines of its own: the Bag
+// tab counts them, and opening it starts the cart from them (`siteBagCount`).
+const sitePieces = () => (state.store ? siteBagCount(state.bag, state.velune) : 0);
+function openSiteBag() {
+  if (sitePieces() > 0) act(choose("Opening your bag", () => siteBagCall()));
+}
+
 function header() {
-  const count = countOf(state.bag);
+  const count = countOf(state.bag) || sitePieces();
   if (count > drawnCount) {
     bumping = true;
     queueMicrotask(() => {
@@ -221,6 +230,7 @@ function header() {
         onclick: () => {
           state.view = view;
           render();
+          if (view === "bag") openSiteBag();
         },
       },
       label,
@@ -840,6 +850,20 @@ function payArea(bag: BagView) {
 
 function bagScreen() {
   const bag = state.bag;
+  const pieces = sitePieces();
+  // The site's bag could not be opened here (or the bag view came first): never "empty" while
+  // the site holds pieces, and one tap tries again.
+  if (pieces > 0)
+    return h(
+      "section",
+      { "aria-label": "Bag" },
+      h("p", { class: "empty" }, `Your bag holds ${pieces} ${pieces === 1 ? "piece" : "pieces"}.`),
+      h(
+        "button",
+        { type: "button", class: "btn", disabled: !!state.busy, onclick: openSiteBag },
+        "Show my bag",
+      ),
+    );
   if (!bag || !bag.lines.length)
     return h(
       "section",

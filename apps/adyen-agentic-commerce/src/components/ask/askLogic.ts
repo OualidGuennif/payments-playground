@@ -64,8 +64,10 @@ export type VeluneContext = {
   cardCount: number;
   grantRemaining?: number;
   grantLimit?: number;
+  bagCount?: number;
 };
-export function veluneOf(view: SessionView | undefined): VeluneContext {
+// `bagCount`: the pieces in the site's bag, so the widget's Bag tab is never "empty" beside them.
+export function veluneOf(view: SessionView | undefined, bagCount = 0): VeluneContext {
   const live = view?.state === "active" || view?.state === "none";
   const grant = live && view?.connected ? view.grant : undefined;
   return {
@@ -73,6 +75,7 @@ export function veluneOf(view: SessionView | undefined): VeluneContext {
     connected: Boolean(live && view?.connected),
     cardCount: view?.signedIn ? (view.cardCount ?? 0) : 0,
     ...(grant ? { grantRemaining: grant.remaining, grantLimit: grant.spendLimit } : {}),
+    ...(bagCount > 0 ? { bagCount } : {}),
   };
 }
 export type StreamEvent =

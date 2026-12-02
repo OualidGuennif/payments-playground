@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-02T22:00:00Z
+  at: 2026-12-02T23:50:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -199,7 +199,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   the chat** (owner, 2026-12-02: "an express checkout should stay an express checkout"; the
   one-sheet checkout of 2026-11-30 is removed). The panel tells the widget it is the store
   (`veluneHost` in the host context) and who is shopping: `velune: { signedIn, connected,
-  cardCount, grantRemaining?, grantLimit? }`, again on every change (ADR-021, decision 5). With it
+  cardCount, grantRemaining?, grantLimit?, bagCount? }`, again on every change (ADR-021, decision 5). With it
   an open checkout leads with one action, in this order: connected with a card and the budget,
   Pay in chat (`complete_checkout` with the chosen card); over the budget, Raise budget & pay in
   chat (`#velune-budget?mode=raise`); not connected with a card, Allow & pay in chat
@@ -241,7 +241,11 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   **One bag per browser:** the widget's bag starts from the site's: the agent starts its cart from
   the lines `<shop_context>` names, and the widget's first add with no bag of its own joins the
   site's lines (quantities summed per variant, at most 10) instead of replacing them
-  (`askLogic.test.ts` "merge"). The welcome tote never joins the site's bag. When the widget shows an open bag, the site's bag (header count,
+  (`askLogic.test.ts` "merge"). While the widget has no lines of its own, the site's bag is its
+  bag: the panel names the site's piece count (`velune.bagCount`), the Bag tab carries it, and
+  opening the tab starts the cart from the site's lines (`siteBagCall`, joined by the panel),
+  never "Your bag is empty" beside a bag of two (owner, 2026-12-02; `src/widgets/logic.test.ts`
+  "the site's bag is the bag"). The welcome tote never joins the site's bag. When the widget shows an open bag, the site's bag (header count,
   `/cart`) takes its lines and the open checkout page hears of it at once; a completed bag empties
   the site's bag. The agent hears the site's bag in `<shop_context>` as `bag:` with catalogue titles
   and ids; on a `/checkout/chk_…` page, that checkout's lines instead (open, and the session's

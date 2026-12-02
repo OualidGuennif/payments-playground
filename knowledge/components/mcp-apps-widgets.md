@@ -7,7 +7,7 @@ status: draft
 scope: component-mcp-apps-widgets
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-02T21:00:00Z
+  at: 2026-12-02T23:50:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -69,7 +69,10 @@ hold no token, no card data and no authority the agent does not already have.
   Bag tab start at the first card (the DOM is not unit-tested; checked in the iOS Simulator). A
   tap on Add to bag keeps the collection in view: the card's button becomes a `−` count `+` stepper for that variant, "Added to bag" shows briefly as a green pill over that
   stepper, where the shopper tapped (owner, 2026-11-30), and the Bag tab carries a
-  round count that bumps; only a bag the agent shows, or a tap on the Bag tab, opens the bag. The
+  round count that bumps; only a bag the agent shows, or a tap on the Bag tab, opens the bag. In
+  the store's own panel, while the widget has no lines of its own, that count is the site's bag
+  (`velune.bagCount`) and the tap starts the cart from it (`siteBagCount`, `siteBagCall`; if that
+  fails the view says "Your bag holds N pieces." with "Show my bag", never "empty"). The
   two views slide in (none under reduced motion) (`src/widgets/logic.test.ts` "in the bag"). Each
   card's "View product
   details" opens the product's page,

@@ -5,6 +5,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- The agentic store's Personal Shopper shows the bag filled on the site: its Bag tab counts the
+  site's pieces and opens them, where it said "Your bag is empty" until the chat had a cart of
+  its own.
 - Express checkout on the agentic store no longer fails with "Your bag changed while you were
   paying" on an untouched bag: wallets drawn at once share one payment session, and a wallet
   refused for an outdated one is drawn again.

@@ -692,7 +692,7 @@ export function AskPanel() {
     view?.state === "active" && view.endsAt
       ? `Until ${new Date(view.endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
       : until;
-  const velune = veluneOf(view);
+  const velune = veluneOf(view, bagCount);
   // A bar is never big, however it was minimised (sheetOf, tested), so its size, its frame and the
   // page lock in globals.css all follow one name.
   const sheet = sheetOf(state, wide);

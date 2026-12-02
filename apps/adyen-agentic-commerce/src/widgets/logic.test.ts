@@ -22,6 +22,8 @@ import {
   refreshCheckoutCall,
   searchCall,
   shopperNote,
+  siteBagCall,
+  siteBagCount,
   type UcpProduct,
   variantFor,
   chatLink,
@@ -499,6 +501,26 @@ describe("the checkout card in the store's own panel (ADR-021)", () => {
     expect(veluneContext(undefined)).toBeUndefined();
     expect(veluneContext({ signedIn: true, connected: true, cardCount: -3 })).toMatchObject({
       cardCount: 0,
+    });
+  });
+
+  test("the site's bag is the bag while the widget has no lines of its own", () => {
+    const guest = (bagCount: unknown) =>
+      veluneContext({ signedIn: false, connected: false, bagCount });
+    expect(guest(2)).toMatchObject({ bagCount: 2 });
+    // Nothing, or anything but a count of pieces, is no bag: the tab shows no badge.
+    for (const none of [0, -1, "2", undefined]) expect(guest(none)).not.toHaveProperty("bagCount");
+    expect(siteBagCount(undefined, guest(2))).toBe(2);
+    expect(siteBagCount(cart([]), guest(2))).toBe(2);
+    // A bag with lines is the one the shopper sees and pays: the site's count never replaces it.
+    expect(siteBagCount(cart(), guest(2))).toBe(0);
+    expect(siteBagCount(undefined, guest(0))).toBe(0);
+    // Another host says nothing about a site: nothing changes there.
+    expect(siteBagCount(undefined, undefined)).toBe(0);
+    // The cart starts with no line: the store's panel joins the site's, the frame never holds them.
+    expect(siteBagCall("k")).toEqual({
+      name: "create_cart",
+      arguments: { meta: { "idempotency-key": "k" }, cart: { line_items: [] } },
     });
   });
 });

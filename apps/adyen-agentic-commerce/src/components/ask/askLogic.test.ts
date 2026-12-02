@@ -451,6 +451,10 @@ describe("the MCP Apps host", () => {
     });
     expect(veluneOf(view({ state: "ended" }))).toMatchObject({ connected: false });
     expect(veluneOf(undefined)).toEqual({ signedIn: false, connected: false, cardCount: 0 });
+    // The site's bag is named only while it holds pieces (owner, 2026-12-02: the chat's Bag tab
+    // said "empty" beside a bag of two).
+    expect(veluneOf(undefined, 2)).toMatchObject({ signedIn: false, bagCount: 2 });
+    expect(veluneOf(view({}), 0)).not.toHaveProperty("bagCount");
     expect(JSON.stringify(veluneOf(view({})))).not.toContain("grant_1");
     const reply = await hostReply(
       request("ui/initialize", { protocolVersion: "2026-01-26" }),

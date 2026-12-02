@@ -5,6 +5,12 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- An agent that opens the agentic store's site is told to try the page's WebMCP tools first: one
+  sentence ends the `/mcp` and `/mcp/code` instructions and sits in the plugin's skill and on
+  `/docs/webmcp`, and a tool result that sends the shopper to the site carries a short hint
+  beside its unchanged body. The pages tell a browser that waits for late tools when theirs are
+  registered, and `start_checkout` no longer sends a made-up email (owner, 2026-12-02).
+
 - The agentic store's bag page pays at once: its summary shows Apple Pay, Google Pay and PayPal
   as "Express checkout", then "OR" and Checkout. The checkout page opens its contact modal by
   itself for a guest who still owes an email, or a name and a phone (owner, 2026-12-02).

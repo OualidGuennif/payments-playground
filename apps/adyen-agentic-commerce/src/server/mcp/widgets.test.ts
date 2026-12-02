@@ -19,7 +19,14 @@ import { grants } from "../oauth/oauth";
 import { recentTrace } from "../core/trace";
 import { freshStore, MCP, ORIGIN, randomIp, TestAgent } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
-import { BAG, CAROUSEL, MCP_APP_MIME } from "./widgets";
+import {
+  BAG,
+  CAROUSEL,
+  handoffHint,
+  MCP_APP_MIME,
+  WEBMCP_HANDOFF_HINT,
+  WEBMCP_PREFERENCE,
+} from "./widgets";
 import { SOURCE_HASH } from "./widgets.gen";
 
 let agent: TestAgent;
@@ -48,6 +55,8 @@ describe("the UI resources", () => {
     expect(init.result.capabilities.resources).toEqual({ listChanged: false });
     expect(init.result.capabilities.prompts).toEqual({ listChanged: false });
     expect(init.result.instructions).toContain("search_catalog");
+    // The site comes after the connector, and its own tools before clicks (owner, 2026-12-02).
+    expect(init.result.instructions).toEndWith(WEBMCP_PREFERENCE);
     const { resources } = (await rpc("resources/list")).result;
     expect(resources.map((r: { uri: string }) => r.uri)).toEqual([CAROUSEL, BAG]);
     expect(CAROUSEL).toContain("-v2.html");
@@ -76,6 +85,7 @@ describe("the UI resources", () => {
     const prompt = await rpc("prompts/get", { name: "personal-stylist" });
     expect(prompt.result.messages[0].content.text).toContain("Personal stylist for Atelier Velune");
     expect(prompt.result.messages[0].content.text).not.toStartWith("---");
+    expect(prompt.result.messages[0].content.text).toContain(WEBMCP_PREFERENCE);
     const badPrompt = await rpc("prompts/get", { name: "other" });
     expect(badPrompt.error.code).toBe(-32602);
   });
@@ -233,5 +243,42 @@ describe("the widget's own requests against the store", () => {
     expect(open.continueUrl).toStartWith(`${ORIGIN}/checkout/`);
     expect(payCall(open, open.instruments[0]?.id ?? "x", crypto.randomUUID())).toBeUndefined();
     expect(fake.payments).toHaveLength(0);
+  });
+
+  test("a hand-over to the site carries the WebMCP hint beside the body, never inside it", async () => {
+    await agent.signIn({ spendLimitEur: 50 });
+    const searched = (await agent.mcp("tools/call", searchCall("trench"))).body.result;
+    // A result that sends no one to the site says nothing more than its body.
+    expect(searched.content).toHaveLength(1);
+    const trench = catalogView(searched.structuredContent)!.products[0]!;
+    const cart = bagView(await run(addCall(undefined, variantFor(trench, {})!.id))) as BagView;
+    const { result } = (await agent.mcp("tools/call", checkoutCall(cart.id))).body;
+    expect(result.structuredContent.status).toBe("requires_escalation");
+    expect(result.content).toEqual([
+      { type: "text", text: JSON.stringify(result.structuredContent) },
+      { type: "text", text: WEBMCP_HANDOFF_HINT },
+    ]);
+    // The URL is the checkout's own page and nothing else; the body names no hint.
+    expect(result.structuredContent.continue_url).toMatch(
+      new RegExp(`^${ORIGIN}/checkout/[A-Za-z0-9_]+$`),
+    );
+    expect(JSON.stringify(result.structuredContent)).not.toContain("WebMCP");
+  });
+
+  test("the hint needs both an escalation and a URL to open", () => {
+    const url = `${ORIGIN}/checkout/chk_1`;
+    expect(handoffHint({ status: "requires_escalation", continue_url: url })).toBe(
+      WEBMCP_HANDOFF_HINT,
+    );
+    for (const quiet of [
+      { status: "ready_for_complete", continue_url: url },
+      { status: "incomplete", continue_url: url },
+      { status: "requires_escalation" },
+      { status: "requires_escalation", continue_url: 42 },
+      { products: [] },
+      null,
+      "requires_escalation",
+    ])
+      expect(handoffHint(quiet)).toBeUndefined();
   });
 });

@@ -413,7 +413,7 @@ export const DOCS: Doc[] = [
     title: "WebMCP",
     short: "Tools this site offers to an agent running inside your browser.",
     intro:
-      "WebMCP lets an agent built into your browser use tools that the page itself offers, through `document.modelContext` (a W3C draft; Chrome's origin trial, or `chrome://flags/#enable-webmcp-testing`). The tools do what the buttons do, and none of them pays.",
+      "WebMCP lets an agent built into your browser use tools that the page itself offers, through `document.modelContext` (a W3C draft; Chrome's origin trial, or `chrome://flags/#enable-webmcp-testing`). The tools do what the buttons do, and none of them pays or sets the delivery.",
     actors: [
       { id: "you", label: "You" },
       { id: "agent", label: "Browser agent" },
@@ -425,7 +425,7 @@ export const DOCS: Doc[] = [
         from: "page",
         to: "agent",
         label: "Register 5 tools",
-        text: "`search_catalog` and `view_cart` (read-only), `add_to_cart`, `update_cart_item` and `start_checkout`, each with an input and output schema. Account, consent, device and Back Office pages register none.",
+        text: "`search_catalog` and `view_cart` (read-only), `add_to_cart`, `update_cart_item` and `start_checkout`, each with an input and output schema, as soon as the page has loaded, with no click. Account, consent, device and Back Office pages register none.",
       },
       {
         from: "you",
@@ -467,7 +467,7 @@ export const DOCS: Doc[] = [
         from: "you",
         to: "page",
         label: "Pay in Drop-in",
-        text: "You pay yourself on the checkout page; the agent never pays here.",
+        text: "You give your contact, choose the delivery (express and pickup points too) and pay yourself on the checkout page; the agent never pays here.",
       },
     ],
     notes: [
@@ -475,6 +475,25 @@ export const DOCS: Doc[] = [
         title: "Separate from /mcp",
         body: [
           "WebMCP needs no sign-in or token: it acts in your browser, with your cart. A remote assistant uses `/mcp` instead.",
+        ],
+      },
+      {
+        title: "Where and when",
+        body: [
+          "Every page registers the five tools once it has loaded its scripts, with no click and no visit to these docs first, except the account, consent, device and Back Office pages. Moving between shopping pages registers nothing twice, and going to one of those four removes the tools. `add_to_cart` takes a product id with a colour and a size and answers the variant it added; without a colour or size the product has several of, it adds nothing and lists the choices.",
+        ],
+      },
+      {
+        title: "Check it",
+        body: [
+          "In a browser with `document.modelContext`, run `await document.modelContext.getTools()` in the console of any shop page: it lists `add_to_cart`, `search_catalog`, `start_checkout`, `update_cart_item` and `view_cart`. That shows the tools are exposed, not that an agent chose them. A browser without WebMCP shows the same pages and buttons, and nothing fails.",
+        ],
+      },
+      {
+        title: "For an agent that opens this site",
+        body: [
+          "The store's MCP server and its plugin's skill say it in these words: “If you need to interact with the Atelier Velune website directly, check for the page’s WebMCP tools first. Use them for supported actions when available. Fall back to the site’s normal UI or page content only when WebMCP is unavailable or does not cover the action.”",
+          "The contact, the delivery and the payment are no tool's: an agent uses the checkout page's own controls for them, and you pay.",
         ],
       },
     ],

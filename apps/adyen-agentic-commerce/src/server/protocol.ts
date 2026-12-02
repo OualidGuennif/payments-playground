@@ -28,7 +28,13 @@ import {
 import { canonicalJson, isRecord, isUuid, json, readJson, sha256 } from "./core/util";
 import { MCP_TOOLS } from "./mcp/mcp-tools";
 import { type CallTool, codeTools, runCode, toolAnswerOf, toolResultOf } from "./mcp/codemode";
-import { listResources, readResource, stylistPromptText } from "./mcp/widgets";
+import {
+  handoffHint,
+  listResources,
+  readResource,
+  stylistPromptText,
+  WEBMCP_PREFERENCE,
+} from "./mcp/widgets";
 
 const WINDOW_MS = 60_000;
 const LIMIT = 240;
@@ -518,8 +524,7 @@ export async function handleCodeMcp(request: Request): Promise<Response> {
             title: "Atelier Velune, Code Mode",
             version: "1.0.0",
           },
-          instructions:
-            "Atelier Velune demo store on Adyen TEST, as code. Write one async arrow function per task: call search to read the tool list, then execute to call the store's tools through codemode.<tool>(args) and return only what you need. Paying is not available here: use complete_checkout on the store's /mcp endpoint.",
+          instructions: `Atelier Velune demo store on Adyen TEST, as code. Write one async arrow function per task: call search to read the tool list, then execute to call the store's tools through codemode.<tool>(args) and return only what you need. Paying is not available here: use complete_checkout on the store's /mcp endpoint. ${WEBMCP_PREFERENCE}`,
         }),
       );
     }
@@ -662,8 +667,7 @@ async function serveMcp(request: Request, e: Edge): Promise<Response> {
             title: "Atelier Velune (UCP demo store)",
             version: "1.0.0",
           },
-          instructions:
-            "Boutique demo fashion store Atelier Velune on Adyen TEST (fictional products, no real money moves, prices in EUR minor units). If a shopper asks vaguely for styling advice without a category, item or budget, ask at most two short questions (occasion and preferred colours). As soon as they name an item, category or budget, or ask to browse, call search_catalog right away so the interactive product carousel renders. When a tool returns a carousel or bag widget, keep chat text brief and do not repeat raw JSON or every option shown in the widget. Add only items the shopper chose using real variant ids from the catalogue, and keep reusing their active cart or checkout id (including changes made by hand in the widget). Complete checkout only when asked, naming the total and card brand and last digits first: use a saved card from checkout.payment.instruments (with ucp:pay), your own network_token, or no instrument to give the shopper continue_url. If requires_escalation, share continue_url, and over budget also share agent_budget.manage_url (or /account#cards when no card is saved yet). Never ask for card numbers, CVC or passwords, and never pay twice for one checkout.",
+          instructions: `Boutique demo fashion store Atelier Velune on Adyen TEST (fictional products, no real money moves, prices in EUR minor units). If a shopper asks vaguely for styling advice without a category, item or budget, ask at most two short questions (occasion and preferred colours). As soon as they name an item, category or budget, or ask to browse, call search_catalog right away so the interactive product carousel renders. When a tool returns a carousel or bag widget, keep chat text brief and do not repeat raw JSON or every option shown in the widget. Add only items the shopper chose using real variant ids from the catalogue, and keep reusing their active cart or checkout id (including changes made by hand in the widget). Complete checkout only when asked, naming the total and card brand and last digits first: use a saved card from checkout.payment.instruments (with ucp:pay), your own network_token, or no instrument to give the shopper continue_url. If requires_escalation, share continue_url, and over budget also share agent_budget.manage_url (or /account#cards when no card is saved yet). Never ask for card numbers, CVC or passwords, and never pay twice for one checkout. ${WEBMCP_PREFERENCE}`,
         }),
       );
     }
@@ -762,9 +766,14 @@ async function serveMcp(request: Request, e: Edge): Promise<Response> {
         });
       }
       const isError = result.status >= 400;
+      // A hand-over to the site carries the WebMCP hint beside the body, never inside it.
+      const hint = handoffHint(result.body);
       return reply(
         rpc(id, {
-          content: [{ type: "text", text: JSON.stringify(result.body) }],
+          content: [
+            { type: "text", text: JSON.stringify(result.body) },
+            ...(hint ? [{ type: "text", text: hint }] : []),
+          ],
           structuredContent: result.body,
           isError,
         }),

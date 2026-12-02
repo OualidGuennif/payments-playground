@@ -1,10 +1,12 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 // Registers the store's WebMCP tools while a shopping page is open in a browser that has
-// document.modelContext; elsewhere it does nothing. Renders nothing.
+// document.modelContext; elsewhere it does nothing. Renders nothing. It sits in the root layout,
+// so every shopping page offers the five tools as soon as it hydrates, with no click and no visit
+// to the docs, once per document: moving between shopping pages registers nothing again.
 "use client";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { addToCart, DEMO_EMAIL, openBagCheckout, readCart, setCartQuantity } from "@/lib/client";
+import { addToCart, openBagCheckout, readCart, setCartQuantity } from "@/lib/client";
 import {
   type CatalogProduct,
   type ModelContext,
@@ -47,7 +49,8 @@ export function WebMcpTools() {
       shopTools({
         catalog,
         cart: { read: readCart, add: addToCart, setQuantity: setCartQuantity },
-        createCheckout: (lines, email) => openBagCheckout(lines, email ?? DEMO_EMAIL),
+        // No email is made up for the shopper: without one, the checkout page asks for it.
+        createCheckout: (lines, email) => openBagCheckout(lines, email),
         navigate: (path) => router.push(path),
         origin: window.location.origin,
       }),

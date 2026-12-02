@@ -7,7 +7,7 @@ status: draft
 scope: component-mcp-apps-widgets
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-02T14:00:00Z
+  at: 2026-12-02T21:00:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -126,6 +126,15 @@ hold no token, no card data and no authority the agent does not already have.
   offers "Save a test card" and "Refresh cards" when no saved card is present. `complete_checkout`
   is destructive and open-world, cancel tools destructive. `src/widgets/` builds into
   `src/server/mcp/widgets.gen.ts` with a source hash check.
+- **WebMCP first on the site (owner's brief, 2026-12-02):** the `initialize` instructions of
+  `/mcp` and `/mcp/code` end on one sentence, `WEBMCP_PREFERENCE` (`src/server/mcp/widgets.ts`):
+  an agent that must use the website directly checks the page's WebMCP tools first and falls
+  back to the page only where they do not cover the action. The plugin's skill, and so the
+  `personal-stylist` prompt, holds the same words under "On the website", and `/docs/webmcp`
+  quotes them. A `tools/call` result that sends the shopper to the site (`requires_escalation`
+  with a `continue_url`) carries a second text block, `WEBMCP_HANDOFF_HINT`; the UCP body, its
+  `structuredContent` and the URL are unchanged, and no other result has the block. No tool is
+  added, nothing is said on REST, and the connector stays the first choice ("directly").
 - **Plugin package:** `GET /downloads/atelier-velune-plugin.zip` packages `plugin/atelier-velune/`
   (`plugin.json` meeting OpenAI listing limits, `mcp.json` with Agent Plugins `$schema`,
   `${PUBLIC_ORIGIN}/mcp` and `extensions["com.openai"].auth` CIMD, `personal-stylist` skill,
@@ -145,6 +154,13 @@ hold no token, no card data and no authority the agent does not already have.
 3. (Store 30.) The plugin ZIP holds its listed files, `$schema`, `${PUBLIC_ORIGIN}/mcp`, OpenAI
    OAuth CIMD and valid listing fields, with no app reference or hook
    (`src/server/mcp/plugin.test.ts`).
+4. The WebMCP sentence is the same, word for word, in both servers' instructions, the skill, the
+   prompt and `/docs/webmcp`; the hand-over hint rides only on a `requires_escalation` result
+   with a `continue_url`, as one extra text block beside an unchanged body
+   (`src/server/mcp/widgets.test.ts` "a hand-over to the site carries the WebMCP hint beside the
+   body, never inside it", "the hint needs both an escalation and a URL to open";
+   `src/server/mcp/codemode.test.ts`; `src/server/mcp/plugin.test.ts`;
+   `src/components/docs/docs.test.tsx`).
 
 ## Determinism
 

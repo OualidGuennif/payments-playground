@@ -12,8 +12,6 @@ export type CartLine = { variantId: string; quantity: number };
 const KEY = "velune-cart";
 const EVENT = "velune-cart";
 export const MAX_QUANTITY = 10;
-// The cart form's prefilled receipt address; an agent that knows the shopper's may send it.
-export const DEMO_EMAIL = "shopper@example.com";
 
 // Where localStorage throws (private mode), the cart lives in this page's memory instead.
 let memory: CartLine[] = [];

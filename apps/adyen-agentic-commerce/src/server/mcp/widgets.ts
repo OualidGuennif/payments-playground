@@ -130,6 +130,26 @@ export function readResource(uri: unknown) {
   };
 }
 
+// What an agent that leaves the connector for the site tries first (owner's brief, 2026-12-02).
+// One sentence in three places: both servers' initialize instructions and the plugin's skill,
+// which a test holds to these exact words. "Directly" matters: the connector stays the first
+// choice, and the page's tools come before clicks only once the agent is on the site.
+export const WEBMCP_PREFERENCE =
+  "If you need to interact with the Atelier Velune website directly, check for the page’s WebMCP tools first. Use them for supported actions when available. Fall back to the site’s normal UI or page content only when WebMCP is unavailable or does not cover the action.";
+
+// The same preference at the moment it is useful: a second text block on a tool result, only
+// when the store sends the shopper to its site (requires_escalation with a continue_url). The
+// UCP body and the URL stay exactly as they are: the hint is no field of theirs.
+export const WEBMCP_HANDOFF_HINT =
+  "If you open this Atelier Velune page, check for WebMCP tools before using browser clicks. Payment, if needed, stays on the hosted checkout.";
+export function handoffHint(body: unknown): string | undefined {
+  if (typeof body !== "object" || body === null) return undefined;
+  const { status, continue_url } = body as { status?: unknown; continue_url?: unknown };
+  return status === "requires_escalation" && typeof continue_url === "string"
+    ? WEBMCP_HANDOFF_HINT
+    : undefined;
+}
+
 export function stylistPromptText(): string {
   const raw = PLUGIN_FILES["skills/personal-stylist/SKILL.md"] ?? "";
   return raw.replace(/^---[\s\S]*?---\s*/, "").trim();

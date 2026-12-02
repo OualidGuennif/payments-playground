@@ -41,6 +41,8 @@ function wordsOf(error: { value: unknown } | null | undefined, fallback: string)
 }
 const codeOf = (error: { value: unknown } | null | undefined): unknown =>
   (error?.value as { code?: unknown } | undefined)?.code;
+// The refusals that mean this session's price no longer stands, as the checkout page reads them.
+const REPRICED = new Set<unknown>(["checkout_changed", "welcome_offer_ineligible"]);
 
 type Props = {
   checkoutId: string;
@@ -149,9 +151,10 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
             });
             if (!active) return actions.reject();
             if (claim.error || !claim.data || "error" in claim.data) {
-              // The bag or its price is no longer this session's: the reason shows, nothing is
-              // paid, and the wallets are drawn again on a session at the new price.
-              if (codeOf(claim.error) === "checkout_changed") setRound((n) => n + 1);
+              // The bag or its price is no longer this session's (the bag changed, or the welcome
+              // offer was withdrawn and the total with it): the reason shows, nothing is paid, and
+              // the wallets are drawn again on a session at the new price.
+              if (REPRICED.has(codeOf(claim.error))) setRound((n) => n + 1);
               return stop(wordsOf(claim.error, shopperWords("payment_unavailable")), actions);
             }
             setError(undefined);

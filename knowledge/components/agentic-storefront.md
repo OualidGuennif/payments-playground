@@ -413,7 +413,8 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     contact from the wallet. Each express session is a new payment attempt and only the newest
     may claim, so the browser starts one per checkout at a time: wallets drawn at once (React
     mounts twice in development) share one request (`sharedStart`), and a claim refused because
-    the bag or its session changed draws the wallets again on a new session, its reason left on
+    the bag, its session or its welcome offer changed (`checkout_changed`,
+    `welcome_offer_ineligible`) draws the wallets again on a new session, its reason left on
     screen (owner, 2026-12-02: Google Pay answered "Payment failed", its wallet on a replaced
     attempt). Tests: `src/server/commerce/express.test.ts`; `src/lib/sharedStart.test.ts`;
     `src/lib/bagCheckout.test.ts` "the bag's summary"; `src/lib/expressContact.test.ts`;

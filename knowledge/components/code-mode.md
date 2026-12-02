@@ -6,8 +6,8 @@ tags: [component, agentic, mcp, code-mode, sandbox, quickjs, security]
 status: draft
 scope: component-code-mode
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-11-25T22:50:00Z
+  by: claude-code/fable-5.2
+  at: 2026-12-02T21:10:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -58,7 +58,10 @@ refusals are exactly those of `/mcp`. The model proposes code; deterministic cod
 ## Inputs
 
 - `POST /mcp/code`: MCP over streamable HTTP with JSON answers, protocol versions as `/mcp`
-  (`initialize`, `tools/list`, `tools/call`, `ping`; notifications get 202). Authentication as
+  (`initialize`, `tools/list`, `tools/call`, `ping`; notifications get 202). Its `initialize`
+  instructions end on the same WebMCP sentence as `/mcp`
+  ([MCP Apps widgets](mcp-apps-widgets.md#outputs); `codemode.test.ts` "initialize ends on the
+  same WebMCP sentence as /mcp"). Authentication as
   `/mcp`: a bearer token whose resources include `${PUBLIC_ORIGIN}/mcp/code` (or name none), or a
   verified PAP Session for a signed-out PAP agent; otherwise 401 with `WWW-Authenticate` naming
   `/.well-known/oauth-protected-resource/mcp/code`. The OAuth server serves this third resource.

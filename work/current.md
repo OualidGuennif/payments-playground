@@ -8,10 +8,10 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 ## Agentic: bag kept on Back, guest details, chat express, WebMCP hint — ACTIVE
 
 - Owner decision: 2026-12-02, in chat: five slices; "an express checkout should stay an express checkout"; no payment sheet in the middle of the chat.
-- State: slices 1 and 2 committed locally; slice 3 (chat: Express checkout / OR / Continue to checkout, `ExpressPay`, no sheet) built, 938 tests pass, seen in the browser (Google Pay and PayPal drawn, no payment made), uncommitted; slices 4 and 5 not started; no returning-guest prefill.
-- Next: agent prompt tweak, CHANGELOG line, commit slice 3; iOS Simulator check (owner asked); slices 4 and 5; `bun run check`; browser checks (who: agent).
-- Blocker: none; Apple Pay and PayPal express need the owner in prod.
-- Evidence: work/handovers/9375a988-c978-49ba-bef5-00c36780c280.md; commit `237ac12`.
+- State: five slices committed locally on develop (`237ac12`, `2f3a8cc`, `76cbceb`, `e6692be`, `44a4a5a`), 949 tests pass; seen in the browser and the iOS Simulator (Google Pay and PayPal drawn, no Apple Pay on http localhost, no wallet payment made); not pushed, not reviewed, not deployed; no returning-guest prefill.
+- Next: say whether to review and push develop, then release (who: owner); in prod, Apple Pay, Google Pay and PayPal express with a guest, and WebMCP in Chrome with the flag (who: owner).
+- Blocker: none; a wallet payment and a real WebMCP browser need the owner.
+- Evidence: work/handovers/9375a988-c978-49ba-bef5-00c36780c280.md; the five commits' messages.
 
 ## Agentic v0.24.0: chat carousel tidy and one-sheet chat checkout in black — WAITING-OWNER
 

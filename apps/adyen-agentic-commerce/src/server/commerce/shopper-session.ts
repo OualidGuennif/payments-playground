@@ -10,6 +10,7 @@ import * as adyen from "../payments/adyen";
 import { type Checkout, err, now, type PaymentRecord, paymentInProgress } from "./model";
 import { forgetCardCache } from "./saved-cards";
 import { assess, buyerOf, confirmWelcomeOffer, loadCheckout, saveCheckout } from "./checkouts";
+import { requireGuestDetails } from "./guest";
 import { refusalReopens, releasePayment } from "./lock";
 import { holdMismatch, placePaidOrder } from "./payment";
 
@@ -36,6 +37,8 @@ export async function startShopperSession(loaded: Checkout, customer?: Customer)
   // Another tab's Drop-in holds the checkout: a new session would start a new attempt, so that
   // payment's refusal would read as stale and its retry as a changed bag.
   if (assessment.status === "complete_in_progress") throw paymentInProgress();
+  // A guest pays only with a first name, a last name and a phone on the checkout (owner, 2026-12-02).
+  requireGuestDetails(checkout);
   const attempt = checkout.attempts + 1;
   saveCheckout({ ...checkout, attempts: attempt });
   const reference = `${checkout.id}-s${attempt}`;

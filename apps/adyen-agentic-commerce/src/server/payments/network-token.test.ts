@@ -10,7 +10,14 @@ import { database, get, list, put } from "../core/db";
 import { authenticate, grants } from "../oauth/oauth";
 import { recentTrace } from "../core/trace";
 import { fake } from "../testing/fake-adyen";
-import { freshStore, ORIGIN, randomIp, signUpCustomer, TestAgent } from "../testing/agent";
+import {
+  freshStore,
+  GUEST_FORM,
+  ORIGIN,
+  randomIp,
+  signUpCustomer,
+  TestAgent,
+} from "../testing/agent";
 import { customerFromCookies } from "../accounts/customers";
 import { SoftAuthenticator } from "../testing/authenticator";
 import { ucpAgent } from "../testing/platform";
@@ -330,13 +337,26 @@ describe("a guest agent", () => {
     expect(JSON.parse(later.text).status).toBe("requires_escalation");
     expect(fake.brandLookups).toHaveLength(0);
     expect(fake.payments).toHaveLength(0);
-    const session = await handle(
-      new Request(`${ORIGIN}/api/checkouts/${created.id}/session`, {
+    const open = () =>
+      handle(
+        new Request(`${ORIGIN}/api/checkouts/${created.id}/session`, {
+          method: "POST",
+          headers: { "x-forwarded-for": randomIp() },
+        }),
+      );
+    // The agent gave an email only: the guest's name and phone are asked at the link first.
+    const early = await open();
+    expect(early.status).toBe(409);
+    expect(JSON.parse(await early.text()).code).toBe("missing_buyer_details");
+    const details = await handle(
+      new Request(`${ORIGIN}/api/checkouts/${created.id}/email`, {
         method: "POST",
-        headers: { "x-forwarded-for": randomIp() },
+        headers: { "content-type": "application/json", "x-forwarded-for": randomIp() },
+        body: JSON.stringify(GUEST_FORM),
       }),
     );
-    expect(session.status).toBe(200);
+    expect(details.status).toBe(200);
+    expect((await open()).status).toBe(200);
   });
 
   test("a refusal reopens the checkout and offers another token or the shopper; the retry is a new attempt", async () => {

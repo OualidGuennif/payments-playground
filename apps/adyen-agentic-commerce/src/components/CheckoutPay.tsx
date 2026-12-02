@@ -260,6 +260,11 @@ export function CheckoutPay({
   }, [needsEmailOnly, accountEmail, view.paymentsReady, postEmail]);
   const receiptTo = view.buyer?.email ?? accountEmail;
   const askEmail = needsEmailOnly && view.paymentsReady && !accountEmail;
+  // A guest's checkout that has its email (an agent's hand-over) still owes a first name, a last
+  // name and a phone: the same modal opens at that step, and the form waits for it.
+  const askDetails =
+    !askEmail && view.needsGuestDetails && view.paymentsReady && Boolean(view.buyer?.email);
+  const locked = askEmail ? "email" : askDetails ? "details" : undefined;
 
   const [savingDelivery, setSavingDelivery] = useState(false);
   const chooseDelivery = async (next: Delivery) => {
@@ -389,12 +394,28 @@ export function CheckoutPay({
         <div className="space-y-5 lg:col-start-1 lg:row-start-1">
           <Step n={1} title="Contact">
             {receiptTo ? (
-              <p className="flex flex-wrap items-center gap-2 text-sm">
-                Receipt to <span className="font-medium">{receiptTo}</span>
-                {accountEmail && receiptTo === accountEmail ? (
-                  <span className="pill border-line text-muted">Your account</span>
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-sm">
+                  Receipt to <span className="font-medium">{receiptTo}</span>
+                  {accountEmail && receiptTo === accountEmail ? (
+                    <span className="pill border-line text-muted">Your account</span>
+                  ) : null}
+                </p>
+                {askDetails ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn min-h-11 px-5"
+                      onClick={() => setPayModal(true)}
+                    >
+                      Add your details
+                    </button>
+                    <p className="w-full text-sm text-muted">
+                      A guest order needs your first name, last name and phone number.
+                    </p>
+                  </>
                 ) : null}
-              </p>
+              </div>
             ) : askEmail ? (
               <div className="flex flex-wrap items-center gap-3">
                 <p className="min-w-0 flex-1 text-sm">
@@ -441,7 +462,7 @@ export function CheckoutPay({
               </div>
             ) : null}
           </Step>
-          <Step n={2} title="Delivery" locked={askEmail}>
+          <Step n={2} title="Delivery" locked={locked}>
             {deliveryOpen ? (
               <DeliveryPicker
                 value={view.delivery}
@@ -457,7 +478,7 @@ export function CheckoutPay({
               </p>
             )}
           </Step>
-          <Step n={3} title="Payment" locked={askEmail}>
+          <Step n={3} title="Payment" locked={locked}>
             <div ref={paymentRef} className="scroll-mt-24 space-y-4">
               {view.order ? (
                 <div className="space-y-3">
@@ -516,12 +537,13 @@ export function CheckoutPay({
           </Step>
         </div>
       </div>
-      {payModal && askEmail ? (
+      {payModal && locked ? (
         <PayIdentityModal
           checkoutId={view.id}
           source="checkout"
           subtotal={view.subtotal}
           total={view.total}
+          knownEmail={askDetails ? view.buyer?.email : undefined}
           onClose={() => setPayModal(false)}
           onResolved={resolved}
         />
@@ -530,24 +552,24 @@ export function CheckoutPay({
   );
 }
 
-// A locked step waits for the email of step 1 (owner, 2026-11-27): it says so and shows nothing
-// a guest could act on, so no one reaches the payment without an email.
+// A locked step waits for step 1's email (owner, 2026-11-27) or a guest's details (2026-12-02):
+// it says so and shows nothing a guest could act on, so no one reaches the payment without them.
 function Step({
   n,
   title,
-  locked = false,
+  locked,
   children,
 }: {
   n: number;
   title: string;
-  locked?: boolean;
+  locked?: "email" | "details";
   children: ReactNode;
 }) {
   const id = `checkout-step-${n}`;
   return (
     <section
       aria-labelledby={id}
-      aria-disabled={locked || undefined}
+      aria-disabled={locked ? true : undefined}
       className={locked ? "panel space-y-2" : "panel space-y-4"}
     >
       <h2 id={id} className={`flex items-center gap-3 text-xl ${locked ? "text-muted" : ""}`}>
@@ -561,7 +583,15 @@ function Step({
         </span>
         {title}
       </h2>
-      {locked ? <p className="text-sm text-muted">Add your email in step 1 first.</p> : children}
+      {locked ? (
+        <p className="text-sm text-muted">
+          {locked === "email"
+            ? "Add your email in step 1 first."
+            : "Add your details in step 1 first."}
+        </p>
+      ) : (
+        children
+      )}
     </section>
   );
 }

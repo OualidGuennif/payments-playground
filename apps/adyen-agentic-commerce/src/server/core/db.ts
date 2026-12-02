@@ -21,6 +21,7 @@ export type Collection =
   | "cards"
   | "customers"
   | "customer_sessions"
+  | "guests"
   | "passkeys"
   | "webauthn_challenges"
   | "ask_settings"

@@ -5,6 +5,14 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
+## Agentic: bag kept on Back, guest details, chat express, WebMCP hint — ACTIVE
+
+- Owner decision: 2026-12-02, in chat: five slices; "an express checkout should stay an express checkout"; no payment sheet in the middle of the chat.
+- State: slices 1 and 2 committed locally (the bag survives Back; a guest's first name, last name and phone, browser-checked on :8003); the same-browser prefill for a returning guest is not built; slices 3 to 5 not started.
+- Next: slices 3 to 5 as the handover lists them; `bun run check`; browser checks (who: agent).
+- Blocker: none; Apple Pay and PayPal express need the owner in prod.
+- Evidence: work/handovers/9375a988-c978-49ba-bef5-00c36780c280.md; commit `237ac12`.
+
 ## Agentic v0.24.0: chat carousel tidy and one-sheet chat checkout in black — WAITING-OWNER
 
 - Owner decision: 2026-11-30: "Oui, go" (carousel); "Oui, go en noir" (seven-point checkout plan).
@@ -56,8 +64,7 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
   credentials sealed, HMAC required; the wiki as three pages ("Oui, vas-y"); "Oui, fusionne".
 - State: v0.18.0 live (main `ef4f65a`, tag v0.18.0, CI green); in prod the guide is served and two
   visitors get two shopper references; every payment was made locally on TEST only.
-- Next: in prod, the guide's look and a payment through it (webhook step), a payment under an own
-  profile (add it again), five `DECLINED` on an order (who: owner).
+- Next: in prod, the guide's look and a payment through it (webhook step), a payment under an own profile (add it again), five `DECLINED` on an order (who: owner).
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.18.0 deploy row); GitHub release v0.18.0.
 
@@ -67,8 +74,7 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
   only the store's generic line; "Oui, release" after the screenshots.
 - State: v0.14.0 live (main `7a1b274`, tag v0.14.0, CI green); page and picture fades checked in
   prod; the store line and the chat Add to bag stepper checked locally on TEST.
-- Next: in prod, ask the Personal Shopper something personal and tap Add to bag in its card
-  (who: owner).
+- Next: in prod, ask the Personal Shopper something personal and tap Add to bag in its card (who: owner).
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.14.0 deploy row); GitHub release v0.14.0.
 
@@ -78,8 +84,7 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
   (PR #27); the pasted v0.13.0 plan and the Safari fixes, "jusqu'en prod".
 - State: all three live (CI green); guest modal, guest checkout, Test cards, footer and
   signed-out sheet checked in prod; payments made locally on TEST only.
-- Next: in prod, a signed-in Pay, a new account's welcome offer and a TEST card through Drop-in;
-  on the iPhone, a signed-in chat payment and a website checkout with its email step (who: owner).
+- Next: in prod, a signed-in Pay, a new account's welcome offer and a TEST card through Drop-in; on the iPhone, a signed-in chat payment and a website checkout with its email step (who: owner).
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.11.0 to v0.13.0 deploy rows).
 
@@ -98,8 +103,7 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
   on the receipt when signed in, delivery standard/express/pickup point with preset places, test live.
 - State: v0.9.3 live (delivery, account receipt, onrender host 308; guest flows checked live). The
   voice password's value is in ask-agent.md, config.test.ts and CHANGELOG.md, repository public.
-- Next: signed-in receipt and delivery with the owner's throwaway account (who: owner, then agent);
-  rotate `VOICE_MODE_PASSWORD` on Render (who: owner); Pi exemption ends 12-02.
+- Next: signed-in receipt and delivery with the owner's throwaway account (who: owner, then agent); rotate `VOICE_MODE_PASSWORD` on Render (who: owner); Pi exemption ends 12-02.
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.9.3 deploy row); GitHub release v0.9.3.
 
@@ -117,17 +121,14 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 
 - Owner decision: 2026-11-18, in chat: test ChatGPT buying with a card saved in the account.
 - State: v0.6.0 live (main `c072111`); no agent has paid with a saved card through the consent yet.
-- Next: save a TEST card, reconnect ChatGPT with a budget, ask it to pay (who: owner); read the
-  Back Office trace (who: agent).
+- Next: save a TEST card, reconnect ChatGPT with a budget, ask it to pay (who: owner); read the Back Office trace (who: agent).
 - Blocker: needs the owner's ChatGPT.
 - Evidence: knowledge/current/digital-status.md (v0.6.0 deploy row).
 
 ## Passkeys on v0.4.0: owner browser check — WAITING-OWNER
 
-- Owner decision: 2026-11-17, ADR-015 approved; agents choose freely between saved card, front
-  payment and a network token (number and expiry only, ContAuth, brand from /cardDetails).
-- State: v0.4.0 released and deployed (main `e96de08`); passkeys tested only with a software
-  authenticator; a network-token payment Authorised locally on Adyen TEST.
+- Owner decision: 2026-11-17, ADR-015 approved; agents choose freely between saved card, front payment and a network token (number and expiry only, ContAuth, brand from /cardDetails).
+- State: v0.4.0 released and deployed (main `e96de08`); passkeys tested only with a software authenticator; a network-token payment Authorised locally on Adyen TEST.
 - Next: register a real passkey and sign in with it, locally on :8003 and on Render (who: owner).
 - Blocker: needs the owner's device.
 - Evidence: knowledge/current/digital-status.md (v0.4.0 row); ADR-015.
@@ -144,7 +145,6 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 
 - Owner decision: 2026-11-15, Bun + Next.js everywhere (v0.2.0); 2026-11-17, v0.3.0 and v0.3.1.
 - State: digital, styling and agentic serve v0.3.1 (`main` `7f7a242`, Next 16.4.6).
-- Next: delete the `ipp-endless-aisle` service in the Render dashboard; add
-  WEBMCP_ORIGIN_TRIAL_TOKEN to .env.example and Render if wanted (who: owner).
+- Next: delete the `ipp-endless-aisle` service in the Render dashboard; add WEBMCP_ORIGIN_TRIAL_TOKEN to .env.example and Render if wanted (who: owner).
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.3.0 and v0.3.1 deploy rows).

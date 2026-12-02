@@ -6,8 +6,8 @@ tags: [component, agentic, ask, flue, llm, security, console, voice]
 status: draft
 scope: component-ask-agent
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-11-30T23:00:00Z
+  by: claude-code/fable-5.2
+  at: 2026-12-02T11:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -92,11 +92,11 @@ voice mode (GPT-Live) talks to the same agent through the same gate.
 - **Widget action** `POST /api/ask/widget` `{ name, arguments }` from a widget in the panel: a
   shopper's tap, forwarded to `/mcp` as the session's identity, allowlist below. A widget's
   `ui/message` is refused: a widget never writes to the agent.
-- **Receipt email** `POST /api/ask/checkout-email` `{ checkoutId, email }` or `{ checkoutId,
-  account: true }` (signed in: the account's email, read on the server), for a checkout this
-  conversation's widgets showed that has no email yet; answered with the checkout as the widget
-  sees it. No model, transcript or widget data ever holds the address. The guest choice of the
-  checkout sheet's Contact step uses it.
+- **Receipt email** `POST /api/ask/checkout-email` `{ checkoutId, email, firstName, lastName,
+  phone }` (a guest: the store's own rule, [storefront](agentic-storefront.md) invariant 16; 400
+  `invalid_buyer_details` without the three) or `{ checkoutId, account: true }` (signed in: the
+  account's email, read on the server), for a checkout this conversation's widgets showed;
+  answered with the checkout as the widget sees it. No model, transcript or widget data holds them.
 - **Checkout claim** `POST /api/ask/checkout-claim` `{ checkoutId, applyWelcomeOffer? }` (signed
   in, else 401 `not_signed_in`; a checkout this conversation showed, else 404 `checkout_unknown`):
   the store's claim ([storefront spec](agentic-storefront.md), Welcome offer), for the checkout

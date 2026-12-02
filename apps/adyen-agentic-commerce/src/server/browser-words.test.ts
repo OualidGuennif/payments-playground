@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { shopperWords } from "../lib/shopper-words";
 import { handle } from "./api";
 import * as commerce from "./commerce/commerce";
-import { freshStore, ORIGIN, randomIp, signUpCustomer } from "./testing/agent";
+import { freshStore, GUEST_FORM, ORIGIN, randomIp, signUpCustomer } from "./testing/agent";
 
 const SOCKS = "velune-rib-socks-oat-one-size";
 const items = [{ item: { id: SOCKS }, quantity: 1 }];
@@ -50,8 +50,13 @@ describe("browser routes in plain words", () => {
     expect(bad.status).toBe(400);
     expect(bad.body.error).toBe(shopperWords("invalid_email"));
     const path = `/api/checkouts/${checkout.id}/email`;
-    expect((await call("POST", path, { email: "a@example.com" })).status).toBe(200);
-    const again = await call("POST", path, { email: "b@example.com" });
+    const alone = await call("POST", path, { email: "a@example.com" });
+    expect(alone.body).toEqual({
+      error: shopperWords("invalid_buyer_details"),
+      code: "invalid_buyer_details",
+    });
+    expect((await call("POST", path, { email: "a@example.com", ...GUEST_FORM })).status).toBe(200);
+    const again = await call("POST", path, { email: "b@example.com", ...GUEST_FORM });
     expect(again.body).toEqual({ error: shopperWords("email_set"), code: "email_set" });
   });
 

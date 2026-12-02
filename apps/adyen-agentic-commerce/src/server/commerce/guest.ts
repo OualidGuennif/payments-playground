@@ -1,0 +1,111 @@
+// Spec: knowledge/components/adyen-agentic-commerce.md
+// A guest's contact for the delivery (owner, 2026-12-02): a first name, a last name and a phone
+// number, required before a guest pays and kept in a guest record, so the store knows a returning
+// guest's details without an account. The record is never read back by a typed email alone.
+import { createHash } from "node:crypto";
+import { get, put } from "../core/db";
+import { buyerOf, updateCheckout } from "./checkouts";
+import { type Buyer, type Checkout, err, now } from "./model";
+
+export type GuestDetails = { first_name: string; last_name: string; phone_number: string };
+export type Guest = GuestDetails & {
+  id: string;
+  email: string;
+  lastCheckoutId: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+const MAX_NAME = 60;
+// A printable name: no control character, and no angle bracket a page could read as markup.
+const NAME = /^[^\p{Cc}<>]+$/u;
+
+function nameOf(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const name = value.trim().replace(/\s+/g, " ");
+  return name && name.length <= MAX_NAME && NAME.test(name) ? name : undefined;
+}
+
+/** A phone as `+` and digits, 6 to 15 of them (E.164's length); anything else is no phone. */
+export function phoneOf(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 32) return undefined;
+  const typed = value.trim();
+  if (!/^\+?[\d\s().-]+$/.test(typed)) return undefined;
+  const digits = typed.replace(/\D/g, "");
+  if (digits.length < 6 || digits.length > 15) return undefined;
+  return `${typed.startsWith("+") ? "+" : ""}${digits}`;
+}
+
+/** The three details from a browser's body, or the refusal a person reads in plain words. */
+export function parseGuestDetails(input: Record<string, unknown>): GuestDetails {
+  const first = nameOf(input.firstName);
+  const last = nameOf(input.lastName);
+  const phone = phoneOf(input.phone);
+  if (!first || !last || !phone)
+    throw err(
+      400,
+      "invalid_buyer_details",
+      "A first name, a last name and a phone number are required",
+      "$.buyer",
+      "requires_buyer_input",
+    );
+  return { first_name: first, last_name: last, phone_number: phone };
+}
+
+export const hasGuestDetails = (buyer: Buyer | undefined): boolean =>
+  Boolean(buyer?.first_name && buyer.last_name && buyer.phone_number);
+
+/** A checkout no account owns is paid only with the guest's three details on it. */
+export function requireGuestDetails(checkout: Checkout): void {
+  if (checkout.customerId || hasGuestDetails(checkout.buyer)) return;
+  throw err(
+    409,
+    "missing_buyer_details",
+    "A first name, a last name and a phone number are required before a guest pays",
+    "$.buyer",
+    "requires_buyer_input",
+  );
+}
+
+const guestId = (email: string) =>
+  `gst_${createHash("sha256").update(email.trim().toLowerCase()).digest("hex").slice(0, 32)}`;
+
+/** Keeps the guest's contact under their email; a later order's details replace the earlier. */
+export function rememberGuest(checkout: Checkout): Guest | undefined {
+  const buyer = checkout.buyer;
+  if (checkout.customerId || !buyer?.email || !hasGuestDetails(buyer)) return undefined;
+  const id = guestId(buyer.email);
+  const known = get<Guest>("guests", id);
+  return put<Guest>("guests", id, {
+    id,
+    email: buyer.email,
+    first_name: buyer.first_name as string,
+    last_name: buyer.last_name as string,
+    phone_number: buyer.phone_number as string,
+    lastCheckoutId: checkout.id,
+    createdAt: known?.createdAt ?? now(),
+    updatedAt: now(),
+  });
+}
+
+export const guestByEmail = (email: string): Guest | undefined =>
+  get<Guest>("guests", guestId(email));
+
+/**
+ * The guest's contact from the store's own pages. The email fills a gap once and never changes;
+ * the three details come with it, or alone on a checkout that has its email but lacks one.
+ */
+export function setGuestContact(checkout: Checkout, input: Record<string, unknown>): Checkout {
+  const set = buyerOf(checkout)?.email;
+  const typed = typeof input.email === "string" ? input.email.trim() : "";
+  const other = set !== undefined && typed !== "" && typed.toLowerCase() !== set.toLowerCase();
+  if (set && (other || hasGuestDetails(checkout.buyer)))
+    throw err(409, "email_set", "This checkout already has an email", "$.buyer.email");
+  if (!set && !typed) throw err(400, "invalid_email", "buyer.email is required", "$.buyer.email");
+  const details = parseGuestDetails(input);
+  const updated = updateCheckout(checkout, {
+    buyer: { ...checkout.buyer, ...details, email: set ?? typed },
+  });
+  rememberGuest(updated);
+  return updated;
+}

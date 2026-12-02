@@ -16,7 +16,14 @@ import { database, get, list, put } from "../core/db";
 import { grants } from "../oauth/oauth";
 import { SoftAuthenticator } from "../testing/authenticator";
 import { fake } from "../testing/fake-adyen";
-import { freshStore, ORIGIN, randomIp, signUpCustomer, TestAgent } from "../testing/agent";
+import {
+  freshStore,
+  GUEST_FORM,
+  ORIGIN,
+  randomIp,
+  signUpCustomer,
+  TestAgent,
+} from "../testing/agent";
 import { ucpAgent } from "../testing/platform";
 import { sha256 } from "../core/util";
 
@@ -515,7 +522,11 @@ describe("agents act for an account", () => {
 });
 
 describe("web channel", () => {
-  const checkoutBody = { lines: [{ variantId: SOCKS, quantity: 1 }], email: "ada@example.com" };
+  const checkoutBody = {
+    lines: [{ variantId: SOCKS, quantity: 1 }],
+    email: "ada@example.com",
+    ...GUEST_FORM,
+  };
 
   test("the browser API ignores a bearer token; the checkout is web and the session's", async () => {
     const agent = await TestAgent.start("Browser bearer");
@@ -599,11 +610,20 @@ describe("web channel", () => {
     ]);
     for (const email of ["", "   ", "not-an-email", 42])
       expect((await call("POST", `${path}/email`, { body: { email } })).status).toBe(400);
-    const saved = await call("POST", `${path}/email`, { body: { email: " guest@example.com " } });
+    // A guest's email comes with a first name, a last name and a phone, or nothing is kept.
+    const alone = await call("POST", `${path}/email`, { body: { email: "guest@example.com" } });
+    expect([alone.status, alone.body.code]).toEqual([400, "invalid_buyer_details"]);
+    expect((await call("GET", path)).body.buyer?.email).toBeUndefined();
+    const saved = await call("POST", `${path}/email`, {
+      body: { email: " guest@example.com ", ...GUEST_FORM },
+    });
     expect(saved.status).toBe(200);
+    expect(saved.body.needsGuestDetails).toBe(false);
     expect(saved.body.status).not.toBe("incomplete");
     expect(saved.body.buyer.email).toBe("guest@example.com");
-    const again = await call("POST", `${path}/email`, { body: { email: "other@example.com" } });
+    const again = await call("POST", `${path}/email`, {
+      body: { email: "other@example.com", ...GUEST_FORM },
+    });
     expect(again.status).toBe(409);
     expect((await call("GET", path)).body.buyer.email).toBe("guest@example.com");
   });

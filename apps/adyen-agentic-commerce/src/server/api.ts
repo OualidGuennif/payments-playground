@@ -188,6 +188,8 @@ const browserApi = new Elysia({ prefix: "/api" })
                 email: String(input.email),
                 first_name: input.firstName ? String(input.firstName) : undefined,
                 last_name: input.lastName ? String(input.lastName) : undefined,
+                // A phone the store cannot read is no phone: the page asks again before Pay.
+                phone_number: commerce.phoneOf(input.phone),
               }
             : undefined,
           applyWelcomeOffer: input.applyWelcomeOffer === true,
@@ -279,10 +281,15 @@ const browserApi = new Elysia({ prefix: "/api" })
       const checkout = commerce.loadCheckout(params.id, "browser");
       if (checkout.customerId && checkout.customerId !== customer?.id)
         return refused(404, "not_found");
-      if (commerce.buyerOf(checkout)?.email) return refused(409, "email_set");
-      const email = typeof input.email === "string" ? input.email.trim() : "";
-      if (!email) return refused(400, "invalid_email");
-      const updated = commerce.updateCheckout(checkout, { buyer: { ...checkout.buyer, email } });
+      // A signed-in viewer's page posts the account's email alone: the checkout becomes theirs at
+      // the payment session. A guest sends a first name, a last name and a phone with it.
+      let updated: commerce.Checkout;
+      if (customer) {
+        if (commerce.buyerOf(checkout)?.email) return refused(409, "email_set");
+        const email = typeof input.email === "string" ? input.email.trim() : "";
+        if (!email) return refused(400, "invalid_email");
+        updated = commerce.updateCheckout(checkout, { buyer: { ...checkout.buyer, email } });
+      } else updated = commerce.setGuestContact(checkout, input);
       trace({
         channel: commerce.channelOf(updated),
         actor: "shopper",
@@ -476,6 +483,12 @@ export function checkoutView(checkout: commerce.Checkout, viewer?: Customer) {
     // field, and offers sign-in instead when the session has ended.
     signedIn: Boolean(viewer),
     accountEmail: viewer && ownsIt ? viewer.email : undefined,
+    // A guest still owes a first name, a last name or a phone before the payment form opens.
+    needsGuestDetails:
+      checkout.phase === "open" &&
+      !checkout.customerId &&
+      !viewer &&
+      !commerce.hasGuestDetails(checkout.buyer),
     // Whether the signed-in owner may still ask for the welcome offer on this checkout.
     welcomeOfferAvailable: Boolean(
       viewer &&

@@ -48,6 +48,7 @@ function view(extra: Partial<View> = {}): View {
     buyer: undefined,
     signedIn: false,
     accountEmail: undefined,
+    needsGuestDetails: true,
     welcomeOfferAvailable: false,
     channel: "web",
     order: undefined,
@@ -76,14 +77,32 @@ describe("checkout email gate", () => {
     expect(read).not.toContain("Test cards");
   });
 
-  test("a checkout with its email unlocks Delivery and Payment", () => {
+  test("a guest's checkout with an email but no details keeps steps 2 and 3 locked", () => {
+    const handed = view({
+      status: "ready_for_complete",
+      messages: [],
+      buyer: { email: "guest@example.com" },
+    } as Partial<View>);
+    const read = text(handed);
+    expect(read).toContain("Receipt to guest@example.com");
+    expect(read).toContain("Add your details");
+    expect(read.match(/Add your details in step 1 first\./g)?.length).toBe(2);
+    expect(renderToStaticMarkup(<CheckoutPay initial={handed} />)).toContain(
+      'aria-disabled="true"',
+    );
+    expect(read).not.toContain("Test cards");
+  });
+
+  test("a checkout with its email and the guest's details unlocks Delivery and Payment", () => {
     const read = text(
       view({
         status: "ready_for_complete",
         messages: [],
         buyer: { email: "guest@example.com" },
+        needsGuestDetails: false,
       } as Partial<View>),
     );
+    expect(read).not.toContain("Add your details");
     expect(read).toContain("Receipt to guest@example.com");
     expect(read).not.toContain("Add your email in step 1 first.");
     expect(read).toContain("Delivery");

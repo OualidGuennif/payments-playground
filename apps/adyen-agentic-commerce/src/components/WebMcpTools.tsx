@@ -4,13 +4,7 @@
 "use client";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import {
-  addToCart,
-  DEMO_EMAIL,
-  openBagCheckout,
-  readCart,
-  setCartQuantity,
-} from "@/lib/client";
+import { addToCart, DEMO_EMAIL, openBagCheckout, readCart, setCartQuantity } from "@/lib/client";
 import {
   type CatalogProduct,
   type ModelContext,

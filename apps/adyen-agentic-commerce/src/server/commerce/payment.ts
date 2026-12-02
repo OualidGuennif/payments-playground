@@ -11,6 +11,7 @@ import { allows, type Auth, chargeGrant, liveAuth } from "../oauth/oauth";
 import { trace } from "../core/trace";
 import { isRecord, newId } from "../core/util";
 import * as adyen from "../payments/adyen";
+import { rememberGuest } from "./guest";
 import {
   type Checkout,
   err,
@@ -66,6 +67,8 @@ function placeOrder(
     createdAt: now(),
   };
   put("orders", order.id, order);
+  // A guest whose details came with the order (an agent's buyer, a wallet's contact) is kept too.
+  rememberGuest(checkout);
   saveCheckout({
     ...checkout,
     phase: "completed",

@@ -5,6 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- A guest on the agentic store gives a first name, a last name and a phone number before paying:
+  "Pay as guest" asks for them, the store keeps them on the checkout, its order and a guest
+  record, refuses a guest's payment form without them, and the Back Office shows a name as its
+  initial and a phone as its last two digits (owner, 2026-12-02).
 - The agentic store's bag survives the checkout: Checkout no longer empties it, so Back shows it
   again; it empties once its order is paid, and a second Checkout reuses the same open checkout.
   The page's WebMCP `start_checkout` keeps the cart the same way (owner, 2026-12-02).

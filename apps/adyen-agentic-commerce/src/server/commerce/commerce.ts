@@ -43,6 +43,15 @@ export {
   setDelivery,
   updateCheckout,
 } from "./checkouts";
+export {
+  type Guest,
+  guestByEmail,
+  hasGuestDetails,
+  phoneOf,
+  rememberGuest,
+  requireGuestDetails,
+  setGuestContact,
+} from "./guest";
 export { chosenInstrument, completeCheckout, type Instrument, type NetworkToken } from "./payment";
 export {
   finishCardSave,

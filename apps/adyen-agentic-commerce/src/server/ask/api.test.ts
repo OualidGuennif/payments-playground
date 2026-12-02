@@ -12,7 +12,7 @@ import {
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { CAROUSEL } from "../mcp/widgets";
 import { handle } from "../api";
-import { freshStore, ORIGIN, randomIp, signUpCustomer } from "../testing/agent";
+import { freshStore, GUEST_FORM, ORIGIN, randomIp, signUpCustomer } from "../testing/agent";
 import {
   ANSWER_MODEL,
   Browser,
@@ -611,23 +611,38 @@ describe("receipt email", () => {
       [{ checkoutId: "chk_not_shown", email: "anna.guest@example.com" }, 404, "checkout_unknown"],
       [{ checkoutId, account: true }, 401, "not_signed_in"],
       [{ email: "anna.guest@example.com" }, 400, "invalid_request"],
+      [{ checkoutId, email: "anna.guest@example.com" }, 400, "invalid_buyer_details"],
+      [
+        { checkoutId, email: "anna.guest@example.com", ...GUEST_FORM, phone: "12" },
+        400,
+        "invalid_buyer_details",
+      ],
     ] as const) {
       const refused = await setEmail(browser, body);
       expect(refused.status).toBe(status);
       expect(((await refused.json()) as { error: string }).error).toBe(error);
     }
-    const set = await setEmail(browser, { checkoutId, email: " anna.guest@example.com " });
+    const set = await setEmail(browser, {
+      checkoutId,
+      email: " anna.guest@example.com ",
+      ...GUEST_FORM,
+    });
     expect(set.status).toBe(200);
     const shown = ((await set.json()) as Shown).result.structuredContent;
     expect(JSON.stringify(shown.messages ?? [])).not.toContain("missing_buyer_email");
     expect(JSON.stringify(shown)).not.toContain("anna.guest");
     expect(shown.buyer?.email).toBe("a•••@example.com");
-    const again = await setEmail(browser, { checkoutId, email: "other@example.com" });
+    expect(JSON.stringify(shown)).not.toMatch(/Lovelace|612345678/);
+    const again = await setEmail(browser, {
+      checkoutId,
+      email: "other@example.com",
+      ...GUEST_FORM,
+    });
     expect(again.status).toBe(409);
     expect(((await again.json()) as { error: string }).error).toBe("store_refused");
     const view = await browser.view();
     expect(view.messages.map((m: { text: string }) => m.text)).toContain("Receipt email set");
-    expect(JSON.stringify(view)).not.toContain("anna.guest");
+    expect(JSON.stringify(view)).not.toMatch(/anna\.guest|Lovelace|612345678/);
   });
 
   test("a signed-in shopper's checkout carries their account email from the start, masked", async () => {

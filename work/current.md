@@ -5,13 +5,13 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
-## Agentic: bag kept on Back, guest details, chat express, WebMCP hint — ACTIVE
+## Agentic v0.25.0: guest contact, express checkout, bag kept on Back, WebMCP hint — WAITING-OWNER
 
-- Owner decision: 2026-12-02, in chat: five slices; "an express checkout should stay an express checkout"; no payment sheet in the middle of the chat.
-- State: five slices plus the review fixes (`8caa616`, `c857d76`: a wallet claims only once authorised) and the owner's two local reports fixed (one shared express session per checkout; the chat's Bag tab shows the site's bag) on develop; seen in the browser (wallets drawn, the site's bag opened in the chat), no wallet payment made by the agent; no returning-guest prefill.
-- Next: owner said "push to main", "do it until prod and then check in prod" without asking (2026-12-02): independent review OK on the final HEAD, push develop, release v0.25.0 by pull request to main, read-only checks in prod (who: agent); Apple Pay, Google Pay and PayPal express in prod with a guest, WebMCP in Chrome with the flag (who: owner).
+- Owner decision: 2026-12-02, in chat: five slices; "an express checkout should stay an express checkout"; "push to main", "do it until prod and then check in prod".
+- State: v0.25.0 live (PR #43, `main` `3233c2e`, fourth independent review OK); prod read only: wallets drawn on `/cart`, the chat's Bag tab opens the site's bag; no wallet payment made by the agent; no returning-guest prefill.
+- Next: pay in prod with Apple Pay, Google Pay and PayPal as a guest, and try WebMCP in Chrome with the flag (who: owner); the withdrawn-offer redraw fix on develop ships with the next release (who: agent).
 - Blocker: none; a wallet payment and a real WebMCP browser need the owner.
-- Evidence: work/handovers/9375a988-c978-49ba-bef5-00c36780c280.md; the five commits' messages.
+- Evidence: knowledge/current/digital-status.md (v0.25.0 row); `.aeion/reviews/d423a56….md`; PR #43's review comment.
 
 ## Agentic v0.24.0: chat carousel tidy and one-sheet chat checkout in black — WAITING-OWNER
 

@@ -5,6 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Express checkout on the agentic store no longer fails with "Your bag changed while you were
+  paying" on an untouched bag: wallets drawn at once share one payment session, and a wallet
+  refused for an outdated one is drawn again.
+
 - Express checkout on the agentic store, after its reviews: a wallet claims the checkout only
   once it has authorised, in one step with the contact it shares, so a wallet that stops (no
   phone from PayPal, a closed sheet) never blocks "Use the checkout instead", its own reason

@@ -14,6 +14,7 @@ import {
   googlePayContact,
   payPalContact,
 } from "@/lib/expressContact";
+import { sharedStart } from "@/lib/sharedStart";
 import { shopperWords } from "@/lib/shopper-words";
 import { resolvedTheme } from "@/lib/theme";
 
@@ -38,6 +39,8 @@ function wordsOf(error: { value: unknown } | null | undefined, fallback: string)
   const value = error?.value as { error?: unknown } | undefined;
   return typeof value?.error === "string" ? value.error : fallback;
 }
+const codeOf = (error: { value: unknown } | null | undefined): unknown =>
+  (error?.value as { code?: unknown } | undefined)?.code;
 
 type Props = {
   checkoutId: string;
@@ -53,6 +56,8 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
   const paypal = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "none" | "done" | "error">("loading");
   const [error, setError] = useState<string>();
+  // Counts the times the wallets were drawn again on a new session after the store refused theirs.
+  const [round, setRound] = useState(0);
   // Read through a ref: a new function on each render of the page must not start a new session.
   const paid = useRef(onPaid);
   paid.current = onPaid;
@@ -60,12 +65,17 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
   useEffect(() => {
     let active = true;
     const mounted: { unmount: () => unknown }[] = [];
+    setState("loading");
     (async () => {
       try {
         const { AdyenCheckout, ApplePay, GooglePay, PayPal } = await import(
           "@adyen/adyen-web/auto"
         );
-        const started = await api().checkouts({ id: checkoutId })["express-session"].post();
+        // Wallets drawn at once for one checkout share one session: each session is a new payment
+        // attempt, and only the newest may pay (src/lib/sharedStart.ts).
+        const started = await sharedStart(checkoutId, () =>
+          api().checkouts({ id: checkoutId })["express-session"].post(),
+        );
         if (!active) return;
         if (started.error || !started.data || "error" in started.data)
           throw new Error(wordsOf(started.error, shopperWords("session_failed")));
@@ -138,8 +148,12 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
               ...contact,
             });
             if (!active) return actions.reject();
-            if (claim.error || !claim.data || "error" in claim.data)
+            if (claim.error || !claim.data || "error" in claim.data) {
+              // The bag or its price is no longer this session's: the reason shows, nothing is
+              // paid, and the wallets are drawn again on a session at the new price.
+              if (codeOf(claim.error) === "checkout_changed") setRound((n) => n + 1);
               return stop(wordsOf(claim.error, shopperWords("payment_unavailable")), actions);
+            }
             setError(undefined);
             actions.resolve();
           };
@@ -220,7 +234,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
         }
       }
     };
-  }, [checkoutId, page]);
+  }, [checkoutId, page, round]);
 
   return (
     <div className="express-pay space-y-3" aria-busy={state === "loading" || undefined}>

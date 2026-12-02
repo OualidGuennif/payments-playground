@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-02T22:00:00Z
+  at: 2026-12-02T23:50:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -410,7 +410,12 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     phone, a closed sheet) never keeps the checkout from its own page, and nothing ever frees a
     hold on the browser's word. A shopper's authorised payment whose checkout still lacks the
     contact places no order and is held like an amount mismatch. An account's checkout needs no
-    contact from the wallet. Tests: `src/server/commerce/express.test.ts`;
+    contact from the wallet. Each express session is a new payment attempt and only the newest
+    may claim, so the browser starts one per checkout at a time: wallets drawn at once (React
+    mounts twice in development) share one request (`sharedStart`), and a claim refused because
+    the bag or its session changed draws the wallets again on a new session, its reason left on
+    screen (owner, 2026-12-02: Google Pay answered "Payment failed", its wallet on a replaced
+    attempt). Tests: `src/server/commerce/express.test.ts`; `src/lib/sharedStart.test.ts`;
     `src/lib/bagCheckout.test.ts` "the bag's summary"; `src/lib/expressContact.test.ts`;
     `src/server/payments/adyen.test.ts` "an express session lists Apple Pay, Google Pay and
     PayPal alone, guest or account".

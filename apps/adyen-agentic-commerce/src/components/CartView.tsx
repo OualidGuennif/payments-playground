@@ -2,19 +2,24 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { ExpressPay } from "@/components/ExpressPay";
 import { FreeShippingGauge } from "@/components/FreeShippingGauge";
-import { openBagCheckout, useCart } from "@/lib/client";
+import { openBagCheckout, useCart, useChatHold } from "@/lib/client";
 import { deliveryFee } from "@/lib/delivery";
 import { money } from "@/lib/money";
 
 type Info = Record<string, { title: string; price: number; available: boolean }>;
 
 const MAX_QUANTITY = 10;
+// A quantity tapped several times makes one checkout and one Adyen session, not one per tap.
+const EXPRESS_SETTLE_MS = 500;
 
 // The bag before checkout. It asks for no email: the checkout page takes the account's when the
 // shopper is signed in, and asks a guest there, next to Pay. Checkout keeps the bag: only a paid
-// order empties it, so Back from the checkout shows it again (owner, 2026-12-02).
+// order empties it, so Back from the checkout shows it again (owner, 2026-12-02). The summary
+// also pays at once: Apple Pay, Google Pay and PayPal on the bag's own checkout, standard
+// delivery, the contact from the wallet (owner, 2026-12-02).
 export function CartView({ variants }: { variants: Info }) {
   const { lines, setQuantity } = useCart();
   const router = useRouter();
@@ -27,6 +32,26 @@ export function CartView({ variants }: { variants: Info }) {
   );
   const pieces = known.reduce((sum, l) => sum + l.quantity, 0);
   const shipping = deliveryFee("standard", subtotal);
+
+  // The express buttons need the bag's checkout, made or reused as the bag settles; they are
+  // drawn again for each new bag, since an Adyen session is priced once.
+  const bagKey = known.map((l) => `${l.variantId}:${l.quantity}`).join(",");
+  const [express, setExpress] = useState<{ id: string; bagKey: string }>();
+  useEffect(() => {
+    if (!bagKey) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      const id = await openBagCheckout(known);
+      if (active && id) setExpress({ id, bagKey });
+    }, EXPRESS_SETTLE_MS);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [bagKey]);
+  const ready = express?.bagKey === bagKey ? express : undefined;
+  // One set of wallets per checkout on a page: while the chat shows its own, the bag's wait.
+  const inChat = useChatHold();
 
   async function checkout() {
     setBusy(true);
@@ -143,8 +168,28 @@ export function CartView({ variants }: { variants: Info }) {
             <dd className="tabular-nums">{money(subtotal + shipping)}</dd>
           </div>
         </dl>
-        <p className="text-xs text-muted">
-          Contact, delivery (express or a pickup point too) and payment come on the next page.
+        <section aria-label="Express checkout" className="space-y-2">
+          <h2 className="eyebrow">Express checkout</h2>
+          {ready && inChat === ready.id ? (
+            <p className="text-sm text-muted">Express checkout is open in the chat.</p>
+          ) : ready ? (
+            <ExpressPay
+              key={ready.bagKey}
+              checkoutId={ready.id}
+              page="cart"
+              onPaid={(orderId) => router.push(`/orders/${orderId}`)}
+            />
+          ) : (
+            <p className="text-sm text-muted" aria-busy="true">
+              Loading express checkout…
+            </p>
+          )}
+          <p className="text-xs text-muted">
+            Pays now with standard delivery; your wallet shares your email, name and phone.
+          </p>
+        </section>
+        <p className="flex items-center gap-3 text-xs tracking-widest text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+          OR
         </p>
         {error ? (
           <p role="alert" className="text-sm text-bad">
@@ -154,6 +199,10 @@ export function CartView({ variants }: { variants: Info }) {
         <button type="button" className="btn w-full" disabled={busy} onClick={checkout}>
           {busy ? "Opening checkout…" : "Checkout"}
         </button>
+        <p className="text-xs text-muted">
+          Contact, delivery (express or a pickup point too) and every other payment method come on
+          the next page.
+        </p>
       </aside>
     </div>
   );

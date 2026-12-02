@@ -130,9 +130,22 @@ export function followBag(change: BagChange): void {
 // to reload, since a reload under an open wallet would end its Adyen session mid-payment (owner,
 // 2026-11-30). The page reads the checkout again on its next refresh, once the chat lets go.
 let heldInChat: string | undefined;
+const HOLD_EVENT = "velune-chat-hold";
 export const chatHolds = (checkoutId: string): boolean => heldInChat === checkoutId;
 export function holdInChat(checkoutId: string | undefined): void {
   heldInChat = checkoutId;
+  window.dispatchEvent(new Event(HOLD_EVENT));
+}
+/** The checkout the chat's express wallets hold now, followed as it changes. */
+export function useChatHold(): string | undefined {
+  const [held, setHeld] = useState(heldInChat);
+  useEffect(() => {
+    const sync = () => setHeld(heldInChat);
+    sync();
+    window.addEventListener(HOLD_EVENT, sync);
+    return () => window.removeEventListener(HOLD_EVENT, sync);
+  }, []);
+  return held;
 }
 
 export function useCart() {

@@ -30,6 +30,21 @@ function reloadWith(why?: string) {
   window.location.reload();
 }
 
+const lacksOnlyEmail = (view: View): boolean =>
+  view.phase === "open" &&
+  view.status === "incomplete" &&
+  view.messages.length > 0 &&
+  view.messages.every((m) => m.code === "missing_buyer_email");
+// What step 1 still owes before Delivery and Payment open: a guest's email, or the first name,
+// last name and phone of a guest whose checkout has its email (an agent's hand-over). An account
+// owes nothing: its email goes on the receipt by itself.
+function lockOf(view: View): "email" | "details" | undefined {
+  if (!view.paymentsReady) return undefined;
+  const accountEmail = view.signedIn ? view.accountEmail : undefined;
+  if (lacksOnlyEmail(view)) return accountEmail ? undefined : "email";
+  return view.needsGuestDetails && view.buyer?.email ? "details" : undefined;
+}
+
 export function CheckoutPay({
   initial,
   clientKey,
@@ -188,12 +203,13 @@ export function CheckoutPay({
   const [openForm, setOpenForm] = useState(false);
   // A checkout made from the bag, or one an agent handed over as a guest, may lack only the
   // receipt's email: Pay asks for it in the Pay email modal (ADR-020).
-  const needsEmailOnly =
-    view.phase === "open" &&
-    view.status === "incomplete" &&
-    view.messages.length > 0 &&
-    view.messages.every((m) => m.code === "missing_buyer_email");
-  const [payModal, setPayModal] = useState(false);
+  const needsEmailOnly = lacksOnlyEmail(view);
+  // The modal opens by itself, once, on a checkout that arrives owing a guest's contact: the
+  // shopper who chose "Continue to checkout" is asked in the middle of the page at once (owner,
+  // 2026-12-02). Closed, it stays closed: step 1 keeps its button.
+  const [payModal, setPayModal] = useState(
+    () => initial.phase === "open" && !redirect && Boolean(lockOf(initial)),
+  );
 
   // Saves the account's email on the receipt once; answers the refusal in words.
   const postEmail = useCallback(
@@ -259,12 +275,10 @@ export function CheckoutPay({
     void postEmail(accountEmail).then((refused) => refused && setError(refused));
   }, [needsEmailOnly, accountEmail, view.paymentsReady, postEmail]);
   const receiptTo = view.buyer?.email ?? accountEmail;
-  const askEmail = needsEmailOnly && view.paymentsReady && !accountEmail;
-  // A guest's checkout that has its email (an agent's hand-over) still owes a first name, a last
-  // name and a phone: the same modal opens at that step, and the form waits for it.
-  const askDetails =
-    !askEmail && view.needsGuestDetails && view.paymentsReady && Boolean(view.buyer?.email);
-  const locked = askEmail ? "email" : askDetails ? "details" : undefined;
+  // The same modal asks a guest's email, or opens at its details step; the form waits for it.
+  const locked = lockOf(view);
+  const askEmail = locked === "email";
+  const askDetails = locked === "details";
 
   const [savingDelivery, setSavingDelivery] = useState(false);
   const chooseDelivery = async (next: Delivery) => {

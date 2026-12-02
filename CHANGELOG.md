@@ -5,6 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- The agentic store's bag page pays at once: its summary shows Apple Pay, Google Pay and PayPal
+  as "Express checkout", then "OR" and Checkout. The checkout page opens its contact modal by
+  itself for a guest who still owes an email, or a name and a phone (owner, 2026-12-02).
+
 - The Personal Shopper's chat no longer opens a payment sheet in the middle: its bag offers
   "Express checkout", "OR" and "Continue to checkout". Express draws Apple Pay, Google Pay and
   PayPal in the chat (Adyen Web components on a Sessions payment that lists those three alone)

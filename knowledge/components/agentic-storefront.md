@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-02T14:00:00Z
+  at: 2026-12-02T20:30:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -179,7 +179,11 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
 - **Bag:** two columns from 1024 px (lines, then a sticky summary); each line has its drawing,
   colour and size, a quantity stepper (1 to 10) and Remove; the summary shows how far the bag is
   from free standard delivery (`FREE_SHIPPING_FROM`, the server's own threshold), the subtotal and
-  an estimated total with standard delivery. It asks for no email and sends none. Checkout opens
+  an estimated total with standard delivery, then "Express checkout" (`ExpressPay`: Apple Pay,
+  Google Pay and PayPal on the bag's own checkout, made or reused 500 ms after the bag settles
+  and drawn again for each new bag; standard delivery, the contact from the wallet; while the
+  chat shows its own wallets for that checkout the page's wait, `useChatHold`), a line "OR" and
+  Checkout (owner, 2026-12-02). It asks for no email and sends none. Checkout opens
   the bag's checkout and keeps the bag: the bag empties only once the store's answer names an
   order, so Back from the checkout shows it again (owner, 2026-12-02: a guest lost the bag on
   Back). The browser remembers the bag's open checkout (`velune-bag-checkout`), and a second
@@ -226,7 +230,8 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   its express wallets are `ExpressPay` (invariant 17), and the frameless `flat` form of the
   removed chat sheet is gone (2026-12-02).
 - **Pay email modal** (`PayIdentityModal` on `/checkout` only: the chat has no payment sheet any
-  more, its bag offers Express checkout or this page, owner 2026-12-02; [Ask](ask-agent.md)):
+  more, its bag offers Express checkout or this page, owner 2026-12-02; [Ask](ask-agent.md); it
+  opens by itself for a guest who still owes a contact, invariant 18):
   "Add your email address", one field and Continue, then the email check below. An account's email shows
   "Welcome back" with the email and Change, a password ("Sign in & continue to payment") or a
   passkey; the checkout is then claimed for the account with the welcome offer asked (the store
@@ -375,11 +380,6 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
 12. A guest's email stays set once: a second `POST /api/checkouts/:id/email` is 409 `email_set`.
     Test: `src/server/accounts/customers.test.ts` "a checkout handed over without an email takes
     one at its link, once".
-16. A guest pays only after giving a first name, a last name and a phone number: the guest route
-    refuses an email without them, a payment session refuses a checkout no account owns that
-    lacks one, the three are kept in the guest record, and the Back Office never shows a name or
-    a phone in full. Tests: `src/server/commerce/guest.test.ts`;
-    `src/server/back-office/back-office.test.ts` "a guest's name and phone are masked".
 13. A payment session lists exactly the store's methods: an order's `ORDER_PAYMENT_METHODS`, with
     one line item at the order's amount, a card save's the card brands alone, and none lists `scheme`. Only an account's session can keep a card, an order's only once
     the shopper ticks the box; a guest's names no shopper reference and no store mode. Test:
@@ -388,6 +388,15 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     details"), shows Delivery and Payment locked, with no payment form and no Pay button. Tests:
     `src/components/CheckoutPay.test.tsx` "a guest with no email sees step 1's button and steps 2
     and 3 locked", "a guest's checkout with an email but no details keeps steps 2 and 3 locked".
+15. Opening the checkout never empties the bag: only a paid order of the bag's own checkout does,
+    and a second Checkout reuses the open checkout it remembers. Tests:
+    `src/lib/bagCheckout.test.ts`; `src/lib/webmcp.test.ts` "start_checkout makes the server's
+    checkout from known lines, then opens its page".
+16. A guest pays only after giving a first name, a last name and a phone number: the guest route
+    refuses an email without them, a payment session refuses a checkout no account owns that
+    lacks one, the three are kept in the guest record, and the Back Office never shows a name or
+    a phone in full. Tests: `src/server/commerce/guest.test.ts`;
+    `src/server/back-office/back-office.test.ts` "a guest's name and phone are masked".
 17. Express checkout (owner, 2026-12-02) is Adyen's Apple Pay, Google Pay and PayPal Components
     on one Sessions session that lists those three alone and may start without the buyer's
     email (`POST /api/checkouts/:id/express-session`). The wallet's email, name and phone are
@@ -397,10 +406,10 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     the wallet. Tests: `src/server/commerce/express.test.ts`; `src/lib/expressContact.test.ts`;
     `src/server/payments/adyen.test.ts` "an express session lists Apple Pay, Google Pay and
     PayPal alone, guest or account".
-15. Opening the checkout never empties the bag: only a paid order of the bag's own checkout does,
-    and a second Checkout reuses the open checkout it remembers. Tests:
-    `src/lib/bagCheckout.test.ts`; `src/lib/webmcp.test.ts` "start_checkout makes the server's
-    checkout from known lines, then opens its page".
+18. The checkout page asks a guest's contact by itself: a checkout that arrives owing the email,
+    or a guest's name and phone, opens the Pay email modal at that step with no tap, once; an
+    account's, a complete guest's, a closed checkout and a payment's return open nothing.
+    Tests: `src/components/CheckoutPay.test.tsx` "the contact modal opens by itself".
 
 ## Determinism
 

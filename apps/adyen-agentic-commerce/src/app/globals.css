@@ -599,6 +599,16 @@ html[data-ask="minimised"] body {
 .dropin-surface apple-pay-button {
   --apple-pay-button-border-radius: 24px;
 }
+/* The express wallets (ExpressPay), unlayered like the rules above. PayPal draws its button in a
+   frame whose page is light: under the dark theme the browser paints a frame of another scheme
+   opaque, a pale box behind the pill, unless the frame element is light too. Apple's button takes
+   the store's round ends. */
+.express-pay iframe {
+  color-scheme: light;
+}
+.express-pay apple-pay-button {
+  --apple-pay-button-border-radius: 24px;
+}
 /* "All fields are required unless marked otherwise" goes with the rest of the page's clutter (owner,
    2026-11-27): Adyen marks no field optional here, and the one optional field, the name, may simply
    be left empty. Adyen Web 6 types no option for it. */

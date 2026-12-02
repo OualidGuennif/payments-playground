@@ -27,9 +27,11 @@ type ExpressSession = {
 type Authorized = { authorizedEvent: unknown };
 type Decide = { resolve: () => void; reject: () => void };
 
+// "The checkout" reads right beside both buttons: Checkout on the bag page, Continue to checkout
+// in the chat.
 const NO_CONTACT =
-  "This wallet did not share an email, a name and a phone number, so nothing was paid. Continue to checkout instead.";
-const NO_WALLET = "No express wallet is available in this browser. Continue to checkout instead.";
+  "This wallet did not share an email, a name and a phone number, so nothing was paid. Use the checkout instead.";
+const NO_WALLET = "No express wallet is available in this browser. Use the checkout instead.";
 
 function wordsOf(error: { value: unknown } | null | undefined, fallback: string): string {
   const value = error?.value as { error?: unknown } | undefined;

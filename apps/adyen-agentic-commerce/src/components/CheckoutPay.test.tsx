@@ -108,3 +108,46 @@ describe("checkout email gate", () => {
     expect(read).toContain("Delivery");
   });
 });
+
+// "Continue to checkout" lands here: the contact is asked in the middle of the page at once,
+// with no tap on step 1 (owner, 2026-12-02; storefront invariant 18).
+describe("the contact modal opens by itself", () => {
+  const html = (v: View, redirect?: { sessionId: string; redirectResult: string }) =>
+    renderToStaticMarkup(<CheckoutPay initial={v} redirect={redirect} />);
+
+  test("a guest's checkout with no email opens on the email step", () => {
+    const page = html(view());
+    expect(page.match(/role="dialog"/g)?.length).toBe(1);
+    expect(page).toContain("Add your email address");
+    expect(page).not.toContain("Your details for the delivery");
+  });
+
+  test("a guest's checkout with its email opens on the name and phone step", () => {
+    const page = html(
+      view({
+        status: "ready_for_complete",
+        messages: [],
+        buyer: { email: "guest@example.com" },
+      } as Partial<View>),
+    );
+    expect(page.match(/role="dialog"/g)?.length).toBe(1);
+    expect(page).toContain("Your details for the delivery");
+  });
+
+  test("nothing opens for an account, a complete guest, a closed checkout or a payment's return", () => {
+    const complete = {
+      status: "ready_for_complete",
+      messages: [],
+      buyer: { email: "guest@example.com" },
+      needsGuestDetails: false,
+    } as Partial<View>;
+    for (const quiet of [
+      view({ signedIn: true, accountEmail: "me@example.com", needsGuestDetails: false }),
+      view(complete),
+      view({ phase: "canceled", status: "canceled", needsGuestDetails: false }),
+      view({ paymentsReady: false }),
+    ])
+      expect(html(quiet)).not.toContain('role="dialog"');
+    expect(html(view(), { sessionId: "cs_1", redirectResult: "r" })).not.toContain('role="dialog"');
+  });
+});

@@ -48,7 +48,6 @@ export type ShopDeps = {
     read(): CartLine[];
     add(variantId: string, quantity: number): CartLine[];
     setQuantity(variantId: string, quantity: number): CartLine[];
-    clear(): void;
   };
   // The cart page's own call; the checkout id, or undefined when the server refused.
   createCheckout(lines: CartLine[], email?: string): Promise<string | undefined>;
@@ -334,7 +333,7 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
         if (!lines.length) return { started: false, reason: "empty_cart" };
         const id = await deps.createCheckout(lines, email);
         if (!id) return { started: false, reason: "refused" };
-        deps.cart.clear();
+        // The cart stays, as after the cart page's own button: only a paid order empties it.
         deps.navigate(`/checkout/${id}`);
         return {
           started: true,

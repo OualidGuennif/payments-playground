@@ -11,7 +11,7 @@ import { PayIdentityModal, type PayResolved } from "@/components/PayIdentityModa
 import { StatusPill } from "@/components/StatusPill";
 import { TestCardList } from "@/components/TestCardList";
 import { linesKey, refreshOf } from "@/lib/checkoutRefresh";
-import { api, BAG_EVENT, type BagChange, chatHolds } from "@/lib/client";
+import { api, BAG_EVENT, type BagChange, bagPaid, chatHolds } from "@/lib/client";
 import { type Delivery, METHODS, placesFor, placeText } from "@/lib/delivery";
 import { money } from "@/lib/money";
 import { seasonFor } from "@/lib/seasons";
@@ -164,6 +164,7 @@ export function CheckoutPay({
       // payment form's scroll on a page that had just become much shorter (iOS Safari).
       const next = data as View;
       if (next.order) {
+        bagPaid(next.id);
         shown.current = next;
         setView(next);
         window.scrollTo({ top: 0 });
@@ -174,6 +175,13 @@ export function CheckoutPay({
     },
     [view.id, show, router],
   );
+
+  // The bag empties only here, once the store's answer names an order: a webhook's order, read
+  // by a refresh or on a later visit, counts like this page's own payment.
+  const paid = Boolean(view.order);
+  useEffect(() => {
+    if (paid) bagPaid(view.id);
+  }, [paid, view.id]);
 
   const [savingEmail, setSavingEmail] = useState(false);
   const paymentRef = useRef<HTMLDivElement>(null);

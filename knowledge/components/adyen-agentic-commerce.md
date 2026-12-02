@@ -6,8 +6,8 @@ tags: [component, agentic, pap, ucp, mcp, checkout, bun]
 status: draft
 scope: component-adyen-agentic-commerce
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-11-30T23:00:00Z
+  by: claude-code/fable-5.2
+  at: 2026-12-02T10:00:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -205,8 +205,8 @@ before, every deploy or restart emptied orders, agents and grants.
   register `search_catalog` and `view_cart` (read-only), `add_to_cart`, `update_cart_item` and
   `start_checkout` (`src/lib/webmcp.ts`), each with an `inputSchema` and an `outputSchema`
   describing what it returns. They read the read-only `GET /api/catalog` and write the
-  same cart and `POST /api/checkouts` as the buttons; `start_checkout` opens the checkout page,
-  where the shopper pays in Drop-in. This is separate from `/mcp`, which is unchanged.
+  same cart and `POST /api/checkouts` as the buttons; `start_checkout` opens the checkout page and
+  keeps the cart ([storefront](agentic-storefront.md), Bag); the shopper pays there. `/mcp` is apart.
 - **Shopper in an agent host's UI (MCP Apps):** taps in the carousel or the bag call the UCP
   tools through the host on the shopper's grant: [MCP Apps widgets](mcp-apps-widgets.md#inputs).
 - **Catalogue:** UCP's `filters.categories` (any of the listed ones) and `filters.price` (`min`,

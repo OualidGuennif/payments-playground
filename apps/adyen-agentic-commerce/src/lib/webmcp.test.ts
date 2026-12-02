@@ -8,7 +8,7 @@ import { handle } from "../server/api";
 import { PRODUCTS } from "../server/catalog/catalog";
 import { loadCheckout } from "../server/commerce/commerce";
 import { freshStore, ORIGIN } from "../server/testing/agent";
-import { addToCart, clearCart, readCart, setCartQuantity } from "./client";
+import { addToCart, readCart, setCartQuantity } from "./client";
 import {
   type CatalogProduct,
   type JsonSchema,
@@ -51,7 +51,7 @@ beforeEach(() => {
       const response = await handle(new Request(`${ORIGIN}/api/catalog?${params}`));
       return ((await response.json()) as { products: CatalogProduct[] }).products;
     },
-    cart: { read: readCart, add: addToCart, setQuantity: setCartQuantity, clear: clearCart },
+    cart: { read: readCart, add: addToCart, setQuantity: setCartQuantity },
     async createCheckout(lines, email) {
       const response = await handle(
         new Request(`${ORIGIN}/api/checkouts`, {
@@ -361,7 +361,8 @@ describe("the tools", () => {
     expect(started.started).toBe(true);
     expect(started.url).toBe(`${ORIGIN}/checkout/${started.checkout_id}`);
     expect(navigated).toEqual([`/checkout/${started.checkout_id}`]);
-    expect(readCart()).toEqual([]);
+    // The cart stays until its order is paid: Back from the checkout shows it again.
+    expect(readCart()).toHaveLength(2);
     const checkout = loadCheckout(started.checkout_id, "browser");
     expect(checkout.lines.map((l) => [l.variantId, l.quantity])).toEqual([
       ["velune-rib-socks-oat-one-size", 2],

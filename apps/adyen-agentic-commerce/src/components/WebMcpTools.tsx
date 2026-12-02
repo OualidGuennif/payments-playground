@@ -4,7 +4,13 @@
 "use client";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { addToCart, api, clearCart, DEMO_EMAIL, readCart, setCartQuantity } from "@/lib/client";
+import {
+  addToCart,
+  DEMO_EMAIL,
+  openBagCheckout,
+  readCart,
+  setCartQuantity,
+} from "@/lib/client";
 import {
   type CatalogProduct,
   type ModelContext,
@@ -46,16 +52,8 @@ export function WebMcpTools() {
       context,
       shopTools({
         catalog,
-        cart: { read: readCart, add: addToCart, setQuantity: setCartQuantity, clear: clearCart },
-        createCheckout: async (lines, email) => {
-          const { data, error } = await api().checkouts.post({
-            lines,
-            email: email ?? DEMO_EMAIL,
-          });
-          return !error && data && "id" in data && typeof data.id === "string"
-            ? data.id
-            : undefined;
-        },
+        cart: { read: readCart, add: addToCart, setQuantity: setCartQuantity },
+        createCheckout: (lines, email) => openBagCheckout(lines, email ?? DEMO_EMAIL),
         navigate: (path) => router.push(path),
         origin: window.location.origin,
       }),

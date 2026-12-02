@@ -6,8 +6,8 @@ tags: [component, agentic, storefront, catalog, feed, gsap, checkout]
 status: draft
 scope: component-agentic-storefront
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-11-30T23:00:00Z
+  by: claude-code/fable-5.2
+  at: 2026-12-02T10:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -179,7 +179,13 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
 - **Bag:** two columns from 1024 px (lines, then a sticky summary); each line has its drawing,
   colour and size, a quantity stepper (1 to 10) and Remove; the summary shows how far the bag is
   from free standard delivery (`FREE_SHIPPING_FROM`, the server's own threshold), the subtotal and
-  an estimated total with standard delivery. It asks for no email and sends none.
+  an estimated total with standard delivery. It asks for no email and sends none. Checkout opens
+  the bag's checkout and keeps the bag: the bag empties only once the store's answer names an
+  order, so Back from the checkout shows it again (owner, 2026-12-02: a guest lost the bag on
+  Back). The browser remembers the bag's open checkout (`velune-bag-checkout`), and a second
+  Checkout sends the bag's lines to that one (`POST /api/checkouts/:id/lines`) instead of making
+  another; a checkout that is paid, closed, expired or not this shopper's gets a new one
+  (`src/lib/bagCheckout.ts`).
 - **Checkout:** the title, then two columns from 1024 px: the steps Contact, Delivery and Payment,
   and a sticky order summary (above the steps on a phone). A signed-in shopper's receipt goes to
   their account email, labelled "Your account", and they are never asked for one; an account with
@@ -366,6 +372,10 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
 14. A guest's checkout with no email shows Delivery and Payment locked, with no payment form and
     no Pay button, until step 1 has an email. Test: `src/components/CheckoutPay.test.tsx` "a guest
     with no email sees step 1's button and steps 2 and 3 locked".
+15. Opening the checkout never empties the bag: only a paid order of the bag's own checkout does,
+    and a second Checkout reuses the open checkout it remembers. Tests:
+    `src/lib/bagCheckout.test.ts`; `src/lib/webmcp.test.ts` "start_checkout makes the server's
+    checkout from known lines, then opens its page".
 
 ## Determinism
 

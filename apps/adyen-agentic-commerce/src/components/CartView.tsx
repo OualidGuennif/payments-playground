@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { FreeShippingGauge } from "@/components/FreeShippingGauge";
-import { api, useCart } from "@/lib/client";
+import { openBagCheckout, useCart } from "@/lib/client";
 import { deliveryFee } from "@/lib/delivery";
 import { money } from "@/lib/money";
 
@@ -13,9 +13,10 @@ type Info = Record<string, { title: string; price: number; available: boolean }>
 const MAX_QUANTITY = 10;
 
 // The bag before checkout. It asks for no email: the checkout page takes the account's when the
-// shopper is signed in, and asks a guest there, next to Pay.
+// shopper is signed in, and asks a guest there, next to Pay. Checkout keeps the bag: only a paid
+// order empties it, so Back from the checkout shows it again (owner, 2026-12-02).
 export function CartView({ variants }: { variants: Info }) {
-  const { lines, setQuantity, clear } = useCart();
+  const { lines, setQuantity } = useCart();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -30,14 +31,14 @@ export function CartView({ variants }: { variants: Info }) {
   async function checkout() {
     setBusy(true);
     setError(undefined);
-    const { data, error } = await api().checkouts.post({ lines: known });
-    if (error || !data || !("id" in data)) {
-      setBusy(false);
+    const id = await openBagCheckout(known);
+    // Back from the checkout shows this page again, with its bag and a button to tap.
+    setBusy(false);
+    if (!id) {
       setError("The checkout could not be created. Check the bag and try again.");
       return;
     }
-    clear();
-    router.push(`/checkout/${data.id}`);
+    router.push(`/checkout/${id}`);
   }
 
   if (!known.length) {

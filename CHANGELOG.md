@@ -5,6 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- The agentic store's bag survives the checkout: Checkout no longer empties it, so Back shows it
+  again; it empties once its order is paid, and a second Checkout reuses the same open checkout.
+  The page's WebMCP `start_checkout` keeps the cart the same way (owner, 2026-12-02).
+
 ## [0.24.3] - 2026-12-01
 
 - TypeScript 7.0.2, Biome 2.6.8, `jose` 6.2.18 and Pi 1.7.0; the apps' shared dependencies now have

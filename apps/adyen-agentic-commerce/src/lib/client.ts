@@ -3,6 +3,7 @@
 import { treaty } from "@elysiajs/eden";
 import { useCallback, useEffect, useState } from "react";
 import type { App } from "@/server/api";
+import { bagCheckout, paidBag } from "./bagCheckout";
 
 // Typed calls from the browser to the Elysia API; only types cross this import.
 export const api = () => treaty<App>(window.location.origin).api;
@@ -62,6 +63,56 @@ export function setCartQuantity(variantId: string, quantity: number): CartLine[]
 }
 
 export const clearCart = (): CartLine[] => writeCart([]);
+
+// The bag's open checkout, remembered beside the bag (src/lib/bagCheckout.ts).
+const CHECKOUT_KEY = "velune-bag-checkout";
+let memoryCheckout: string | undefined;
+function rememberedCheckout(): string | undefined {
+  try {
+    return localStorage.getItem(CHECKOUT_KEY) ?? undefined;
+  } catch {
+    return memoryCheckout;
+  }
+}
+function rememberCheckout(id: string | undefined): void {
+  memoryCheckout = id;
+  try {
+    if (id) localStorage.setItem(CHECKOUT_KEY, id);
+    else localStorage.removeItem(CHECKOUT_KEY);
+  } catch {
+    /* private mode: memory holds it */
+  }
+}
+
+/** The bag's checkout, made or reused; the bag itself stays until its order is paid. */
+export const openBagCheckout = (lines: CartLine[], email?: string): Promise<string | undefined> =>
+  bagCheckout(
+    {
+      remembered: rememberedCheckout,
+      remember: rememberCheckout,
+      update: async (id, next) => {
+        const { data, error } = await api().checkouts({ id }).lines.post({ lines: next });
+        if (error || !data || "error" in data) return false;
+        const view = data as { phase?: string; status?: string };
+        return view.phase === "open" && view.status !== "canceled";
+      },
+      create: async (next, address) => {
+        const { data, error } = await api().checkouts.post(
+          address ? { lines: next, email: address } : { lines: next },
+        );
+        return !error && data && "id" in data && typeof data.id === "string" ? data.id : undefined;
+      },
+    },
+    lines,
+    email,
+  );
+
+/** The store answered with an order: the bag empties if this was the bag's own checkout. */
+export function bagPaid(checkoutId: string): void {
+  if (!paidBag(rememberedCheckout(), checkoutId)) return;
+  rememberCheckout(undefined);
+  clearCart();
+}
 
 // The Ask panel's bag changed: the site's bag takes its lines, and an open checkout page hears it.
 export const BAG_EVENT = "velune-bag";

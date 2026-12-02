@@ -85,6 +85,12 @@ export function CartView({ variants }: { variants: Info }) {
     };
   }, [bagKey]);
   const ready = express?.bagKey === bagKey ? express : undefined;
+  // The store refused a wallet because its price changed (the bag elsewhere, a withdrawn welcome
+  // offer): the summary reads the store's price again, so it shows what the wallets now charge.
+  async function reprice(id: string) {
+    const priced = await priceOf(id);
+    setExpress((now) => (now?.id === id ? { ...now, priced } : now));
+  }
   const summary = bagSummary(subtotal, ready?.priced, express?.priced?.method);
   // One set of wallets per checkout on a page: while the chat shows its own, the bag's wait.
   const inChat = useChatHold();
@@ -219,6 +225,7 @@ export function CartView({ variants }: { variants: Info }) {
               key={ready.bagKey}
               checkoutId={ready.id}
               page="cart"
+              onRepriced={() => void reprice(ready.id)}
               onPaid={(orderId) => router.push(`/orders/${orderId}`)}
             />
           ) : (

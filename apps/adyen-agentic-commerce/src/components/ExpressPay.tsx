@@ -13,6 +13,7 @@ import {
   type ExpressContact,
   googlePayContact,
   payPalContact,
+  repricedRefusal,
 } from "@/lib/expressContact";
 import { sharedStart } from "@/lib/sharedStart";
 import { shopperWords } from "@/lib/shopper-words";
@@ -41,8 +42,6 @@ function wordsOf(error: { value: unknown } | null | undefined, fallback: string)
 }
 const codeOf = (error: { value: unknown } | null | undefined): unknown =>
   (error?.value as { code?: unknown } | undefined)?.code;
-// The refusals that mean this session's price no longer stands, as the checkout page reads them.
-const REPRICED = new Set<unknown>(["checkout_changed", "welcome_offer_ineligible"]);
 
 type Props = {
   checkoutId: string;
@@ -50,9 +49,13 @@ type Props = {
   page: "cart" | "minicart";
   onPaid: (orderId: string) => void;
   onBack?: () => void;
+  /** What the page priced the checkout with: the wallets are drawn again when it changes. */
+  priced?: string;
+  /** The store refused a claim because the price changed: the page reads its own total again. */
+  onRepriced?: () => void;
 };
 
-export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
+export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onRepriced }: Props) {
   const apple = useRef<HTMLDivElement>(null);
   const google = useRef<HTMLDivElement>(null);
   const paypal = useRef<HTMLDivElement>(null);
@@ -63,11 +66,17 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
   // Read through a ref: a new function on each render of the page must not start a new session.
   const paid = useRef(onPaid);
   paid.current = onPaid;
+  const repriced = useRef(onRepriced);
+  repriced.current = onRepriced;
+  // The reason of a repriced refusal stays through the redraws it causes, until the next tap on
+  // a wallet; any other message goes when the wallets are drawn again for a new price.
+  const explained = useRef(false);
 
   useEffect(() => {
     let active = true;
     const mounted: { unmount: () => unknown }[] = [];
     setState("loading");
+    if (!explained.current) setError(undefined);
     (async () => {
       try {
         const { AdyenCheckout, ApplePay, GooglePay, PayPal } = await import(
@@ -143,6 +152,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
         const share =
           (read: (event: unknown) => ExpressContact | undefined) =>
           async (data: Authorized, actions: Decide) => {
+            explained.current = false;
             const contact = session.needsContact ? read(data.authorizedEvent) : undefined;
             if (session.needsContact && !contact) return stop(NO_CONTACT, actions);
             const claim = await checkouts()["express-contact"].post({
@@ -151,10 +161,14 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
             });
             if (!active) return actions.reject();
             if (claim.error || !claim.data || "error" in claim.data) {
-              // The bag or its price is no longer this session's (the bag changed, or the welcome
-              // offer was withdrawn and the total with it): the reason shows, nothing is paid, and
-              // the wallets are drawn again on a session at the new price.
-              if (REPRICED.has(codeOf(claim.error))) setRound((n) => n + 1);
+              // The bag or its price is no longer this session's: the reason shows, nothing is
+              // paid, the wallets are drawn again on a session at the new price, and the page
+              // reads that price again, so the total above them is the one they charge.
+              if (repricedRefusal(codeOf(claim.error))) {
+                explained.current = true;
+                setRound((n) => n + 1);
+                repriced.current?.();
+              }
               return stop(wordsOf(claim.error, shopperWords("payment_unavailable")), actions);
             }
             setError(undefined);
@@ -237,7 +251,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
         }
       }
     };
-  }, [checkoutId, page, round]);
+  }, [checkoutId, page, round, priced]);
 
   return (
     <div className="express-pay space-y-3" aria-busy={state === "loading" || undefined}>

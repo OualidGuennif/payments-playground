@@ -919,9 +919,11 @@ export function AskPanel() {
               <section aria-label="Express checkout" className="panel space-y-3">
                 <h3 className="text-base font-medium">Express checkout</h3>
                 <ExpressPay
-                  key={`${express}|${expressPriced.current}`}
+                  key={express}
                   checkoutId={express}
                   page="minicart"
+                  priced={expressPriced.current}
+                  onRepriced={() => void refreshCheckout(express)}
                   onBack={() => setExpress(undefined)}
                   onPaid={() => {
                     const paid = express;

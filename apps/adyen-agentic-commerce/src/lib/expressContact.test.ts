@@ -2,7 +2,13 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import { describe, expect, test } from "bun:test";
 import { phoneOf } from "@/server/commerce/guest";
-import { applePayContact, googlePayContact, payPalContact, splitName } from "./expressContact";
+import {
+  applePayContact,
+  googlePayContact,
+  payPalContact,
+  repricedRefusal,
+  splitName,
+} from "./expressContact";
 
 const ADA = { email: "ada@example.com", firstName: "Ada", lastName: "Lovelace" };
 
@@ -57,6 +63,14 @@ describe("an express wallet's contact", () => {
       expect(googlePayContact(odd)).toBeUndefined();
       expect(payPalContact(odd)).toBeUndefined();
     }
+  });
+
+  test("a refused claim reprices the wallets for a changed bag or a withdrawn offer, nothing else", () => {
+    expect(repricedRefusal("checkout_changed")).toBe(true);
+    expect(repricedRefusal("welcome_offer_ineligible")).toBe(true);
+    // Another payment under way, a contact refused, an unknown answer: the price still stands.
+    for (const other of ["payment_in_progress", "invalid_buyer", "not_found", undefined, 409])
+      expect(repricedRefusal(other)).toBe(false);
   });
 
   test("one full name splits at its last word", () => {

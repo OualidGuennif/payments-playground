@@ -4,6 +4,13 @@
 // checks them again; a wallet that shares less places no order.
 export type ExpressContact = { email: string; firstName: string; lastName: string; phone: string };
 
+// The store's refusals of an express claim that mean the wallets' price no longer stands: the bag
+// or its session changed, or the welcome offer was withdrawn and the total with it. The wallets
+// are then drawn again at the store's new price, and the page reads that price again too, so the
+// total shown is the one the wallets charge.
+export const repricedRefusal = (code: unknown): boolean =>
+  code === "checkout_changed" || code === "welcome_offer_ineligible";
+
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 const record = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};

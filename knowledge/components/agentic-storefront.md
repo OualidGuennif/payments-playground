@@ -414,8 +414,9 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     may claim, so the browser starts one per checkout at a time: wallets drawn at once (React
     mounts twice in development) share one request (`sharedStart`), and a claim refused because
     the bag, its session or its welcome offer changed (`checkout_changed`,
-    `welcome_offer_ineligible`) draws the wallets again on a new session, its reason left on
-    screen (owner, 2026-12-02: Google Pay answered "Payment failed", its wallet on a replaced
+    `welcome_offer_ineligible`; `repricedRefusal`) draws the wallets again on a new session, its
+    reason left on screen until the next tap, while the page reads the store's price again (the
+    bag page's summary, the chat's bag), so the total shown is the one the wallets charge (owner, 2026-12-02: Google Pay answered "Payment failed", its wallet on a replaced
     attempt). Tests: `src/server/commerce/express.test.ts`; `src/lib/sharedStart.test.ts`;
     `src/lib/bagCheckout.test.ts` "the bag's summary"; `src/lib/expressContact.test.ts`;
     `src/server/payments/adyen.test.ts` "an express session lists Apple Pay, Google Pay and

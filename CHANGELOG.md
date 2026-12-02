@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-02
+
 - The agentic store's Personal Shopper shows the bag filled on the site: its Bag tab counts the
   site's pieces and opens them, where it said "Your bag is empty" until the chat had a cart of
   its own.

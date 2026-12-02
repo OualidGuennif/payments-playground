@@ -1,7 +1,7 @@
 // Spec: knowledge/components/ask-agent.md
-// The agent's delivery and checkout-sheet tools (spec invariant 23). They act only on a checkout
+// The agent's delivery and checkout tools (spec invariant 23). They act only on a checkout
 // this conversation showed, with the store's own methods and places, through the same setDelivery
-// the checkout page uses; the sheet itself is the shopper's, who pays there.
+// the checkout page uses; the page itself is the shopper's, who pays there.
 import * as commerce from "../commerce/commerce";
 import type { Checkout } from "../commerce/model";
 import { trace } from "../core/trace";
@@ -23,7 +23,7 @@ import { sessionById } from "./sessions";
 const CHECKOUT_ID = /^chk_[\w-]{1,80}$/;
 
 // A place in the store's lists, said without its street: the agent never writes an address, and
-// the sheet shows the whole one.
+// the checkout page shows the whole one.
 const placeName = (place: Place) => `${place.name}, ${place.postalCode} ${place.city}`;
 const placeList = (places: ReadonlyArray<Place>) =>
   places.map((p) => `${p.id} (${placeName(p)})`).join("; ");
@@ -124,18 +124,13 @@ export function chooseDelivery(
   };
 }
 
-// The chat's checkout sheet at its step, or the Pay email form first when the checkout has no
-// email, the account's counting as the store counts it (`buyerOf`). A paying, paid or closed
-// checkout opens nothing: the sheet must never open again over a payment in flight.
-export function sheetPage(checkout: Checkout, step: unknown): { page: string } | string {
+// The checkout page of the shopper's checkout (owner, 2026-12-02: no payment sheet over the chat
+// any more). The page asks for the contact, then the delivery, then the payment. A paying, paid
+// or closed checkout opens nothing: a page must never load over a payment in flight.
+export function checkoutPage(checkout: Checkout): { page: string } | string {
   if (checkout.phase !== "open")
     return "This checkout is paid or closed; the bag in the chat shows where it stands.";
   if (commerce.payingNow(checkout))
-    return "A payment for this bag is in progress in its sheet; leave it as it is.";
-  const at = step === "payment" ? "payment" : "delivery";
-  return {
-    page: commerce.buyerOf(checkout)?.email
-      ? `#velune-pay?checkoutId=${checkout.id}&step=${at}`
-      : `#velune-pay-email?checkoutId=${checkout.id}`,
-  };
+    return "A payment for this bag is in progress; leave it as it is.";
+  return { page: `/checkout/${checkout.id}` };
 }

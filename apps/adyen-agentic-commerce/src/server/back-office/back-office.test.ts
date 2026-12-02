@@ -166,6 +166,44 @@ describe("Back Office masking", () => {
     expect(json).toContain("j•••@example.com");
   });
 
+  test("a guest's name and phone are masked", async () => {
+    put("orders", "ord_guest", {
+      id: "ord_guest",
+      checkoutId: "chk_guest",
+      lines: [],
+      subtotal: 1000,
+      fulfillment: 0,
+      total: 1000,
+      currency: "EUR",
+      buyer: {
+        email: "grace.guest@example.com",
+        first_name: "Grace",
+        last_name: "Hopper",
+        phone_number: "+33612345678",
+      },
+      status: "authorised",
+      paidBy: "shopper",
+      createdAt: "2026-12-02T10:00:00.000Z",
+    });
+    log(1, {
+      ref: "chk_guest",
+      detail: { firstName: "Grace", lastName: "Hopper", phone: "0612345678" },
+    });
+    const json = await (await handle(new Request("http://localhost/api/back-office"))).text();
+    const pages = await Promise.all(
+      ["orders", "log"].map((tab) => page({ tab, order: "ord_guest" })),
+    );
+    for (const text of [json, ...pages])
+      expect(text).not.toMatch(/Grace|Hopper|612345678|grace\.guest/);
+    const order = JSON.parse(json).orders.find((o: { id: string }) => o.id === "ord_guest");
+    expect(order.buyer).toEqual({
+      email: "g•••@example.com",
+      first_name: "G•••",
+      last_name: "H•••",
+      phone_number: "•••78",
+    });
+  });
+
   test("an order opens its timeline: the entries naming it or its checkout, oldest first", async () => {
     const html = await page({ tab: "orders", order: "ord_1" });
     const mcp = html.indexOf("POST /mcp");

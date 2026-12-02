@@ -3,6 +3,7 @@
 import { treaty } from "@elysiajs/eden";
 import { useCallback, useEffect, useState } from "react";
 import type { App } from "@/server/api";
+import { bagCheckout, paidBag } from "./bagCheckout";
 
 // Typed calls from the browser to the Elysia API; only types cross this import.
 export const api = () => treaty<App>(window.location.origin).api;
@@ -11,8 +12,6 @@ export type CartLine = { variantId: string; quantity: number };
 const KEY = "velune-cart";
 const EVENT = "velune-cart";
 export const MAX_QUANTITY = 10;
-// The cart form's prefilled receipt address; an agent that knows the shopper's may send it.
-export const DEMO_EMAIL = "shopper@example.com";
 
 // Where localStorage throws (private mode), the cart lives in this page's memory instead.
 let memory: CartLine[] = [];
@@ -63,6 +62,56 @@ export function setCartQuantity(variantId: string, quantity: number): CartLine[]
 
 export const clearCart = (): CartLine[] => writeCart([]);
 
+// The bag's open checkout, remembered beside the bag (src/lib/bagCheckout.ts).
+const CHECKOUT_KEY = "velune-bag-checkout";
+let memoryCheckout: string | undefined;
+function rememberedCheckout(): string | undefined {
+  try {
+    return localStorage.getItem(CHECKOUT_KEY) ?? undefined;
+  } catch {
+    return memoryCheckout;
+  }
+}
+function rememberCheckout(id: string | undefined): void {
+  memoryCheckout = id;
+  try {
+    if (id) localStorage.setItem(CHECKOUT_KEY, id);
+    else localStorage.removeItem(CHECKOUT_KEY);
+  } catch {
+    /* private mode: memory holds it */
+  }
+}
+
+/** The bag's checkout, made or reused; the bag itself stays until its order is paid. */
+export const openBagCheckout = (lines: CartLine[], email?: string): Promise<string | undefined> =>
+  bagCheckout(
+    {
+      remembered: rememberedCheckout,
+      remember: rememberCheckout,
+      update: async (id, next) => {
+        const { data, error } = await api().checkouts({ id }).lines.post({ lines: next });
+        if (error || !data || "error" in data) return false;
+        const view = data as { phase?: string; status?: string };
+        return view.phase === "open" && view.status !== "canceled";
+      },
+      create: async (next, address) => {
+        const { data, error } = await api().checkouts.post(
+          address ? { lines: next, email: address } : { lines: next },
+        );
+        return !error && data && "id" in data && typeof data.id === "string" ? data.id : undefined;
+      },
+    },
+    lines,
+    email,
+  );
+
+/** The store answered with an order: the bag empties if this was the bag's own checkout. */
+export function bagPaid(checkoutId: string): void {
+  if (!paidBag(rememberedCheckout(), checkoutId)) return;
+  rememberCheckout(undefined);
+  clearCart();
+}
+
 // The Ask panel's bag changed: the site's bag takes its lines, and an open checkout page hears it.
 export const BAG_EVENT = "velune-bag";
 export type BagChange = { lines: CartLine[]; checkoutId?: string; paid: boolean };
@@ -75,13 +124,26 @@ export function followBag(change: BagChange): void {
   window.dispatchEvent(new CustomEvent<BagChange>(BAG_EVENT, { detail: change }));
 }
 
-// The chat's checkout sheet holds its checkout while open: that checkout's own page then waits to
-// reload, since a reload would tear the sheet down between Delivery and Payment (owner, 2026-11-30).
-// The page reads the checkout again on its next refresh, once the sheet lets go.
+// The chat's express wallets hold their checkout while shown: that checkout's own page then waits
+// to reload, since a reload under an open wallet would end its Adyen session mid-payment (owner,
+// 2026-11-30). The page reads the checkout again on its next refresh, once the chat lets go.
 let heldInChat: string | undefined;
+const HOLD_EVENT = "velune-chat-hold";
 export const chatHolds = (checkoutId: string): boolean => heldInChat === checkoutId;
 export function holdInChat(checkoutId: string | undefined): void {
   heldInChat = checkoutId;
+  window.dispatchEvent(new Event(HOLD_EVENT));
+}
+/** The checkout the chat's express wallets hold now, followed as it changes. */
+export function useChatHold(): string | undefined {
+  const [held, setHeld] = useState(heldInChat);
+  useEffect(() => {
+    const sync = () => setHeld(heldInChat);
+    sync();
+    window.addEventListener(HOLD_EVENT, sync);
+    return () => window.removeEventListener(HOLD_EVENT, sync);
+  }, []);
+  return held;
 }
 
 export function useCart() {

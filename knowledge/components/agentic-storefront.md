@@ -6,8 +6,8 @@ tags: [component, agentic, storefront, catalog, feed, gsap, checkout]
 status: draft
 scope: component-agentic-storefront
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-11-30T23:00:00Z
+  by: claude-code/fable-5.2
+  at: 2026-12-02T23:50:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -65,7 +65,7 @@ sources:
     title: "The Adyen session request: the order's methods, the card save's brands, the store mode"
   - id: checkout-refresh
     resource: ../../apps/adyen-agentic-commerce/src/lib/checkoutRefresh.ts
-    title: "When the checkout page reloads, waits for the chat's sheet or shows a fresh read (refreshOf)"
+    title: "When the checkout page reloads, waits for the chat's express wallets or shows a fresh read (refreshOf)"
   - id: checkout-refresh-tests
     resource: ../../apps/adyen-agentic-commerce/src/lib/checkoutRefresh.test.ts
     title: "refreshOf's tests: reload a moved unpaid bag, never a paid one, wait while the chat holds it"
@@ -108,7 +108,7 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
 ## Inputs
 
 - **Shopper:** category, search and filter choices; colour and size; bag edits; delivery choice;
-  in the Pay email steps (the `/checkout` modal, or the chat sheet's Contact step) an email, then a password (sign in or a new account) or Pay as guest, and
+  in the Pay email steps (the `/checkout` modal) an email, then a password (sign in or a new account) or Pay as guest with a name and a phone, and
   the welcome offer; Drop-in; the Personal Shopper's messages and one-click budget.
 - **Feed reader:** `GET /api/feeds/openai.json` and `GET /api/feeds/openai.jsonl`, no credentials.
 
@@ -179,7 +179,19 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
 - **Bag:** two columns from 1024 px (lines, then a sticky summary); each line has its drawing,
   colour and size, a quantity stepper (1 to 10) and Remove; the summary shows how far the bag is
   from free standard delivery (`FREE_SHIPPING_FROM`, the server's own threshold), the subtotal and
-  an estimated total with standard delivery. It asks for no email and sends none.
+  the total: an estimate with standard delivery at first, then the store's own price of the
+  bag's checkout once read (`bagSummary`: a delivery or a welcome offer chosen on its page
+  earlier still stands, is named, and is what the wallets charge), then "Express checkout"
+  (`ExpressPay`: Apple Pay, Google Pay and PayPal on the bag's own checkout, made or reused
+  500 ms after the bag settles and drawn again for each new bag; the contact from the wallet;
+  while the chat shows its own wallets for that checkout the page's wait, `useChatHold`), a line
+  "OR" and Checkout (owner, 2026-12-02). It asks for no email and sends none. Checkout opens
+  the bag's checkout and keeps the bag: the bag empties only once the store's answer names an
+  order, so Back from the checkout shows it again (owner, 2026-12-02: a guest lost the bag on
+  Back). The browser remembers the bag's open checkout (`velune-bag-checkout`), and a second
+  Checkout sends the bag's lines to that one (`POST /api/checkouts/:id/lines`) instead of making
+  another; a checkout that is paid, closed, expired or not this shopper's gets a new one
+  (`src/lib/bagCheckout.ts`).
 - **Checkout:** the title, then two columns from 1024 px: the steps Contact, Delivery and Payment,
   and a sticky order summary (above the steps on a phone). A signed-in shopper's receipt goes to
   their account email, labelled "Your account", and they are never asked for one; an account with
@@ -216,11 +228,12 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   ring, corners, type). The card fields, drawn in Adyen's frames, take the theme's text and
   background when Drop-in mounts; a switch of the header's theme mounts Drop-in again on the same
   Adyen session, with no new session (a card number typed before the switch is typed again), but
-  never while a payment is in flight or once Adyen has answered it. In the chat's checkout sheet the
-  form drops its own frame (`DropinPanel` `flat`, `.dropin-surface.flat`): the sheet is the card
-  (owner, 2026-11-30).
-- **Pay email modal** (`PayIdentityModal` on `/checkout`; over the Personal Shopper the same steps,
-  `PayIdentityStep`, are the first step, Contact, of the chat's checkout sheet, owner 2026-11-30):
+  never while a payment is in flight or once Adyen has answered it. The chat draws no Drop-in:
+  its express wallets are `ExpressPay` (invariant 17), and the frameless `flat` form of the
+  removed chat sheet is gone (2026-12-02).
+- **Pay email modal** (`PayIdentityModal` on `/checkout` only: the chat has no payment sheet any
+  more, its bag offers Express checkout or this page, owner 2026-12-02; [Ask](ask-agent.md); it
+  opens by itself for a guest who still owes a contact, invariant 18):
   "Add your email address", one field and Continue, then the email check below. An account's email shows
   "Welcome back" with the email and Change, a password ("Sign in & continue to payment") or a
   passkey; the checkout is then claimed for the account with the welcome offer asked (the store
@@ -228,18 +241,28 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   (`velune:auth-changed`); "Continue as guest instead" stays. A new email offers "Create an
   account & get 5% off" (name optional, a password of 12 to 128 characters, the saving, the
   seasonal tote's picture and the new total shown) or "Pay as guest" (the standard total, no
-  account). A guest email goes through `POST /api/checkouts/:id/email`, set once. When the check
+  account). Pay as guest then asks, on the same card, for a first name, a last name and a phone
+  number for the delivery, all three required (owner, 2026-12-02). They go with the email through
+  `POST /api/checkouts/:id/email` `{ email, firstName, lastName, phone }`: a name of 1 to 60
+  characters, a phone of 6 to 15 digits kept as `+` and digits (else 400 `invalid_buyer_details`).
+  The email is set once; a checkout that has its email but lacks a detail (one an agent handed
+  over) takes the three alone. The store keeps them on the checkout, on its order and in a guest
+  record (`guests`, keyed by a hash of the lowercased email, replaced when given again or when an
+  order with the three is placed, never read back from a typed email), and it
+  refuses a payment session for a checkout no account owns that lacks one (409
+  `missing_buyer_details`). The Back Office shows a name as its initial and a phone as its last
+  two digits (`maskEmails`). When the check
   answers 429, the modal offers Pay as guest and Sign in. A centred card from 640 px; below, a
   bottom sheet that rises (`.velune-sheet`, still under reduced motion) from the bottom of the
   visual viewport (`ChatOverlayModal`, which follows `window.visualViewport`), so it sits above the
   iOS keyboard and never under the address bar (owner's iPhone screenshots, 2026-11-27 and
-  2026-11-30, ADR-021); its title and close button, and a `header` such as the chat sheet's steps,
+  2026-11-30, ADR-021); its title and close button, and a `header` when it has one,
   stay in view while its body scrolls (owner, 2026-11-30); fields take focus by themselves only
   with a fine pointer. Escape and the backdrop close it, focus stays inside, 16 px fields on touch
   screens. The checkout page (`CheckoutPay`) reloads when its total or lines move, so its Drop-in
-  is priced right, but never once the checkout is paid, and never while the chat's checkout sheet
-  holds that checkout (`chatHolds` in `src/lib/client.ts`; owner, 2026-11-30): a delivery changed
-  in the sheet left the page to reload under it and closed the sheet. The rule is `refreshOf`
+  is priced right, but never once the checkout is paid, and never while the chat's express wallets
+  hold that checkout (`chatHolds` in `src/lib/client.ts`; owner, 2026-11-30): a reload under an
+  open wallet would end its Adyen session mid-payment. The rule is `refreshOf`
   (`src/lib/checkoutRefresh.ts`, tested): wait while held, reload an unpaid bag that moved, else
   show. Over the Personal Shopper its buttons say the shopper stays in the chat ("Sign in &
   return to chat", "Create account & apply 5% off").
@@ -358,14 +381,48 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     Tests: `src/server/commerce/welcome-offer.test.ts`; the UCP and checkout price tests unchanged.
 12. A guest's email stays set once: a second `POST /api/checkouts/:id/email` is 409 `email_set`.
     Test: `src/server/accounts/customers.test.ts` "a checkout handed over without an email takes
-    one at its link, once" (unchanged).
+    one at its link, once".
 13. A payment session lists exactly the store's methods: an order's `ORDER_PAYMENT_METHODS`, with
     one line item at the order's amount, a card save's the card brands alone, and none lists `scheme`. Only an account's session can keep a card, an order's only once
     the shopper ticks the box; a guest's names no shopper reference and no store mode. Test:
     `src/server/payments/adyen.test.ts`.
-14. A guest's checkout with no email shows Delivery and Payment locked, with no payment form and
-    no Pay button, until step 1 has an email. Test: `src/components/CheckoutPay.test.tsx` "a guest
-    with no email sees step 1's button and steps 2 and 3 locked".
+14. A guest's checkout with no email, or with an email but not the three details ("Add your
+    details"), shows Delivery and Payment locked, with no payment form and no Pay button. Tests:
+    `src/components/CheckoutPay.test.tsx` "a guest with no email sees step 1's button and steps 2
+    and 3 locked", "a guest's checkout with an email but no details keeps steps 2 and 3 locked".
+15. Opening the checkout never empties the bag: only a paid order of the bag's own checkout does,
+    and a second Checkout reuses the open checkout it remembers. Tests:
+    `src/lib/bagCheckout.test.ts`; `src/lib/webmcp.test.ts` "start_checkout makes the server's
+    checkout from known lines, then opens its page".
+16. A guest pays only after giving a first name, a last name and a phone number: the guest route
+    refuses an email without them, a payment session refuses a checkout no account owns that
+    lacks one, the three are kept in the guest record, and the Back Office never shows a name or
+    a phone in full. Tests: `src/server/commerce/guest.test.ts`;
+    `src/server/back-office/back-office.test.ts` "a guest's name and phone are masked".
+17. Express checkout (owner, 2026-12-02) is Adyen's Apple Pay, Google Pay and PayPal Components
+    on one Sessions session that lists those three alone and may start without the buyer's
+    email (`POST /api/checkouts/:id/express-session`). When a wallet authorises, its email, name
+    and phone and the claim of the checkout reach the store in one step, for that session only
+    (`/express-contact`, `claimExpressPayment`): the contact is checked like a guest's and never
+    replaces one already given, a contact the store refuses claims nothing, and a claim it
+    refuses (another payment, a bag or a price that changed, a session a newer one replaced)
+    saves no contact. Nothing is claimed earlier, so a wallet that stops (PayPal shares no
+    phone, a closed sheet) never keeps the checkout from its own page, and nothing ever frees a
+    hold on the browser's word. A shopper's authorised payment whose checkout still lacks the
+    contact places no order and is held like an amount mismatch. An account's checkout needs no
+    contact from the wallet. Each express session is a new payment attempt and only the newest
+    may claim, so the browser starts one per checkout at a time: wallets drawn at once (React
+    mounts twice in development) share one request (`sharedStart`), and a claim refused because
+    the bag or its session changed draws the wallets again on a new session, its reason left on
+    screen (owner, 2026-12-02: Google Pay answered "Payment failed", its wallet on a replaced
+    attempt). Tests: `src/server/commerce/express.test.ts`; `src/lib/sharedStart.test.ts`;
+    `src/lib/bagCheckout.test.ts` "the bag's summary"; `src/lib/expressContact.test.ts`;
+    `src/server/payments/adyen.test.ts` "an express session lists Apple Pay, Google Pay and
+    PayPal alone, guest or account".
+18. The checkout page asks a guest's contact by itself: a checkout that arrives owing the email,
+    or a guest's name and phone, opens the Pay email modal at that step with no tap, once; an
+    account's, a complete guest's, a closed checkout and a payment's return open nothing.
+    Tests: `src/components/CheckoutPay.test.tsx` "the contact modal opens by itself".
 
 ## Determinism
 

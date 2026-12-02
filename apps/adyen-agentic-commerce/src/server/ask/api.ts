@@ -4,6 +4,7 @@
 // and costs never leave here; the customer comes from the store's session cookie, never a body.
 import { Elysia } from "elysia";
 import { maskEmail } from "../../lib/mask";
+import { shopperWords } from "../../lib/shopper-words";
 import { customerOf } from "../accounts/account-api";
 import * as customers from "../accounts/customers";
 import type { Customer } from "../accounts/customers";
@@ -626,10 +627,19 @@ export const askApi = new Elysia({ prefix: "/api/ask" })
     try {
       const checkout = commerce.loadCheckout(checkoutId, "browser");
       if (checkout.customerId && checkout.customerId !== h.customer?.id) return unknown();
-      // Fills a gap only: an email already set, or an account's, never changes.
-      if (checkout.phase !== "open" || commerce.buyerOf(checkout)?.email)
+      // Fills a gap only: an email already set, or an account's, never changes. A guest sends a
+      // first name, a last name and a phone with it (the store's own rule, `setGuestContact`).
+      const guest = body.account !== true;
+      if (checkout.phase !== "open" || (!guest && commerce.buyerOf(checkout)?.email))
         return problem(409, "store_refused", "This checkout already has an email.");
-      const updated = commerce.updateCheckout(checkout, { buyer: { ...checkout.buyer, email } });
+      const updated = guest
+        ? commerce.setGuestContact(checkout, {
+            email,
+            firstName: body.firstName,
+            lastName: body.lastName,
+            phone: body.phone,
+          })
+        : commerce.updateCheckout(checkout, { buyer: { ...checkout.buyer, email } });
       trace({
         channel: commerce.channelOf(updated),
         actor: "shopper",
@@ -642,6 +652,10 @@ export const askApi = new Elysia({ prefix: "/api/ask" })
     } catch (error) {
       if (!(error instanceof commerce.CommerceError)) throw error;
       if (error.status === 404) return unknown();
+      if (error.msg.code === "invalid_buyer_details")
+        return problem(400, "invalid_buyer_details", shopperWords("invalid_buyer_details"));
+      if (error.msg.code === "email_set")
+        return problem(409, "store_refused", "This checkout already has an email.");
       return problem(409, "store_refused", "The store could not take this email.");
     }
     const now = Date.now();

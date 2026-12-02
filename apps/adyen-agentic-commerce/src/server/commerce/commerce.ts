@@ -43,6 +43,16 @@ export {
   setDelivery,
   updateCheckout,
 } from "./checkouts";
+export {
+  type Guest,
+  guestByEmail,
+  hasGuestDetails,
+  phoneOf,
+  rememberGuest,
+  requireGuestDetails,
+  setGuestContact,
+  hasContact,
+} from "./guest";
 export { chosenInstrument, completeCheckout, type Instrument, type NetworkToken } from "./payment";
 export {
   finishCardSave,
@@ -51,5 +61,5 @@ export {
   startCardSave,
   startShopperSession,
 } from "./shopper-session";
-export { accountPaying, claimWebPayment, releasePayment } from "./lock";
+export { accountPaying, claimExpressPayment, claimWebPayment, releasePayment } from "./lock";
 export { applyNotification } from "./webhooks";

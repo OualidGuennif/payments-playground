@@ -475,6 +475,8 @@ export type Velune = {
   cardCount: number;
   grantRemaining?: number;
   grantLimit?: number;
+  // The pieces in the site's own bag, when it holds any.
+  bagCount?: number;
 };
 export function veluneContext(raw: unknown): Velune | undefined {
   if (!record(raw) || typeof raw.signedIn !== "boolean" || typeof raw.connected !== "boolean")
@@ -482,20 +484,31 @@ export function veluneContext(raw: unknown): Velune | undefined {
   const count = whole(raw.cardCount);
   const remaining = whole(raw.grantRemaining);
   const limit = whole(raw.grantLimit);
+  const pieces = whole(raw.bagCount);
   return {
     signedIn: raw.signedIn,
     connected: raw.connected,
     cardCount: count !== undefined && count >= 0 ? Math.floor(count) : 0,
     ...(remaining !== undefined ? { grantRemaining: remaining } : {}),
     ...(limit !== undefined ? { grantLimit: limit } : {}),
+    ...(pieces !== undefined && pieces >= 1 ? { bagCount: Math.floor(pieces) } : {}),
   };
 }
 
-// The one action the checkout card leads with, in the owner's order: a guest with no email pays
-// (the panel asks for it); connected with a card and the budget, pay in the chat; over the budget,
-// raise it; not connected with a card, allow it. A guest with an email, or an account with no saved
-// card, pays in Drop-in above the chat (owner, 2026-11-30: a guest who chose "Pay as guest" was
-// sent back to the email form, which then refused the email it already had).
+// One bag per browser (owner, 2026-12-02: a guest filled the bag on the site, and the chat's Bag
+// tab said "Your bag is empty"). While the widget has no lines of its own to show, the site's bag
+// is the bag: the tab counts its pieces, and opening it starts the cart from them. The cart starts
+// with no line, the store's panel joins the site's (`joinSiteBag`); the frame never holds them.
+export const siteBagCount = (bag: BagView | undefined, v: Velune | undefined): number =>
+  !bag || !bag.lines.length ? (v?.bagCount ?? 0) : 0;
+export function siteBagCall(key = newKey()): Call {
+  return { name: "create_cart", arguments: { meta: meta(key), cart: { line_items: [] } } };
+}
+
+// The one action the checkout card leads with, in the owner's order: connected with a card and
+// the budget, pay in the chat; over the budget, raise it; not connected with a card, allow it. A
+// guest, with or without an email, and an account with no saved card choose between Express
+// checkout in the chat and the checkout page (owner, 2026-12-02; `offersExpress`).
 export type PayStep = "email" | "pay" | "raise" | "connect" | "dropin" | "refresh" | "fix";
 export function payStep(bag: BagView, v: Velune): PayStep {
   if (bag.codes.includes("missing_buyer_email")) return "email";
@@ -514,22 +527,21 @@ export function payStep(bag: BagView, v: Velune): PayStep {
   return bag.instruments.length > 0 ? "pay" : "refresh";
 }
 
-// The steps the store's panel takes in its checkout sheet (an email, or Drop-in): the bag's
-// Checkout opens that sheet at once, so the shopper never taps Pay a second time (owner,
-// 2026-11-30). Paying with a saved card or a budget stays a tap of its own.
-export function opensSheet(step: PayStep): boolean {
+// The steps with no card to pay by in the chat: the bag shows "Express checkout", OR, "Continue
+// to checkout" (owner, 2026-12-02). No payment sheet opens over the chat any more: the three
+// wallets are drawn in the chat itself, every other method is on the checkout page.
+export function offersExpress(step: PayStep): boolean {
   return step === "email" || step === "dropin";
 }
 
-// The panel's overlay for an action; it never leaves the chat.
+// The panel's own action for a step; it never leaves the chat.
 export function chatLink(store: string, step: PayStep, checkoutId: string): string | undefined {
   const id = encodeURIComponent(checkoutId);
   const base = `${store}/checkout/${id}`;
   switch (step) {
     case "email":
-      return `${base}#velune-pay-email?checkoutId=${id}`;
     case "dropin":
-      return `${base}#velune-pay?checkoutId=${id}`;
+      return `${base}#velune-express?checkoutId=${id}`;
     case "raise":
     case "connect":
       return `${base}#velune-budget?mode=${step}&checkoutId=${id}`;

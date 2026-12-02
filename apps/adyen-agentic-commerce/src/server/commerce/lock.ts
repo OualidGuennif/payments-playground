@@ -19,6 +19,7 @@ import {
 } from "./model";
 import { price } from "./pricing";
 import { assess, confirmWelcomeOffer, saveCheckout } from "./checkouts";
+import { expressBuyer, lacksOnlyEmail } from "./guest";
 
 // Adyen's answers after which a payment has paid, or may still pay (a Drop-in session reports
 // `paymentPending`, a /payments answer `Pending` or `Received`).
@@ -88,7 +89,10 @@ export function claimWebPayment(
   // A form opened before another checkout of the account was paid still holds a discounted
   // session: the offer is checked again here, the last step before Adyen is asked.
   confirmWelcomeOffer(checkout);
-  const status = assess({ ...checkout, paying: undefined }, undefined, []).status;
+  const assessment = assess({ ...checkout, paying: undefined }, undefined, []);
+  // An express payment is claimed with the email its wallet shared, saved once the claim passed.
+  const status =
+    record.express && lacksOnlyEmail(assessment) ? "ready_for_complete" : assessment.status;
   if (
     record.reference !== `${id}-s${checkout.attempts}` ||
     record.amount !== price(checkout.lines, checkout.delivery, checkout.welcomeOffer).total ||
@@ -118,6 +122,38 @@ export function claimWebPayment(
     // shopper who has signed in since.
     payerId: held ? (checkout.payerId ?? payer) : payer,
   });
+}
+
+/**
+ * An express wallet authorised its payment: the one step between the wallet and the money, for
+ * Apple Pay, Google Pay and PayPal alike. The contact it shared is read first, so one the store
+ * refuses claims nothing; then the checkout is claimed like any web payment (this session, this
+ * bag, this price, no other payment), and only a claim that passed saves the contact. It is one
+ * synchronous step, so a wallet that stops earlier (no contact, a closed sheet: PayPal opens its
+ * sheet before this) never holds the checkout, and a payment that cannot go on leaves no contact
+ * behind. The contact is saved past the edit lock on purpose: the buyer is no part of what the
+ * payment was priced with.
+ */
+export function claimExpressPayment(
+  id: string,
+  sessionId: unknown,
+  input: Record<string, unknown>,
+  at = Date.now(),
+  viewerId?: string,
+): Checkout {
+  const checkout = get<Checkout>("checkouts", id);
+  const record =
+    checkout && typeof sessionId === "string"
+      ? findBy<PaymentRecord>("payments", "sessionId", sessionId).find(
+          (p) => p.checkoutId === id && p.express === true,
+        )
+      : undefined;
+  if (!checkout || !record?.sessionId) throw err(404, "not_found", "Unknown express session");
+  if (checkout.phase !== "open")
+    throw err(409, "checkout_not_payable", "This checkout cannot be paid now");
+  const buyer = expressBuyer(checkout, input);
+  const claimed = claimWebPayment(id, record.sessionId, at, viewerId);
+  return buyer ? saveCheckout({ ...claimed, buyer }) : claimed;
 }
 
 /**

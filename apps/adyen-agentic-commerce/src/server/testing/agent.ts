@@ -36,6 +36,16 @@ export function freshStore() {
   forgetClientKeys();
 }
 
+// A guest who may pay: the store asks a guest for a first name, a last name and a phone.
+export const GUEST_DETAILS = {
+  first_name: "Ada",
+  last_name: "Lovelace",
+  phone_number: "+33612345678",
+};
+export const GUEST = { email: "a@example.com", ...GUEST_DETAILS };
+// The same three as the Pay email modal posts them.
+export const GUEST_FORM = { firstName: "Ada", lastName: "Lovelace", phone: "+33 6 12 34 56 78" };
+
 // A shopper account created through the browser API; its session cookie as a Cookie header.
 export async function signUpCustomer(
   email = `shopper-${crypto.randomUUID().slice(0, 8)}@example.com`,

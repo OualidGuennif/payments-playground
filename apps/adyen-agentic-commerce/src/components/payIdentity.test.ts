@@ -1,7 +1,8 @@
 // The Pay email modal's next step from the email check, failing closed (ADR-020).
 // Spec: knowledge/components/agentic-storefront.md
 import { describe, expect, test } from "bun:test";
-import { type CheckFetch, checkEmail, welcomeSaving } from "./payIdentity";
+import { phoneOf } from "@/server/commerce/guest";
+import { type CheckFetch, checkEmail, guestProblem, welcomeSaving } from "./payIdentity";
 
 const answering =
   (status: number, body?: unknown): CheckFetch =>
@@ -47,6 +48,20 @@ describe("the Pay email modal's email check", () => {
     expect((await checkEmail("not an email", never)).step).toBe("email");
     expect((await checkEmail(`${"a".repeat(250)}@example.com`, never)).step).toBe("email");
     expect(called).toBe(false);
+  });
+
+  test("a guest's form names the first thing missing, and passes what the store accepts", () => {
+    const ok = { firstName: "Ada", lastName: "Lovelace", phone: "+33 6 12 34 56 78" };
+    expect(guestProblem(ok)).toBeUndefined();
+    expect(guestProblem({ ...ok, firstName: "  " })).toBe("Add your first name.");
+    expect(guestProblem({ ...ok, lastName: "" })).toBe("Add your last name.");
+    for (const phone of ["", "12345", "1".repeat(16), "call me"])
+      expect(guestProblem({ ...ok, phone })).toBe("Add a phone number with 6 to 15 digits.");
+    // The same phones the server reads: the page never refuses one the store would take.
+    for (const phone of ["0612345678", "(06) 12-34.56 78", "+33612345678"]) {
+      expect(guestProblem({ ...ok, phone })).toBeUndefined();
+      expect(phoneOf(phone)).toBeDefined();
+    }
   });
 
   test("the saving shown is the server's: 5 % of the items, rounded to the cent", () => {

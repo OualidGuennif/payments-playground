@@ -18,7 +18,7 @@ describe("checkout page refresh", () => {
     expect(refreshOf(bag, { ...bag, total: 9895, order: { id: "ord_x" } }, false)).toBe("show");
   });
 
-  test("while the chat's sheet holds the checkout the page waits, then reloads once let go", () => {
+  test("while the chat's express wallets hold the checkout the page waits, then reloads once let go", () => {
     const moved = { ...bag, total: 9895 };
     expect(refreshOf(bag, moved, true)).toBe("wait");
     // A wait leaves the page's last view as it was, so the next read still sees the move.

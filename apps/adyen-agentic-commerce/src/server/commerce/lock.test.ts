@@ -7,7 +7,7 @@ import { customerById } from "../accounts/customers";
 import { handle } from "../api";
 import { get, list } from "../core/db";
 import { type Auth, authenticate, grants } from "../oauth/oauth";
-import { freshStore, ORIGIN, randomIp, signUpCustomer, TestAgent } from "../testing/agent";
+import { freshStore, GUEST, ORIGIN, randomIp, signUpCustomer, TestAgent } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
 
 const SOCKS = "velune-rib-socks-oat-one-size"; // 1200 + 495 shipping
@@ -38,7 +38,7 @@ beforeEach(() => freshStore());
 async function openedOnTheWeb() {
   const checkout = commerce.createCheckout({
     line_items: items(SOCKS),
-    buyer: { email: "a@example.com" },
+    buyer: GUEST,
   });
   const session = await commerce.startShopperSession(checkout);
   return { checkout, session };
@@ -971,11 +971,7 @@ describe("POST /api/checkouts/:id/lines", () => {
   ];
 
   test("a site checkout takes the bag's lines until a payment holds it", async () => {
-    const web = commerce.createCheckout(
-      { line_items: items(SOCKS), buyer: { email: "a@example.com" } },
-      undefined,
-      {},
-    );
+    const web = commerce.createCheckout({ line_items: items(SOCKS), buyer: GUEST }, undefined, {});
     const taken = await post(web.id, { lines: bag });
     expect(taken.status).toBe(200);
     expect((taken.body.lines as unknown[]).length).toBe(2);

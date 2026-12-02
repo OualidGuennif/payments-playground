@@ -6,8 +6,8 @@ tags: [component, agentic, mcp, mcp-apps, widgets, chatgpt, plugin]
 status: draft
 scope: component-mcp-apps-widgets
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-01T00:30:00Z
+  by: claude-code/fable-5.2
+  at: 2026-12-02T23:50:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -69,7 +69,10 @@ hold no token, no card data and no authority the agent does not already have.
   Bag tab start at the first card (the DOM is not unit-tested; checked in the iOS Simulator). A
   tap on Add to bag keeps the collection in view: the card's button becomes a `−` count `+` stepper for that variant, "Added to bag" shows briefly as a green pill over that
   stepper, where the shopper tapped (owner, 2026-11-30), and the Bag tab carries a
-  round count that bumps; only a bag the agent shows, or a tap on the Bag tab, opens the bag. The
+  round count that bumps; only a bag the agent shows, or a tap on the Bag tab, opens the bag. In
+  the store's own panel, while the widget has no lines of its own, that count is the site's bag
+  (`velune.bagCount`) and the tap starts the cart from it (`siteBagCount`, `siteBagCall`; if that
+  fails the view says "Your bag holds N pieces." with "Show my bag", never "empty"). The
   two views slide in (none under reduced motion) (`src/widgets/logic.test.ts` "in the bag"). Each
   card's "View product
   details" opens the product's page,
@@ -88,14 +91,11 @@ hold no token, no card data and no authority the agent does not already have.
   2026-11-30; `src/widgets/logic.test.ts` "only a bag the store answered with an order leads with
   Payment confirmed"). A missing email reads "Add
   your email to continue to payment." in another host and never sits beside "Checkout ready."; in
-  the store's own panel (`veluneHost` in the host context) Pay alone opens
-  `#velune-pay-email?checkoutId=` there, in any
-  other host `continue_url`. When that panel also says who is shopping (`velune` in the host
+  any host that Pay opens `continue_url`. When that panel also says who is shopping (`velune` in the host
   context and in `host-context-changed`: signed in, connected, saved-card count, budget left;
   [ADR-021](../decisions/ADR-021-durable-ask-grant-step-up-and-in-chat-checkout.md)), an open
-  checkout leads with one action: Pay (email), Pay in chat (a listed saved card), Raise budget &
-  pay in chat, Allow & pay in chat, Pay in the checkout's Drop-in (`#velune-pay`: a guest with an
-  email, or an account with no saved card), or "Show my saved cards" when the checkout was read before the
+  checkout leads with one action: Pay in chat (a listed saved card), Raise budget &
+  pay in chat, Allow & pay in chat, or "Show my saved cards" when the checkout was read before the
   connection; a budget leads only when nothing else is to fix; each but paying opens
   `#velune-…?checkoutId=` in the panel, and "Continue on website checkout" comes last (`src/widgets/logic.test.ts` "one action leads"). A welcome offer ([ADR-020](../decisions/ADR-020-pay-identity-welcome-offer-and-seasons.md))
   shows as a "Welcome offer (-5%)" row and the tote as a line with no stepper, never sent back in
@@ -103,11 +103,13 @@ hold no token, no card data and no authority the agent does not already have.
   the right of its name, with "2 × €119.00" under it past one piece (a paid line reads "Qty 2 ·
   €119.00 each"), the tote reads "Free", and the totals say "Delivery", "Free" at no cost. Every
   action wears the store's ink, black in light and the light ink in dark, in every host (owner,
-  2026-11-30: "go en noir"). The bag's button reads "Checkout · €X"; in the store's own panel, once
-  `create_checkout` answers, a next step of the email or Drop-in (`opensSheet`) opens the panel's
-  checkout sheet at once, so the shopper never taps Pay a second time, while paying with a saved
-  card or a budget stays a tap of its own (`src/widgets/logic.test.ts` "Checkout opens the sheet
-  only for the email or Drop-in, never a payment").
+  2026-11-30: "go en noir"). The bag's button reads "Checkout · €X". In the store's own panel a guest, or an
+  account with no saved card, then sees two options at once and nothing opens by itself (owner,
+  2026-12-02; `offersExpress`): "Express checkout" (`#velune-express?checkoutId=`: the panel
+  draws Apple Pay, Google Pay and PayPal in the chat, the widget's frame cannot), a line "OR",
+  and "Continue to checkout" (`continue_url`, the checkout page with every method)
+  (`src/widgets/logic.test.ts` "Express checkout is offered where no saved card pays in the
+  chat, nowhere else", "each action is an overlay link on the store, never a payment").
 
 ## Outputs
 
@@ -127,6 +129,15 @@ hold no token, no card data and no authority the agent does not already have.
   offers "Save a test card" and "Refresh cards" when no saved card is present. `complete_checkout`
   is destructive and open-world, cancel tools destructive. `src/widgets/` builds into
   `src/server/mcp/widgets.gen.ts` with a source hash check.
+- **WebMCP first on the site (owner's brief, 2026-12-02):** the `initialize` instructions of
+  `/mcp` and `/mcp/code` end on one sentence, `WEBMCP_PREFERENCE` (`src/server/mcp/widgets.ts`):
+  an agent that must use the website directly checks the page's WebMCP tools first and falls
+  back to the page only where they do not cover the action. The plugin's skill, and so the
+  `personal-stylist` prompt, holds the same words under "On the website", and `/docs/webmcp`
+  quotes them. A `tools/call` result that sends the shopper to the site (`requires_escalation`
+  with a `continue_url`) carries a second text block, `WEBMCP_HANDOFF_HINT`; the UCP body, its
+  `structuredContent` and the URL are unchanged, and no other result has the block. No tool is
+  added, nothing is said on REST, and the connector stays the first choice ("directly").
 - **Plugin package:** `GET /downloads/atelier-velune-plugin.zip` packages `plugin/atelier-velune/`
   (`plugin.json` meeting OpenAI listing limits, `mcp.json` with Agent Plugins `$schema`,
   `${PUBLIC_ORIGIN}/mcp` and `extensions["com.openai"].auth` CIMD, `personal-stylist` skill,
@@ -146,6 +157,13 @@ hold no token, no card data and no authority the agent does not already have.
 3. (Store 30.) The plugin ZIP holds its listed files, `$schema`, `${PUBLIC_ORIGIN}/mcp`, OpenAI
    OAuth CIMD and valid listing fields, with no app reference or hook
    (`src/server/mcp/plugin.test.ts`).
+4. The WebMCP sentence is the same, word for word, in both servers' instructions, the skill, the
+   prompt and `/docs/webmcp`; the hand-over hint rides only on a `requires_escalation` result
+   with a `continue_url`, as one extra text block beside an unchanged body
+   (`src/server/mcp/widgets.test.ts` "a hand-over to the site carries the WebMCP hint beside the
+   body, never inside it", "the hint needs both an escalation and a URL to open";
+   `src/server/mcp/codemode.test.ts`; `src/server/mcp/plugin.test.ts`;
+   `src/components/docs/docs.test.tsx`).
 
 ## Determinism
 

@@ -64,8 +64,10 @@ export type VeluneContext = {
   cardCount: number;
   grantRemaining?: number;
   grantLimit?: number;
+  bagCount?: number;
 };
-export function veluneOf(view: SessionView | undefined): VeluneContext {
+// `bagCount`: the pieces in the site's bag, so the widget's Bag tab is never "empty" beside them.
+export function veluneOf(view: SessionView | undefined, bagCount = 0): VeluneContext {
   const live = view?.state === "active" || view?.state === "none";
   const grant = live && view?.connected ? view.grant : undefined;
   return {
@@ -73,6 +75,7 @@ export function veluneOf(view: SessionView | undefined): VeluneContext {
     connected: Boolean(live && view?.connected),
     cardCount: view?.signedIn ? (view.cardCount ?? 0) : 0,
     ...(grant ? { grantRemaining: grant.remaining, grantLimit: grant.spendLimit } : {}),
+    ...(bagCount > 0 ? { bagCount } : {}),
   };
 }
 export type StreamEvent =
@@ -278,71 +281,33 @@ export function joinSiteBag(site: BagLine[], lineItems: unknown): Json[] | undef
 }
 
 // The checkout card's actions in the store's own panel (ADR-020, ADR-021): each `#velune-…` link
-// opens an overlay above the chat, never another page. Any other path is a page.
-// The agent's open_checkout names the sheet's step (spec invariant 23); a widget's Pay names none.
-export type SheetAt = "delivery" | "payment";
+// acts in the chat, never on another page. Any other path is a page. Express checkout draws the
+// three wallets in the chat itself (owner, 2026-12-02); no payment sheet opens over the chat.
 export type ChatAction =
-  | { kind: "pay-email" | "save-card" | "pay"; checkoutId: string }
-  | { kind: "pay"; checkoutId: string; step: SheetAt }
+  | { kind: "express" | "save-card"; checkoutId: string }
   | { kind: "budget"; mode: "connect" | "raise"; checkoutId: string };
-const CHAT_ACTION = /#velune-(pay-email|save-card|pay)\?checkoutId=(chk_[\w-]{1,80})$/;
-const PAY_AT = /#velune-pay\?checkoutId=(chk_[\w-]{1,80})&step=(delivery|payment)$/;
+const CHAT_ACTION = /#velune-(express|save-card)\?checkoutId=(chk_[\w-]{1,80})$/;
 const BUDGET_ACTION = /#velune-budget\?mode=(connect|raise)&checkoutId=(chk_[\w-]{1,80})$/;
 export function chatAction(path: string): ChatAction | undefined {
-  const at = PAY_AT.exec(path);
-  if (at) return { kind: "pay", checkoutId: at[1] ?? "", step: at[2] as SheetAt };
   const budget = BUDGET_ACTION.exec(path);
   if (budget)
     return { kind: "budget", mode: budget[1] as "connect" | "raise", checkoutId: budget[2] ?? "" };
   const action = CHAT_ACTION.exec(path);
   if (!action) return undefined;
-  return {
-    kind: action[1] as "pay-email" | "save-card" | "pay",
-    checkoutId: action[2] ?? "",
-  };
+  return { kind: action[1] as "express" | "save-card", checkoutId: action[2] ?? "" };
 }
-// The chat's checkout sheet a pay action opens (spec invariant 23). An open sheet is kept as it is,
-// mounted, so a payment in its Drop-in is never torn down: on its own checkout the agent's step
-// and time only ask it to move on, and another checkout opens nothing over it.
-export type PaySheet = { kind: "pay"; checkoutId: string; step?: SheetAt; at?: number };
-// The agent's sheet, email form or claim for another checkout while a sheet is open: nothing opens.
-export const sheetKept = (
-  open: { kind: string; checkoutId?: string } | undefined,
-  checkoutId: string,
-) => open?.kind === "pay" && open.checkoutId !== checkoutId;
-export function paySheet(
-  open: { kind: string; checkoutId?: string } | undefined,
-  checkoutId: string,
-  asked?: { step: SheetAt; at: number },
-): PaySheet {
-  if (open?.kind !== "pay") return { kind: "pay", checkoutId, ...asked };
-  const sheet = open as PaySheet;
-  return sheet.checkoutId === checkoutId && asked ? { ...sheet, ...asked } : sheet;
+// The express wallets shown in the chat stay on their checkout until the shopper taps Back: a tap
+// on another bag never tears down a wallet payment in flight.
+export const expressShown = (open: string | undefined, asked: string): string => open ?? asked;
+// What those wallets were priced with, as the newest bag says it: an Adyen session is priced once,
+// so the wallets are drawn again, on a new session, when their checkout's lines or total change.
+// Nothing while the newest bag is another checkout's, or theirs is paying, paid or closed: the
+// last price stands, and a payment under way is never torn down.
+export function expressPrice(feed: Widget[], checkoutId: string): string | undefined {
+  const open = deliveryCheckout(feed);
+  if (open?.id !== checkoutId) return undefined;
+  return JSON.stringify([open.total, siteBagOf(feed)?.lines ?? []]);
 }
-// An open checkout sheet reads its checkout again when a newer answer showed that bag (a delivery
-// the agent chose, typed or voiced): the newest such answer's time after `after`, else undefined.
-export function bagShownAfter(
-  messages: AskMessage[],
-  checkoutId: string,
-  after: number,
-): number | undefined {
-  const shown = messages.filter(
-    (m) =>
-      m.role === "assistant" &&
-      m.at > after &&
-      m.widgets.some(
-        (w) =>
-          w.resourceUri === BAG_URI &&
-          record(w.structuredContent) &&
-          w.structuredContent.id === checkoutId,
-      ),
-  );
-  return shown.at(-1)?.at;
-}
-export const payEmailCheckout = (path: string): string | undefined => {
-  const action = chatAction(path);
-  return action?.kind === "pay-email" ? action.checkoutId : undefined;
-};
 
 export const sameLines = (a: BagLine[], b: BagLine[]) =>
   a.length === b.length &&

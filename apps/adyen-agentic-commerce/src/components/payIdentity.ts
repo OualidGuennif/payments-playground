@@ -49,3 +49,17 @@ export async function checkEmail(
 // total is the old one less this saving. Shown before the account exists; the claim's answer wins.
 export const welcomeSaving = (subtotal: number): number =>
   Math.round((subtotal * WELCOME_RATE_PERCENT) / 100);
+
+export type GuestForm = { firstName: string; lastName: string; phone: string };
+export const MAX_NAME = 60;
+
+// What the store asks of a guest, said before the request leaves; the server decides again.
+export function guestProblem(form: GuestForm): string | undefined {
+  if (!form.firstName.trim()) return "Add your first name.";
+  if (!form.lastName.trim()) return "Add your last name.";
+  const phone = form.phone.trim();
+  const digits = phone.replace(/\D/g, "").length;
+  if (!/^\+?[\d\s().-]+$/.test(phone) || digits < 6 || digits > 15)
+    return "Add a phone number with 6 to 15 digits.";
+  return undefined;
+}

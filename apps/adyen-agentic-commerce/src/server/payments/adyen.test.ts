@@ -67,6 +67,14 @@ describe("the payment session request", () => {
     expect(body.allowedPaymentMethods).toEqual([...ORDER_PAYMENT_METHODS]);
   });
 
+  test("an express session lists Apple Pay, Google Pay and PayPal alone, guest or account", () => {
+    for (const shopperReference of [undefined, "cus_1"]) {
+      const body = sessionRequest({ ...order, express: true, shopperReference }, "M");
+      expect(body.allowedPaymentMethods).toEqual(["applepay", "googlepay", "paypal"]);
+      expect(body.lineItems).toHaveLength(1);
+    }
+  });
+
   test("a card save lists the card brands alone, stores it, and needs an account", () => {
     const save: SessionRequest = { ...order, amount: 0, purpose: "card-save" };
     const body = sessionRequest({ ...save, shopperReference: "cus_1" }, "M");

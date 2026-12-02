@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { handle } from "../api";
 import { freshStore, ORIGIN, randomIp, TestAgent } from "../testing/agent";
 import { type CallTool, LIMITS, runCode, TRUNCATED } from "./codemode";
+import { WEBMCP_PREFERENCE } from "./widgets";
 
 const asked: { name: string; args: Record<string, unknown> }[] = [];
 const echo: CallTool = async (name, args) => {
@@ -215,6 +216,11 @@ describe("POST /mcp/code", () => {
       new Request(`${ORIGIN}/.well-known/oauth-protected-resource/mcp/code`),
     );
     expect(((await meta.json()) as { resource: string }).resource).toBe(`${ORIGIN}/mcp/code`);
+  });
+
+  test("initialize ends on the same WebMCP sentence as /mcp", async () => {
+    const answer = await rpc("initialize", {}, agent.accessToken);
+    expect(answer.body.result.instructions).toEndWith(WEBMCP_PREFERENCE);
   });
 
   test("lists two tools, search and execute", async () => {

@@ -188,6 +188,8 @@ const browserApi = new Elysia({ prefix: "/api" })
                 email: String(input.email),
                 first_name: input.firstName ? String(input.firstName) : undefined,
                 last_name: input.lastName ? String(input.lastName) : undefined,
+                // A phone the store cannot read is no phone: the page asks again before Pay.
+                phone_number: commerce.phoneOf(input.phone),
               }
             : undefined,
           applyWelcomeOffer: input.applyWelcomeOffer === true,
@@ -228,6 +230,53 @@ const browserApi = new Elysia({ prefix: "/api" })
     } catch (error) {
       if (error instanceof commerce.CommerceError) return refusedBy(error);
       return refused(502, "session_failed");
+    }
+  })
+  // Express checkout (owner, 2026-12-02): a session for Apple Pay, Google Pay and PayPal alone. It
+  // may start without the buyer's email: the wallet shares the contact when it authorises, and
+  // the route below takes it and claims the checkout in one step, before the payment goes on.
+  .post("/checkouts/:id/express-session", async ({ request, params }) => {
+    const limited = sessionLimit(request, "payment");
+    if (limited) return limited;
+    try {
+      return await commerce.startShopperSession(
+        commerce.loadCheckout(params.id, "browser"),
+        customerOf(request),
+        { express: true },
+      );
+    } catch (error) {
+      if (error instanceof commerce.CommerceError) return refusedBy(error);
+      return refused(502, "session_failed");
+    }
+  })
+  // The wallet authorised: its contact and the claim, as the full form's pay-intent claims. Like
+  // it, whoever holds the checkout's link may pay; a contact is only ever written on a checkout
+  // that lacks one, which an account's never does.
+  .post("/checkouts/:id/express-contact", ({ request, params, body }) => {
+    const limited = sessionLimit(request, "payment");
+    if (limited) return limited;
+    const input = isRecord(body) ? body : {};
+    try {
+      const held = commerce.claimExpressPayment(
+        params.id,
+        input.sessionId,
+        input,
+        Date.now(),
+        customerOf(request)?.id,
+      );
+      trace({
+        channel: commerce.channelOf(held),
+        actor: "shopper",
+        method: "POST",
+        path: "/api/checkouts/:id/express-contact",
+        status: 200,
+        ref: held.id,
+        detail: { express: "claimed" },
+      });
+      return { held: true, until: held.paying?.until };
+    } catch (error) {
+      if (error instanceof commerce.CommerceError) return refusedBy(error);
+      throw error;
     }
   })
   // The Pay email modal's sign-in or new account (ADR-020): the open checkout becomes the signed-in
@@ -279,10 +328,15 @@ const browserApi = new Elysia({ prefix: "/api" })
       const checkout = commerce.loadCheckout(params.id, "browser");
       if (checkout.customerId && checkout.customerId !== customer?.id)
         return refused(404, "not_found");
-      if (commerce.buyerOf(checkout)?.email) return refused(409, "email_set");
-      const email = typeof input.email === "string" ? input.email.trim() : "";
-      if (!email) return refused(400, "invalid_email");
-      const updated = commerce.updateCheckout(checkout, { buyer: { ...checkout.buyer, email } });
+      // A signed-in viewer's page posts the account's email alone: the checkout becomes theirs at
+      // the payment session. A guest sends a first name, a last name and a phone with it.
+      let updated: commerce.Checkout;
+      if (customer) {
+        if (commerce.buyerOf(checkout)?.email) return refused(409, "email_set");
+        const email = typeof input.email === "string" ? input.email.trim() : "";
+        if (!email) return refused(400, "invalid_email");
+        updated = commerce.updateCheckout(checkout, { buyer: { ...checkout.buyer, email } });
+      } else updated = commerce.setGuestContact(checkout, input);
       trace({
         channel: commerce.channelOf(updated),
         actor: "shopper",
@@ -476,6 +530,12 @@ export function checkoutView(checkout: commerce.Checkout, viewer?: Customer) {
     // field, and offers sign-in instead when the session has ended.
     signedIn: Boolean(viewer),
     accountEmail: viewer && ownsIt ? viewer.email : undefined,
+    // A guest still owes a first name, a last name or a phone before the payment form opens.
+    needsGuestDetails:
+      checkout.phase === "open" &&
+      !checkout.customerId &&
+      !viewer &&
+      !commerce.hasGuestDetails(checkout.buyer),
     // Whether the signed-in owner may still ask for the welcome offer on this checkout.
     welcomeOfferAvailable: Boolean(
       viewer &&

@@ -8,7 +8,7 @@ import { handle } from "../server/api";
 import { PRODUCTS } from "../server/catalog/catalog";
 import { loadCheckout } from "../server/commerce/commerce";
 import { freshStore, ORIGIN } from "../server/testing/agent";
-import { addToCart, clearCart, readCart, setCartQuantity } from "./client";
+import { addToCart, readCart, setCartQuantity } from "./client";
 import {
   type CatalogProduct,
   type JsonSchema,
@@ -51,13 +51,13 @@ beforeEach(() => {
       const response = await handle(new Request(`${ORIGIN}/api/catalog?${params}`));
       return ((await response.json()) as { products: CatalogProduct[] }).products;
     },
-    cart: { read: readCart, add: addToCart, setQuantity: setCartQuantity, clear: clearCart },
+    cart: { read: readCart, add: addToCart, setQuantity: setCartQuantity },
     async createCheckout(lines, email) {
       const response = await handle(
         new Request(`${ORIGIN}/api/checkouts`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ lines, email: email ?? "shopper@example.com" }),
+          body: JSON.stringify(email ? { lines, email } : { lines }),
         }),
       );
       const body = (await response.json()) as { id?: string };
@@ -229,6 +229,40 @@ describe("registration", () => {
     expect(signals[0]!.aborted).toBe(false);
   });
 
+  test("a browser that waits for late tools is told when these are registered", async () => {
+    const order: string[] = [];
+    const { ctx } = context((name) => {
+      order.push(name);
+      return Promise.resolve(undefined);
+    });
+    let waited: Promise<unknown> | undefined;
+    ctx.waitForToolsUntil = (ready) => {
+      waited = ready.then(() => order.push("ready"));
+    };
+    expect(await registerAll(ctx, shopTools(deps), new AbortController())).toBe(true);
+    await waited;
+    expect(order).toHaveLength(6);
+    expect(order.at(-1)).toBe("ready");
+  });
+
+  test("the wait settles on a refusal too, and a browser that refuses the wait keeps its tools", async () => {
+    const failing = context((name) =>
+      name === "add_to_cart" ? Promise.reject(new Error("InvalidStateError")) : undefined,
+    );
+    let settled = false;
+    failing.ctx.waitForToolsUntil = (ready) => void ready.then(() => (settled = true));
+    expect(await registerAll(failing.ctx, shopTools(deps), new AbortController())).toBe(false);
+    await Promise.resolve();
+    expect(settled).toBe(true);
+
+    const refusing = context(() => undefined);
+    refusing.ctx.waitForToolsUntil = () => {
+      throw new TypeError("not allowed");
+    };
+    expect(await registerAll(refusing.ctx, shopTools(deps), new AbortController())).toBe(true);
+    expect(refusing.signals).toHaveLength(5);
+  });
+
   test("one refusal, even a thrown one, aborts the signal so none stays", async () => {
     for (const fail of [
       (name: string) =>
@@ -361,12 +395,22 @@ describe("the tools", () => {
     expect(started.started).toBe(true);
     expect(started.url).toBe(`${ORIGIN}/checkout/${started.checkout_id}`);
     expect(navigated).toEqual([`/checkout/${started.checkout_id}`]);
-    expect(readCart()).toEqual([]);
+    // The cart stays until its order is paid: Back from the checkout shows it again.
+    expect(readCart()).toHaveLength(2);
     const checkout = loadCheckout(started.checkout_id, "browser");
     expect(checkout.lines.map((l) => [l.variantId, l.quantity])).toEqual([
       ["velune-rib-socks-oat-one-size", 2],
     ]);
     expect(checkout.buyer?.email).toBe("ada@example.com");
+  });
+
+  test("start_checkout with no email invents none: the checkout page asks the shopper", async () => {
+    addToCart("velune-rib-socks-oat-one-size", 1);
+    const started = await run("start_checkout");
+    expect(started.started).toBe(true);
+    const checkout = loadCheckout(started.checkout_id, "browser");
+    expect(checkout.buyer?.email).toBeUndefined();
+    expect(started.next).toContain("contact, delivery and payment are theirs");
   });
 
   test("a refused checkout keeps the cart and stays on the page", async () => {

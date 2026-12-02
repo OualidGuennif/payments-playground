@@ -3,7 +3,7 @@
 // "Add your email address" (ADR-020): one field, then sign in, a new account with the welcome
 // offer, or Pay as guest. On /checkout it calls the store's own routes; over the Personal Shopper
 // the Ask routes, so the conversation keeps its checkout. The email never reaches the assistant.
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { sessionChanged } from "@/components/AccountMenu";
 import { ChatOverlayModal } from "@/components/ChatOverlayModal";
 import { askCall } from "@/components/ask/askClient";
@@ -13,13 +13,20 @@ import { rememberAccount } from "@/lib/known";
 import { money } from "@/lib/money";
 import { seasonFor } from "@/lib/seasons";
 import { type SignIn, signInWithPasskey, signInWithPassword } from "@/lib/signIn";
-import { checkEmail, MAX_EMAIL, welcomeSaving } from "./payIdentity";
+import {
+  checkEmail,
+  type GuestForm,
+  guestProblem,
+  MAX_EMAIL,
+  MAX_NAME,
+  welcomeSaving,
+} from "./payIdentity";
 
 export type PaySource = "checkout" | "ask";
 /** The store's answer once the checkout has its email: a checkout view, or an Ask tool result. */
 export type PayResolved = { data: unknown; account: boolean };
 
-type Step = "email" | "returning" | "new" | "limited";
+type Step = "email" | "returning" | "new" | "limited" | "guest";
 type Outcome = { data: unknown } | { problem: string };
 
 const CLAIM_FAILED = "The store could not take this checkout. Try again.";
@@ -46,12 +53,18 @@ async function claim(source: PaySource, checkoutId: string): Promise<Outcome> {
   return { data };
 }
 
-async function guestEmail(source: PaySource, checkoutId: string, email: string): Promise<Outcome> {
+// A guest's email goes with a first name, a last name and a phone; a checkout that already has
+// its email (one an agent handed over) takes the three alone.
+async function guestContact(
+  source: PaySource,
+  checkoutId: string,
+  contact: GuestForm & { email?: string },
+): Promise<Outcome> {
   if (source === "ask") {
-    const answer = await askCall<unknown>("/checkout-email", { checkoutId, email });
+    const answer = await askCall<unknown>("/checkout-email", { checkoutId, ...contact });
     return answer.data ? { data: answer.data } : { problem: answer.message ?? EMAIL_FAILED };
   }
-  const { data, error } = await api().checkouts({ id: checkoutId }).email.post({ email });
+  const { data, error } = await api().checkouts({ id: checkoutId }).email.post(contact);
   if (error || !data || "error" in data) return { problem: wordsOf(error, EMAIL_FAILED) };
   return { data };
 }
@@ -61,13 +74,23 @@ type IdentityProps = {
   source: PaySource;
   subtotal: number;
   total: number;
+  /** The checkout already has this email: the steps open at the guest's details. */
+  knownEmail?: string;
   onResolved: (resolved: PayResolved) => void;
 };
 
-// One set of steps for two frames: the /checkout modal and the chat sheet's Contact step.
-function usePayIdentity({ checkoutId, source, subtotal, total, onResolved }: IdentityProps) {
-  const [step, setStep] = useState<Step>("email");
+// The modal's steps, kept apart from its frame.
+function usePayIdentity({
+  checkoutId,
+  source,
+  subtotal,
+  total,
+  knownEmail,
+  onResolved,
+}: IdentityProps) {
+  const [step, setStep] = useState<Step>(knownEmail ? "guest" : "email");
   const [email, setEmail] = useState("");
+  const [guest, setGuest] = useState<GuestForm>({ firstName: "", lastName: "", phone: "" });
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -143,11 +166,39 @@ function usePayIdentity({ checkoutId, source, subtotal, total, onResolved }: Ide
     setProblem(messageOf(answer, "Something went wrong. Try again."));
   };
 
-  const payAsGuest = async () => {
+  // Pay as guest asks for the delivery contact first (owner, 2026-12-02).
+  const payAsGuest = () => go("guest");
+  const submitGuest = async (event: FormEvent) => {
+    event.preventDefault();
+    const wrong = guestProblem(guest);
+    if (wrong) return setProblem(wrong);
     setBusy(true);
     setProblem(undefined);
-    settle(await guestEmail(source, checkoutId, email.trim()), false);
+    const contact = knownEmail ? guest : { ...guest, email: email.trim() };
+    settle(await guestContact(source, checkoutId, contact), false);
   };
+  const guestField = (
+    key: keyof GuestForm,
+    label: string,
+    input: { autoComplete: string; type?: string; inputMode?: "tel"; maxLength: number },
+    focus = false,
+  ) => (
+    <label className="block space-y-1 text-sm">
+      <span className="block text-xs font-medium text-muted">{label}</span>
+      <input
+        data-autofocus={focus ? true : undefined}
+        name={key}
+        required
+        {...input}
+        className="field min-h-11 text-base sm:text-sm"
+        value={guest[key]}
+        onChange={(event) => {
+          setGuest({ ...guest, [key]: event.target.value });
+          if (problem) setProblem(undefined);
+        }}
+      />
+    </label>
+  );
 
   const changeEmail = (
     <p className="flex flex-wrap items-center gap-x-2 text-sm">
@@ -163,12 +214,7 @@ function usePayIdentity({ checkoutId, source, subtotal, total, onResolved }: Ide
     </p>
   );
   const guestButton = (label: string) => (
-    <button
-      type="button"
-      className="btn-ghost w-full"
-      disabled={busy}
-      onClick={() => void payAsGuest()}
-    >
+    <button type="button" className="btn-ghost w-full" disabled={busy} onClick={payAsGuest}>
       {label}
     </button>
   );
@@ -255,7 +301,7 @@ function usePayIdentity({ checkoutId, source, subtotal, total, onResolved }: Ide
           type="button"
           className="w-full cursor-pointer text-center text-sm text-muted underline disabled:opacity-40"
           disabled={busy}
-          onClick={() => void payAsGuest()}
+          onClick={payAsGuest}
         >
           Continue as guest instead
         </button>
@@ -334,6 +380,41 @@ function usePayIdentity({ checkoutId, source, subtotal, total, onResolved }: Ide
         {guestButton(`Pay as guest · ${money(total)}`)}
       </div>
     );
+  } else if (step === "guest") {
+    title = "Your details for the delivery";
+    body = (
+      <form onSubmit={(event) => void submitGuest(event)} noValidate className="space-y-3">
+        {knownEmail ? (
+          <p className="min-w-0 break-all text-sm font-medium">{knownEmail}</p>
+        ) : (
+          changeEmail
+        )}
+        <p className="text-sm text-muted">
+          A guest order needs a name and a phone number, so the carrier can reach you.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {guestField(
+            "firstName",
+            "First name",
+            { autoComplete: "given-name", maxLength: MAX_NAME },
+            true,
+          )}
+          {guestField("lastName", "Last name", {
+            autoComplete: "family-name",
+            maxLength: MAX_NAME,
+          })}
+        </div>
+        {guestField("phone", "Phone number", {
+          autoComplete: "tel",
+          type: "tel",
+          inputMode: "tel",
+          maxLength: 32,
+        })}
+        <button type="submit" className="btn w-full" disabled={busy}>
+          {busy ? "Saving…" : inChat ? "Continue" : "Continue to delivery"}
+        </button>
+      </form>
+    );
   } else {
     title = "Too many checks right now";
     body = (
@@ -380,24 +461,5 @@ export function PayIdentityModal(props: IdentityProps & { onClose: () => void })
     <ChatOverlayModal title={title} onClose={props.onClose} busy={busy} focusKey={step}>
       {body}
     </ChatOverlayModal>
-  );
-}
-
-/** The same steps as the chat checkout sheet's first step, Contact; the sheet owns the frame. */
-export function PayIdentityStep(
-  props: IdentityProps & { onBusy: (busy: boolean) => void; onStep?: (step: string) => void },
-) {
-  const { title, body, busy, step } = usePayIdentity(props);
-  const { onBusy, onStep } = props;
-  useEffect(() => onBusy(busy), [busy, onBusy]);
-  // An answer moves the sheet on in the same render that ends the wait, so this step is gone
-  // before its last busy change reaches the sheet: leaving says it is no longer busy.
-  useEffect(() => () => onBusy(false), [onBusy]);
-  useEffect(() => onStep?.(step), [step, onStep]);
-  return (
-    <div className="space-y-4">
-      <h3 className="text-xl">{title}</h3>
-      {body}
-    </div>
   );
 }

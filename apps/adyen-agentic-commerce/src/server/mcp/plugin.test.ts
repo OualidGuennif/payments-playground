@@ -6,7 +6,7 @@ import { relative } from "node:path";
 import { PLUGIN_DIR, pluginFiles as filesOnDisk } from "../../../scripts/widget-sources";
 import { handle } from "../api";
 import { ORIGIN } from "../testing/agent";
-import { PLUGIN_ZIP_PATH } from "./widgets";
+import { PLUGIN_ZIP_PATH, WEBMCP_PREFERENCE } from "./widgets";
 
 // Reads a stored-entry ZIP through its central directory, checking each entry's CRC-32.
 function unzip(bytes: Uint8Array) {
@@ -74,6 +74,14 @@ describe("the plugin package", () => {
       "atelier-velune/plugin.json",
       "atelier-velune/skills/personal-stylist/SKILL.md",
     ]);
+  });
+
+  test("the skill holds the servers' WebMCP sentence, word for word, once", async () => {
+    const skill = (await download())["atelier-velune/skills/personal-stylist/SKILL.md"]!;
+    expect(skill.split(WEBMCP_PREFERENCE)).toHaveLength(2);
+    // It asks no agent to leave the connector, and promises no payment by a page's tool.
+    expect(skill).toContain("Stay with these tools whenever they can do what the shopper asks.");
+    expect(skill).toContain("none sets the delivery or pays");
   });
 
   test("declares schema, OpenAI OAuth CIMD, submission limits, and no app reference or hook", async () => {

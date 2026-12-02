@@ -23,6 +23,13 @@ tools and `get_order`.
 6. If the answer is `requires_escalation`, give the shopper `continue_url`; over the budget, they
    may raise it at `agent_budget.manage_url`, then you complete again.
 
+## On the website
+
+Stay with these tools whenever they can do what the shopper asks. If you need to interact with the Atelier Velune website directly, check for the page’s WebMCP tools first. Use them for supported actions when available. Fall back to the site’s normal UI or page content only when WebMCP is unavailable or does not cover the action.
+
+The page's tools search the catalogue and change the bag; none sets the delivery or pays. Express
+delivery, a pickup point and the payment are the shopper's, on the checkout page.
+
 ## Never
 
 - Ask the shopper for a card number, a CVC or a password: the store keeps the card, and the

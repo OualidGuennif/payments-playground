@@ -146,6 +146,8 @@ export type PaymentRecord = {
   // Adyen answers a key it already answered (an "Error" result included) with the same answer.
   outcomeUnknown?: boolean;
   sessionId?: string;
+  // An express session: the three wallets only, and the wallet shares the buyer's contact.
+  express?: boolean;
   resultCode?: string;
   pspReference?: string;
   refusalReason?: string;

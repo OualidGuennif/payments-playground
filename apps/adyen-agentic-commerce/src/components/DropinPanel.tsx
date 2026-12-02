@@ -73,8 +73,6 @@ type Props = {
   // Asked before Drop-in sends the payment: a sentence stops it (another payment holds the
   // checkout, or the bag changed since the form opened), nothing lets it go.
   beforePay?: (sessionId: string) => Promise<string | undefined>;
-  // Inside a sheet that is already a card: no second frame around the form (owner, 2026-11-30).
-  flat?: boolean;
 };
 
 export function DropinPanel({
@@ -84,7 +82,6 @@ export function DropinPanel({
   redirect,
   label,
   beforePay,
-  flat = false,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "done" | "error">("loading");
@@ -232,10 +229,7 @@ export function DropinPanel({
           {error}
         </p>
       ) : null}
-      <div
-        ref={host}
-        className={state === "ready" ? `dropin-surface${flat ? " flat" : ""}` : undefined}
-      />
+      <div ref={host} className={state === "ready" ? "dropin-surface" : undefined} />
     </div>
   );
 }

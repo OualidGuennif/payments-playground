@@ -591,19 +591,22 @@ html[data-ask="minimised"] body {
 
 /* Outside the layers on purpose: adyen.css is unlayered, so a layered rule would lose to it
    whatever its specificity. The store's buttons have round ends; so does the pay button. */
-/* Drop-in inside the chat's checkout sheet: the sheet is the card, so the form drops its own frame
-   and reads as one surface (owner, 2026-11-30). */
-.dropin-surface.flat {
-  border-width: 0;
-  padding: 0;
-  background: none;
-}
 .dropin-surface .adyen-checkout__button--pay {
   border-radius: 9999px;
 }
 /* Apple's button reads its corner from a variable set on the element itself (adyen.css sets it
    there too, so a wrapper's value would lose). */
 .dropin-surface apple-pay-button {
+  --apple-pay-button-border-radius: 24px;
+}
+/* The express wallets (ExpressPay), unlayered like the rules above. PayPal draws its button in a
+   frame whose page is light: under the dark theme the browser paints a frame of another scheme
+   opaque, a pale box behind the pill, unless the frame element is light too. Apple's button takes
+   the store's round ends. */
+.express-pay iframe {
+  color-scheme: light;
+}
+.express-pay apple-pay-button {
   --apple-pay-button-border-radius: 24px;
 }
 /* "All fields are required unless marked otherwise" goes with the rest of the page's clutter (owner,

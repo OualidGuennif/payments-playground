@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import * as commerce from "./commerce";
 import { handle } from "../api";
 import { list, put } from "../core/db";
-import { freshStore, ORIGIN, randomIp, signUpCustomer } from "../testing/agent";
+import { freshStore, GUEST, ORIGIN, randomIp, signUpCustomer } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
 
 const SOCKS = "velune-rib-socks-oat-one-size"; // 1200
@@ -60,8 +60,7 @@ describe("pricing", () => {
 });
 
 describe("delivery", () => {
-  const open = () =>
-    commerce.createCheckout({ line_items: items(SOCKS), buyer: { email: "a@example.com" } });
+  const open = () => commerce.createCheckout({ line_items: items(SOCKS), buyer: GUEST });
 
   test("express is priced by the server and named on the totals", () => {
     const c = commerce.setDelivery(open(), { method: "express", placeId: "home" });
@@ -179,7 +178,7 @@ describe("POST /api/checkouts/:id/delivery", () => {
   test("a listed choice answers the checkout priced with it; anything else is refused", async () => {
     const c = commerce.createCheckout({
       line_items: items(SOCKS),
-      buyer: { email: "a@example.com" },
+      buyer: GUEST,
     });
     const chosen = await choose(c.id, { method: "express", placeId: "office" });
     expect(chosen.status).toBe(200);
@@ -262,7 +261,7 @@ describe("assessment", () => {
   const checkout = (lines: commerce.Line[], change: Partial<commerce.Checkout> = {}) =>
     commerce.createCheckout({
       line_items: lines.map((l) => ({ item: { id: l.variantId }, quantity: l.quantity })),
-      buyer: { email: "a@example.com" },
+      buyer: GUEST,
       ...change,
     });
 
@@ -293,7 +292,7 @@ describe("the shopper's Drop-in", () => {
   test("a session is priced by the server and gets its own reference per attempt", async () => {
     const c = commerce.createCheckout({
       line_items: items(SOCKS),
-      buyer: { email: "a@example.com" },
+      buyer: GUEST,
     });
     const first = await commerce.startShopperSession(c);
     const second = await commerce.startShopperSession(commerce.loadCheckout(c.id, "browser"));
@@ -305,7 +304,7 @@ describe("the shopper's Drop-in", () => {
   test("an incomplete checkout cannot start a payment", async () => {
     const c = commerce.createCheckout({
       line_items: items(SOLD_OUT),
-      buyer: { email: "a@example.com" },
+      buyer: GUEST,
     });
     expect(commerce.startShopperSession(c)).rejects.toThrow("cannot be paid");
   });
@@ -313,7 +312,7 @@ describe("the shopper's Drop-in", () => {
   test("an unknown session id is refused", async () => {
     const c = commerce.createCheckout({
       line_items: items(SOCKS),
-      buyer: { email: "a@example.com" },
+      buyer: GUEST,
     });
     expect(commerce.finishShopperSession(c, "CS_forged", "x")).rejects.toThrow(
       "Unknown payment session",
@@ -323,7 +322,7 @@ describe("the shopper's Drop-in", () => {
   test("an edit after the session started does not change what the order records", async () => {
     const c = commerce.createCheckout({
       line_items: items(SOCKS),
-      buyer: { email: "a@example.com" },
+      buyer: GUEST,
     });
     const session = await commerce.startShopperSession(c);
     commerce.updateCheckout(commerce.loadCheckout(c.id, "browser"), {
@@ -345,7 +344,7 @@ describe("the shopper's Drop-in", () => {
   test("Adyen reporting another amount places no order and holds the checkout", async () => {
     const c = commerce.createCheckout({
       line_items: items(SOCKS),
-      buyer: { email: "a@example.com" },
+      buyer: GUEST,
     });
     const session = await commerce.startShopperSession(c);
     fake.session = {
@@ -362,7 +361,7 @@ describe("the shopper's Drop-in", () => {
   test("two result calls for one Authorised session place one order", async () => {
     const c = commerce.createCheckout({
       line_items: items(SOCKS),
-      buyer: { email: "a@example.com" },
+      buyer: GUEST,
     });
     const session = await commerce.startShopperSession(c);
     fake.session = {

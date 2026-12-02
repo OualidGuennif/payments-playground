@@ -57,7 +57,7 @@ export function ChatOverlayModal({
   children,
 }: {
   title: ReactNode;
-  // Stays in view with the title while the body scrolls (the checkout sheet's steps).
+  // Stays in view with the title while the body scrolls.
   header?: ReactNode;
   onClose: () => void;
   // While busy, Escape, the backdrop and the close button wait for the answer.

@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import DocPage from "../../app/docs/[topic]/page";
 import Docs from "../../app/docs/page";
 import { logFilters } from "../../server/back-office/back-office";
+import { WEBMCP_PREFERENCE } from "../../server/mcp/widgets";
 import { DOCS, OVERVIEW, PUBLIC_DOCUMENTS, type Step } from "./content";
 import { DEMO, GLOSSARY, OVERVIEW_PLAIN, PLAIN } from "./plain";
 import { send } from "./TryIt";
@@ -42,6 +43,26 @@ describe("Docs", () => {
       for (const channel of doc.channels)
         expect(html).toContain(`/back-office?tab=log&amp;channel=${channel}`);
     }
+  });
+
+  test("the WebMCP page says when the tools register, how to check, and the agents' sentence", async () => {
+    const html = renderToStaticMarkup(
+      await DocPage({ params: Promise.resolve({ topic: "webmcp" }) }),
+    );
+    const text = visible(html);
+    // Word for word what the MCP servers and the plugin's skill say (src/server/mcp/widgets.ts).
+    expect(text).toContain(WEBMCP_PREFERENCE);
+    expect(text).toContain("await document.modelContext.getTools()");
+    expect(text).toContain("with no click");
+    for (const tool of [
+      "search_catalog",
+      "view_cart",
+      "add_to_cart",
+      "update_cart_item",
+      "start_checkout",
+    ])
+      expect(text).toContain(tool);
+    expect(text).toContain("The contact, the delivery and the payment are no tool's");
   });
 
   test("the overview page renders the whole purchase as text", () => {

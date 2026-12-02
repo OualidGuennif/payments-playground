@@ -5,6 +5,46 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-02
+
+- The agentic store's Personal Shopper shows the bag filled on the site: its Bag tab counts the
+  site's pieces and opens them, where it said "Your bag is empty" until the chat had a cart of
+  its own.
+- Express checkout on the agentic store no longer fails with "Your bag changed while you were
+  paying" on an untouched bag: wallets drawn at once share one payment session, and a wallet
+  refused for an outdated one is drawn again.
+
+- Express checkout on the agentic store, after its reviews: a wallet claims the checkout only
+  once it has authorised, in one step with the contact it shares, so a wallet that stops (no
+  phone from PayPal, a closed sheet) never blocks "Use the checkout instead", its own reason
+  stays on screen, and a payment the store refuses leaves no contact behind; the bag page shows
+  the total its wallets charge, with the delivery already chosen on the checkout page; the
+  chat's wallets are drawn again when the bag changes and close with a new conversation.
+
+- An agent that opens the agentic store's site is told to try the page's WebMCP tools first: one
+  sentence ends the `/mcp` and `/mcp/code` instructions and sits in the plugin's skill and on
+  `/docs/webmcp`, and a tool result that sends the shopper to the site carries a short hint
+  beside its unchanged body. The pages tell a browser that waits for late tools when theirs are
+  registered, and `start_checkout` no longer sends a made-up email (owner, 2026-12-02).
+
+- The agentic store's bag page pays at once: its summary shows Apple Pay, Google Pay and PayPal
+  as "Express checkout", then "OR" and Checkout. The checkout page opens its contact modal by
+  itself for a guest who still owes an email, or a name and a phone (owner, 2026-12-02).
+
+- The Personal Shopper's chat no longer opens a payment sheet in the middle: its bag offers
+  "Express checkout", "OR" and "Continue to checkout". Express draws Apple Pay, Google Pay and
+  PayPal in the chat (Adyen Web components on a Sessions payment that lists those three alone)
+  with a Back button, and takes the buyer's email, name and phone from the wallet; a wallet that
+  shares less pays nothing. Continue opens the checkout page with every method (owner, 2026-12-02).
+
+- A guest on the agentic store gives a first name, a last name and a phone number before paying:
+  "Pay as guest" asks for them, the store keeps them on the checkout, its order and a guest
+  record, refuses a guest's payment form without them, and the Back Office shows a name as its
+  initial and a phone as its last two digits (owner, 2026-12-02).
+- The agentic store's bag survives the checkout: Checkout no longer empties it, so Back shows it
+  again; it empties once its order is paid, and a second Checkout reuses the same open checkout.
+  The page's WebMCP `start_checkout` keeps the cart the same way (owner, 2026-12-02).
+
 ## [0.24.3] - 2026-12-01
 
 - TypeScript 7.0.2, Biome 2.6.8, `jose` 6.2.18 and Pi 1.7.0; the apps' shared dependencies now have

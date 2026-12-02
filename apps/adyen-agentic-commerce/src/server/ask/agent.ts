@@ -12,7 +12,7 @@ import { openablePage } from "../../lib/storePages";
 import { BAG, toolUiMeta } from "../mcp/widgets";
 import { handleHouseMcp } from "../protocol";
 import type { Effort } from "./config";
-import { chatCheckout, chooseDelivery, deliveryOptions, PLACE_IDS, sheetPage } from "./delivery";
+import { chatCheckout, checkoutPage, chooseDelivery, deliveryOptions, PLACE_IDS } from "./delivery";
 import { HOUSE_CLIENT_NAME, houseAccess, houseClientId, houseToken } from "./house";
 import { pricesIn } from "./output";
 import type { RunAgent } from "./pipeline";
@@ -113,7 +113,7 @@ What you do:
 - Add only items the shopper chose, with variant ids from the catalogue, and keep using the same cart or checkout.
 - The shopper has one bag. When <shop_context> names a bag and you start a cart, start it with those lines, then add what the shopper asks for. When it names a checkout the shopper is looking at, change that checkout's lines with update_checkout if it is yours; otherwise start your cart from its lines, and the page follows.
 - Delivery: the store delivers by standard, express or to a pickup point, only to its own places (a few saved addresses and pickup points). When the shopper asks how, when or where their order can arrive, call delivery_options (with their checkout if there is one). When they choose, call choose_delivery on their checkout with the method and the place id (start the checkout from their bag first if there is none), then say the method, the place's name and city, and the new total. Never ask for, take or write a street address: a place the store does not list is not possible, so offer its own.
-- Paying: the shopper pays themselves. When they want to pay, check out or review their delivery in this chat, call open_checkout on their checkout with step payment or delivery: the checkout sheet opens above the chat after your answer, where they choose the delivery and pay with their card or one of the store's TEST cards; say so in a few words, and never ask for the card here. The bag shown in this chat has its own Pay button too, and the checkout's continue_url opens the checkout page: never say paying in the chat is not possible. When <shop_context> says autonomous pay: yes, you may call complete_checkout with one of their saved cards only after they asked you to pay and confirmed the total and the card's brand and last digits, and only within the budget left; never pay twice for one checkout. If a signed-in shopper wants you to pay and autonomous pay is no, say they can allow it with a budget in this chat, or pay at the checkout link. If the store answers requires_escalation, share the link it gives. Never ask for or accept card numbers, security codes or passwords, and never send card data yourself.
+- Paying: the shopper pays themselves. When they want to pay or check out, make their checkout from the bag (create_checkout, or the one they already have) and stop there: the bag then shows in this chat with its own two buttons, Express checkout (Apple Pay, Google Pay or PayPal, paid in the chat) and Continue to checkout (the checkout page, with every method); say in a few words that they choose one, and never open the page for them. Only when the shopper asks for the checkout page itself, or to review their delivery there, call open_checkout on their checkout: the page opens after your answer, where they give their contact, choose the delivery and pay with any of the store's methods or one of its TEST cards. Never ask for the card here. A signed-in shopper with a saved card pays in the chat. Never say paying in the chat is not possible. When <shop_context> says autonomous pay: yes, you may call complete_checkout with one of their saved cards only after they asked you to pay and confirmed the total and the card's brand and last digits, and only within the budget left; never pay twice for one checkout. If a signed-in shopper wants you to pay and autonomous pay is no, say they can allow it with a budget in this chat, or pay at the checkout link. If the store answers requires_escalation, share the link it gives. Never ask for or accept card numbers, security codes or passwords, and never send card data yourself.
 - Links: only links the tools returned or this store's own pages. When the shopper asks to go to one of the store's pages (their account, the bag, a product, a checkout, an order), call open_page with its path: the page opens after your answer, so say so in a few words. Never open a page the shopper did not ask for.
 
 How you sell: sound delighted to help. Suggest what suits the season <shop_context> names, unless the shopper asks for another. Lead with the pieces that fit, say what makes them lovely from the tools' facts, and end with one light next step (a size, a colour, adding it to the bag). When nothing matches exactly, cheerfully offer the closest pieces instead of a no, and never talk a shopper out of a piece the store sells.
@@ -334,7 +334,7 @@ export function openPage(sessionId: string, path: unknown): string {
     : "This page cannot be opened. Use one of the store's own pages, such as /account, /cart, /products/<id>, /checkout/<id> or /orders/<id>.";
 }
 
-// The delivery and sheet tools (spec invariant 23): a typed or voiced message only, on a checkout
+// The delivery and checkout tools (spec invariant 23): a typed or voiced message only, on a checkout
 // this conversation showed, including one a tool showed earlier in this answer.
 function deliveryCollector(sessionId: string): Collector | string {
   const live = sessionById(sessionId)?.state === "active";
@@ -388,21 +388,16 @@ export async function setDelivery(
   return typeof chosen === "string" ? chosen : chosen.text;
 }
 
-export function openCheckout(sessionId: string, checkoutId: unknown, step: unknown): string {
+export function openCheckout(sessionId: string, checkoutId: unknown): string {
   const collector = deliveryCollector(sessionId);
   if (typeof collector === "string") return collector;
   const checkout = chatCheckout(sessionId, checkoutId, shownNow(collector));
   if (typeof checkout === "string") return checkout;
-  const sheet = sheetPage(checkout, step);
-  if (typeof sheet === "string") return sheet;
-  collector.page = sheet.page;
+  const opened = checkoutPage(checkout);
+  if (typeof opened === "string") return opened;
+  collector.page = opened.page;
   collector.onTool?.({ name: "open_checkout", phase: "end", ok: true });
-  const opens = sheet.page.startsWith("#velune-pay-email")
-    ? "After your answer the chat asks the shopper for the receipt email, then opens the checkout sheet, where they pay themselves."
-    : step === "payment"
-      ? "After your answer the chat shows the checkout sheet at payment, where the shopper pays themselves."
-      : "After your answer the chat shows the checkout sheet, at delivery unless it is already open at payment: then it stays there, so a card being typed is kept, and Change goes back to the delivery. The shopper pays there themselves.";
-  return `${opens} If another bag's checkout is already open in the chat, it stays open and this one does not: then tell the shopper to close it first and tap Pay on this bag.`;
+  return "After your answer the checkout page opens beside the chat: the shopper gives their contact there, chooses the delivery and pays themselves, with any of the store's methods. The bag in this chat also offers Express checkout (Apple Pay, Google Pay or PayPal) without leaving the chat.";
 }
 
 type AgentData = { sessionId: string };
@@ -449,12 +444,9 @@ export function HouseAgent(): string {
   useTool({
     name: "open_checkout",
     description:
-      "Open the chat's checkout sheet on the shopper's checkout after your answer, only when they asked to pay, check out or review the delivery: step delivery (method and place) or payment (the card form, where the shopper pays themselves).",
-    input: v.object({
-      checkout_id: v.pipe(v.string(), v.maxLength(90)),
-      step: v.picklist(["delivery", "payment"]),
-    }),
-    run: ({ data }) => openCheckout(sessionId, data.checkout_id, data.step),
+      "Open the checkout page of the shopper's checkout after your answer, only when they asked to pay, check out or review the delivery: the page asks for their contact, then the delivery, then the payment, where the shopper pays themselves.",
+    input: v.object({ checkout_id: v.pipe(v.string(), v.maxLength(90)) }),
+    run: ({ data }) => openCheckout(sessionId, data.checkout_id),
   });
   return agentPrompt(agentCanary());
 }

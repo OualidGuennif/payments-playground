@@ -22,10 +22,12 @@ import {
   refreshCheckoutCall,
   searchCall,
   shopperNote,
+  siteBagCall,
+  siteBagCount,
   type UcpProduct,
   variantFor,
   chatLink,
-  opensSheet,
+  offersExpress,
   countOf,
   inBag,
   payStep,
@@ -466,11 +468,11 @@ describe("the checkout card in the store's own panel (ADR-021)", () => {
     ).toBe("fix");
   });
 
-  test("Checkout opens the sheet only for the email or Drop-in, never a payment", () => {
-    expect(opensSheet("email")).toBe(true);
-    expect(opensSheet("dropin")).toBe(true);
+  test("Express checkout is offered where no saved card pays in the chat, nowhere else", () => {
+    expect(offersExpress("email")).toBe(true);
+    expect(offersExpress("dropin")).toBe(true);
     for (const step of ["pay", "raise", "connect", "refresh", "fix"] as const)
-      expect(opensSheet(step)).toBe(false);
+      expect(offersExpress(step)).toBe(false);
   });
 
   test("each action is an overlay link on the store, never a payment", () => {
@@ -478,10 +480,13 @@ describe("the checkout card in the store's own panel (ADR-021)", () => {
     expect(chatLink(store, "raise", "chk_1")).toBe(
       "https://shop.test/checkout/chk_1#velune-budget?mode=raise&checkoutId=chk_1",
     );
-    expect(chatLink(store, "dropin", "chk_1")).toBe(
-      "https://shop.test/checkout/chk_1#velune-pay?checkoutId=chk_1",
-    );
-    expect(chatLink(store, "email", "chk_1")).toContain("#velune-pay-email?checkoutId=chk_1");
+    for (const step of ["dropin", "email"] as const)
+      expect(chatLink(store, step, "chk_1")).toBe(
+        "https://shop.test/checkout/chk_1#velune-express?checkoutId=chk_1",
+      );
+    expect(
+      JSON.stringify(["dropin", "email"].map((s) => chatLink(store, s as "email", "c"))),
+    ).not.toMatch(/velune-pay/);
     for (const step of ["pay", "refresh", "fix"] as const)
       expect(chatLink(store, step, "chk_1")).toBeUndefined();
   });
@@ -496,6 +501,26 @@ describe("the checkout card in the store's own panel (ADR-021)", () => {
     expect(veluneContext(undefined)).toBeUndefined();
     expect(veluneContext({ signedIn: true, connected: true, cardCount: -3 })).toMatchObject({
       cardCount: 0,
+    });
+  });
+
+  test("the site's bag is the bag while the widget has no lines of its own", () => {
+    const guest = (bagCount: unknown) =>
+      veluneContext({ signedIn: false, connected: false, bagCount });
+    expect(guest(2)).toMatchObject({ bagCount: 2 });
+    // Nothing, or anything but a count of pieces, is no bag: the tab shows no badge.
+    for (const none of [0, -1, "2", undefined]) expect(guest(none)).not.toHaveProperty("bagCount");
+    expect(siteBagCount(undefined, guest(2))).toBe(2);
+    expect(siteBagCount(cart([]), guest(2))).toBe(2);
+    // A bag with lines is the one the shopper sees and pays: the site's count never replaces it.
+    expect(siteBagCount(cart(), guest(2))).toBe(0);
+    expect(siteBagCount(undefined, guest(0))).toBe(0);
+    // Another host says nothing about a site: nothing changes there.
+    expect(siteBagCount(undefined, undefined)).toBe(0);
+    // The cart starts with no line: the store's panel joins the site's, the frame never holds them.
+    expect(siteBagCall("k")).toEqual({
+      name: "create_cart",
+      arguments: { meta: { "idempotency-key": "k" }, cart: { line_items: [] } },
     });
   });
 });

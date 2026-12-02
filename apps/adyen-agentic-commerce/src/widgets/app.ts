@@ -30,7 +30,7 @@ import {
   money,
   type PayAttempt,
   offered,
-  opensSheet,
+  offersExpress,
   paidHeader,
   payCall,
   type PayStep,
@@ -40,6 +40,8 @@ import {
   refreshCheckoutCall,
   searchCall,
   shopperNote,
+  siteBagCall,
+  siteBagCount,
   sizesOf,
   type UcpProduct,
   type Velune,
@@ -170,12 +172,6 @@ async function run(label: string, call: Call | undefined, stay?: { added?: strin
       state.note = { tone: "info", text: "Checkout ready." };
     if (!result.isError && state.bag && call.name !== "search_catalog")
       host.tellModel(contextFor(state.bag), contextDataFor(state.bag));
-    // In the store's own panel the bag's Checkout goes straight on to its checkout sheet.
-    const bag = state.bag;
-    if (!result.isError && call.name === "create_checkout" && bag && isOpen(bag) && !bag.order) {
-      const step = state.store && state.velune ? payStep(bag, state.velune) : undefined;
-      if (step && opensSheet(step)) void open(chatLink(STORE, step, bag.id));
-    }
   } catch (error) {
     // The attempt stays: the same checkout and card retry with the same key, never a second payment.
     state.note = { tone: "bad", text: error instanceof Error ? error.message : String(error) };
@@ -207,8 +203,15 @@ async function open(url: string | undefined) {
 let drawnCount = 0;
 let bumping = false;
 
+// The site's own pieces, in the store's panel, while the widget has no lines of its own: the Bag
+// tab counts them, and opening it starts the cart from them (`siteBagCount`).
+const sitePieces = () => (state.store ? siteBagCount(state.bag, state.velune) : 0);
+function openSiteBag() {
+  if (sitePieces() > 0) act(choose("Opening your bag", () => siteBagCall()));
+}
+
 function header() {
-  const count = countOf(state.bag);
+  const count = countOf(state.bag) || sitePieces();
   if (count > drawnCount) {
     bumping = true;
     queueMicrotask(() => {
@@ -227,6 +230,7 @@ function header() {
         onclick: () => {
           state.view = view;
           render();
+          if (view === "bag") openSiteBag();
         },
       },
       label,
@@ -574,7 +578,7 @@ function giftLine(gift: BagLine) {
 }
 
 function totals(bag: BagView) {
-  // The same words as the chat's checkout sheet: "Delivery", and "Free" for nothing to pay.
+  // The same words as the checkout page: "Delivery", and "Free" for nothing to pay.
   const row = (label: string, amount: number | undefined, strong = false, free = false) =>
     amount === undefined
       ? null
@@ -602,9 +606,9 @@ function totals(bag: BagView) {
 }
 
 // The store's own panel: one primary action in the owner's order, then "Continue on website
-// checkout", quieter and last. Every action but paying opens an overlay above the chat.
-// Pay alone says enough where it opens the email form or Drop-in: no line above it (owner,
-// 2026-11-30).
+// checkout", quieter and last. With no saved card to pay by, the bag shows two options at once:
+// "Express checkout" (the three wallets, drawn by the panel in the chat), OR, "Continue to
+// checkout" (the checkout page, every method; owner, 2026-12-02).
 const LEAD: Record<PayStep, string> = {
   email: "",
   pay: "Pay with a card saved in your account",
@@ -625,6 +629,23 @@ function storeActions(bag: BagView, v: Velune) {
   const button = (label: string, onclick: () => void) =>
     h("button", { type: "button", class: "btn", disabled: !!state.busy, onclick }, label);
   const link = chatLink(STORE, step, bag.id);
+  if (offersExpress(step) && link)
+    return h(
+      "div",
+      { class: "actions" },
+      button("Express checkout", () => void open(link)),
+      h("p", { class: "or" }, "OR"),
+      h(
+        "button",
+        {
+          type: "button",
+          class: "btn ghost",
+          disabled: !!state.busy,
+          onclick: () => void open(bag.continueUrl ?? `${STORE}/checkout/${bag.id}`),
+        },
+        "Continue to checkout",
+      ),
+    );
   let primary: HTMLElement | null = null;
   if (step === "pay" && chosen)
     primary = button(`Pay ${total} in chat`, () => {
@@ -789,13 +810,8 @@ function payArea(bag: BagView) {
           {
             type: "button",
             class: ready ? "btn ghost" : "btn",
-            // In the store's panel a missing email is asked there, then the checkout opens.
-            onclick: () =>
-              void open(
-                state.store && !over && bag.codes.includes("missing_buyer_email")
-                  ? `${STORE}/checkout/${encodeURIComponent(bag.id)}#velune-pay-email?checkoutId=${encodeURIComponent(bag.id)}`
-                  : bag.continueUrl,
-              ),
+            // The checkout page asks for a missing email itself.
+            onclick: () => void open(bag.continueUrl),
           },
           over
             ? "Approve on the store"
@@ -834,6 +850,20 @@ function payArea(bag: BagView) {
 
 function bagScreen() {
   const bag = state.bag;
+  const pieces = sitePieces();
+  // The site's bag could not be opened here (or the bag view came first): never "empty" while
+  // the site holds pieces, and one tap tries again.
+  if (pieces > 0)
+    return h(
+      "section",
+      { "aria-label": "Bag" },
+      h("p", { class: "empty" }, `Your bag holds ${pieces} ${pieces === 1 ? "piece" : "pieces"}.`),
+      h(
+        "button",
+        { type: "button", class: "btn", disabled: !!state.busy, onclick: openSiteBag },
+        "Show my bag",
+      ),
+    );
   if (!bag || !bag.lines.length)
     return h(
       "section",

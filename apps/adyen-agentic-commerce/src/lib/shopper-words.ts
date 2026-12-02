@@ -29,6 +29,9 @@ const WORDS: Record<string, string> = {
   variant_required: "Choose a colour and a size for each item.",
   invalid_quantity: "Choose a quantity from 1 to 10.",
   invalid_buyer: "Check your name and email: something looks incomplete.",
+  invalid_buyer_details:
+    "Add your first name, your last name and a phone number with 6 to 15 digits.",
+  missing_buyer_details: "Add your first name, your last name and a phone number before paying.",
   cart_canceled: "This bag was emptied. Add something to start again.",
   no_saved_card: "Your account has no saved card yet. Pay on this page instead.",
   invalid_credential: "This card could not be used. Pay on this page instead.",

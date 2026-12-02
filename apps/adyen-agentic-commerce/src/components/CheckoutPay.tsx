@@ -11,7 +11,7 @@ import { PayIdentityModal, type PayResolved } from "@/components/PayIdentityModa
 import { StatusPill } from "@/components/StatusPill";
 import { TestCardList } from "@/components/TestCardList";
 import { linesKey, refreshOf } from "@/lib/checkoutRefresh";
-import { api, BAG_EVENT, type BagChange, chatHolds } from "@/lib/client";
+import { api, BAG_EVENT, type BagChange, bagPaid, chatHolds } from "@/lib/client";
 import { type Delivery, METHODS, placesFor, placeText } from "@/lib/delivery";
 import { money } from "@/lib/money";
 import { seasonFor } from "@/lib/seasons";
@@ -28,6 +28,21 @@ function reloadWith(why?: string) {
     /* private mode: reload without the notice */
   }
   window.location.reload();
+}
+
+const lacksOnlyEmail = (view: View): boolean =>
+  view.phase === "open" &&
+  view.status === "incomplete" &&
+  view.messages.length > 0 &&
+  view.messages.every((m) => m.code === "missing_buyer_email");
+// What step 1 still owes before Delivery and Payment open: a guest's email, or the first name,
+// last name and phone of a guest whose checkout has its email (an agent's hand-over). An account
+// owes nothing: its email goes on the receipt by itself.
+function lockOf(view: View): "email" | "details" | undefined {
+  if (!view.paymentsReady) return undefined;
+  const accountEmail = view.signedIn ? view.accountEmail : undefined;
+  if (lacksOnlyEmail(view)) return accountEmail ? undefined : "email";
+  return view.needsGuestDetails && view.buyer?.email ? "details" : undefined;
 }
 
 export function CheckoutPay({
@@ -164,6 +179,7 @@ export function CheckoutPay({
       // payment form's scroll on a page that had just become much shorter (iOS Safari).
       const next = data as View;
       if (next.order) {
+        bagPaid(next.id);
         shown.current = next;
         setView(next);
         window.scrollTo({ top: 0 });
@@ -175,17 +191,25 @@ export function CheckoutPay({
     [view.id, show, router],
   );
 
+  // The bag empties only here, once the store's answer names an order: a webhook's order, read
+  // by a refresh or on a later visit, counts like this page's own payment.
+  const paid = Boolean(view.order);
+  useEffect(() => {
+    if (paid) bagPaid(view.id);
+  }, [paid, view.id]);
+
   const [savingEmail, setSavingEmail] = useState(false);
   const paymentRef = useRef<HTMLDivElement>(null);
   const [openForm, setOpenForm] = useState(false);
   // A checkout made from the bag, or one an agent handed over as a guest, may lack only the
   // receipt's email: Pay asks for it in the Pay email modal (ADR-020).
-  const needsEmailOnly =
-    view.phase === "open" &&
-    view.status === "incomplete" &&
-    view.messages.length > 0 &&
-    view.messages.every((m) => m.code === "missing_buyer_email");
-  const [payModal, setPayModal] = useState(false);
+  const needsEmailOnly = lacksOnlyEmail(view);
+  // The modal opens by itself, once, on a checkout that arrives owing a guest's contact: the
+  // shopper who chose "Continue to checkout" is asked in the middle of the page at once (owner,
+  // 2026-12-02). Closed, it stays closed: step 1 keeps its button.
+  const [payModal, setPayModal] = useState(
+    () => initial.phase === "open" && !redirect && Boolean(lockOf(initial)),
+  );
 
   // Saves the account's email on the receipt once; answers the refusal in words.
   const postEmail = useCallback(
@@ -251,7 +275,10 @@ export function CheckoutPay({
     void postEmail(accountEmail).then((refused) => refused && setError(refused));
   }, [needsEmailOnly, accountEmail, view.paymentsReady, postEmail]);
   const receiptTo = view.buyer?.email ?? accountEmail;
-  const askEmail = needsEmailOnly && view.paymentsReady && !accountEmail;
+  // The same modal asks a guest's email, or opens at its details step; the form waits for it.
+  const locked = lockOf(view);
+  const askEmail = locked === "email";
+  const askDetails = locked === "details";
 
   const [savingDelivery, setSavingDelivery] = useState(false);
   const chooseDelivery = async (next: Delivery) => {
@@ -381,12 +408,28 @@ export function CheckoutPay({
         <div className="space-y-5 lg:col-start-1 lg:row-start-1">
           <Step n={1} title="Contact">
             {receiptTo ? (
-              <p className="flex flex-wrap items-center gap-2 text-sm">
-                Receipt to <span className="font-medium">{receiptTo}</span>
-                {accountEmail && receiptTo === accountEmail ? (
-                  <span className="pill border-line text-muted">Your account</span>
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-sm">
+                  Receipt to <span className="font-medium">{receiptTo}</span>
+                  {accountEmail && receiptTo === accountEmail ? (
+                    <span className="pill border-line text-muted">Your account</span>
+                  ) : null}
+                </p>
+                {askDetails ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn min-h-11 px-5"
+                      onClick={() => setPayModal(true)}
+                    >
+                      Add your details
+                    </button>
+                    <p className="w-full text-sm text-muted">
+                      A guest order needs your first name, last name and phone number.
+                    </p>
+                  </>
                 ) : null}
-              </p>
+              </div>
             ) : askEmail ? (
               <div className="flex flex-wrap items-center gap-3">
                 <p className="min-w-0 flex-1 text-sm">
@@ -433,7 +476,7 @@ export function CheckoutPay({
               </div>
             ) : null}
           </Step>
-          <Step n={2} title="Delivery" locked={askEmail}>
+          <Step n={2} title="Delivery" locked={locked}>
             {deliveryOpen ? (
               <DeliveryPicker
                 value={view.delivery}
@@ -449,7 +492,7 @@ export function CheckoutPay({
               </p>
             )}
           </Step>
-          <Step n={3} title="Payment" locked={askEmail}>
+          <Step n={3} title="Payment" locked={locked}>
             <div ref={paymentRef} className="scroll-mt-24 space-y-4">
               {view.order ? (
                 <div className="space-y-3">
@@ -508,12 +551,13 @@ export function CheckoutPay({
           </Step>
         </div>
       </div>
-      {payModal && askEmail ? (
+      {payModal && locked ? (
         <PayIdentityModal
           checkoutId={view.id}
           source="checkout"
           subtotal={view.subtotal}
           total={view.total}
+          knownEmail={askDetails ? view.buyer?.email : undefined}
           onClose={() => setPayModal(false)}
           onResolved={resolved}
         />
@@ -522,24 +566,24 @@ export function CheckoutPay({
   );
 }
 
-// A locked step waits for the email of step 1 (owner, 2026-11-27): it says so and shows nothing
-// a guest could act on, so no one reaches the payment without an email.
+// A locked step waits for step 1's email (owner, 2026-11-27) or a guest's details (2026-12-02):
+// it says so and shows nothing a guest could act on, so no one reaches the payment without them.
 function Step({
   n,
   title,
-  locked = false,
+  locked,
   children,
 }: {
   n: number;
   title: string;
-  locked?: boolean;
+  locked?: "email" | "details";
   children: ReactNode;
 }) {
   const id = `checkout-step-${n}`;
   return (
     <section
       aria-labelledby={id}
-      aria-disabled={locked || undefined}
+      aria-disabled={locked ? true : undefined}
       className={locked ? "panel space-y-2" : "panel space-y-4"}
     >
       <h2 id={id} className={`flex items-center gap-3 text-xl ${locked ? "text-muted" : ""}`}>
@@ -553,7 +597,15 @@ function Step({
         </span>
         {title}
       </h2>
-      {locked ? <p className="text-sm text-muted">Add your email in step 1 first.</p> : children}
+      {locked ? (
+        <p className="text-sm text-muted">
+          {locked === "email"
+            ? "Add your email in step 1 first."
+            : "Add your details in step 1 first."}
+        </p>
+      ) : (
+        children
+      )}
     </section>
   );
 }

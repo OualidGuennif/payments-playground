@@ -27,6 +27,9 @@ export type WebMcpTool = {
 export type ModelContext = {
   registerTool(tool: WebMcpTool, options?: { signal?: AbortSignal }): unknown;
   unregisterTool?(name: string): unknown;
+  // From Chrome 160: a page that registers after its load says so, and an agent reading the
+  // page's tools meanwhile waits for the promise (10 s at most) instead of finding none.
+  waitForToolsUntil?(ready: Promise<unknown>): unknown;
 };
 
 export type CatalogVariant = { id: string; colour: string; size: string; available: boolean };
@@ -48,7 +51,6 @@ export type ShopDeps = {
     read(): CartLine[];
     add(variantId: string, quantity: number): CartLine[];
     setQuantity(variantId: string, quantity: number): CartLine[];
-    clear(): void;
   };
   // The cart page's own call; the checkout id, or undefined when the server refused.
   createCheckout(lines: CartLine[], email?: string): Promise<string | undefined>;
@@ -301,11 +303,15 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
       name: "start_checkout",
       title: "Go to checkout",
       description:
-        "Turn the shopper's cart into a checkout and open its page, as the cart's Checkout button does. The shopper reviews it and pays there with Adyen Drop-in; no tool can pay.",
+        "Turn the shopper's cart into a checkout and open its page, as the cart's Checkout button does. The shopper gives their contact, chooses the delivery and pays there themselves; no tool sets the delivery or pays.",
       inputSchema: {
         type: "object",
         properties: {
-          email: { type: "string", description: "The shopper's email for the receipt, if known." },
+          email: {
+            type: "string",
+            description:
+              "The shopper's own email for the receipt, only if they gave it. Never invent one: the checkout page asks for it.",
+          },
         },
         additionalProperties: false,
       },
@@ -334,13 +340,13 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
         if (!lines.length) return { started: false, reason: "empty_cart" };
         const id = await deps.createCheckout(lines, email);
         if (!id) return { started: false, reason: "refused" };
-        deps.cart.clear();
+        // The cart stays, as after the cart page's own button: only a paid order empties it.
         deps.navigate(`/checkout/${id}`);
         return {
           started: true,
           checkout_id: id,
           url: `${deps.origin}/checkout/${id}`,
-          next: "The shopper now sees the checkout and pays there.",
+          next: "The shopper now sees the checkout: contact, delivery and payment are theirs, on that page.",
         };
       },
     },
@@ -356,7 +362,14 @@ export async function registerAll(
   const { signal } = controller;
   if (context.unregisterTool) unregisterOnAbort(context, tools, signal);
   try {
-    await Promise.all(tools.map((tool) => context.registerTool(tool, { signal })));
+    const registered = Promise.all(tools.map((tool) => context.registerTool(tool, { signal })));
+    try {
+      // Settles either way: a refusal must not hold an agent for the browser's 10 seconds.
+      context.waitForToolsUntil?.(registered.catch(() => undefined));
+    } catch {
+      /* a build that refuses the hint still gets its tools */
+    }
+    await registered;
     return !signal.aborted;
   } catch {
     controller.abort();

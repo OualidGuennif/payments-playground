@@ -6,8 +6,8 @@ tags: [component, agentic, mcp, mcp-apps, widgets, chatgpt, plugin]
 status: draft
 scope: component-mcp-apps-widgets
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-01T00:30:00Z
+  by: claude-code/fable-5.2
+  at: 2026-12-02T14:00:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -88,14 +88,11 @@ hold no token, no card data and no authority the agent does not already have.
   2026-11-30; `src/widgets/logic.test.ts` "only a bag the store answered with an order leads with
   Payment confirmed"). A missing email reads "Add
   your email to continue to payment." in another host and never sits beside "Checkout ready."; in
-  the store's own panel (`veluneHost` in the host context) Pay alone opens
-  `#velune-pay-email?checkoutId=` there, in any
-  other host `continue_url`. When that panel also says who is shopping (`velune` in the host
+  any host that Pay opens `continue_url`. When that panel also says who is shopping (`velune` in the host
   context and in `host-context-changed`: signed in, connected, saved-card count, budget left;
   [ADR-021](../decisions/ADR-021-durable-ask-grant-step-up-and-in-chat-checkout.md)), an open
-  checkout leads with one action: Pay (email), Pay in chat (a listed saved card), Raise budget &
-  pay in chat, Allow & pay in chat, Pay in the checkout's Drop-in (`#velune-pay`: a guest with an
-  email, or an account with no saved card), or "Show my saved cards" when the checkout was read before the
+  checkout leads with one action: Pay in chat (a listed saved card), Raise budget &
+  pay in chat, Allow & pay in chat, or "Show my saved cards" when the checkout was read before the
   connection; a budget leads only when nothing else is to fix; each but paying opens
   `#velune-…?checkoutId=` in the panel, and "Continue on website checkout" comes last (`src/widgets/logic.test.ts` "one action leads"). A welcome offer ([ADR-020](../decisions/ADR-020-pay-identity-welcome-offer-and-seasons.md))
   shows as a "Welcome offer (-5%)" row and the tote as a line with no stepper, never sent back in
@@ -103,11 +100,13 @@ hold no token, no card data and no authority the agent does not already have.
   the right of its name, with "2 × €119.00" under it past one piece (a paid line reads "Qty 2 ·
   €119.00 each"), the tote reads "Free", and the totals say "Delivery", "Free" at no cost. Every
   action wears the store's ink, black in light and the light ink in dark, in every host (owner,
-  2026-11-30: "go en noir"). The bag's button reads "Checkout · €X"; in the store's own panel, once
-  `create_checkout` answers, a next step of the email or Drop-in (`opensSheet`) opens the panel's
-  checkout sheet at once, so the shopper never taps Pay a second time, while paying with a saved
-  card or a budget stays a tap of its own (`src/widgets/logic.test.ts` "Checkout opens the sheet
-  only for the email or Drop-in, never a payment").
+  2026-11-30: "go en noir"). The bag's button reads "Checkout · €X". In the store's own panel a guest, or an
+  account with no saved card, then sees two options at once and nothing opens by itself (owner,
+  2026-12-02; `offersExpress`): "Express checkout" (`#velune-express?checkoutId=`: the panel
+  draws Apple Pay, Google Pay and PayPal in the chat, the widget's frame cannot), a line "OR",
+  and "Continue to checkout" (`continue_url`, the checkout page with every method)
+  (`src/widgets/logic.test.ts` "Express checkout is offered where no saved card pays in the
+  chat, nowhere else", "each action is an overlay link on the store, never a payment").
 
 ## Outputs
 

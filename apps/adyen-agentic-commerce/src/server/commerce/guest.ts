@@ -3,9 +3,9 @@
 // number, required before a guest pays and kept in a guest record, so the store knows a returning
 // guest's details without an account. The record is never read back by a typed email alone.
 import { createHash } from "node:crypto";
-import { get, put } from "../core/db";
-import { buyerOf, updateCheckout } from "./checkouts";
-import { type Buyer, type Checkout, err, now } from "./model";
+import { findBy, get, put } from "../core/db";
+import { type Assessment, buyerOf, saveCheckout, updateCheckout } from "./checkouts";
+import { type Buyer, type Checkout, err, now, type PaymentRecord } from "./model";
 
 export type GuestDetails = { first_name: string; last_name: string; phone_number: string };
 export type Guest = GuestDetails & {
@@ -108,4 +108,49 @@ export function setGuestContact(checkout: Checkout, input: Record<string, unknow
   });
   rememberGuest(updated);
   return updated;
+}
+
+/** What an order needs of its buyer: an email, and a guest's three details. */
+export const hasContact = (checkout: Checkout): boolean =>
+  Boolean(buyerOf(checkout)?.email) &&
+  (Boolean(checkout.customerId) || hasGuestDetails(checkout.buyer));
+
+/** An express session may start on a checkout that lacks nothing but the buyer's email. */
+export const lacksOnlyEmail = (assessment: Assessment): boolean =>
+  assessment.status === "incomplete" &&
+  assessment.messages.length > 0 &&
+  assessment.messages.every((m) => m.code === "missing_buyer_email");
+
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/**
+ * The contact a wallet shared in an express payment, for the express session that asked. It fills
+ * what is missing and never replaces an account's or a contact already given. It is saved past the
+ * edit lock on purpose: the wallet shares it while its own payment holds the checkout, and the
+ * buyer is no part of what that payment was priced with.
+ */
+export function setExpressContact(
+  checkout: Checkout,
+  sessionId: unknown,
+  input: Record<string, unknown>,
+): Checkout {
+  const record =
+    typeof sessionId === "string"
+      ? findBy<PaymentRecord>("payments", "sessionId", sessionId).find(
+          (p) => p.checkoutId === checkout.id && p.express === true,
+        )
+      : undefined;
+  if (!record) throw err(404, "not_found", "Unknown express session");
+  if (checkout.phase !== "open")
+    throw err(409, "checkout_not_payable", "This checkout cannot be paid now");
+  if (hasContact(checkout)) return checkout;
+  const set = buyerOf(checkout)?.email;
+  const typed = typeof input.email === "string" ? input.email.trim() : "";
+  if (!set && (typed.length > 254 || !EMAIL.test(typed)))
+    throw err(400, "invalid_email", "buyer.email is not an email address", "$.buyer.email");
+  const details = checkout.customerId ? {} : parseGuestDetails(input);
+  return saveCheckout({
+    ...checkout,
+    buyer: { ...checkout.buyer, ...details, email: set ?? typed },
+  });
 }

@@ -10,20 +10,26 @@ import * as adyen from "../payments/adyen";
 import { type Checkout, err, now, type PaymentRecord, paymentInProgress } from "./model";
 import { forgetCardCache } from "./saved-cards";
 import { assess, buyerOf, confirmWelcomeOffer, loadCheckout, saveCheckout } from "./checkouts";
-import { requireGuestDetails } from "./guest";
+import { hasContact, lacksOnlyEmail, requireGuestDetails } from "./guest";
 import { refusalReopens, releasePayment } from "./lock";
 import { holdMismatch, placePaidOrder } from "./payment";
 
 // Saved cards show in Drop-in only for the checkout's own signed-in account; anyone else, guest or
 // another account, pays as a guest. A checkout no account holds yet becomes the payer's.
-export async function startShopperSession(loaded: Checkout, customer?: Customer) {
+export async function startShopperSession(
+  loaded: Checkout,
+  customer?: Customer,
+  options: { express?: boolean } = {},
+) {
+  const express = options.express === true;
   const owner = customer && (!loaded.customerId || loaded.customerId === customer.id);
   const checkout = owner && !loaded.customerId ? { ...loaded, customerId: customer.id } : loaded;
   confirmWelcomeOffer(checkout);
   const assessment = assess(checkout, undefined, []);
+  // An express session may lack the email: the wallet shares it with the payment.
   if (
     checkout.phase !== "open" ||
-    assessment.status === "incomplete" ||
+    (assessment.status === "incomplete" && !(express && lacksOnlyEmail(assessment))) ||
     assessment.status === "canceled"
   ) {
     throw err(
@@ -38,7 +44,7 @@ export async function startShopperSession(loaded: Checkout, customer?: Customer)
   // payment's refusal would read as stale and its retry as a changed bag.
   if (assessment.status === "complete_in_progress") throw paymentInProgress();
   // A guest pays only with a first name, a last name and a phone on the checkout (owner, 2026-12-02).
-  requireGuestDetails(checkout);
+  if (!express) requireGuestDetails(checkout);
   const attempt = checkout.attempts + 1;
   saveCheckout({ ...checkout, attempts: attempt });
   const reference = `${checkout.id}-s${attempt}`;
@@ -49,6 +55,7 @@ export async function startShopperSession(loaded: Checkout, customer?: Customer)
     shopperEmail: buyerOf(checkout)?.email ?? (owner ? customer.email : undefined),
     shopperReference: owner ? customer.id : undefined,
     purpose: "order",
+    express,
     metadata: { checkoutId: checkout.id, channel: "web" },
   });
   put<PaymentRecord>("payments", reference, {
@@ -62,6 +69,7 @@ export async function startShopperSession(loaded: Checkout, customer?: Customer)
     delivery: checkout.delivery,
     welcomeOffer: checkout.welcomeOffer,
     sessionId: session.id,
+    express: express || undefined,
     createdAt: now(),
     updatedAt: now(),
   });
@@ -80,6 +88,8 @@ export async function startShopperSession(loaded: Checkout, customer?: Customer)
     amount: assessment.total,
     currency: CURRENCY,
     storedCards: Boolean(owner),
+    // Whether the wallet must share an email, a name and a phone before the payment goes on.
+    needsContact: !hasContact(checkout),
   };
 }
 

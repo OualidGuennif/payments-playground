@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-02T11:00:00Z
+  at: 2026-12-02T14:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -95,12 +95,12 @@ voice mode (GPT-Live) talks to the same agent through the same gate.
 - **Receipt email** `POST /api/ask/checkout-email` `{ checkoutId, email, firstName, lastName,
   phone }` (a guest: the store's own rule, [storefront](agentic-storefront.md) invariant 16; 400
   `invalid_buyer_details` without the three) or `{ checkoutId, account: true }` (signed in: the
-  account's email, read on the server), for a checkout this conversation's widgets showed;
-  answered with the checkout as the widget sees it. No model, transcript or widget data holds them.
+  account's email, read on the server), for a checkout this conversation's widgets showed; no
+  page calls it since the chat's payment sheet went (2026-12-02). No model or widget holds them.
 - **Checkout claim** `POST /api/ask/checkout-claim` `{ checkoutId, applyWelcomeOffer? }` (signed
   in, else 401 `not_signed_in`; a checkout this conversation showed, else 404 `checkout_unknown`):
   the store's claim ([storefront spec](agentic-storefront.md), Welcome offer), for the checkout
-  sheet's Contact step and a shopper who signed in after the bag was made; answered like the receipt email, but
+  express action and a shopper who signed in after the bag was made; answered like the receipt email, but
   the claimed checkout's buyer (the account's) no longer reaches the agent, masked or not. The
   claim first resumes the account's grant (normal mode), so its answer already lists the saved
   cards and the budget, and it carries the session view (`session`) beside `result`.
@@ -195,51 +195,38 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   message keeps a line ("Collection shown", "Bag shown"). The answers to its taps stay in the
   tab's `sessionStorage` (`velune-ask-taps`, both widgets only, without the buyer block, emptied
   with the conversation), so a reload keeps a bag paid in the chat paid and the site's bag empty
-  (owner, 2026-11-30; `askLogic.test.ts` "taps kept over a reload"). When the bag's checkout lacks a receipt
-  email, the store's panel shows the Pay button alone, which opens the checkout sheet at Contact; another host
-  shows one calm line, "Add your email to continue to payment", and a Pay button (never "Checkout
-  ready." beside a missing email). The panel tells the widget it is the store
-  (`veluneHost` in the host context), so Pay sends `ui/open-link` to `#velune-pay-email?checkoutId=`;
-  in any other host Pay opens `continue_url` as before. On that link a signed-in shopper's checkout
-  is claimed at once (`/checkout-claim`, no question), and with no saved card the sheet opens at
-  Delivery; a guest gets the checkout sheet over the panel at its first step, Contact: the Pay
-  email steps (`PayIdentityStep`, [storefront spec](agentic-storefront.md)), which end on
-  `/checkout-claim` or `/checkout-email` and move the same sheet on to Delivery, never a modal of
-  their own (owner, 2026-11-30). The panel then reads the session and the checkout (`get_checkout`) again and
-  stays where it is (ADR-021): the widget shows a welcome offer's discount and tote, the account's
-  saved cards and the budget. When the store refuses an email because one is set, the panel
-  re-reads the checkout too. **The checkout card's actions** (ADR-021, decision 5): the host
-  tells the widget `velune: { signedIn, connected, cardCount, grantRemaining?, grantLimit? }`
-  in its context and again on every change; with it the widget leads with one primary action,
-  in this order: a guest with no email, Pay (the sheet at Contact); connected with a card and the
-  budget, Pay in chat (`complete_checkout` with the chosen card); over the budget, Raise budget &
-  pay in chat (`#velune-budget?mode=raise`); not connected with a card, Allow & pay in chat
-  (`#velune-budget?mode=connect`); a guest with an email, or an account with no saved card, Pay,
-  which opens one checkout sheet above the chat (`#velune-pay`, `ChatCheckoutSheet`; owner,
-  2026-11-30) in steps that never close in between: Contact for a guest with no email, Delivery
-  (the bag folded to its pictures, pieces and total; the store's methods and places, saved on the
-  checkout; the totals, amounts at the right), Payment (the folded bag with its totals, the
-  delivery and Change, the TEST cards fold, then the checkout's own Drop-in drawn flat in the
-  sheet: its session, `pay-intent` and `session-result`, as on its page), and Confirmed ("Payment
-  confirmed" once with the amount and the order, "Arrives by" the method's longest timing in
-  working days from the payment, `arrivesBy` in `src/lib/delivery.ts`, the place, the receipt,
-  the lines with their pictures and the totals, then Continue shopping, which closes the sheet,
-  and View the order). Its title is "Checkout" with the total until paid; the title, the close
-  button and the step bar, in the store's ink, stay in view while the body scrolls
-  (`ChatOverlayModal`'s `header`). Confirmed is shown only when the server's answer names an order (its `session-result`, or the read of
-  a checkout already paid when the sheet opens). Change, or a payment refused because the bag
-  changed, reads the checkout again, so Delivery shows its current total. While open, the sheet
-  holds its checkout (`holdInChat` in `src/lib/client.ts`): that checkout's own page waits to
-  reload until the sheet closes, so changing the delivery never tears the sheet down. The bag in
-  the widget then leads with "Payment confirmed", the amount paid and the order's short reference
-  (`paidHeader`), with no TEST note. The agent's prompt names the bag's Pay button and tells it
-  never to say paying in the chat is impossible. The sheet reads `onPaid` through a ref, so its
-  `onFinished` keeps one identity and a panel re-render never remounts Drop-in mid-payment. Each `#velune-…?checkoutId=` link opens its overlay above the chat:
-  a card save in Drop-in (`/api/account/card-session`, `/api/account/card-result`), a budget to
-  allow (`/api/ask/connect/inline`) or to raise (`/api/account/grants/:id` with the step-up), the
-  checkout sheet's Contact step, whose answer (a guest's email, a sign-in or a new account with the welcome offer) moves the same sheet on to Delivery. "Continue on website checkout" comes last, quieter,
-  and opens `/checkout/<id>` like any store page; it is the only way the panel leaves the chat
-  for the checkout. "No card is saved" shows only when the store, read with the account's token,
+  (owner, 2026-11-30; `askLogic.test.ts` "taps kept over a reload"). **No payment sheet opens over
+  the chat** (owner, 2026-12-02: "an express checkout should stay an express checkout"; the
+  one-sheet checkout of 2026-11-30 is removed). The panel tells the widget it is the store
+  (`veluneHost` in the host context) and who is shopping: `velune: { signedIn, connected,
+  cardCount, grantRemaining?, grantLimit? }`, again on every change (ADR-021, decision 5). With it
+  an open checkout leads with one action, in this order: connected with a card and the budget,
+  Pay in chat (`complete_checkout` with the chosen card); over the budget, Raise budget & pay in
+  chat (`#velune-budget?mode=raise`); not connected with a card, Allow & pay in chat
+  (`#velune-budget?mode=connect`). A guest, with or without an email, and an account with no
+  saved card see two options at once (`offersExpress`): **Express checkout**, a line "OR", and
+  **Continue to checkout**. Express checkout sends `#velune-express?checkoutId=`: the panel
+  (a signed-in shopper's checkout is claimed first, `/checkout-claim`) draws `ExpressPay` in the
+  conversation, under the messages: Apple Pay, Google Pay, PayPal in that order, each only where
+  the browser and the session offer it, and a Back button. It is Adyen's standalone Components
+  on one Sessions session that lists the three alone (`POST /api/checkouts/:id/express-session`,
+  which may start without the buyer's email); the wallet shares the email, name and phone in
+  `onAuthorized`, the panel posts them (`/express-contact`) before the payment goes on, and the
+  store places no order without them ([storefront](agentic-storefront.md) invariant 17). The
+  wallets stay on their checkout until Back (`expressShown`): a tap on another bag never tears
+  down a payment in flight. While shown, the checkout is held (`holdInChat` in
+  `src/lib/client.ts`), so its own page does not reload under it. Once the store's answer names
+  an order the wallets close and the panel reads the checkout again: the bag leads with "Payment
+  confirmed", the amount paid and the order's short reference (`paidHeader`). Continue to
+  checkout opens `/checkout/<id>` beside the chat like any store page: its Contact modal, then
+  Delivery, then Payment with every method. In another host a missing email shows one calm line,
+  "Add your email to continue to payment", and a Pay button that opens `continue_url` (never
+  "Checkout ready." beside a missing email). The other `#velune-…?checkoutId=` links open their
+  overlay above the chat: a card save in Drop-in (`/api/account/card-session`,
+  `/api/account/card-result`) and a budget to allow (`/api/ask/connect/inline`) or to raise
+  (`/api/account/grants/:id` with the step-up); a guest who reaches one is sent to the checkout
+  page. The agent's prompt names the bag's two options and tells it never to say paying in the
+  chat is impossible. "No card is saved" shows only when the store, read with the account's token,
   lists none. A paying tap answered 401 `step_up_required` opens the chat-pay confirmation over
   the panel and, once confirmed, sends the same call again; a cancel answers the widget with an
   error, so it never stays busy. Without `velune` (ChatGPT, any MCP host) the widget keeps its
@@ -455,9 +442,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     is told to stay silent and not delegate when the shopper is talking to someone else, and a
     delegation reaches the agent with the fact that it is a voice transcript that may hold words
     meant for someone nearby (judged by the models, best effort). It delegates delivery and the
-    checkout sheet like any request (invariant 23), guides the shopper one step at a time (piece,
+    checkout like any request (invariant 23), guides the shopper one step at a time (piece,
     size, bag, delivery, payment), repeats each choice in the delegation's words, and says the card
-    is typed in the sheet, never spoken (owner, 2026-11-30). Muting stops the browser's
+    is typed at the checkout, never spoken (owner, 2026-11-30). Muting stops the browser's
     microphone track only. Its seconds and cost land on the session and
     on a note the day's totals count, even when the sideband is lost. The voice model's own words
     outside a delegation pass no stage: it has no tool, its instructions keep it to the shop, the
@@ -491,7 +478,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     The block's sign-in posts to the store's own session and passkey routes, like `/sign-in`; the
     conversation only gains the note "Signed in". It counts as signed in only on an answer that
     names the customer, and a passkey picked after the sign-in step was left signs in without
-    setting the email. The Pay email steps (ADR-020), now the checkout sheet's Contact step,
+    setting the email. The Pay email steps (ADR-020), on the checkout page alone since 2026-12-02,
     replaced the block; their sign-in and the claim follow the same rules. A signed-in session never needs the block: a guest checkout it starts or
     changes (`create_checkout`, `update_checkout`, from the agent or a widget) gets the account's
     email put in by the in-process door, never by the model, which reads it masked. Test:
@@ -527,26 +514,22 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     bag, the checkout and the session view still work. `POST /api/ask/confirm-pay` refreshes it
     only on the account's own successful check. Test: `ask/api.test.ts` "a chat payment asks for
     a recent proof"; `accounts/customers.test.ts` "session freshness".
-23. **Delivery and the checkout sheet, on this conversation's checkouts only** (owner, 2026-11-30,
-    typed or voiced): `delivery_options { checkout_id? }` reads the methods, their timing and their
-    fee for that bag (store prices, so stage 5 keeps them) and the store's places;
+23. **Delivery and the checkout page, on this conversation's checkouts only** (owner, 2026-11-30
+    and 2026-12-02, typed or voiced): `delivery_options { checkout_id? }` reads the methods, their
+    timing and their fee for that bag (store prices, so stage 5 keeps them) and the store's places;
     `choose_delivery { checkout_id, method, place_id }` sets standard, express or a pickup point
     with one of the store's own places (`parseDelivery`: no address is ever typed or spoken)
     through the store's `setDelivery`, as the checkout page does, and shows the bag again with its
-    new total; `open_checkout { checkout_id, step }` opens the chat's checkout sheet at Delivery or
-    Payment after the answer (`#velune-pay?checkoutId=…&step=`), or the Pay email form first for a
-    checkout with no email of its own or of its account (`buyerOf`; a signed-in panel claims it for
-    the account, then opens the sheet); the shopper pays there. Each takes only a checkout this
+    new total; `open_checkout { checkout_id }` opens that checkout's page (`/checkout/<id>`) after
+    the answer, only when the shopper asked for the page: the page asks for the contact, then the
+    delivery, then the payment, and the shopper pays there. Each takes only a checkout this
     conversation showed (an earlier answer or tap, or this answer) that is no other account's, only
     in a typed or voiced message of a live session (never a widget's tap). `choose_delivery` and
     `open_checkout` change or open nothing on a paying, paid or closed checkout; `delivery_options`
-    only reads. The sheet rides on the answer like a page (invariant 21) and the panel checks it
-    with the chat actions' pattern; an open sheet stays mounted (a payment in its Drop-in is
-    kept): on its checkout it only moves on from Delivery to Payment when asked, and the agent's
-    other checkout opens nothing over it (no sheet, no email form, no claim): its answer asks the
-    shopper to close it first, then tap that bag's Pay; it reads its checkout again when an answer
-    shows that bag. Test: `ask/agent.test.ts` "delivery and the sheet";
-    `components/ask/askLogic.test.ts` "chat actions".
+    only reads. The page rides on the answer like any page (invariant 21). The chat's own actions
+    are `#velune-express`, `#velune-save-card` and `#velune-budget` alone: the removed
+    `#velune-pay` and `#velune-pay-email` links are no action. Test: `ask/agent.test.ts` "delivery
+    and the sheet"; `components/ask/askLogic.test.ts` "chat actions".
 
 ## Determinism
 
@@ -578,8 +561,8 @@ store's tools and Adyen, and links and amounts pass stage 5.
   carry on and the bar shows them; navigate and reload, the bar stays; "take me to my account"
   opens `/account` (the panel minimises at 375 px, stays docked at 1440 px); a link to another
   site in an answer shows as text; "View product details" on a carousel card opens the product's
-  page (the panel minimises at 390 px); on an iPhone, focusing the composer or the Contact step's
-  email does not zoom; a guest with an account signs in at the checkout sheet's Contact step and the receipt takes
+  page (the panel minimises at 390 px); on an iPhone, focusing the composer or the Pay email
+  field does not zoom; a guest with an account signs in at the checkout page's Pay email modal and the receipt takes
   the account's email; the site's bag shows in the widget's Bag tab, and a carousel add joins it;
   the theme switch changes the widget's theme at once.
 

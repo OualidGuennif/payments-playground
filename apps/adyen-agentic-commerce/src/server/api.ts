@@ -232,6 +232,48 @@ const browserApi = new Elysia({ prefix: "/api" })
       return refused(502, "session_failed");
     }
   })
+  // Express checkout (owner, 2026-12-02): a session for Apple Pay, Google Pay and PayPal alone. It
+  // may start without the buyer's email: the wallet shares the contact, posted below, before the
+  // payment goes on, and no order is placed without it.
+  .post("/checkouts/:id/express-session", async ({ request, params }) => {
+    const limited = sessionLimit(request, "payment");
+    if (limited) return limited;
+    try {
+      return await commerce.startShopperSession(
+        commerce.loadCheckout(params.id, "browser"),
+        customerOf(request),
+        { express: true },
+      );
+    } catch (error) {
+      if (error instanceof commerce.CommerceError) return refusedBy(error);
+      return refused(502, "session_failed");
+    }
+  })
+  .post("/checkouts/:id/express-contact", ({ request, params, body }) => {
+    const limited = sessionLimit(request, "payment");
+    if (limited) return limited;
+    const input = isRecord(body) ? body : {};
+    const customer = customerOf(request);
+    try {
+      const checkout = commerce.loadCheckout(params.id, "browser");
+      if (checkout.customerId && checkout.customerId !== customer?.id)
+        return refused(404, "not_found");
+      const updated = commerce.setExpressContact(checkout, input.sessionId, input);
+      trace({
+        channel: commerce.channelOf(updated),
+        actor: "shopper",
+        method: "POST",
+        path: "/api/checkouts/:id/express-contact",
+        status: 200,
+        ref: updated.id,
+        detail: { contact: "set" },
+      });
+      return { ok: true };
+    } catch (error) {
+      if (error instanceof commerce.CommerceError) return refusedBy(error);
+      throw error;
+    }
+  })
   // The Pay email modal's sign-in or new account (ADR-020): the open checkout becomes the signed-in
   // shopper's, with the welcome offer when asked for and the account has no order yet.
   .post("/checkouts/:id/claim", ({ request, params, body }) => {

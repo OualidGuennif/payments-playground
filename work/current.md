@@ -8,8 +8,8 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 ## Agentic: bag kept on Back, guest details, chat express, WebMCP hint — ACTIVE
 
 - Owner decision: 2026-12-02, in chat: five slices; "an express checkout should stay an express checkout"; no payment sheet in the middle of the chat.
-- State: slices 1 and 2 committed locally (the bag survives Back; a guest's first name, last name and phone, browser-checked on :8003); the same-browser prefill for a returning guest is not built; slices 3 to 5 not started.
-- Next: slices 3 to 5 as the handover lists them; `bun run check`; browser checks (who: agent).
+- State: slices 1 and 2 committed locally; slice 3 (chat: Express checkout / OR / Continue to checkout, `ExpressPay`, no sheet) built, 938 tests pass, seen in the browser (Google Pay and PayPal drawn, no payment made), uncommitted; slices 4 and 5 not started; no returning-guest prefill.
+- Next: agent prompt tweak, CHANGELOG line, commit slice 3; iOS Simulator check (owner asked); slices 4 and 5; `bun run check`; browser checks (who: agent).
 - Blocker: none; Apple Pay and PayPal express need the owner in prod.
 - Evidence: work/handovers/9375a988-c978-49ba-bef5-00c36780c280.md; commit `237ac12`.
 

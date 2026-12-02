@@ -26,8 +26,12 @@ export type SessionRequest = {
   // The signed-in account's reference; a guest has none, so nothing can be stored for them.
   shopperReference?: string;
   purpose: "order" | "card-save";
+  // Express checkout (owner, 2026-12-02): the three wallets alone, on the bag and in the chat.
+  express?: boolean;
   metadata: Record<string, string>;
 };
+
+export const EXPRESS_PAYMENT_METHODS = ["applepay", "googlepay", "paypal"] as const;
 
 // What an order's Drop-in may offer (owner, 2026-11-27). Adyen shows only those the merchant
 // account has for the session's country and currency: MB WAY, Bizum and Pix stay listed though
@@ -76,7 +80,11 @@ export function sessionRequest(input: SessionRequest, merchantAccount: string): 
       : cardSave
         ? S.StorePaymentMethodModeEnum.Enabled
         : S.StorePaymentMethodModeEnum.AskForConsent,
-    allowedPaymentMethods: cardSave ? [...CARD_BRANDS] : [...ORDER_PAYMENT_METHODS],
+    allowedPaymentMethods: cardSave
+      ? [...CARD_BRANDS]
+      : input.express
+        ? [...EXPRESS_PAYMENT_METHODS]
+        : [...ORDER_PAYMENT_METHODS],
     // Adyen offers Klarna only to a session whose line items add up to its amount: one line for
     // the whole order, VAT included, so the sum always matches whatever the order holds.
     lineItems: cardSave

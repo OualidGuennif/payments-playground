@@ -491,11 +491,10 @@ export function veluneContext(raw: unknown): Velune | undefined {
   };
 }
 
-// The one action the checkout card leads with, in the owner's order: a guest with no email pays
-// (the panel asks for it); connected with a card and the budget, pay in the chat; over the budget,
-// raise it; not connected with a card, allow it. A guest with an email, or an account with no saved
-// card, pays in Drop-in above the chat (owner, 2026-11-30: a guest who chose "Pay as guest" was
-// sent back to the email form, which then refused the email it already had).
+// The one action the checkout card leads with, in the owner's order: connected with a card and
+// the budget, pay in the chat; over the budget, raise it; not connected with a card, allow it. A
+// guest, with or without an email, and an account with no saved card choose between Express
+// checkout in the chat and the checkout page (owner, 2026-12-02; `offersExpress`).
 export type PayStep = "email" | "pay" | "raise" | "connect" | "dropin" | "refresh" | "fix";
 export function payStep(bag: BagView, v: Velune): PayStep {
   if (bag.codes.includes("missing_buyer_email")) return "email";
@@ -514,22 +513,21 @@ export function payStep(bag: BagView, v: Velune): PayStep {
   return bag.instruments.length > 0 ? "pay" : "refresh";
 }
 
-// The steps the store's panel takes in its checkout sheet (an email, or Drop-in): the bag's
-// Checkout opens that sheet at once, so the shopper never taps Pay a second time (owner,
-// 2026-11-30). Paying with a saved card or a budget stays a tap of its own.
-export function opensSheet(step: PayStep): boolean {
+// The steps with no card to pay by in the chat: the bag shows "Express checkout", OR, "Continue
+// to checkout" (owner, 2026-12-02). No payment sheet opens over the chat any more: the three
+// wallets are drawn in the chat itself, every other method is on the checkout page.
+export function offersExpress(step: PayStep): boolean {
   return step === "email" || step === "dropin";
 }
 
-// The panel's overlay for an action; it never leaves the chat.
+// The panel's own action for a step; it never leaves the chat.
 export function chatLink(store: string, step: PayStep, checkoutId: string): string | undefined {
   const id = encodeURIComponent(checkoutId);
   const base = `${store}/checkout/${id}`;
   switch (step) {
     case "email":
-      return `${base}#velune-pay-email?checkoutId=${id}`;
     case "dropin":
-      return `${base}#velune-pay?checkoutId=${id}`;
+      return `${base}#velune-express?checkoutId=${id}`;
     case "raise":
     case "connect":
       return `${base}#velune-budget?mode=${step}&checkoutId=${id}`;

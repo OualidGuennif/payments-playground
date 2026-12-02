@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-02T12:00:00Z
+  at: 2026-12-02T14:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -65,7 +65,7 @@ sources:
     title: "The Adyen session request: the order's methods, the card save's brands, the store mode"
   - id: checkout-refresh
     resource: ../../apps/adyen-agentic-commerce/src/lib/checkoutRefresh.ts
-    title: "When the checkout page reloads, waits for the chat's sheet or shows a fresh read (refreshOf)"
+    title: "When the checkout page reloads, waits for the chat's express wallets or shows a fresh read (refreshOf)"
   - id: checkout-refresh-tests
     resource: ../../apps/adyen-agentic-commerce/src/lib/checkoutRefresh.test.ts
     title: "refreshOf's tests: reload a moved unpaid bag, never a paid one, wait while the chat holds it"
@@ -108,7 +108,7 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
 ## Inputs
 
 - **Shopper:** category, search and filter choices; colour and size; bag edits; delivery choice;
-  in the Pay email steps (the `/checkout` modal, or the chat sheet's Contact step) an email, then a password (sign in or a new account) or Pay as guest, and
+  in the Pay email steps (the `/checkout` modal) an email, then a password (sign in or a new account) or Pay as guest with a name and a phone, and
   the welcome offer; Drop-in; the Personal Shopper's messages and one-click budget.
 - **Feed reader:** `GET /api/feeds/openai.json` and `GET /api/feeds/openai.jsonl`, no credentials.
 
@@ -222,11 +222,11 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   ring, corners, type). The card fields, drawn in Adyen's frames, take the theme's text and
   background when Drop-in mounts; a switch of the header's theme mounts Drop-in again on the same
   Adyen session, with no new session (a card number typed before the switch is typed again), but
-  never while a payment is in flight or once Adyen has answered it. In the chat's checkout sheet the
-  form drops its own frame (`DropinPanel` `flat`, `.dropin-surface.flat`): the sheet is the card
-  (owner, 2026-11-30).
-- **Pay email modal** (`PayIdentityModal` on `/checkout`; over the Personal Shopper the same steps,
-  `PayIdentityStep`, are the first step, Contact, of the chat's checkout sheet, owner 2026-11-30):
+  never while a payment is in flight or once Adyen has answered it. The chat draws no Drop-in:
+  its express wallets are `ExpressPay` (invariant 17), and the frameless `flat` form of the
+  removed chat sheet is gone (2026-12-02).
+- **Pay email modal** (`PayIdentityModal` on `/checkout` only: the chat has no payment sheet any
+  more, its bag offers Express checkout or this page, owner 2026-12-02; [Ask](ask-agent.md)):
   "Add your email address", one field and Continue, then the email check below. An account's email shows
   "Welcome back" with the email and Change, a password ("Sign in & continue to payment") or a
   passkey; the checkout is then claimed for the account with the welcome offer asked (the store
@@ -249,13 +249,13 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   bottom sheet that rises (`.velune-sheet`, still under reduced motion) from the bottom of the
   visual viewport (`ChatOverlayModal`, which follows `window.visualViewport`), so it sits above the
   iOS keyboard and never under the address bar (owner's iPhone screenshots, 2026-11-27 and
-  2026-11-30, ADR-021); its title and close button, and a `header` such as the chat sheet's steps,
+  2026-11-30, ADR-021); its title and close button, and a `header` when it has one,
   stay in view while its body scrolls (owner, 2026-11-30); fields take focus by themselves only
   with a fine pointer. Escape and the backdrop close it, focus stays inside, 16 px fields on touch
   screens. The checkout page (`CheckoutPay`) reloads when its total or lines move, so its Drop-in
-  is priced right, but never once the checkout is paid, and never while the chat's checkout sheet
-  holds that checkout (`chatHolds` in `src/lib/client.ts`; owner, 2026-11-30): a delivery changed
-  in the sheet left the page to reload under it and closed the sheet. The rule is `refreshOf`
+  is priced right, but never once the checkout is paid, and never while the chat's express wallets
+  hold that checkout (`chatHolds` in `src/lib/client.ts`; owner, 2026-11-30): a reload under an
+  open wallet would end its Adyen session mid-payment. The rule is `refreshOf`
   (`src/lib/checkoutRefresh.ts`, tested): wait while held, reload an unpaid bag that moved, else
   show. Over the Personal Shopper its buttons say the shopper stays in the chat ("Sign in &
   return to chat", "Create account & apply 5% off").
@@ -388,6 +388,15 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     details"), shows Delivery and Payment locked, with no payment form and no Pay button. Tests:
     `src/components/CheckoutPay.test.tsx` "a guest with no email sees step 1's button and steps 2
     and 3 locked", "a guest's checkout with an email but no details keeps steps 2 and 3 locked".
+17. Express checkout (owner, 2026-12-02) is Adyen's Apple Pay, Google Pay and PayPal Components
+    on one Sessions session that lists those three alone and may start without the buyer's
+    email (`POST /api/checkouts/:id/express-session`). The wallet's email, name and phone are
+    posted for that session only (`/express-contact`, checked like a guest's, never replacing a
+    contact already given); a shopper's authorised payment whose checkout still lacks them
+    places no order and is held like an amount mismatch. An account's checkout needs none from
+    the wallet. Tests: `src/server/commerce/express.test.ts`; `src/lib/expressContact.test.ts`;
+    `src/server/payments/adyen.test.ts` "an express session lists Apple Pay, Google Pay and
+    PayPal alone, guest or account".
 15. Opening the checkout never empties the bag: only a paid order of the bag's own checkout does,
     and a second Checkout reuses the open checkout it remembers. Tests:
     `src/lib/bagCheckout.test.ts`; `src/lib/webmcp.test.ts` "start_checkout makes the server's

@@ -119,7 +119,7 @@ describe("open_page: the agent names a store page for the panel (spec invariant 
   });
 });
 
-describe("delivery and the sheet: the shopper's words act on this chat's checkouts only (spec invariant 23)", () => {
+describe("delivery and the checkout page: the shopper's words act on this chat's checkouts only (spec invariant 23)", () => {
   const SOCKS = "velune-rib-socks-oat-one-size";
   const items = [{ item: { id: SOCKS }, quantity: 1 }];
   const house = (name: string, args: Parameters<typeof fauxToolCall>[1]) =>
@@ -133,7 +133,7 @@ describe("delivery and the sheet: the shopper's words act on this chat's checkou
     toolResults.length = 0;
   });
 
-  test("delivery and the sheet: a voiced choice sets the store's place, shows the new total and opens the sheet", async () => {
+  test("delivery and the checkout page: a voiced choice sets the store's place, shows the new total and opens the page", async () => {
     const checkout = commerce.createCheckout({
       line_items: items,
       buyer: { email: "a@example.com" },
@@ -142,7 +142,7 @@ describe("delivery and the sheet: the shopper's words act on this chat's checkou
     shown(session.id, checkout.id);
     faux.setResponses([
       house("choose_delivery", { checkout_id: checkout.id, method: "express", place_id: "office" }),
-      house("open_checkout", { checkout_id: checkout.id, step: "payment" }),
+      house("open_checkout", { checkout_id: checkout.id }),
       readResults,
     ]);
     const outcome = await go();
@@ -154,33 +154,34 @@ describe("delivery and the sheet: the shopper's words act on this chat's checkou
     expect(outcome.prices).toContain(total);
     expect(outcome.prices).toContain(995);
     expect(toolResults.join(" ")).toContain("Delivery set: Express");
-    // Another bag's sheet already open stays: the agent is told to say so.
-    expect(toolResults.join(" ")).toContain("tell the shopper to close it first");
+    // The agent is told what opens: the checkout page, and the chat's own Express checkout.
+    expect(toolResults.join(" ")).toContain("the checkout page opens");
+    expect(toolResults.join(" ")).toContain("Express checkout");
     // The bag in the chat is the store's own read, with the new total.
     const bag = outcome.widgets.find((w) => w.resourceUri === BAG);
     expect(JSON.stringify(bag?.structuredContent)).toContain(checkout.id);
-    expect(outcome.page).toBe(`#velune-pay?checkoutId=${checkout.id}&step=payment`);
+    expect(outcome.page).toBe(`/checkout/${checkout.id}`);
     expect(tools.map((t) => `${t.name}:${t.phase}`)).toContain("choose_delivery:end");
     const traced = recentTrace(50).find((t) => t.path === "choose_delivery");
     expect(traced).toMatchObject({ actor: HOUSE_CLIENT_NAME, ref: checkout.id });
   });
 
-  test("delivery and the sheet: a checkout made in this answer counts; one with no email opens the email form first", async () => {
+  test("delivery and the checkout page: a checkout made in this answer counts; one with no email opens the same page, which asks for it", async () => {
     faux.setResponses([
       toolUse("create_checkout", { checkout: { line_items: items } }),
       (context: unknown) => {
         const id = /chk_[\w-]+/.exec(JSON.stringify(context))?.[0] ?? "";
-        return house("open_checkout", { checkout_id: id, step: "delivery" });
+        return house("open_checkout", { checkout_id: id });
       },
       readResults,
     ]);
     const outcome = await run().go();
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
-    expect(outcome.page).toMatch(/^#velune-pay-email\?checkoutId=chk_[\w-]+$/);
+    expect(outcome.page).toMatch(/^\/checkout\/chk_[\w-]+$/);
   });
 
-  test("delivery and the sheet: no other checkout, no address of the shopper's own, no widget tap", async () => {
+  test("delivery and the checkout page: no other checkout, no address of the shopper's own, no widget tap", async () => {
     const checkout = commerce.createCheckout({ line_items: items });
     const other = commerce.createCheckout({ line_items: items }, undefined, {
       customer: { id: "cus_someone_else" } as Parameters<typeof commerce.createCheckout>[2] extends
@@ -196,7 +197,7 @@ describe("delivery and the sheet: the shopper's words act on this chat's checkou
       house("choose_delivery", { checkout_id: checkout.id, method: "express", place_id: "home" }),
       // Another account's.
       house("choose_delivery", { checkout_id: other.id, method: "express", place_id: "home" }),
-      house("open_checkout", { checkout_id: other.id, step: "payment" }),
+      house("open_checkout", { checkout_id: other.id }),
       readResults,
     ]);
     const outcome = await go();
@@ -238,7 +239,7 @@ describe("delivery and the sheet: the shopper's words act on this chat's checkou
     expect(commerce.loadCheckout(checkout.id, "browser").delivery).toBeUndefined();
   });
 
-  test("delivery and the sheet: an account's checkout opens the sheet; a paying or closed one opens nothing", async () => {
+  test("delivery and the checkout page: an account's checkout opens the page; a paying or closed one opens nothing", async () => {
     const { cookie } = await signUpCustomer("sheet.account@example.com");
     const customer = customerFromCookies(cookie);
     if (!customer) throw new Error("no customer");
@@ -260,9 +261,9 @@ describe("delivery and the sheet: the shopper's words act on this chat's checkou
     const { session, go } = run(6, "voice", customer.id);
     shown(session.id, mine.id, paying.id, paid.id);
     faux.setResponses([
-      house("open_checkout", { checkout_id: paying.id, step: "payment" }),
+      house("open_checkout", { checkout_id: paying.id }),
       house("choose_delivery", { checkout_id: paying.id, method: "express", place_id: "home" }),
-      house("open_checkout", { checkout_id: paid.id, step: "delivery" }),
+      house("open_checkout", { checkout_id: paid.id }),
       readResults,
     ]);
     const refused = await go();
@@ -270,20 +271,17 @@ describe("delivery and the sheet: the shopper's words act on this chat's checkou
     if (!refused.ok) return;
     expect(refused.page).toBeUndefined();
     const read = toolResults.join(" ");
-    expect(read).toContain("in progress in its sheet");
+    expect(read).toContain("in progress; leave it as it is");
     expect(read).toContain("its delivery cannot change now");
     expect(read).toContain("paid or closed");
     expect(commerce.loadCheckout(paying.id, "browser").delivery).toBeUndefined();
 
-    faux.setResponses([
-      house("open_checkout", { checkout_id: mine.id, step: "payment" }),
-      readResults,
-    ]);
+    faux.setResponses([house("open_checkout", { checkout_id: mine.id }), readResults]);
     const opened = await go();
-    expect(opened.ok && opened.page).toBe(`#velune-pay?checkoutId=${mine.id}&step=payment`);
+    expect(opened.ok && opened.page).toBe(`/checkout/${mine.id}`);
   });
 
-  test("delivery and the sheet: the options are the store's fees, for this bag or as rates", async () => {
+  test("delivery and the checkout page: the options are the store's fees, for this bag or as rates", async () => {
     const checkout = commerce.createCheckout({ line_items: items });
     const { session, go } = run();
     shown(session.id, checkout.id);
@@ -546,7 +544,7 @@ describe("the prompt", () => {
     expect(prompt).toContain("cheerfully offer the closest pieces instead of a no");
     expect(prompt).toContain(STORE_LINE.en);
     expect(STORE_TOOLS).toContain("complete_checkout");
-    // Delivery from the store's own places, and the sheet where the shopper pays (invariant 23).
+    // Delivery from the store's own places, and the page where the shopper pays (invariant 23).
     expect(prompt).toContain("call choose_delivery");
     expect(prompt).toContain("Never ask for, take or write a street address");
     expect(prompt).toContain("call open_checkout");

@@ -591,13 +591,6 @@ html[data-ask="minimised"] body {
 
 /* Outside the layers on purpose: adyen.css is unlayered, so a layered rule would lose to it
    whatever its specificity. The store's buttons have round ends; so does the pay button. */
-/* Drop-in inside the chat's checkout sheet: the sheet is the card, so the form drops its own frame
-   and reads as one surface (owner, 2026-11-30). */
-.dropin-surface.flat {
-  border-width: 0;
-  padding: 0;
-  background: none;
-}
 .dropin-surface .adyen-checkout__button--pay {
   border-radius: 9999px;
 }

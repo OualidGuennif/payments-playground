@@ -25,7 +25,7 @@ import {
   type UcpProduct,
   variantFor,
   chatLink,
-  opensSheet,
+  offersExpress,
   countOf,
   inBag,
   payStep,
@@ -466,11 +466,11 @@ describe("the checkout card in the store's own panel (ADR-021)", () => {
     ).toBe("fix");
   });
 
-  test("Checkout opens the sheet only for the email or Drop-in, never a payment", () => {
-    expect(opensSheet("email")).toBe(true);
-    expect(opensSheet("dropin")).toBe(true);
+  test("Express checkout is offered where no saved card pays in the chat, nowhere else", () => {
+    expect(offersExpress("email")).toBe(true);
+    expect(offersExpress("dropin")).toBe(true);
     for (const step of ["pay", "raise", "connect", "refresh", "fix"] as const)
-      expect(opensSheet(step)).toBe(false);
+      expect(offersExpress(step)).toBe(false);
   });
 
   test("each action is an overlay link on the store, never a payment", () => {
@@ -478,10 +478,13 @@ describe("the checkout card in the store's own panel (ADR-021)", () => {
     expect(chatLink(store, "raise", "chk_1")).toBe(
       "https://shop.test/checkout/chk_1#velune-budget?mode=raise&checkoutId=chk_1",
     );
-    expect(chatLink(store, "dropin", "chk_1")).toBe(
-      "https://shop.test/checkout/chk_1#velune-pay?checkoutId=chk_1",
-    );
-    expect(chatLink(store, "email", "chk_1")).toContain("#velune-pay-email?checkoutId=chk_1");
+    for (const step of ["dropin", "email"] as const)
+      expect(chatLink(store, step, "chk_1")).toBe(
+        "https://shop.test/checkout/chk_1#velune-express?checkoutId=chk_1",
+      );
+    expect(
+      JSON.stringify(["dropin", "email"].map((s) => chatLink(store, s as "email", "c"))),
+    ).not.toMatch(/velune-pay/);
     for (const step of ["pay", "refresh", "fix"] as const)
       expect(chatLink(store, step, "chk_1")).toBeUndefined();
   });

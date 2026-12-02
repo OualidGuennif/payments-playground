@@ -3,7 +3,7 @@
 // "Add your email address" (ADR-020): one field, then sign in, a new account with the welcome
 // offer, or Pay as guest. On /checkout it calls the store's own routes; over the Personal Shopper
 // the Ask routes, so the conversation keeps its checkout. The email never reaches the assistant.
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { sessionChanged } from "@/components/AccountMenu";
 import { ChatOverlayModal } from "@/components/ChatOverlayModal";
 import { askCall } from "@/components/ask/askClient";
@@ -79,7 +79,7 @@ type IdentityProps = {
   onResolved: (resolved: PayResolved) => void;
 };
 
-// One set of steps for two frames: the /checkout modal and the chat sheet's Contact step.
+// The modal's steps, kept apart from its frame.
 function usePayIdentity({
   checkoutId,
   source,
@@ -461,24 +461,5 @@ export function PayIdentityModal(props: IdentityProps & { onClose: () => void })
     <ChatOverlayModal title={title} onClose={props.onClose} busy={busy} focusKey={step}>
       {body}
     </ChatOverlayModal>
-  );
-}
-
-/** The same steps as the chat checkout sheet's first step, Contact; the sheet owns the frame. */
-export function PayIdentityStep(
-  props: IdentityProps & { onBusy: (busy: boolean) => void; onStep?: (step: string) => void },
-) {
-  const { title, body, busy, step } = usePayIdentity(props);
-  const { onBusy, onStep } = props;
-  useEffect(() => onBusy(busy), [busy, onBusy]);
-  // An answer moves the sheet on in the same render that ends the wait, so this step is gone
-  // before its last busy change reaches the sheet: leaving says it is no longer busy.
-  useEffect(() => () => onBusy(false), [onBusy]);
-  useEffect(() => onStep?.(step), [step, onStep]);
-  return (
-    <div className="space-y-4">
-      <h3 className="text-xl">{title}</h3>
-      {body}
-    </div>
   );
 }

@@ -11,7 +11,7 @@ import { allows, type Auth, chargeGrant, liveAuth } from "../oauth/oauth";
 import { trace } from "../core/trace";
 import { isRecord, newId } from "../core/util";
 import * as adyen from "../payments/adyen";
-import { rememberGuest } from "./guest";
+import { hasContact, rememberGuest } from "./guest";
 import {
   type Checkout,
   err,
@@ -125,6 +125,9 @@ export function placePaidOrder(
   const welcomeOffer = record.lines ? record.welcomeOffer : checkout.welcomeOffer;
   if (reportedAmount !== undefined && reportedAmount !== record.amount)
     return `Adyen authorised ${reportedAmount}, the payment was sent for ${record.amount}`;
+  // A shopper's order names who it ships to: an express wallet that shared no contact places none.
+  if (record.purpose === "shopper" && !hasContact(checkout))
+    return "the payment came without the buyer's email, name and phone";
   const total = price(lines, delivery, welcomeOffer).total;
   if (total !== record.amount)
     return `The lines total ${total}, the payment was sent for ${record.amount}`;

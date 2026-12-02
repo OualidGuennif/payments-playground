@@ -51,6 +51,8 @@ export {
   rememberGuest,
   requireGuestDetails,
   setGuestContact,
+  hasContact,
+  setExpressContact,
 } from "./guest";
 export { chosenInstrument, completeCheckout, type Instrument, type NetworkToken } from "./payment";
 export {

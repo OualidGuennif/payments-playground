@@ -5,6 +5,12 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- The Personal Shopper's chat no longer opens a payment sheet in the middle: its bag offers
+  "Express checkout", "OR" and "Continue to checkout". Express draws Apple Pay, Google Pay and
+  PayPal in the chat (Adyen Web components on a Sessions payment that lists those three alone)
+  with a Back button, and takes the buyer's email, name and phone from the wallet; a wallet that
+  shares less pays nothing. Continue opens the checkout page with every method (owner, 2026-12-02).
+
 - A guest on the agentic store gives a first name, a last name and a phone number before paying:
   "Pay as guest" asks for them, the store keeps them on the checkout, its order and a guest
   record, refuses a guest's payment form without them, and the Back Office shows a name as its

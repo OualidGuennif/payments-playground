@@ -19,6 +19,7 @@ import {
 } from "./model";
 import { price } from "./pricing";
 import { assess, confirmWelcomeOffer, saveCheckout } from "./checkouts";
+import { lacksOnlyEmail } from "./guest";
 
 // Adyen's answers after which a payment has paid, or may still pay (a Drop-in session reports
 // `paymentPending`, a /payments answer `Pending` or `Received`).
@@ -88,7 +89,10 @@ export function claimWebPayment(
   // A form opened before another checkout of the account was paid still holds a discounted
   // session: the offer is checked again here, the last step before Adyen is asked.
   confirmWelcomeOffer(checkout);
-  const status = assess({ ...checkout, paying: undefined }, undefined, []).status;
+  const assessment = assess({ ...checkout, paying: undefined }, undefined, []);
+  // An express payment may be claimed before the wallet shared the email (PayPal asks first).
+  const status =
+    record.express && lacksOnlyEmail(assessment) ? "ready_for_complete" : assessment.status;
   if (
     record.reference !== `${id}-s${checkout.attempts}` ||
     record.amount !== price(checkout.lines, checkout.delivery, checkout.welcomeOffer).total ||

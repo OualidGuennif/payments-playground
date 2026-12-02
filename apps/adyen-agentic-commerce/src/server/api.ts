@@ -233,8 +233,8 @@ const browserApi = new Elysia({ prefix: "/api" })
     }
   })
   // Express checkout (owner, 2026-12-02): a session for Apple Pay, Google Pay and PayPal alone. It
-  // may start without the buyer's email: the wallet shares the contact, posted below, before the
-  // payment goes on, and no order is placed without it.
+  // may start without the buyer's email: the wallet shares the contact when it authorises, and
+  // the route below takes it and claims the checkout in one step, before the payment goes on.
   .post("/checkouts/:id/express-session", async ({ request, params }) => {
     const limited = sessionLimit(request, "payment");
     if (limited) return limited;
@@ -249,53 +249,31 @@ const browserApi = new Elysia({ prefix: "/api" })
       return refused(502, "session_failed");
     }
   })
+  // The wallet authorised: its contact and the claim, as the full form's pay-intent claims. Like
+  // it, whoever holds the checkout's link may pay; a contact is only ever written on a checkout
+  // that lacks one, which an account's never does.
   .post("/checkouts/:id/express-contact", ({ request, params, body }) => {
     const limited = sessionLimit(request, "payment");
     if (limited) return limited;
     const input = isRecord(body) ? body : {};
-    const customer = customerOf(request);
     try {
-      const checkout = commerce.loadCheckout(params.id, "browser");
-      if (checkout.customerId && checkout.customerId !== customer?.id)
-        return refused(404, "not_found");
-      const updated = commerce.setExpressContact(checkout, input.sessionId, input);
+      const held = commerce.claimExpressPayment(
+        params.id,
+        input.sessionId,
+        input,
+        Date.now(),
+        customerOf(request)?.id,
+      );
       trace({
-        channel: commerce.channelOf(updated),
+        channel: commerce.channelOf(held),
         actor: "shopper",
         method: "POST",
         path: "/api/checkouts/:id/express-contact",
         status: 200,
-        ref: updated.id,
-        detail: { contact: "set" },
+        ref: held.id,
+        detail: { express: "claimed" },
       });
-      return { ok: true };
-    } catch (error) {
-      if (error instanceof commerce.CommerceError) return refusedBy(error);
-      throw error;
-    }
-  })
-  // A wallet that stopped before paying (no contact shared, its sheet closed) frees the checkout
-  // it claimed, so the checkout page is not refused for the length of the hold.
-  .post("/checkouts/:id/express-release", ({ request, params, body }) => {
-    const limited = sessionLimit(request, "payment");
-    if (limited) return limited;
-    const input = isRecord(body) ? body : {};
-    const customer = customerOf(request);
-    try {
-      const checkout = commerce.loadCheckout(params.id, "browser");
-      if (checkout.customerId && checkout.customerId !== customer?.id)
-        return refused(404, "not_found");
-      if (commerce.releaseExpressClaim(checkout.id, input.sessionId))
-        trace({
-          channel: commerce.channelOf(checkout),
-          actor: "shopper",
-          method: "POST",
-          path: "/api/checkouts/:id/express-release",
-          status: 200,
-          ref: checkout.id,
-          detail: { released: true },
-        });
-      return { ok: true };
+      return { held: true, until: held.paying?.until };
     } catch (error) {
       if (error instanceof commerce.CommerceError) return refusedBy(error);
       throw error;

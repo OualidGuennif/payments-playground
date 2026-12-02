@@ -211,8 +211,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   the browser and the session offer it, and a Back button. It is Adyen's standalone Components
   on one Sessions session that lists the three alone (`POST /api/checkouts/:id/express-session`,
   which may start without the buyer's email); the wallet shares the email, name and phone in
-  `onAuthorized`, the panel posts them (`/express-contact`) before the payment goes on, and the
-  store places no order without them ([storefront](agentic-storefront.md) invariant 17). The
+  `onAuthorized`, the panel posts them with the claim of the checkout (`/express-contact`) before
+  the payment goes on, and the store places no order without them ([storefront](agentic-storefront.md) invariant 17). The
   wallets stay on their checkout until Back (`expressShown`): a tap on another bag never tears
   down a payment in flight. They are drawn again, on a new session, when that checkout's lines
   or total change in the chat (`expressPrice`), and a new conversation closes them. While shown, the checkout is held (`holdInChat` in

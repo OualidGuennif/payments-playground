@@ -19,7 +19,7 @@ import {
 } from "./model";
 import { price } from "./pricing";
 import { assess, confirmWelcomeOffer, saveCheckout } from "./checkouts";
-import { lacksOnlyEmail } from "./guest";
+import { expressBuyer, lacksOnlyEmail } from "./guest";
 
 // Adyen's answers after which a payment has paid, or may still pay (a Drop-in session reports
 // `paymentPending`, a /payments answer `Pending` or `Received`).
@@ -90,7 +90,7 @@ export function claimWebPayment(
   // session: the offer is checked again here, the last step before Adyen is asked.
   confirmWelcomeOffer(checkout);
   const assessment = assess({ ...checkout, paying: undefined }, undefined, []);
-  // An express payment may be claimed before the wallet shared the email (PayPal asks first).
+  // An express payment is claimed with the email its wallet shared, saved once the claim passed.
   const status =
     record.express && lacksOnlyEmail(assessment) ? "ready_for_complete" : assessment.status;
   if (
@@ -125,6 +125,38 @@ export function claimWebPayment(
 }
 
 /**
+ * An express wallet authorised its payment: the one step between the wallet and the money, for
+ * Apple Pay, Google Pay and PayPal alike. The contact it shared is read first, so one the store
+ * refuses claims nothing; then the checkout is claimed like any web payment (this session, this
+ * bag, this price, no other payment), and only a claim that passed saves the contact. It is one
+ * synchronous step, so a wallet that stops earlier (no contact, a closed sheet: PayPal opens its
+ * sheet before this) never holds the checkout, and a payment that cannot go on leaves no contact
+ * behind. The contact is saved past the edit lock on purpose: the buyer is no part of what the
+ * payment was priced with.
+ */
+export function claimExpressPayment(
+  id: string,
+  sessionId: unknown,
+  input: Record<string, unknown>,
+  at = Date.now(),
+  viewerId?: string,
+): Checkout {
+  const checkout = get<Checkout>("checkouts", id);
+  const record =
+    checkout && typeof sessionId === "string"
+      ? findBy<PaymentRecord>("payments", "sessionId", sessionId).find(
+          (p) => p.checkoutId === id && p.express === true,
+        )
+      : undefined;
+  if (!checkout || !record?.sessionId) throw err(404, "not_found", "Unknown express session");
+  if (checkout.phase !== "open")
+    throw err(409, "checkout_not_payable", "This checkout cannot be paid now");
+  const buyer = expressBuyer(checkout, input);
+  const claimed = claimWebPayment(id, record.sessionId, at, viewerId);
+  return buyer ? saveCheckout({ ...claimed, buyer }) : claimed;
+}
+
+/**
  * Whether a payment on this checkout other than this one may still pay it: an agent's call still
  * in flight, or any payment Adyen answered as authorised or pending. The checkout waits for it.
  * An agent's retry after a network error reuses its reference, which Adyen treats as one payment.
@@ -156,24 +188,4 @@ export function releasePayment(checkoutId: string, reference: string): void {
   const checkout = get<Checkout>("checkouts", checkoutId);
   if (checkout?.paying?.reference === reference)
     saveCheckout({ ...checkout, paying: undefined, payerId: undefined });
-}
-
-/**
- * An express wallet that stopped before its payment went on (it shared no contact, or its sheet
- * was closed) lets go of the checkout it claimed: PayPal claims before its sheet opens, and the
- * checkout page would otherwise be refused until the hold runs out. Adyen's word outranks the
- * browser's: a payment Adyen answered as paid or pending keeps its hold. True when it let go.
- */
-export function releaseExpressClaim(checkoutId: string, sessionId: unknown): boolean {
-  const record =
-    typeof sessionId === "string"
-      ? findBy<PaymentRecord>("payments", "sessionId", sessionId).find(
-          (p) => p.checkoutId === checkoutId && p.express === true,
-        )
-      : undefined;
-  if (!record) throw err(404, "not_found", "Unknown express session");
-  const held = get<Checkout>("checkouts", checkoutId)?.paying?.reference === record.reference;
-  if (!held || mayPay(record.resultCode)) return false;
-  releasePayment(checkoutId, record.reference);
-  return true;
 }

@@ -401,14 +401,16 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     `src/server/back-office/back-office.test.ts` "a guest's name and phone are masked".
 17. Express checkout (owner, 2026-12-02) is Adyen's Apple Pay, Google Pay and PayPal Components
     on one Sessions session that lists those three alone and may start without the buyer's
-    email (`POST /api/checkouts/:id/express-session`). The wallet's email, name and phone are
-    posted for that session only (`/express-contact`, checked like a guest's, never replacing a
-    contact already given, refused from a session a newer one replaced); a shopper's authorised
-    payment whose checkout still lacks them places no order and is held like an amount mismatch.
-    A wallet that stopped before paying (no contact shared, its sheet closed) frees the checkout
-    it claimed (`/express-release`), so the checkout page can take it at once; a payment Adyen
-    answered as paid or pending keeps its hold whatever the browser says. An account's checkout
-    needs no contact from the wallet. Tests: `src/server/commerce/express.test.ts`;
+    email (`POST /api/checkouts/:id/express-session`). When a wallet authorises, its email, name
+    and phone and the claim of the checkout reach the store in one step, for that session only
+    (`/express-contact`, `claimExpressPayment`): the contact is checked like a guest's and never
+    replaces one already given, a contact the store refuses claims nothing, and a claim it
+    refuses (another payment, a bag or a price that changed, a session a newer one replaced)
+    saves no contact. Nothing is claimed earlier, so a wallet that stops (PayPal shares no
+    phone, a closed sheet) never keeps the checkout from its own page, and nothing ever frees a
+    hold on the browser's word. A shopper's authorised payment whose checkout still lacks the
+    contact places no order and is held like an amount mismatch. An account's checkout needs no
+    contact from the wallet. Tests: `src/server/commerce/express.test.ts`;
     `src/lib/bagCheckout.test.ts` "the bag's summary"; `src/lib/expressContact.test.ts`;
     `src/server/payments/adyen.test.ts` "an express session lists Apple Pay, Google Pay and
     PayPal alone, guest or account".

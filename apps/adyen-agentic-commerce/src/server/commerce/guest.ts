@@ -3,9 +3,9 @@
 // number, required before a guest pays and kept in a guest record, so the store knows a returning
 // guest's details without an account. The record is never read back by a typed email alone.
 import { createHash } from "node:crypto";
-import { findBy, get, put } from "../core/db";
-import { type Assessment, buyerOf, saveCheckout, updateCheckout } from "./checkouts";
-import { type Buyer, type Checkout, err, now, type PaymentRecord } from "./model";
+import { get, put } from "../core/db";
+import { type Assessment, buyerOf, updateCheckout } from "./checkouts";
+import { type Buyer, type Checkout, err, now } from "./model";
 
 export type GuestDetails = { first_name: string; last_name: string; phone_number: string };
 export type Guest = GuestDetails & {
@@ -124,43 +124,19 @@ export const lacksOnlyEmail = (assessment: Assessment): boolean =>
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /**
- * The contact a wallet shared in an express payment, for the express session that asked. It fills
- * what is missing and never replaces an account's or a contact already given. It is saved past the
- * edit lock on purpose: the wallet shares it while its own payment holds the checkout, and the
- * buyer is no part of what that payment was priced with.
+ * The buyer a wallet's contact makes of a checkout that still lacks one; nothing when the checkout
+ * has its contact: an account's, or one already given, is never replaced. A contact the store
+ * cannot read is refused here, before anything is claimed or saved.
  */
-export function setExpressContact(
+export function expressBuyer(
   checkout: Checkout,
-  sessionId: unknown,
   input: Record<string, unknown>,
-): Checkout {
-  const record =
-    typeof sessionId === "string"
-      ? findBy<PaymentRecord>("payments", "sessionId", sessionId).find(
-          (p) => p.checkoutId === checkout.id && p.express === true,
-        )
-      : undefined;
-  if (!record) throw err(404, "not_found", "Unknown express session");
-  if (checkout.phase !== "open")
-    throw err(409, "checkout_not_payable", "This checkout cannot be paid now");
-  if (hasContact(checkout)) return checkout;
-  // A session a newer one replaced shares nothing: its payment cannot go on (the claim refuses
-  // it), and its contact would stay on the checkout after it.
-  if (record.reference !== `${checkout.id}-s${checkout.attempts}`)
-    throw err(
-      409,
-      "checkout_changed",
-      "This checkout changed since the payment form opened",
-      undefined,
-      "requires_buyer_review",
-    );
+): Buyer | undefined {
+  if (hasContact(checkout)) return undefined;
   const set = buyerOf(checkout)?.email;
   const typed = typeof input.email === "string" ? input.email.trim() : "";
   if (!set && (typed.length > 254 || !EMAIL.test(typed)))
     throw err(400, "invalid_email", "buyer.email is not an email address", "$.buyer.email");
   const details = checkout.customerId ? {} : parseGuestDetails(input);
-  return saveCheckout({
-    ...checkout,
-    buyer: { ...checkout.buyer, ...details, email: set ?? typed },
-  });
+  return { ...checkout.buyer, ...details, email: set ?? typed };
 }

@@ -2,8 +2,9 @@
 "use client";
 // Express checkout (owner, 2026-12-02): Apple Pay, Google Pay and PayPal, in that order, on one
 // Adyen session that lists them alone. One tap pays: the wallet shares the buyer's email, name
-// and phone, which go to the store before the payment goes on, and the store places no order
-// without them. Every other way of paying stays on the checkout page.
+// and phone, which go to the store with the claim of the checkout before the payment goes on,
+// and the store places no order without them. Every other way of paying stays on the checkout
+// page.
 import { useEffect, useRef, useState } from "react";
 import "@adyen/adyen-web/styles/adyen.css";
 import { api, bagPaid } from "@/lib/client";
@@ -72,18 +73,23 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
         if (!session.clientKey?.startsWith("test_"))
           throw new Error("Only a TEST client key is accepted");
         const checkouts = () => api().checkouts({ id: checkoutId });
-        // A wallet that stops made no payment: the checkout it may have claimed is freed, so the
-        // checkout page can take it at once (PayPal claims before its sheet opens).
-        const letGo = () =>
-          void checkouts()
-            ["express-release"].post({ sessionId: session.id })
-            .catch(() => undefined);
+        // Why this page stopped the payment under way. Adyen Web then reports a failure of its
+        // own (a refusal, or PayPal's "parsing" error), which must not replace the reason given.
+        let stopped: string | undefined;
+        const stop = (message: string, actions: Decide) => {
+          stopped = message;
+          setError(message);
+          actions.reject();
+        };
+        const said = () => {
+          const message = stopped;
+          stopped = undefined;
+          return message;
+        };
 
         const finish = async (result?: { sessionResult?: string }) => {
           if (!active) return;
-          // A payment stopped on this page (no contact, a refused claim) already said why.
-          if (!result?.sessionResult)
-            return setError((said) => said ?? shopperWords("payment_refused"));
+          if (!result?.sessionResult) return setError(said() ?? shopperWords("payment_refused"));
           const { data, error: failed } = await checkouts()["session-result"].post({
             sessionId: session.id,
             sessionResult: result.sessionResult,
@@ -108,49 +114,33 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
           amount: { value: session.amount, currency: session.currency },
           countryCode: "FR",
           locale: "en-US",
-          // Only resolves or rejects: the payment data goes to Adyen as the wallet built it.
-          beforeSubmit: async (data, _component, actions) => {
-            const claim = await checkouts()["pay-intent"].post({ sessionId: session.id });
-            if (!active) return actions.reject();
-            if (claim.error || !claim.data || "error" in claim.data) {
-              setError(wordsOf(claim.error, shopperWords("payment_unavailable")));
-              return actions.reject();
-            }
-            setError(undefined);
-            actions.resolve(data);
-          },
           onPaymentCompleted: (data) => void finish(data as { sessionResult?: string }),
           onPaymentFailed: (data) => void finish(data as { sessionResult?: string }),
           onError: (e) => {
-            if (!active) return;
-            if (e.name === "CANCEL") return letGo();
-            // PayPal reports a payment stopped here as its own error: the reason given stays.
-            setError((said) => said ?? e.message);
+            const message = said();
+            if (!active || e.name === "CANCEL") return;
+            setError(message ?? e.message);
           },
         });
         if (!active) return;
 
-        // The wallet's contact reaches the store before the payment goes on; a wallet that
-        // shares too little, or a store that refuses it, stops the payment here.
+        // The wallet authorised: its contact and the claim of the checkout reach the store in one
+        // step, before the payment goes on. A wallet that shares too little, or a store that
+        // refuses, stops the payment here; nothing was claimed before this (PayPal opens its
+        // sheet first), so a wallet that stops never keeps the checkout from its own page.
         const share =
           (read: (event: unknown) => ExpressContact | undefined) =>
           async (data: Authorized, actions: Decide) => {
-            if (!session.needsContact) return actions.resolve();
-            const contact = read(data.authorizedEvent);
-            if (!contact) {
-              setError(NO_CONTACT);
-              letGo();
-              return actions.reject();
-            }
-            const saved = await checkouts()["express-contact"].post({
+            const contact = session.needsContact ? read(data.authorizedEvent) : undefined;
+            if (session.needsContact && !contact) return stop(NO_CONTACT, actions);
+            const claim = await checkouts()["express-contact"].post({
               sessionId: session.id,
               ...contact,
             });
-            if (saved.error || !saved.data || "error" in saved.data) {
-              setError(wordsOf(saved.error, NO_CONTACT));
-              letGo();
-              return actions.reject();
-            }
+            if (!active) return actions.reject();
+            if (claim.error || !claim.data || "error" in claim.data)
+              return stop(wordsOf(claim.error, shopperWords("payment_unavailable")), actions);
+            setError(undefined);
             actions.resolve();
           };
         const ink: "white" | "black" = resolvedTheme() === "dark" ? "white" : "black";

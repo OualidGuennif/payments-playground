@@ -52,7 +52,6 @@ export {
   requireGuestDetails,
   setGuestContact,
   hasContact,
-  setExpressContact,
 } from "./guest";
 export { chosenInstrument, completeCheckout, type Instrument, type NetworkToken } from "./payment";
 export {
@@ -62,5 +61,5 @@ export {
   startCardSave,
   startShopperSession,
 } from "./shopper-session";
-export { accountPaying, claimWebPayment, releaseExpressClaim, releasePayment } from "./lock";
+export { accountPaying, claimExpressPayment, claimWebPayment, releasePayment } from "./lock";
 export { applyNotification } from "./webhooks";

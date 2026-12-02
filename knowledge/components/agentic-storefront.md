@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-02T20:30:00Z
+  at: 2026-12-02T22:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -179,11 +179,13 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
 - **Bag:** two columns from 1024 px (lines, then a sticky summary); each line has its drawing,
   colour and size, a quantity stepper (1 to 10) and Remove; the summary shows how far the bag is
   from free standard delivery (`FREE_SHIPPING_FROM`, the server's own threshold), the subtotal and
-  an estimated total with standard delivery, then "Express checkout" (`ExpressPay`: Apple Pay,
-  Google Pay and PayPal on the bag's own checkout, made or reused 500 ms after the bag settles
-  and drawn again for each new bag; standard delivery, the contact from the wallet; while the
-  chat shows its own wallets for that checkout the page's wait, `useChatHold`), a line "OR" and
-  Checkout (owner, 2026-12-02). It asks for no email and sends none. Checkout opens
+  the total: an estimate with standard delivery at first, then the store's own price of the
+  bag's checkout once read (`bagSummary`: a delivery or a welcome offer chosen on its page
+  earlier still stands, is named, and is what the wallets charge), then "Express checkout"
+  (`ExpressPay`: Apple Pay, Google Pay and PayPal on the bag's own checkout, made or reused
+  500 ms after the bag settles and drawn again for each new bag; the contact from the wallet;
+  while the chat shows its own wallets for that checkout the page's wait, `useChatHold`), a line
+  "OR" and Checkout (owner, 2026-12-02). It asks for no email and sends none. Checkout opens
   the bag's checkout and keeps the bag: the bag empties only once the store's answer names an
   order, so Back from the checkout shows it again (owner, 2026-12-02: a guest lost the bag on
   Back). The browser remembers the bag's open checkout (`velune-bag-checkout`), and a second
@@ -401,9 +403,13 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     on one Sessions session that lists those three alone and may start without the buyer's
     email (`POST /api/checkouts/:id/express-session`). The wallet's email, name and phone are
     posted for that session only (`/express-contact`, checked like a guest's, never replacing a
-    contact already given); a shopper's authorised payment whose checkout still lacks them
-    places no order and is held like an amount mismatch. An account's checkout needs none from
-    the wallet. Tests: `src/server/commerce/express.test.ts`; `src/lib/expressContact.test.ts`;
+    contact already given, refused from a session a newer one replaced); a shopper's authorised
+    payment whose checkout still lacks them places no order and is held like an amount mismatch.
+    A wallet that stopped before paying (no contact shared, its sheet closed) frees the checkout
+    it claimed (`/express-release`), so the checkout page can take it at once; a payment Adyen
+    answered as paid or pending keeps its hold whatever the browser says. An account's checkout
+    needs no contact from the wallet. Tests: `src/server/commerce/express.test.ts`;
+    `src/lib/bagCheckout.test.ts` "the bag's summary"; `src/lib/expressContact.test.ts`;
     `src/server/payments/adyen.test.ts` "an express session lists Apple Pay, Google Pay and
     PayPal alone, guest or account".
 18. The checkout page asks a guest's contact by itself: a checkout that arrives owing the email,

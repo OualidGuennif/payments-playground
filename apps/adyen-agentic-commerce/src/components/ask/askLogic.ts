@@ -296,6 +296,15 @@ export function chatAction(path: string): ChatAction | undefined {
 // The express wallets shown in the chat stay on their checkout until the shopper taps Back: a tap
 // on another bag never tears down a wallet payment in flight.
 export const expressShown = (open: string | undefined, asked: string): string => open ?? asked;
+// What those wallets were priced with, as the newest bag says it: an Adyen session is priced once,
+// so the wallets are drawn again, on a new session, when their checkout's lines or total change.
+// Nothing while the newest bag is another checkout's, or theirs is paying, paid or closed: the
+// last price stands, and a payment under way is never torn down.
+export function expressPrice(feed: Widget[], checkoutId: string): string | undefined {
+  const open = deliveryCheckout(feed);
+  if (open?.id !== checkoutId) return undefined;
+  return JSON.stringify([open.total, siteBagOf(feed)?.lines ?? []]);
+}
 
 export const sameLines = (a: BagLine[], b: BagLine[]) =>
   a.length === b.length &&

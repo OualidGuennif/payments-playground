@@ -144,6 +144,16 @@ export function setExpressContact(
   if (checkout.phase !== "open")
     throw err(409, "checkout_not_payable", "This checkout cannot be paid now");
   if (hasContact(checkout)) return checkout;
+  // A session a newer one replaced shares nothing: its payment cannot go on (the claim refuses
+  // it), and its contact would stay on the checkout after it.
+  if (record.reference !== `${checkout.id}-s${checkout.attempts}`)
+    throw err(
+      409,
+      "checkout_changed",
+      "This checkout changed since the payment form opened",
+      undefined,
+      "requires_buyer_review",
+    );
   const set = buyerOf(checkout)?.email;
   const typed = typeof input.email === "string" ? input.email.trim() : "";
   if (!set && (typed.length > 254 || !EMAIL.test(typed)))

@@ -157,3 +157,23 @@ export function releasePayment(checkoutId: string, reference: string): void {
   if (checkout?.paying?.reference === reference)
     saveCheckout({ ...checkout, paying: undefined, payerId: undefined });
 }
+
+/**
+ * An express wallet that stopped before its payment went on (it shared no contact, or its sheet
+ * was closed) lets go of the checkout it claimed: PayPal claims before its sheet opens, and the
+ * checkout page would otherwise be refused until the hold runs out. Adyen's word outranks the
+ * browser's: a payment Adyen answered as paid or pending keeps its hold. True when it let go.
+ */
+export function releaseExpressClaim(checkoutId: string, sessionId: unknown): boolean {
+  const record =
+    typeof sessionId === "string"
+      ? findBy<PaymentRecord>("payments", "sessionId", sessionId).find(
+          (p) => p.checkoutId === checkoutId && p.express === true,
+        )
+      : undefined;
+  if (!record) throw err(404, "not_found", "Unknown express session");
+  const held = get<Checkout>("checkouts", checkoutId)?.paying?.reference === record.reference;
+  if (!held || mayPay(record.resultCode)) return false;
+  releasePayment(checkoutId, record.reference);
+  return true;
+}

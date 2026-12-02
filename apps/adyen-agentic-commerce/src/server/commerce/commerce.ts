@@ -62,5 +62,5 @@ export {
   startCardSave,
   startShopperSession,
 } from "./shopper-session";
-export { accountPaying, claimWebPayment, releasePayment } from "./lock";
+export { accountPaying, claimWebPayment, releaseExpressClaim, releasePayment } from "./lock";
 export { applyNotification } from "./webhooks";

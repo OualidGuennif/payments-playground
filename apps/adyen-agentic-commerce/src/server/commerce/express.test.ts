@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import * as commerce from "./commerce";
 import { handle } from "../api";
-import { list } from "../core/db";
+import { list, put } from "../core/db";
 import { freshStore, GUEST, GUEST_FORM, ORIGIN, randomIp, signUpCustomer } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
 
@@ -84,6 +84,66 @@ describe("express checkout", () => {
     // Given once: a second wallet answer never replaces it.
     await call(path, { ...CONTACT, sessionId: session.id, email: "other@example.com" });
     expect(reload(checkout.id).buyer?.email).toBe("wallet@example.com");
+  });
+
+  test("a session a newer one replaced shares no contact", async () => {
+    const checkout = commerce.createCheckout({ line_items: items() });
+    const old = await commerce.startShopperSession(checkout, undefined, { express: true });
+    // The bag was priced again: the wallets were drawn on a new session.
+    await commerce.startShopperSession(reload(checkout.id), undefined, { express: true });
+    const stale = await call(`/api/checkouts/${checkout.id}/express-contact`, {
+      ...CONTACT,
+      sessionId: old.id,
+    });
+    expect([stale.status, stale.body.code]).toEqual([409, "checkout_changed"]);
+    expect(reload(checkout.id).buyer).toBeUndefined();
+  });
+
+  test("a wallet that stopped before paying frees the checkout it claimed", async () => {
+    const checkout = commerce.createCheckout({ line_items: items(), buyer: GUEST });
+    const path = `/api/checkouts/${checkout.id}/express-release`;
+    const session = await commerce.startShopperSession(checkout, undefined, { express: true });
+    const other = commerce.createCheckout({ line_items: items(), buyer: GUEST });
+    const form = await commerce.startShopperSession(other);
+    // Nothing is held yet: the answer is the same, and nothing changes.
+    expect(await call(path, { sessionId: session.id })).toEqual({
+      status: 200,
+      body: { ok: true },
+    });
+    commerce.claimWebPayment(checkout.id, session.id);
+    // PayPal claims before its sheet opens: until it lets go, the checkout page is refused.
+    const blocked = await call(`/api/checkouts/${checkout.id}/session`);
+    expect([blocked.status, blocked.body.code]).toEqual([409, "payment_in_progress"]);
+    // Only an express session of this checkout lets go.
+    for (const body of [{}, { sessionId: "CS_unknown" }, { sessionId: form.id }]) {
+      const refused = await call(path, body);
+      expect([refused.status, refused.body.code]).toEqual([404, "not_found"]);
+    }
+    expect(reload(checkout.id).paying).toBeDefined();
+    expect(await call(path, { sessionId: session.id })).toEqual({
+      status: 200,
+      body: { ok: true },
+    });
+    expect(reload(checkout.id).paying).toBeUndefined();
+    expect((await call(`/api/checkouts/${checkout.id}/session`)).status).toBe(200);
+  });
+
+  test("a payment Adyen answered as paid or pending keeps its hold, whatever the browser says", async () => {
+    for (const resultCode of ["paymentPending", "Authorised"]) {
+      const checkout = commerce.createCheckout({ line_items: items(), buyer: GUEST });
+      const session = await commerce.startShopperSession(checkout, undefined, { express: true });
+      commerce.claimWebPayment(checkout.id, session.id);
+      const record = list<commerce.PaymentRecord>("payments").find(
+        (p) => p.sessionId === session.id,
+      );
+      if (!record) throw new Error("no payment record");
+      put("payments", record.id, { ...record, resultCode });
+      const answer = await call(`/api/checkouts/${checkout.id}/express-release`, {
+        sessionId: session.id,
+      });
+      expect(answer.status).toBe(200);
+      expect(reload(checkout.id).paying?.reference).toBe(record.reference);
+    }
   });
 
   test("an authorised express payment with the wallet's contact places the guest's order", async () => {

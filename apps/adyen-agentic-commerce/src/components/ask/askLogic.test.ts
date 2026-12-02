@@ -42,6 +42,7 @@ import {
   voicePage,
   joinSiteBag,
   chatAction,
+  expressPrice,
   expressShown,
   veluneOf,
 } from "./askLogic";
@@ -391,6 +392,31 @@ describe("the MCP Apps host", () => {
     // A tap on another bag never replaces wallets that may be mid-payment.
     expect(expressShown("chk_a", "chk_b")).toBe("chk_a");
     expect(expressShown("chk_a", "chk_a")).toBe("chk_a");
+  });
+
+  test("chat actions: the express wallets are priced again when their bag changes", () => {
+    const bag = (quantity: number, total: number, status = "incomplete", id = "chk_a") => [
+      {
+        resourceUri: BAG,
+        structuredContent: {
+          id,
+          status,
+          line_items: [{ item: { id: "a", title: "x" }, quantity }],
+          totals: [{ type: "total", amount: total }],
+        },
+      },
+    ];
+    const first = expressPrice(bag(1, 1695), "chk_a");
+    expect(first).toBeDefined();
+    expect(expressPrice(bag(1, 1695), "chk_a")).toBe(first);
+    // One more piece, or express delivery on the same lines: another price, another session.
+    expect(expressPrice(bag(2, 2895), "chk_a")).not.toBe(first);
+    expect(expressPrice(bag(1, 2195), "chk_a")).not.toBe(first);
+    // Paying, paid or closed, and another checkout's bag: the last price stands.
+    for (const status of ["complete_in_progress", "completed", "canceled"])
+      expect(expressPrice(bag(1, 1695, status), "chk_a")).toBeUndefined();
+    expect(expressPrice(bag(1, 1695, "incomplete", "chk_b"), "chk_a")).toBeUndefined();
+    expect(expressPrice([], "chk_a")).toBeUndefined();
   });
 
   test("the widget hears who is shopping: counts and amounts only, and again on the handshake", async () => {

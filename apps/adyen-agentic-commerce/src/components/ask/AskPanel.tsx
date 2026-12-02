@@ -40,6 +40,7 @@ import {
   afterPage,
   type AskMessage,
   distinctWidgets,
+  expressPrice,
   expressShown,
   endedText,
   type Fed,
@@ -460,6 +461,7 @@ export function AskPanel() {
   );
   // Express checkout in the chat: the checkout whose three wallets are shown under the messages.
   const [express, setExpress] = useState<string>();
+  const expressPriced = useRef("");
   useEffect(() => {
     // The checkout page under the panel waits while the chat pays this checkout.
     holdInChat(express);
@@ -523,6 +525,8 @@ export function AskPanel() {
     setMessages([]);
     setTaps([]);
     setNotice(undefined);
+    // The wallets belonged to the conversation that showed their bag.
+    setExpress(undefined);
     return undefined;
   }, []);
 
@@ -673,6 +677,9 @@ export function AskPanel() {
   const visible = shownMessages(messages);
   const one = oneWidget(visible, taps);
   const delivery = one && view?.state === "active" ? deliveryCheckout(one.feed) : undefined;
+  // The wallets are drawn again, on a new Adyen session, when their bag's lines or total change.
+  const pricedNow = express && one ? expressPrice(one.feed, express) : undefined;
+  if (pricedNow) expressPriced.current = pricedNow;
   const unavailable = view !== undefined && !view.available;
   const locked = view?.state === "locked";
   const ended = view?.state === "ended";
@@ -912,7 +919,7 @@ export function AskPanel() {
               <section aria-label="Express checkout" className="panel space-y-3">
                 <h3 className="text-base font-medium">Express checkout</h3>
                 <ExpressPay
-                  key={express}
+                  key={`${express}|${expressPriced.current}`}
                   checkoutId={express}
                   page="minicart"
                   onBack={() => setExpress(undefined)}

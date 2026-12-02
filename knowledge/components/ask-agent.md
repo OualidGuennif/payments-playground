@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-02T14:00:00Z
+  at: 2026-12-02T22:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -214,7 +214,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   `onAuthorized`, the panel posts them (`/express-contact`) before the payment goes on, and the
   store places no order without them ([storefront](agentic-storefront.md) invariant 17). The
   wallets stay on their checkout until Back (`expressShown`): a tap on another bag never tears
-  down a payment in flight. While shown, the checkout is held (`holdInChat` in
+  down a payment in flight. They are drawn again, on a new session, when that checkout's lines
+  or total change in the chat (`expressPrice`), and a new conversation closes them. While shown, the checkout is held (`holdInChat` in
   `src/lib/client.ts`), so its own page does not reload under it. Once the store's answer names
   an order the wallets close and the panel reads the checkout again: the bag leads with "Payment
   confirmed", the amount paid and the order's short reference (`paidHeader`). Continue to

@@ -1,7 +1,7 @@
 // The bag's one open checkout: opening it keeps the bag, a second Checkout reuses it, and only
 // its own paid order empties the bag (owner, 2026-12-02: a guest lost the bag on Back).
 import { describe, expect, test } from "bun:test";
-import { type BagCheckoutDeps, bagCheckout, paidBag } from "./bagCheckout";
+import { type BagCheckoutDeps, bagCheckout, bagSummary, paidBag } from "./bagCheckout";
 
 const LINES = [{ variantId: "velune-rib-socks-oat-one-size", quantity: 2 }];
 
@@ -69,5 +69,28 @@ describe("a paid order", () => {
     expect(paidBag("chk_open", "chk_open")).toBe(true);
     expect(paidBag("chk_open", "chk_other")).toBe(false);
     expect(paidBag(undefined, "chk_open")).toBe(false);
+  });
+});
+
+describe("the bag's summary", () => {
+  test("a first bag is estimated with standard delivery", () => {
+    expect(bagSummary(1200, undefined)).toEqual({
+      method: "standard",
+      fee: 495,
+      discount: 0,
+      total: 1695,
+      estimated: true,
+    });
+  });
+
+  test("the store's price of the bag's checkout replaces the estimate", () => {
+    // Express delivery chosen on the checkout page, then Back: the wallets charge 21.95.
+    const priced = { method: "express" as const, fee: 995, discount: 0, total: 2195 };
+    expect(bagSummary(1200, priced)).toEqual({ ...priced, estimated: false });
+  });
+
+  test("while a changed bag is priced again, the estimate keeps the delivery last read", () => {
+    expect(bagSummary(2400, undefined, "express")).toMatchObject({ fee: 995, total: 3395 });
+    expect(bagSummary(2400, undefined, "pickup")).toMatchObject({ fee: 0, total: 2400 });
   });
 });

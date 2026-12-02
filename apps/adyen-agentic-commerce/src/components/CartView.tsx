@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ExpressPay } from "@/components/ExpressPay";
 import { FreeShippingGauge } from "@/components/FreeShippingGauge";
-import { openBagCheckout, useCart, useChatHold } from "@/lib/client";
-import { deliveryFee } from "@/lib/delivery";
+import { type BagPrice, bagSummary } from "@/lib/bagCheckout";
+import { api, openBagCheckout, useCart, useChatHold } from "@/lib/client";
+import type { DeliveryMethod } from "@/lib/delivery";
 import { money } from "@/lib/money";
 
 type Info = Record<string, { title: string; price: number; available: boolean }>;
@@ -14,12 +15,43 @@ type Info = Record<string, { title: string; price: number; available: boolean }>
 const MAX_QUANTITY = 10;
 // A quantity tapped several times makes one checkout and one Adyen session, not one per tap.
 const EXPRESS_SETTLE_MS = 500;
+const DELIVERY_NAME: Record<DeliveryMethod, string> = {
+  standard: "Standard delivery",
+  express: "Express delivery",
+  pickup: "Pickup point",
+};
+// What the express wallets pay for, after "Pays now with".
+const DELIVERY_PAID: Record<DeliveryMethod, string> = {
+  standard: "standard delivery",
+  express: "the express delivery you chose",
+  pickup: "the pickup point you chose",
+};
+
+// The store's own price of the bag's checkout, or nothing when it could not be read. The route's
+// answer is typed as its refusal alone, so the view's four fields are checked here.
+async function priceOf(id: string): Promise<BagPrice | undefined> {
+  const { data } = await api().checkouts({ id }).get();
+  if (!data || typeof data !== "object") return undefined;
+  const view = data as {
+    delivery?: { method?: unknown };
+    fulfillment?: unknown;
+    discount?: unknown;
+    total?: unknown;
+  };
+  const method = view.delivery?.method;
+  if (method !== "standard" && method !== "express" && method !== "pickup") return undefined;
+  const { fulfillment: fee, discount, total } = view;
+  if (typeof fee !== "number" || typeof discount !== "number" || typeof total !== "number")
+    return undefined;
+  return { method, fee, discount, total };
+}
 
 // The bag before checkout. It asks for no email: the checkout page takes the account's when the
 // shopper is signed in, and asks a guest there, next to Pay. Checkout keeps the bag: only a paid
 // order empties it, so Back from the checkout shows it again (owner, 2026-12-02). The summary
-// also pays at once: Apple Pay, Google Pay and PayPal on the bag's own checkout, standard
-// delivery, the contact from the wallet (owner, 2026-12-02).
+// also pays at once: Apple Pay, Google Pay and PayPal on the bag's own checkout, with its
+// delivery (standard unless one was chosen on its page), the contact from the wallet (owner,
+// 2026-12-02).
 export function CartView({ variants }: { variants: Info }) {
   const { lines, setQuantity } = useCart();
   const router = useRouter();
@@ -31,18 +63,21 @@ export function CartView({ variants }: { variants: Info }) {
     0,
   );
   const pieces = known.reduce((sum, l) => sum + l.quantity, 0);
-  const shipping = deliveryFee("standard", subtotal);
 
   // The express buttons need the bag's checkout, made or reused as the bag settles; they are
-  // drawn again for each new bag, since an Adyen session is priced once.
+  // drawn again for each new bag, since an Adyen session is priced once. A reused checkout keeps
+  // the delivery chosen on its page, so the summary shows the store's price of it, never a guess
+  // the wallets would not charge.
   const bagKey = known.map((l) => `${l.variantId}:${l.quantity}`).join(",");
-  const [express, setExpress] = useState<{ id: string; bagKey: string }>();
+  const [express, setExpress] = useState<{ id: string; bagKey: string; priced?: BagPrice }>();
   useEffect(() => {
     if (!bagKey) return;
     let active = true;
     const timer = setTimeout(async () => {
       const id = await openBagCheckout(known);
-      if (active && id) setExpress({ id, bagKey });
+      if (!active || !id) return;
+      const priced = await priceOf(id);
+      if (active) setExpress({ id, bagKey, priced });
     }, EXPRESS_SETTLE_MS);
     return () => {
       active = false;
@@ -50,6 +85,7 @@ export function CartView({ variants }: { variants: Info }) {
     };
   }, [bagKey]);
   const ready = express?.bagKey === bagKey ? express : undefined;
+  const summary = bagSummary(subtotal, ready?.priced, express?.priced?.method);
   // One set of wallets per checkout on a page: while the chat shows its own, the bag's wait.
   const inChat = useChatHold();
 
@@ -160,12 +196,18 @@ export function CartView({ variants }: { variants: Info }) {
             <dd className="tabular-nums">{money(subtotal)}</dd>
           </div>
           <div className="flex justify-between">
-            <dt>Standard delivery</dt>
-            <dd className="tabular-nums">{shipping ? money(shipping) : "Free"}</dd>
+            <dt>{DELIVERY_NAME[summary.method]}</dt>
+            <dd className="tabular-nums">{summary.fee ? money(summary.fee) : "Free"}</dd>
           </div>
+          {summary.discount ? (
+            <div className="flex justify-between">
+              <dt>Welcome offer</dt>
+              <dd className="tabular-nums">−{money(summary.discount)}</dd>
+            </div>
+          ) : null}
           <div className="flex justify-between border-t border-line pt-2 text-base font-medium">
-            <dt>Estimated total</dt>
-            <dd className="tabular-nums">{money(subtotal + shipping)}</dd>
+            <dt>{summary.estimated ? "Estimated total" : "Total"}</dt>
+            <dd className="tabular-nums">{money(summary.total)}</dd>
           </div>
         </dl>
         <section aria-label="Express checkout" className="space-y-2">
@@ -185,7 +227,8 @@ export function CartView({ variants }: { variants: Info }) {
             </p>
           )}
           <p className="text-xs text-muted">
-            Pays now with standard delivery; your wallet shares your email, name and phone.
+            Pays now with {DELIVERY_PAID[summary.method]}; your wallet shares your email, name and
+            phone.
           </p>
         </section>
         <p className="flex items-center gap-3 text-xs tracking-widest text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">

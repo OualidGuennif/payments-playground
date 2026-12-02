@@ -5,6 +5,12 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Express checkout on the agentic store, after its review: a wallet that stops before paying (no
+  phone from PayPal, a closed sheet) frees the checkout at once, so "Use the checkout instead"
+  works, and its own reason stays on screen; the bag page shows the total its wallets charge, with
+  the delivery already chosen on the checkout page; the chat's wallets are drawn again when the bag changes and close
+  with a new conversation; an outdated wallet session can no longer write a contact.
+
 - An agent that opens the agentic store's site is told to try the page's WebMCP tools first: one
   sentence ends the `/mcp` and `/mcp/code` instructions and sits in the plugin's skill and on
   `/docs/webmcp`, and a tool result that sends the shopper to the site carries a short hint

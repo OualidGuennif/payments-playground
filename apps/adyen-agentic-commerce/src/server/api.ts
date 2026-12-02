@@ -274,6 +274,33 @@ const browserApi = new Elysia({ prefix: "/api" })
       throw error;
     }
   })
+  // A wallet that stopped before paying (no contact shared, its sheet closed) frees the checkout
+  // it claimed, so the checkout page is not refused for the length of the hold.
+  .post("/checkouts/:id/express-release", ({ request, params, body }) => {
+    const limited = sessionLimit(request, "payment");
+    if (limited) return limited;
+    const input = isRecord(body) ? body : {};
+    const customer = customerOf(request);
+    try {
+      const checkout = commerce.loadCheckout(params.id, "browser");
+      if (checkout.customerId && checkout.customerId !== customer?.id)
+        return refused(404, "not_found");
+      if (commerce.releaseExpressClaim(checkout.id, input.sessionId))
+        trace({
+          channel: commerce.channelOf(checkout),
+          actor: "shopper",
+          method: "POST",
+          path: "/api/checkouts/:id/express-release",
+          status: 200,
+          ref: checkout.id,
+          detail: { released: true },
+        });
+      return { ok: true };
+    } catch (error) {
+      if (error instanceof commerce.CommerceError) return refusedBy(error);
+      throw error;
+    }
+  })
   // The Pay email modal's sign-in or new account (ADR-020): the open checkout becomes the signed-in
   // shopper's, with the welcome offer when asked for and the account has no order yet.
   .post("/checkouts/:id/claim", ({ request, params, body }) => {

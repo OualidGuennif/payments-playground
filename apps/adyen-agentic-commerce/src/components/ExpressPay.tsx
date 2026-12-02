@@ -72,10 +72,18 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
         if (!session.clientKey?.startsWith("test_"))
           throw new Error("Only a TEST client key is accepted");
         const checkouts = () => api().checkouts({ id: checkoutId });
+        // A wallet that stops made no payment: the checkout it may have claimed is freed, so the
+        // checkout page can take it at once (PayPal claims before its sheet opens).
+        const letGo = () =>
+          void checkouts()
+            ["express-release"].post({ sessionId: session.id })
+            .catch(() => undefined);
 
         const finish = async (result?: { sessionResult?: string }) => {
           if (!active) return;
-          if (!result?.sessionResult) return setError(shopperWords("payment_refused"));
+          // A payment stopped on this page (no contact, a refused claim) already said why.
+          if (!result?.sessionResult)
+            return setError((said) => said ?? shopperWords("payment_refused"));
           const { data, error: failed } = await checkouts()["session-result"].post({
             sessionId: session.id,
             sessionResult: result.sessionResult,
@@ -114,8 +122,10 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
           onPaymentCompleted: (data) => void finish(data as { sessionResult?: string }),
           onPaymentFailed: (data) => void finish(data as { sessionResult?: string }),
           onError: (e) => {
-            if (!active || e.name === "CANCEL") return;
-            setError(e.message);
+            if (!active) return;
+            if (e.name === "CANCEL") return letGo();
+            // PayPal reports a payment stopped here as its own error: the reason given stays.
+            setError((said) => said ?? e.message);
           },
         });
         if (!active) return;
@@ -129,6 +139,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
             const contact = read(data.authorizedEvent);
             if (!contact) {
               setError(NO_CONTACT);
+              letGo();
               return actions.reject();
             }
             const saved = await checkouts()["express-contact"].post({
@@ -137,6 +148,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
             });
             if (saved.error || !saved.data || "error" in saved.data) {
               setError(wordsOf(saved.error, NO_CONTACT));
+              letGo();
               return actions.reject();
             }
             actions.resolve();

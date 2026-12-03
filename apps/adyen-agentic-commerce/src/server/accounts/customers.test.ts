@@ -588,11 +588,19 @@ describe("web channel", () => {
     expect(fake.sessions.at(-1)!.shopperReference).toBeUndefined();
   });
 
-  test("a guest's checkout shows its buyer to the link holder and pays as a guest", async () => {
+  test("a guest's checkout shows its buyer masked to whoever holds its link, and pays as a guest", async () => {
     const { body } = await call("POST", "/api/checkouts", { body: checkoutBody });
-    expect((await call("GET", `/api/checkouts/${body.id}`)).body.buyer.email).toBe(
-      "ada@example.com",
-    );
+    // The link is all a guest's checkout asks for, so it never gives the contact back in full.
+    const read = await call("GET", `/api/checkouts/${body.id}`);
+    expect(read.body.buyer).toEqual({
+      email: "a•••@example.com",
+      first_name: "A•••",
+      last_name: "L•••",
+      phone_number: "•••78",
+    });
+    expect(JSON.stringify(read.body)).not.toMatch(/ada@example|Lovelace|612345678/);
+    // The store itself keeps it whole: the order and the receipt need it.
+    expect(get<Checkout>("checkouts", body.id)?.buyer?.email).toBe("ada@example.com");
     const session = await call("POST", `/api/checkouts/${body.id}/session`);
     expect(session.body.storedCards).toBe(false);
     expect(fake.sessions.at(-1)!.shopperReference).toBeUndefined();
@@ -620,12 +628,14 @@ describe("web channel", () => {
     expect(saved.status).toBe(200);
     expect(saved.body.needsGuestDetails).toBe(false);
     expect(saved.body.status).not.toBe("incomplete");
-    expect(saved.body.buyer.email).toBe("guest@example.com");
+    expect(saved.body.buyer.email).toBe("g•••@example.com");
+    expect(get<Checkout>("checkouts", saved.body.id)?.buyer?.email).toBe("guest@example.com");
     const again = await call("POST", `${path}/email`, {
       body: { email: "other@example.com", ...GUEST_FORM },
     });
     expect(again.status).toBe(409);
-    expect((await call("GET", path)).body.buyer.email).toBe("guest@example.com");
+    expect((await call("GET", path)).body.buyer.email).toBe("g•••@example.com");
+    expect(get<Checkout>("checkouts", saved.body.id)?.buyer?.email).toBe("guest@example.com");
   });
 
   test("another account's checkout, or one with an email, cannot take one", async () => {

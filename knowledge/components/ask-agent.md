@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T08:48:00Z
+  at: 2026-12-03T10:40:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -426,7 +426,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     provider receives, through Pi's faux provider).
 13. **Console:** `CONSOLE_PASSWORD` under 16 characters disables it (404); constant-time compare;
     5 failures per 15 minutes per address; session cookie `av_console` (random, stored hashed, 8 h,
-    httpOnly, `SameSite=Strict`, `Secure` on https, path `/api/console`); POSTs also need the
+    httpOnly, `SameSite=Strict`, `Secure` on https, path `/`: the same sign-in opens the Back
+    Office page and `GET /api/back-office`, owner 2026-12-03, and any live `av_console` cookie
+    sent counts, since one set on the earlier path `/api/console` may sit beside it); POSTs also need the
     store's origin and `X-Console: 1`; pages and answers `noindex`. A settings change writes an
     audit line; a new model applies to sessions started after it. The playground runs the five
     stages on a test session; the red-team list runs stages 1 to 3 on fixed attacks, each passing

@@ -1,7 +1,7 @@
-// The Back Office pages and filters on the server, and no email leaves it unmasked: it is public
-// when the playground's basic auth is unset.
+// The Back Office pages and filters on the server, sits behind the console's password sign-in, and
+// no email leaves it unmasked: screens shared in a demo show it.
 // Spec: knowledge/components/adyen-agentic-commerce.md
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import BackOffice from "../../app/back-office/page";
 import { pageItems } from "../../components/back-office/Pager";
@@ -10,6 +10,20 @@ import { logFilters, pageParam, perParam, tracePage } from "./back-office";
 import { put } from "../core/db";
 import { freshStore } from "../testing/agent";
 import { trace } from "../core/trace";
+import { readAskConfig, resetAskConfig } from "../ask/config";
+import { openConsoleSession } from "../ask/console";
+
+// A test value only: the console's password in this process's test configuration.
+const PASSWORD = "console-test-password-0001";
+// The cookies of the page request under test: the page reads them through next/headers.
+let cookieHeader = "";
+mock.module("next/headers", () => ({
+  cookies: async () => ({ toString: () => cookieHeader }),
+}));
+const api = (path = "") =>
+  handle(
+    new Request(`http://localhost/api/back-office${path}`, { headers: { cookie: cookieHeader } }),
+  );
 
 const EMAIL = "jane.doe@example.com";
 
@@ -31,7 +45,40 @@ async function page(query: Record<string, string>) {
   return renderToStaticMarkup(await BackOffice({ searchParams: Promise.resolve(query) }));
 }
 
-beforeEach(() => freshStore());
+beforeEach(() => {
+  freshStore();
+  resetAskConfig(readAskConfig({ CONSOLE_PASSWORD: PASSWORD }));
+  cookieHeader = `av_console=${openConsoleSession().token}`;
+});
+afterAll(() => resetAskConfig());
+
+describe("Back Office sign-in", () => {
+  test("signed out, the page shows the password form and nothing of the store", async () => {
+    log(3, { actor: "Seen only signed in" });
+    expect(await page({ tab: "log" })).toContain("Seen only signed in");
+    for (const header of ["", "av_console=", `av_console=${"x".repeat(43)}`]) {
+      cookieHeader = header;
+      const html = await page({ tab: "log" });
+      expect(html).toContain("Console password");
+      expect(html).not.toContain("Seen only signed in");
+      const res = await api();
+      expect(res.status).toBe(401);
+      expect(await res.text()).not.toContain("trace");
+    }
+  });
+
+  test("an older cookie beside the new one does not hide the sign-in", async () => {
+    cookieHeader = `av_console=${"y".repeat(43)}; ${cookieHeader}`;
+    expect((await api()).status).toBe(200);
+    expect(await page({})).not.toContain("Console password");
+  });
+
+  test("without a console password the Back Office does not exist", async () => {
+    resetAskConfig(readAskConfig({ CONSOLE_PASSWORD: "too-short" }));
+    expect((await api()).status).toBe(404);
+    await expect(page({})).rejects.toThrow();
+  });
+});
 
 describe("Back Office paging", () => {
   test("page and per come only from page and per, anything else reads as 1 and 25", () => {
@@ -107,9 +154,7 @@ describe("Back Office paging", () => {
   test("the JSON view pages its trace with the same filters and keeps its fields", async () => {
     log(40, { channel: "oauth" });
     log(5);
-    const res = await handle(
-      new Request("http://localhost/api/back-office?channel=oauth&page=2&per=25"),
-    );
+    const res = await api("?channel=oauth&page=2&per=25");
     const body = await res.json();
     expect(Object.keys(body)).toEqual(
       expect.arrayContaining(["channel", "orders", "payments", "checkouts", "trace"]),
@@ -161,7 +206,7 @@ describe("Back Office masking", () => {
     const timeline = await page({ tab: "orders", order: "ord_1" });
     expect(timeline).not.toContain(EMAIL);
     expect(timeline).toContain("j•••@example.com");
-    const json = await (await handle(new Request("http://localhost/api/back-office"))).text();
+    const json = await (await api()).text();
     expect(json).not.toContain(EMAIL);
     expect(json).toContain("j•••@example.com");
   });
@@ -189,7 +234,7 @@ describe("Back Office masking", () => {
       ref: "chk_guest",
       detail: { firstName: "Grace", lastName: "Hopper", phone: "0612345678" },
     });
-    const json = await (await handle(new Request("http://localhost/api/back-office"))).text();
+    const json = await (await api()).text();
     const pages = await Promise.all(
       ["orders", "log"].map((tab) => page({ tab, order: "ord_guest" })),
     );
@@ -221,7 +266,7 @@ describe("Back Office masking", () => {
       createdAt: "2026-11-18",
     });
     log(1, { actor: odd[0], detail: { buyer: { email: odd[1] }, [EMAIL]: 1 } });
-    const json = await (await handle(new Request("http://localhost/api/back-office"))).text();
+    const json = await (await api()).text();
     const html = await page({ tab: "log" });
     for (const email of [...odd, EMAIL]) {
       expect(json).not.toContain(email);

@@ -5,6 +5,14 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- The agentic store's Back Office sits behind the console's password: its page shows the
+  console's sign-in form and its API answers nothing without that sign-in, and one sign-in
+  opens both the console and the Back Office. Without a console password it does not exist.
+
+- A guest checkout no longer gives its contact back in full: whoever holds its link reads the
+  email, name and phone masked (`a•••@example.com`, `A•••`, `•••78`); the store keeps them whole
+  for the order and the receipt.
+
 - Apple Pay on the agentic store's express payment asks the delivery address in its sheet
   (France only, said in the sheet and checked again by the store), unless the order goes to a
   pickup point. The order page shows "Delivered to"; the whole address shows to the order's

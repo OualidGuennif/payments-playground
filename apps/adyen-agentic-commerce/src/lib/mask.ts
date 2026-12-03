@@ -1,6 +1,6 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
-// The Back Office is public when the playground's basic auth is unset, so it shows an email as its
-// first letter and domain only; screens shared in a demo show the same.
+// Screens are shared in a demo, and a guest's checkout is read by whoever holds its link, so the
+// Back Office and that view show an email as its first letter and domain only.
 export function maskEmail(email: string | undefined | null): string {
   if (!email) return "unknown";
   const at = email.lastIndexOf("@");

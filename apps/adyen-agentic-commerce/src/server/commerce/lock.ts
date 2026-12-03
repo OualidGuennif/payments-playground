@@ -201,9 +201,13 @@ export function claimExpressPayment(
   try {
     claimed = claimWebPayment(id, record.sessionId, at, viewerId);
   } catch (error) {
+    // Only what this claim moved goes back: the refusal may have changed the checkout itself (a
+    // welcome offer withdrawn is removed as it is refused), and that stays.
     if (moved) {
-      put("payments", record.id, record);
-      put("checkouts", checkout.id, checkout);
+      const stands = get<Checkout>("checkouts", checkout.id) ?? checkout;
+      put("checkouts", checkout.id, { ...stands, delivery: checkout.delivery });
+      const kept = get<PaymentRecord>("payments", record.id) ?? record;
+      put("payments", record.id, { ...kept, amount: record.amount, delivery: record.delivery });
     }
     throw error;
   }

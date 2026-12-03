@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T15:10:00Z
+  at: 2026-12-03T17:20:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -208,7 +208,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   **Checkout**, a line "OR", and **Express payment**, a quieter button so the two are never
   taken for one another. Express payment sends `#velune-express?checkoutId=`: the panel
   (a signed-in shopper's checkout is claimed first, `/checkout-claim`) draws `ExpressPay` in the
-  conversation, under the messages: Google Pay at the left and Apple Pay at the right, PayPal
+  conversation, under the messages: Google Pay at the left and Apple Pay at the right (their mark alone, no "Buy with"), PayPal
   under them, each only where the browser and the session offer it (one alone takes the row),
   and a Back button. It is Adyen's standalone Components
   on one Sessions session that lists the three alone (`POST /api/checkouts/:id/express-session`,

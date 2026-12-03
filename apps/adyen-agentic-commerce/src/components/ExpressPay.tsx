@@ -194,6 +194,10 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
           };
         const ink: "white" | "black" = resolvedTheme() === "dark" ? "white" : "black";
         const express = { isExpress: true, expressPage: page } as const;
+        // The wallet's mark alone, no "Buy with": Google's worded button is never under 152 px
+        // wide, and two wallets share a row of 268 px in the bag's box, where it ran under Apple
+        // Pay's (seen in production, 2026-12-03). The mark alone goes down to 90 px.
+        const mark = "plain" as const;
         // Apple Pay's sheet: the address when the order ships, the name with it, and the email
         // and phone a checkout without contact still owes.
         const appleFields: ApplePayJS.ApplePayContactField[] = [
@@ -210,7 +214,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
             make: () =>
               new ApplePay(checkout, {
                 ...express,
-                buttonType: "buy",
+                buttonType: mark,
                 buttonColor: ink,
                 totalPriceLabel: STORE,
                 requiredShippingContactFields: appleFields,
@@ -241,7 +245,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
             make: () =>
               new GooglePay(checkout, {
                 ...express,
-                buttonType: "buy",
+                buttonType: mark,
                 buttonColor: ink,
                 buttonRadius: 24,
                 buttonSizeMode: "fill",

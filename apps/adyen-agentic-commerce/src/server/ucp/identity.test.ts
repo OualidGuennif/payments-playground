@@ -682,4 +682,37 @@ describe("the shape of a refusal", () => {
       first.structuredContent,
     );
   });
+
+  // Production, 2026-12-03: ChatGPT never sent get_profile while it listed oauth2 alone, so the
+  // challenge below was never read. Listing noauth is a notice; the refusal stays the store's.
+  test("a tool that always needs an account lists noauth and still refuses a guest with the challenge", async () => {
+    const { tools } = (
+      await agent.mcp(
+        "tools/list",
+        {},
+        { omitHeaders: ["poppy-session", "poppy-version"], token: null },
+      )
+    ).body.result;
+    for (const [name, args, scope] of [
+      ["get_order", { id: "ord_x" }, "dev.ucp.shopping.order:read"],
+      ["get_profile", {}, "profile"],
+    ] as const) {
+      const listed = tools.find((t: { name: string }) => t.name === name).securitySchemes;
+      expect([name, listed]).toEqual([
+        name,
+        [{ type: "noauth" }, { type: "oauth2", scopes: [scope] }],
+      ]);
+      const hosted = await call(name, args, { hosted: true, token: null });
+      expect([name, hosted.status, hosted.body.result.isError]).toEqual([name, 200, true]);
+      expect(hosted.body.result.structuredContent).toBeUndefined();
+      const [challenge] = challengeOf(hosted);
+      expect(challenge).toContain("resource_metadata=");
+      expect(challenge).toContain('error="insufficient_scope"');
+      expect(challenge).toContain(`scope="${scope}"`);
+      expect(challenge).toContain("error_description=");
+      const other = await call(name, args, { token: null });
+      expect([name, other.status]).toEqual([name, 401]);
+      expect(other.headers.get("www-authenticate")).toContain("resource_metadata=");
+    }
+  });
 });

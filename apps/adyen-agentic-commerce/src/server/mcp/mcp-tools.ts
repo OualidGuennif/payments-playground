@@ -2,7 +2,7 @@
 // MCP tool descriptors for the UCP shopping operations (names and argument keys from UCP's OpenRPC).
 import { toolUiMeta } from "./widgets";
 import { CATEGORIES } from "../catalog/catalog";
-import { HARD_GATES, REQUIRED_SCOPE } from "../ucp/ucp";
+import { REQUIRED_SCOPE } from "../ucp/ucp";
 
 const meta = (required: boolean) => ({
   type: "object",
@@ -274,16 +274,18 @@ const HINTS: Record<string, { destructiveHint: boolean; openWorldHint?: boolean 
 type SecurityScheme = { type: "noauth" } | { type: "oauth2"; scopes: string[] };
 
 // Who may call a tool (ADR-031, decision 3), read from the table the operations check: a notice
-// to the host, which asks its shopper to sign in only for a tool that lists no `noauth`. A read
-// by id needs no scope, so it names its family's; paying with a saved card also takes ucp:pay.
+// to the host, never the gate. A read by id needs no scope, so it names its family's; paying
+// with a saved card also takes ucp:pay. A tool that always needs an account lists `noauth` too
+// (owner, 2026-12-03): ChatGPT stopped a tool that listed `oauth2` alone before calling the
+// store, with a sentence of its own and no sign-in step, so the store's challenge, the one thing
+// that opens that step, was never read. The operation still refuses a caller with no token.
 export function securitySchemes(name: string): SecurityScheme[] {
   const scope = REQUIRED_SCOPE[name] ?? REQUIRED_SCOPE[name.replace(/^get_/, "update_")];
   if (!scope) return [{ type: "noauth" }];
-  const oauth2: SecurityScheme = {
-    type: "oauth2",
-    scopes: name === "complete_checkout" ? [scope, "ucp:pay"] : [scope],
-  };
-  return HARD_GATES.includes(scope) ? [oauth2] : [{ type: "noauth" }, oauth2];
+  return [
+    { type: "noauth" },
+    { type: "oauth2", scopes: name === "complete_checkout" ? [scope, "ucp:pay"] : [scope] },
+  ];
 }
 
 // ChatGPT reads the schemes in _meta, other hosts at the top level: both, always the same.
@@ -305,12 +307,28 @@ export const PROFILE_SCOPE = "profile";
 
 // Not a UCP operation: a host that links several accounts asks which one a connection acts for
 // (knowledge/components/chatgpt-app.md, Inputs).
-const PROFILE_SCHEMA = {
+// OpenAI's published profile schema, word for word (developers.openai.com, Plugins,
+// Authentication, read 2026-12-03): a host checks an answer against it before it uses a profile.
+export const PROFILE_SCHEMA = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
   type: "object",
   properties: {
-    id: { type: "string", description: "Opaque and stable for this app and account." },
-    name: { type: "string" },
-    email: { type: "string" },
+    id: {
+      type: "string",
+      minLength: 1,
+      pattern: "\\S",
+      description:
+        "Opaque profile identifier, unique within this app and unchanged across token refresh, reconnection, and display-metadata changes. Never reassigned to another profile.",
+    },
+    name: { type: "string", description: "Display name for the authenticated profile." },
+    email: {
+      type: "string",
+      description: "Email address for display; not used as the profile identity.",
+    },
+    nickname: {
+      type: "string",
+      description: "A useful label that helps users distinguish connected profiles.",
+    },
   },
   required: ["id"],
   additionalProperties: false,
@@ -330,7 +348,7 @@ export const PROFILE_TOOL = withSchemes(
     outputSchema: PROFILE_SCHEMA,
     _meta: { "openai/profile": true },
   },
-  [{ type: "oauth2", scopes: [PROFILE_SCOPE] }],
+  [{ type: "noauth" }, { type: "oauth2", scopes: [PROFILE_SCOPE] }],
 );
 
 // What tools/list on /mcp answers.

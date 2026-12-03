@@ -31,6 +31,7 @@ import {
   confirmWelcomeOffer,
   loadCheckout,
   ownContact,
+  ownShipTo,
   saveCheckout,
 } from "./checkouts";
 
@@ -346,6 +347,7 @@ export async function completeCheckout(
     buyer: checkout.customerId
       ? checkout.buyer
       : ownContact(checkout.buyer, customerById(live.grant.customerId)),
+    shipTo: ownShipTo(checkout, customerById(live.grant.customerId)),
   });
   chargeGrant(live.grant.id, assessment.total);
   const grantId = live.grant.id;

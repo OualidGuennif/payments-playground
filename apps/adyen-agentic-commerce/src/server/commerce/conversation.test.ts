@@ -641,6 +641,60 @@ describe("an account's checkout answers that account's proof only", () => {
     expect((await mcp("get_checkout_status", { checkout_id: id })).status).toBe(401);
   });
 
+  // Review 39: an account that took a guest's checkout read the guest's name and street.
+  test("an account that takes a guest's checkout gets the guest's address only with the guest's own email", async () => {
+    const pageView = async (id: string, cookie: string) =>
+      (await (
+        await handle(
+          new Request(`${ORIGIN}/api/checkouts/${id}`, {
+            headers: { cookie, "x-forwarded-for": randomIp() },
+          }),
+        )
+      ).json()) as Body;
+    // Someone else signs in on the browser that holds the guest's checkout, and takes it.
+    const taken = await toReview(guestPage);
+    const other = await signUpCustomer();
+    const begun = await page(
+      "begin_checkout",
+      { mode: "account", checkout_id: taken.id },
+      other.cookie,
+    );
+    expect(begun.body.checkout.mode).toBe("account");
+    expect(begun.body.checkout.missing).toContain("destination");
+    expect(begun.body.checkout.destination).toBeUndefined();
+    expect(stored(taken.id).shipTo).toBeUndefined();
+    const seen = await pageView(taken.id, other.cookie);
+    expect(seen.shipsTo).toBeUndefined();
+    expect(JSON.stringify(seen)).not.toContain(ADDRESS.street);
+    expect(JSON.stringify(seen)).not.toContain(ADDRESS.name);
+
+    // The same through the checkout page's own payment form.
+    const paid = await toReview(guestPage);
+    const session = await handle(
+      new Request(`${ORIGIN}/api/checkouts/${paid.id}/session`, {
+        method: "POST",
+        headers: { cookie: other.cookie, "x-forwarded-for": randomIp() },
+      }),
+    );
+    expect(session.status).toBe(200);
+    expect(stored(paid.id).customerId).toBeDefined();
+    expect(stored(paid.id).shipTo).toBeUndefined();
+    expect(list<PaymentRecord>("payments").find((p) => p.checkoutId === paid.id)!.shipTo).toBe(
+      undefined,
+    );
+
+    // The guest who then signs in with the email they gave keeps what they typed.
+    const kept = await toReview(guestPage);
+    const same = await signUpCustomer(CONTACT.email);
+    const mine = await page(
+      "begin_checkout",
+      { mode: "account", checkout_id: kept.id },
+      same.cookie,
+    );
+    expect(mine.body.checkout.missing).not.toContain("destination");
+    expect((await pageView(kept.id, same.cookie)).shipsTo).toContain(ADDRESS.street);
+  });
+
   test("a guest's draft made on one channel is not reached from the other", async () => {
     const viaPage = await page("begin_checkout", { mode: "guest", lines });
     const remote = await mcp("get_checkout_status", {

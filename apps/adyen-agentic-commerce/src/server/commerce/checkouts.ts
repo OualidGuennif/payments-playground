@@ -156,6 +156,7 @@ export function claimCheckout(
     ...checkout,
     customerId: customer.id,
     buyer: accountBuyer(checkout, customer),
+    shipTo: ownShipTo(checkout, customer),
     welcomeOffer: offer,
     lastMessage: undefined,
   });
@@ -168,6 +169,11 @@ export const ownContact = (buyer: Buyer | undefined, customer: Customer | undefi
   buyer && customer && buyer.email?.trim().toLowerCase() === customer.email.trim().toLowerCase()
     ? buyer
     : undefined;
+
+// An address typed in a conversation goes with the contact it was typed with: the account that
+// takes the record keeps it only with that contact, never a guest's name and street.
+export const ownShipTo = (checkout: Checkout, customer: Customer | undefined) =>
+  checkout.customerId || ownContact(checkout.buyer, customer) ? checkout.shipTo : undefined;
 
 // The buyer of a checkout an account takes on the site: its own contact, in place of a guest's.
 export function accountBuyer(checkout: Checkout, customer: Customer): Buyer {

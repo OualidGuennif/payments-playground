@@ -7,7 +7,7 @@ status: draft
 scope: component-conversational-checkout
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T23:35:00Z
+  at: 2026-12-03T23:22:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -162,7 +162,9 @@ nothing in what a guest is offered or told.
   channel: the bag). The shopper types on the store's page. Back in the chat the agent calls
   `start_sign_in` (OAuth), then `begin_checkout` with `mode: account` and the same
   `checkout_id`: the draft becomes that account's (`claimCheckout`), and from then on a caller
-  with no token is asked to sign in. A draft that expired or is being paid is not taken;
+  with no token is asked to sign in. The account takes the guest's contact and address only
+  when the guest's email is the account's own, the same person signing in (`ownContact`,
+  `ownShipTo`); otherwise both are dropped and the destination is asked again. A draft that expired or is being paid is not taken;
   `mode: guest` stays open throughout.
 
 **Contact.** A guest gives a first name, a last name, an email and a phone, in any number of
@@ -250,6 +252,9 @@ nothing by itself.
 10. The order ships to the address given in the conversation, whichever page pays, and no page
     names another one in its place. Test: `conversation.test.ts` "the checkout page says where
     the conversation's address ships, and its own form ships there too".
+11. An account that takes a guest's checkout, in the conversation, on the checkout page or by an
+    agent's payment, never reads the guest's name or street. Test: "an account that takes a
+    guest's checkout gets the guest's address only with the guest's own email".
 
 ## Determinism
 

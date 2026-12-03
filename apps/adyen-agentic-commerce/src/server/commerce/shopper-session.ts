@@ -17,6 +17,7 @@ import {
   buyerOf,
   confirmWelcomeOffer,
   loadCheckout,
+  ownShipTo,
   saveCheckout,
 } from "./checkouts";
 import { expressMethod, hasContact, lacksOnlyEmail, requireGuestDetails } from "./guest";
@@ -35,7 +36,12 @@ export async function startShopperSession(
   // The account that takes it brings its own contact: a guest's is not theirs to read (accountBuyer).
   const checkout =
     owner && !loaded.customerId
-      ? { ...loaded, customerId: customer.id, buyer: accountBuyer(loaded, customer) }
+      ? {
+          ...loaded,
+          customerId: customer.id,
+          buyer: accountBuyer(loaded, customer),
+          shipTo: ownShipTo(loaded, customer),
+        }
       : loaded;
   confirmWelcomeOffer(checkout);
   const assessment = assess(checkout, undefined, []);

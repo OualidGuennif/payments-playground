@@ -8,7 +8,7 @@ scope: digital-status
 stale_after: 2026-12-15
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T23:40:00Z
+  at: 2026-12-03T23:22:00Z
 sources:
   - id: api
     resource: ../../apps/adyen-digital/src/server/api.ts

@@ -7,7 +7,7 @@ status: draft
 scope: component-webmcp
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T23:35:00Z
+  at: 2026-12-03T23:22:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md

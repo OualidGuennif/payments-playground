@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T09:21:00Z
+  at: 2026-12-03T15:25:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -182,7 +182,9 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   the total: an estimate with standard delivery at first, then the store's own price of the
   bag's checkout once read (`bagSummary`: a delivery or a welcome offer chosen on its page
   earlier still stands, is named, and is what the wallets charge), then Checkout, a line "OR"
-  and "Express payment", in that order (owner, 2026-12-03)
+  and "Express payment", in that order (owner, 2026-12-03); the express wallets sit in a
+  rounded, bordered box under that title, centred, 40 px high under the 44 px Checkout, and no
+  note stands under either action (owner, 2026-12-03, same day)
   (`ExpressPay`: Google Pay at the left and Apple Pay at the right as Adyen's Drop-in sets its
   wallets, PayPal under them, a wallet alone taking its row, on the bag's own checkout, made or reused
   500 ms after the bag settles and drawn again for each new bag; the contact from the wallet,

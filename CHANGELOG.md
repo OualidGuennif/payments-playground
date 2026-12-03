@@ -24,7 +24,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   own signed-in account only, and the Back Office never shows its street.
 
 - The agentic store's bag, on its page and in the chat, leads with Checkout, then "OR" and
-  "Express payment": Google Pay at the left and Apple Pay at the right, PayPal under them.
+  "Express payment": Google Pay at the left and Apple Pay at the right, PayPal under them. On
+  the bag page the wallets sit in a rounded box of their own under a centred title, a step
+  smaller than Checkout, and the notes under the two actions are gone.
 
 - Express checkout on the agentic store: a wallet refused because the welcome offer no longer
   applies is drawn again at the new total at once, as it already was after a changed bag, and

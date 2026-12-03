@@ -258,7 +258,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
             make: () =>
               new PayPal(checkout, {
                 ...express,
-                style: { color: ink, shape: "pill" },
+                style: { color: ink, shape: "pill", height: 40 },
                 blockPayPalCreditButton: true,
                 blockPayPalPayLaterButton: true,
                 blockPayPalVenmoButton: true,

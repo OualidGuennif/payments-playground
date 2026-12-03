@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T13:35:00Z
+  at: 2026-12-03T14:12:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -458,8 +458,25 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     the checkout: another payment of the same checkout ships to the place its page shows. The
     order page shows "Delivered to": the whole address to the order's own signed-in account,
     the postal code and city (and the country when it is not France) to anyone else; the Back Office shows the name as an initial and
-    no street; no agent, UCP answer or trace carries it. PayPal asks no address: its orders go
-    to the checkout's chosen place.
+    no street; no agent, UCP answer or trace carries it. PayPal's lightbox (owner, 2026-12-03;
+    Adyen's PayPal express guide) shows the shopper's PayPal address and, for an order that
+    ships, the same two deliveries: an address outside the delivery countries is refused in the
+    lightbox (`onShippingAddressChange`, `COUNTRY_ERROR`), and each opening or change goes
+    through the store (`POST /api/checkouts/:id/express-paypal`, `updateExpressPayPal`), which
+    prices the delivery now chosen itself and sends Adyen the PayPal order's amount and delivery
+    methods (`/paypal/updateOrder`); the browser names a method, never an amount. Adyen takes
+    that amount only as the order's first amount plus the delivery selected (422 otherwise,
+    seen on TEST 2026-12-03), so PayPal's session, for an order that ships, is made payable at
+    the price without delivery (`express-payable` with `wallet: "paypal"`, `paypal.base`), and
+    the lightbox adds the delivery. A session made payable so pays nothing else: any other
+    wallet's claim, and a PayPal claim before the lightbox took its delivery from the store,
+    is refused before it claims (`checkout_changed`, wallets drawn again). PayPal's claim
+    ships by the method the store last sent, at that amount, with the address of the approved
+    order. PayPal shares a phone only when the merchant's PayPal account asks for one, so its
+    claim alone (`wallet: "paypal"`) may come with the email and the name without a phone
+    (`phoneWaived` on that payment), and its order is placed so; every other way of paying
+    still needs a guest's phone. The claim's word is a hint, never a boundary: an order is only
+    placed for the amount Adyen authorised, equal to the payment's.
     Tests: `src/server/commerce/express.test.ts`; `src/lib/sharedStart.test.ts`;
     `src/lib/delivery.test.ts` "an order's delivery line";
     `src/lib/bagCheckout.test.ts` "the bag's summary"; `src/lib/expressContact.test.ts`;

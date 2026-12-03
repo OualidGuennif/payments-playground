@@ -181,15 +181,45 @@ export function googlePayChange(delivery: ExpressDelivery, intermediate: unknown
   return { newShippingOptionParameters: googlePayOptions(delivery, chosen), newTransactionInfo };
 }
 
-/** PayPal: the payer of the approved order; PayPal shares a phone only when the payer has one. */
+// PayPal shares a phone only when the merchant's PayPal account asks for one (owner, 2026-12-03: a
+// guest's PayPal express never paid), so its contact stands on the email and the name.
+/** PayPal: the payer of the approved order, with a phone when PayPal shared one. */
 export function payPalContact(authorizedEvent: unknown): ExpressContact | undefined {
   const payer = record(record(authorizedEvent).payer);
   const name = record(payer.name);
   const phone = record(record(payer.phone).phone_number);
-  return whole({
+  const contact = {
     email: text(payer.email_address),
     firstName: text(name.given_name),
     lastName: text(name.surname),
     phone: text(phone.national_number),
-  });
+  };
+  return contact.email && contact.firstName && contact.lastName ? contact : undefined;
+}
+
+/** PayPal: where the approved order ships, complete or not at all. */
+export function payPalAddress(authorizedEvent: unknown): ShipTo | undefined {
+  const units = record(authorizedEvent).purchase_units;
+  const shipping = record(record(Array.isArray(units) ? units[0] : undefined).shipping);
+  const place = record(shipping.address);
+  const address = {
+    name: text(record(shipping.name).full_name),
+    street: [place.address_line_1, place.address_line_2].map(text).filter(Boolean).join(", "),
+    postalCode: text(place.postal_code),
+    city: text(place.admin_area_2),
+    country: text(place.country_code).toUpperCase(),
+  };
+  return Object.values(address).every(Boolean) ? address : undefined;
+}
+
+// PayPal names the option chosen in its lightbox by the reference the store sent to Adyen, and
+// by its label when it gives no reference back.
+/** PayPal: the delivery method chosen in the lightbox, when it is one the store offered. */
+export function payPalMethod(
+  option: unknown,
+  delivery: ExpressDelivery,
+): ExpressMethod | undefined {
+  const { id, label } = record(option);
+  const named = METHODS.find((m) => typeof label === "string" && label.startsWith(m.label))?.id;
+  return delivery.options.find((o) => o.id === id || o.id === named)?.id;
 }

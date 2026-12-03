@@ -130,6 +130,42 @@ export async function makeSessionPayable(sessionId: string, sessionData: string,
   return response.sessionData;
 }
 
+export type PayPalOrderUpdate = {
+  sessionId: string;
+  paymentData: string;
+  amount: number;
+  methods: { id: string; description: string; fee: number; selected: boolean }[];
+};
+
+// PayPal's lightbox lets the shopper choose the delivery (Adyen's PayPal express guide): the
+// order PayPal holds takes the store's amount and its delivery methods, one of them selected, and
+// Adyen answers the payment data the Component goes on with.
+export function payPalOrderRequest(
+  input: PayPalOrderUpdate,
+): Types.checkout.PaypalUpdateOrderRequest {
+  return {
+    sessionId: input.sessionId,
+    paymentData: input.paymentData,
+    amount: { currency: CURRENCY, value: input.amount },
+    deliveryMethods: input.methods.map((m) => ({
+      reference: m.id,
+      description: m.description,
+      type: checkoutTypes.DeliveryMethod.TypeEnum.Shipping,
+      amount: { currency: CURRENCY, value: m.fee },
+      selected: m.selected,
+    })),
+  };
+}
+
+export async function updatePayPalOrder(input: PayPalOrderUpdate) {
+  const { checkout } = api();
+  const response = await checkout.UtilityApi.updatesOrderForPaypalExpressCheckout(
+    payPalOrderRequest(input),
+  );
+  if (!response.paymentData) throw new Error("Adyen returned no payment data");
+  return response.paymentData;
+}
+
 export async function sessionResult(sessionId: string, result: string) {
   const { checkout } = api();
   const response = await checkout.PaymentsApi.getResultOfPaymentSession(sessionId, result);

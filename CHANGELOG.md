@@ -5,6 +5,15 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- PayPal's express lightbox now shows the shopper's PayPal address and, for an order that ships,
+  standard or express delivery at the store's own prices (Adyen's PayPal express guide): each
+  change goes through the store, which sends Adyen the PayPal order's amount and delivery methods
+  (`POST /api/checkouts/:id/express-paypal`, Adyen's `/paypal/updateOrder`). An address outside
+  Europe is refused in the lightbox, and the approved order's address ships the order.
+- A guest's PayPal express payment no longer stops with "this wallet did not share a phone":
+  PayPal shares a phone only when the merchant's PayPal account asks for one, so its claim alone
+  is taken with the email and the name. Every other wallet and the checkout page still ask it.
+
 ## [0.26.2] - 2026-12-03
 
 - Google Pay's sheet now asks where the order goes and lets the shopper choose standard or

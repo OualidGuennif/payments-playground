@@ -111,10 +111,15 @@ export function setGuestContact(checkout: Checkout, input: Record<string, unknow
   return updated;
 }
 
-/** What an order needs of its buyer: an email, and a guest's three details. */
-export const hasContact = (checkout: Checkout): boolean =>
+/**
+ * What an order needs of its buyer: an email, and a guest's three details. A payment whose wallet
+ * could share no phone (PayPal, `phoneWaived` on its record) needs the email and the name alone.
+ */
+export const hasContact = (checkout: Checkout, phoneWaived = false): boolean =>
   Boolean(buyerOf(checkout)?.email) &&
-  (Boolean(checkout.customerId) || hasGuestDetails(checkout.buyer));
+  (Boolean(checkout.customerId) ||
+    hasGuestDetails(checkout.buyer) ||
+    (phoneWaived && Boolean(checkout.buyer?.first_name && checkout.buyer.last_name)));
 
 /** An express session may start on a checkout that lacks nothing but the buyer's email. */
 export const lacksOnlyEmail = (assessment: Assessment): boolean =>
@@ -127,19 +132,40 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 /**
  * The buyer a wallet's contact makes of a checkout that still lacks one; nothing when the checkout
  * has its contact: an account's, or one already given, is never replaced. A contact the store
- * cannot read is refused here, before anything is claimed or saved.
+ * cannot read is refused here, before anything is claimed or saved. PayPal shares a phone only when
+ * the merchant's PayPal account asks for one, so its claim alone may come without (owner,
+ * 2026-12-03: a guest's PayPal express never paid).
  */
 export function expressBuyer(
   checkout: Checkout,
   input: Record<string, unknown>,
+  phoneOptional = false,
 ): Buyer | undefined {
   if (hasContact(checkout)) return undefined;
   const set = buyerOf(checkout)?.email;
   const typed = typeof input.email === "string" ? input.email.trim() : "";
   if (!set && (typed.length > 254 || !EMAIL.test(typed)))
     throw err(400, "invalid_email", "buyer.email is not an email address", "$.buyer.email");
-  const details = checkout.customerId ? {} : parseGuestDetails(input);
+  const details = checkout.customerId
+    ? {}
+    : phoneOptional && !phoneOf(input.phone)
+      ? guestNames(input)
+      : parseGuestDetails(input);
   return { ...checkout.buyer, ...details, email: set ?? typed };
+}
+
+function guestNames(input: Record<string, unknown>) {
+  const first = nameOf(input.firstName);
+  const last = nameOf(input.lastName);
+  if (!first || !last)
+    throw err(
+      400,
+      "invalid_buyer_details",
+      "A first name and a last name are required",
+      "$.buyer",
+      "requires_buyer_input",
+    );
+  return { first_name: first, last_name: last };
 }
 
 /**

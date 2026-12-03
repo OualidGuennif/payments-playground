@@ -7,7 +7,7 @@ import { findBy, get, put } from "../core/db";
 import { trace } from "../core/trace";
 import { newId } from "../core/util";
 import * as adyen from "../payments/adyen";
-import { DEFAULT_DELIVERY, withMethod } from "../../lib/delivery";
+import { DEFAULT_DELIVERY, METHODS, withMethod } from "../../lib/delivery";
 import { type Checkout, err, now, type PaymentRecord, payingNow, paymentInProgress } from "./model";
 import { price } from "./pricing";
 import { forgetCardCache } from "./saved-cards";
@@ -19,7 +19,7 @@ import {
   loadCheckout,
   saveCheckout,
 } from "./checkouts";
-import { hasContact, lacksOnlyEmail, requireGuestDetails } from "./guest";
+import { expressMethod, hasContact, lacksOnlyEmail, requireGuestDetails } from "./guest";
 import { refusalReopens, releasePayment, sameLines, ships } from "./lock";
 import { holdMismatch, placePaidOrder } from "./payment";
 
@@ -126,6 +126,12 @@ function expressDelivery(checkout: Checkout) {
   };
 }
 
+// What the bag costs before its delivery: the amount a PayPal order starts at.
+function withoutDelivery(checkout: Checkout) {
+  const priced = price(checkout.lines, checkout.delivery, checkout.welcomeOffer);
+  return priced.total - priced.fulfillment;
+}
+
 // Adyen's session data is a few thousand characters; far more is not one.
 const MAX_SESSION_DATA = 20000;
 
@@ -145,8 +151,18 @@ const changed = () =>
  * first (Apple Pay, Google Pay), the checkout's own price when it has not yet (PayPal asks before
  * its sheet opens). Adyen takes one update a session, so the amount is kept: the same session asks
  * again only at that amount, and a claim that would change it is refused.
+ *
+ * PayPal's order for a bag that ships starts at the price without delivery (Adyen's PayPal express
+ * guide): Adyen takes an update of that order only as this amount plus the delivery chosen in the
+ * lightbox (`updateExpressPayPal`). The browser only says the wallet is PayPal; a session made
+ * payable so pays nothing but a PayPal order the store priced, since any other claim is refused.
  */
-export async function makeExpressPayable(id: string, sessionId: unknown, sessionData: unknown) {
+export async function makeExpressPayable(
+  id: string,
+  sessionId: unknown,
+  sessionData: unknown,
+  wallet?: unknown,
+) {
   if (
     typeof sessionId !== "string" ||
     typeof sessionData !== "string" ||
@@ -166,8 +182,10 @@ export async function makeExpressPayable(id: string, sessionId: unknown, session
   if (record.reference !== `${id}-s${checkout.attempts}`) throw changed();
   const held = payingNow(checkout);
   if (held && held.reference !== record.reference) throw paymentInProgress();
+  const base =
+    wallet === "paypal" && ships(checkout.delivery) ? withoutDelivery(checkout) : undefined;
   if (record.finalAmount !== undefined) {
-    if (record.finalAmount !== record.amount) throw changed();
+    if (record.finalAmount !== (base ?? record.amount)) throw changed();
     return { sessionData };
   }
   // No claim has priced this payment yet: the session must still be the checkout as it stands.
@@ -178,14 +196,24 @@ export async function makeExpressPayable(id: string, sessionId: unknown, session
   )
     throw changed();
   // Kept before Adyen is asked: a claim arriving meanwhile cannot move the amount under the call.
-  const amount = record.amount;
-  put("payments", record.id, { ...record, finalAmount: amount, updatedAt: now() });
+  const amount = base ?? record.amount;
+  put("payments", record.id, {
+    ...record,
+    finalAmount: amount,
+    paypal: base === undefined ? undefined : { base },
+    updatedAt: now(),
+  });
   let payable: string;
   try {
     payable = await adyen.makeSessionPayable(record.sessionId, sessionData, amount);
   } catch (error) {
     const fresh = get<PaymentRecord>("payments", record.id) ?? record;
-    put("payments", fresh.id, { ...fresh, finalAmount: undefined, updatedAt: now() });
+    put("payments", fresh.id, {
+      ...fresh,
+      finalAmount: undefined,
+      paypal: undefined,
+      updatedAt: now(),
+    });
     throw error;
   }
   trace({
@@ -198,6 +226,85 @@ export async function makeExpressPayable(id: string, sessionId: unknown, session
     detail: { reference: record.reference, amount, payable: true },
   });
   return { sessionData: payable };
+}
+
+/**
+ * PayPal's lightbox opened, or the shopper chose another address or delivery in it: the PayPal
+ * order takes the store's own price for the delivery now chosen, and its two delivery methods
+ * (Adyen's PayPal express guide, Sessions flow). The browser names a method, never an amount; the
+ * method and amount last sent are kept on the payment, and PayPal's claim ships and prices by them.
+ */
+export async function updateExpressPayPal(
+  id: string,
+  sessionId: unknown,
+  paymentData: unknown,
+  method: unknown,
+) {
+  if (
+    typeof sessionId !== "string" ||
+    typeof paymentData !== "string" ||
+    !paymentData ||
+    paymentData.length > MAX_SESSION_DATA
+  )
+    throw err(400, "invalid_request", "sessionId and paymentData are required");
+  const checkout = get<Checkout>("checkouts", id);
+  const record = checkout
+    ? findBy<PaymentRecord>("payments", "sessionId", sessionId).find(
+        (p) => p.checkoutId === id && p.express === true,
+      )
+    : undefined;
+  if (!checkout || !record?.sessionId) throw err(404, "not_found", "Unknown express session");
+  if (checkout.phase !== "open")
+    throw err(409, "checkout_not_payable", "This checkout cannot be paid now");
+  const current = checkout.delivery ?? DEFAULT_DELIVERY;
+  if (record.reference !== `${id}-s${checkout.attempts}` || !ships(current)) throw changed();
+  const held = payingNow(checkout);
+  if (held && held.reference !== record.reference) throw paymentInProgress();
+  // The method the lightbox names, else the one it last chose, else the checkout's own.
+  const chosen =
+    expressMethod(method) ?? record.paypal?.method ?? (current.method as "standard" | "express");
+  // Only a PayPal order that started at this bag's price without delivery takes a delivery:
+  // Adyen refuses any other sum, and the store asks it nothing for a session made payable
+  // otherwise or a bag priced otherwise since.
+  const base = record.paypal?.base;
+  if (
+    base === undefined ||
+    record.finalAmount !== base ||
+    base !== withoutDelivery(checkout) ||
+    !sameLines(record.lines, checkout.lines)
+  )
+    throw changed();
+  const offered = expressDelivery(checkout);
+  const option = offered.options.find((o) => o.id === chosen);
+  if (!option || option.total !== base + option.fee) throw changed();
+  const amount = option.total;
+  const updated = await adyen.updatePayPalOrder({
+    sessionId: record.sessionId,
+    paymentData,
+    amount,
+    methods: offered.options.map((o) => ({
+      id: o.id,
+      description: METHODS.find((m) => m.id === o.id)?.label ?? o.id,
+      fee: o.fee,
+      selected: o.id === chosen,
+    })),
+  });
+  const fresh = get<PaymentRecord>("payments", record.id) ?? record;
+  put("payments", fresh.id, {
+    ...fresh,
+    paypal: { base, method: chosen, amount },
+    updatedAt: now(),
+  });
+  trace({
+    channel: "adyen",
+    actor: "shopper",
+    method: "POST",
+    path: "/paypal/updateOrder",
+    status: 200,
+    ref: checkout.id,
+    detail: { reference: record.reference, amount, delivery: chosen },
+  });
+  return { paymentData: updated, method: chosen };
 }
 
 // The session statuses that end a payment without paying; "active" is still under way.

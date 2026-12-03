@@ -67,8 +67,8 @@ a guest, or hand the checkout to the shopper, who pays at `continue_url`.
 |                                           | customers, customer sessions, passkeys, WebAuthn challenges,   |       |                     |
 |                                           | the Ask agent's records ([ask-agent](ask-agent.md))            |       |                     |
 | Adyen Checkout API v72 TEST               | `/sessions` and the one update that makes an express session   | Adyen | Per call            |
-|                                           | payable, `/payments` (stored card or network token), stored    |       |                     |
-|                                           | payment methods per `shopperReference`, `/cardDetails` brands  |       |                     |
+|                                           | payable, `/paypal/updateOrder`, `/payments` (stored card or    |       |                     |
+|                                           | network token), stored payment methods, `/cardDetails` brands  |       |                     |
 | Adyen standard webhooks (HMAC)            | `AUTHORISATION` and other event codes                          | Adyen | Asynchronous        |
 | Agent client metadata document + jwks_uri | `client_id`, `redirect_uris`, `jwks_uri`, public keys          | Agent | Cached 5 min        |
 | Platform profile named by `UCP-Agent`     | `ucp.version`, `ucp.capabilities`                              | Agent | Cached per URL      |

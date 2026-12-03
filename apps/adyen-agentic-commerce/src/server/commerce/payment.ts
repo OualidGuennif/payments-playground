@@ -136,7 +136,7 @@ export function placePaidOrder(
   if (reportedAmount !== undefined && reportedAmount !== record.amount)
     return `Adyen authorised ${reportedAmount}, the payment was sent for ${record.amount}`;
   // A shopper's order names who it ships to: an express wallet that shared no contact places none.
-  if (record.purpose === "shopper" && !hasContact(checkout))
+  if (record.purpose === "shopper" && !hasContact(checkout, record.phoneWaived))
     return "the payment came without the buyer's email, name and phone";
   const total = price(lines, delivery, welcomeOffer).total;
   if (total !== record.amount)

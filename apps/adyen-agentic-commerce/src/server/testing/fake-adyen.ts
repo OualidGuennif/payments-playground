@@ -4,6 +4,7 @@
 import type {
   AgentPayment,
   NetworkTokenPayment,
+  PayPalOrderUpdate,
   SessionRequest,
   StoredCard,
 } from "../payments/adyen";
@@ -36,6 +37,8 @@ export const fake = {
   // Every update that made an express session payable, and whether the next ones fail.
   payable: [] as { sessionId: string; amount: number }[],
   payableFails: false,
+  // Every update of a PayPal order's amount and delivery methods (its payment data left out).
+  paypalOrders: [] as PayPalOrderUpdate[],
   // The numbers sent to /cardDetails, and the brand (or failure) it answers.
   brandLookups: [] as string[],
   brand: "visa" as string | undefined | Error,
@@ -52,6 +55,7 @@ export const fake = {
     this.session = NO_PAYMENT;
     this.payable = [];
     this.payableFails = false;
+    this.paypalOrders = [];
     this.brandLookups = [];
     this.brand = "visa";
     this.during = undefined;

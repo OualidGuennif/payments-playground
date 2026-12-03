@@ -62,6 +62,7 @@ export {
   sessionIdForReference,
   startCardSave,
   startShopperSession,
+  updateExpressPayPal,
 } from "./shopper-session";
 export { accountPaying, claimExpressPayment, claimWebPayment, releasePayment } from "./lock";
 export { applyNotification } from "./webhooks";

@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.26.3] - 2026-12-03
+
 - PayPal's express lightbox now shows the shopper's PayPal address and, for an order that ships,
   standard or express delivery at the store's own prices (Adyen's PayPal express guide): each
   change goes through the store, which sends Adyen the PayPal order's amount and delivery methods

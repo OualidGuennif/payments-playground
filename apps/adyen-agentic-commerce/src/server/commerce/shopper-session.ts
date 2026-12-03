@@ -1,7 +1,6 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 // The shopper's browser: a Sessions payment for a checkout, and saving a card from the account
 // page.
-import { DEFAULT_DELIVERY } from "../../lib/delivery";
 import { config, CURRENCY } from "../core/config";
 import type { Customer } from "../accounts/customers";
 import { findBy, get, put } from "../core/db";
@@ -12,7 +11,7 @@ import { type Checkout, err, now, type PaymentRecord, paymentInProgress } from "
 import { forgetCardCache } from "./saved-cards";
 import { assess, buyerOf, confirmWelcomeOffer, loadCheckout, saveCheckout } from "./checkouts";
 import { hasContact, lacksOnlyEmail, requireGuestDetails } from "./guest";
-import { refusalReopens, releasePayment } from "./lock";
+import { refusalReopens, releasePayment, ships } from "./lock";
 import { holdMismatch, placePaidOrder } from "./payment";
 
 // Saved cards show in Drop-in only for the checkout's own signed-in account; anyone else, guest or
@@ -92,7 +91,7 @@ export async function startShopperSession(
     // Whether the wallet must share an email, a name and a phone before the payment goes on.
     needsContact: !hasContact(checkout),
     // Whether a wallet whose sheet can ask a delivery address should: a pickup point needs none.
-    needsAddress: (checkout.delivery ?? DEFAULT_DELIVERY).method !== "pickup",
+    needsAddress: ships(checkout.delivery),
   };
 }
 

@@ -261,6 +261,52 @@ describe("express checkout", () => {
     expect(order?.shipTo).toBeUndefined();
   });
 
+  test("a delivery that moved between an address and a pickup point at the same price refuses the claim", async () => {
+    // Nine pairs reach free standard delivery: a pickup point costs the same, so the price holds.
+    const lines = [{ item: { id: SOCKS }, quantity: 9 }];
+    const path = (id: string) => `/api/checkouts/${id}/express-contact`;
+    const moves = [
+      [
+        { method: "pickup", placeId: "relay-roquette" },
+        { method: "standard", placeId: "home" },
+      ],
+      [
+        { method: "standard", placeId: "home" },
+        { method: "pickup", placeId: "relay-roquette" },
+      ],
+    ] as const;
+    for (const [before, after] of moves) {
+      const checkout = commerce.setDelivery(commerce.createCheckout({ line_items: lines }), before);
+      const session = await call(`/api/checkouts/${checkout.id}/express-session`);
+      expect(session.body).toMatchObject({
+        amount: 10800,
+        needsAddress: before.method !== "pickup",
+      });
+      commerce.setDelivery(reload(checkout.id), after);
+      // The sheet asked for the address the old delivery needed, not the new one's.
+      const address = before.method === "pickup" ? undefined : ADDRESS;
+      const refused = await call(path(checkout.id), {
+        ...CONTACT,
+        sessionId: session.body.id,
+        address,
+      });
+      expect([refused.status, refused.body.code]).toEqual([409, "checkout_changed"]);
+      expect(reload(checkout.id).paying).toBeUndefined();
+      expect(reload(checkout.id).buyer).toBeUndefined();
+      expect(record(checkout.id)?.shipTo).toBeUndefined();
+      // The wallets drawn again get a session that asks what the new delivery needs.
+      const again = await call(`/api/checkouts/${checkout.id}/express-session`);
+      expect(again.body.needsAddress).toBe(after.method !== "pickup");
+    }
+    // Another address of the same kind at the same price still pays on the open session.
+    const kept = commerce.createCheckout({ line_items: lines });
+    const open = await commerce.startShopperSession(kept, undefined, { express: true });
+    commerce.setDelivery(reload(kept.id), { method: "standard", placeId: "office" });
+    const claim = await call(path(kept.id), { ...CONTACT, sessionId: open.id, address: ADDRESS });
+    expect([claim.status, claim.body.held]).toEqual([200, true]);
+    expect(record(kept.id)).toMatchObject({ delivery: { placeId: "office" }, shipTo: ADDRESS });
+  });
+
   test("a shared screen never shows the address's street or the recipient's name", async () => {
     const checkout = commerce.createCheckout({ line_items: items() });
     const session = await commerce.startShopperSession(checkout, undefined, { express: true });

@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T08:56:00Z
+  at: 2026-12-03T09:21:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -423,7 +423,9 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     attempt). Apple Pay's sheet also asks where the order goes (owner, 2026-12-03: "nowhere to
     enter the address"; Adyen's Apple Pay express guide: `requiredShippingContactFields` with
     `postalAddress`, `onShippingContactSelected`), unless the checkout goes to a pickup point
-    (`needsAddress`). The store delivers in France only: the sheet says so on another country
+    (`needsAddress`); a delivery that moves between an address and a pickup point after the
+    wallets were drawn, even at the same price, refuses the claim (`checkout_changed`), so the
+    wallets are drawn again and ask what the new delivery needs. The store delivers in France only: the sheet says so on another country
     (`shippingContactInvalid` on `countryCode`) and the store checks the address again with the
     claim (`expressAddress`: a name and a city of 1 to 60 characters, a street of 1 to 100, a
     five-digit postal code, country `FR`; else 400 `invalid_delivery_address`, nothing claimed).

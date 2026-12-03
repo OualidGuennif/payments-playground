@@ -14,10 +14,8 @@ import {
   type BagSave,
   type Choice,
   canAsk,
-  choose,
-  follower,
-  meet,
   type Question,
+  syncer,
 } from "@/lib/bagSync";
 import { bagNote, CART_EVENT, readCart, replaceCart, setBagNote, useCart } from "@/lib/client";
 
@@ -116,7 +114,6 @@ export function BagSync() {
   const [failed, setFailed] = useState(false);
   // Set while this component writes the browser's bag, so its own write is not saved back.
   const writing = useRef(false);
-  const meeting = useRef<Promise<unknown>>(Promise.resolve());
 
   const deps = useMemo<BagDeps>(
     () => ({
@@ -139,12 +136,9 @@ export function BagSync() {
     [],
   );
 
-  // One meeting at a time: a page load and a session change may come together.
-  const meetNow = useCallback(() => {
-    const turn = meeting.current.then(() => meet(deps)).catch(() => undefined);
-    meeting.current = turn;
-    return turn;
-  }, [deps]);
+  // One move at a time (a meeting, an answer, a save): see `syncer`.
+  const sync = useMemo(() => syncer(deps), [deps]);
+  const meetNow = useCallback(() => sync.meet().catch(() => undefined), [sync]);
 
   // On load, on a session change, and on leaving a page where the question had to wait.
   useEffect(() => {
@@ -163,13 +157,12 @@ export function BagSync() {
   }, [askable, meetNow]);
 
   useEffect(() => {
-    const changed = follower(deps);
     const onChange = () => {
-      if (!writing.current) void changed();
+      if (!writing.current) void sync.changed();
     };
     window.addEventListener(CART_EVENT, onChange);
     return () => window.removeEventListener(CART_EVENT, onChange);
-  }, [deps]);
+  }, [sync]);
 
   // The bag moved under an open question (emptied, made the same, or answered in another tab): it
   // may need no answer now. `lines` is only the signal that it moved; the bag is read fresh.
@@ -186,13 +179,13 @@ export function BagSync() {
       if (!question) return;
       setBusy(true);
       setFailed(false);
-      const kept = await choose(deps, question, choice);
+      const kept = await sync.choose(question, choice).catch(() => false);
       setBusy(false);
       // Closed without an answer that the store kept: both bags stay, and it is asked next time.
       if (kept || closing) setQuestion(null);
       else setFailed(true);
     },
-    [deps, question],
+    [sync, question],
   );
 
   if (!question || !askable) return null;

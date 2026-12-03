@@ -12,6 +12,7 @@ import {
   choose,
   follower,
   meet,
+  syncer,
 } from "./bagSync";
 
 const line = (variantId: string, quantity = 1) => ({ variantId, quantity });
@@ -269,6 +270,85 @@ describe("the account's bag afterwards", () => {
     swapped.state.browser = [line("b")];
     await follower(swapped.deps)();
     expect([swapped.state.marker, swapped.state.account]).toEqual([undefined, []]);
+  });
+});
+
+describe("changes that cross a save or a read", () => {
+  const slowly = (deps: BagDeps, gate: Promise<void>) => {
+    const save = deps.save;
+    deps.save = async (lines, owner) => {
+      await gate;
+      return save(lines, owner);
+    };
+  };
+
+  test("a piece added while the first save is on its way is kept and saved", async () => {
+    const { state, deps } = world({ browser: [line("a")] });
+    let open = () => {};
+    slowly(
+      deps,
+      new Promise<void>((done) => {
+        open = done;
+      }),
+    );
+    const sync = syncer(deps);
+    const met = sync.meet();
+    await Promise.resolve();
+    await Promise.resolve();
+    // Not marked yet, so this change has no save of its own.
+    state.browser = [line("a"), line("b")];
+    await sync.changed();
+    open();
+    await met;
+    // The first save left with the bag as it was: the change crossed it.
+    expect(state.saves).toEqual([[line("a")], [line("a"), line("b")]]);
+    expect(state.account).toEqual([line("a"), line("b")]);
+    expect(state.unsaved).toBe(false);
+    await sync.meet();
+    expect(state.browser).toEqual([line("a"), line("b")]);
+  });
+
+  test("a meeting never takes the account's older copy over a change being saved", async () => {
+    const { state, deps } = world({ browser: [line("a")], account: [line("a")], marker: ADA });
+    let open = () => {};
+    slowly(
+      deps,
+      new Promise<void>((done) => {
+        open = done;
+      }),
+    );
+    const sync = syncer(deps);
+    state.browser = [line("a"), line("b")];
+    const saved = sync.changed();
+    const met = sync.meet();
+    open();
+    await Promise.all([saved, met]);
+    expect(state.browser).toEqual([line("a"), line("b")]);
+    expect(state.account).toEqual([line("a"), line("b")]);
+    expect(state.replaced).toBe(0);
+  });
+
+  test("a change made while the answer is saved is kept with it", async () => {
+    for (const choice of ["both", "only"] as const) {
+      const { state, deps } = world({ account: [line("a")], browser: [line("b")] });
+      const sync = syncer(deps);
+      const question = (await sync.meet()) as NonNullable<Awaited<ReturnType<typeof meet>>>;
+      let open = () => {};
+      slowly(
+        deps,
+        new Promise<void>((done) => {
+          open = done;
+        }),
+      );
+      const answered = sync.choose(question, choice);
+      await Promise.resolve();
+      state.browser = [line("b"), line("c")];
+      open();
+      expect(await answered).toBe(true);
+      const kept = choice === "both" ? [line("b"), line("c"), line("a")] : [line("b"), line("c")];
+      expect([state.browser, state.account, state.unsaved]).toEqual([kept, kept, false]);
+      expect(state.saves.length).toBe(2);
+    }
   });
 });
 

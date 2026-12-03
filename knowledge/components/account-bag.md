@@ -7,7 +7,7 @@ status: draft
 scope: component-account-bag
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T21:20:00Z
+  at: 2026-12-03T22:40:00Z
 sources:
   - id: storefront
     resource: ./agentic-storefront.md
@@ -132,9 +132,11 @@ either by surprise.
 5. The browser stores no email and no customer id for this: the mark (`velune-bag-owner`) is an
    opaque tag. Test: `bag.test.ts` "an account that never kept a bag has none, and its tag
    names no one".
-6. A change made in the browser is never overwritten by an older account copy. Test:
+6. A change made in the browser is never overwritten by an older account copy, also when it is
+   made while a save or a read is on its way: the page's moves (a meeting, an answer, a save)
+   run one at a time, and a save that the bag outran is followed by another. Tests:
    `bagSync.test.ts` "a change the store missed is sent at the next visit instead of being
-   overwritten".
+   overwritten" and the group "changes that cross a save or a read".
 
 ## Determinism
 

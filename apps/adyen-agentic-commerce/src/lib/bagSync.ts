@@ -33,13 +33,17 @@ function forget(deps: BagDeps): void {
   deps.setUnsaved(false);
 }
 
-// The browser's bag goes to the account; the mark and the flag follow the store's answer, and a
-// change made while the save was in flight keeps the flag up for the next one.
-async function push(deps: BagDeps, lines: BagLine[], owner: string): Promise<BagSave> {
+// The browser's bag goes to the account; the mark and the flag follow the store's answer. A
+// change made while the save was in flight (before the bag was marked, nothing else follows it)
+// is saved in its turn, so the account never ends on an older bag than the browser's.
+async function push(deps: BagDeps, lines: BagLine[], owner: string, again = 2): Promise<BagSave> {
   const result = await deps.save(lines, owner);
   if (result === "ok") {
     deps.mark(owner);
-    if (sameBag(lines, deps.browser())) deps.setUnsaved(false);
+    const current = deps.browser();
+    const moved = !sameBag(lines, current);
+    deps.setUnsaved(moved);
+    if (moved && again > 0) return push(deps, current, owner, again - 1);
   } else if (result !== "failed") forget(deps);
   return result;
 }
@@ -85,29 +89,46 @@ export async function choose(deps: BagDeps, question: Question, choice: Choice):
   // The account takes the bag before the browser does: a refused save leaves both as they were.
   const result = await deps.save(lines, question.owner);
   if (result !== "ok") return false;
-  if (choice === "both") deps.replace(lines);
+  // The bag may have moved while the answer was saved (another tab, a page tool): that change
+  // is kept, joined the same way, and saved in its turn.
+  const current = deps.browser();
+  const moved = !sameBag(current, browser);
+  if (choice === "both") deps.replace(moved ? mergeBags(current, question.account) : lines);
   deps.mark(question.owner);
-  deps.setUnsaved(false);
+  deps.setUnsaved(moved);
+  if (moved) await push(deps, deps.browser(), question.owner);
   return true;
 }
 
 /**
- * The bag changed in this browser. Returns what to call on each change: saves run one after the
- * other, each with the bag as it is when its turn comes, so the last one always holds the latest.
+ * The page's three moves, one at a time: a meeting never reads the account's bag while a save is
+ * on its way (it would take the older copy for news), and saves run in turn, each with the bag
+ * as it is when its turn comes, so the last one always holds the latest.
  */
-export function follower(deps: BagDeps): () => Promise<void> {
+export function syncer(deps: BagDeps) {
   let tail: Promise<unknown> = Promise.resolve();
-  return () => {
-    if (!deps.marker()) return Promise.resolve();
-    deps.setUnsaved(true);
-    const turn = tail.then(async () => {
-      const owner = deps.marker();
-      if (owner && deps.unsaved()) await push(deps, deps.browser(), owner);
-    });
-    tail = turn.catch(() => undefined);
-    return turn;
+  const turn = <T>(run: () => Promise<T>): Promise<T> => {
+    const next = tail.then(run);
+    tail = next.catch(() => undefined);
+    return next;
+  };
+  return {
+    meet: () => turn(() => meet(deps)),
+    choose: (question: Question, choice: Choice) => turn(() => choose(deps, question, choice)),
+    /** The bag changed in this browser. */
+    changed: (): Promise<void> => {
+      if (!deps.marker()) return Promise.resolve();
+      deps.setUnsaved(true);
+      return turn(async () => {
+        const owner = deps.marker();
+        if (owner && deps.unsaved()) await push(deps, deps.browser(), owner);
+      });
+    },
   };
 }
+
+/** What to call on each change of the browser's bag. */
+export const follower = (deps: BagDeps): (() => Promise<void>) => syncer(deps).changed;
 
 // Pages where a question about the bag would cut into something else: a payment, a sign-in, an
 // agent's consent, the owner's consoles. It waits for the next page.

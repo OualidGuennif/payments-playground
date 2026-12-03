@@ -21,6 +21,9 @@ mock.module("../payments/adyen", () => ({
   ...real,
   storedCards: async (shopperReference: string) => {
     fake.lookups.push(shopperReference);
+    const onLookup = fake.onLookup;
+    fake.onLookup = undefined;
+    onLookup?.();
     return fake.cards;
   },
   payWithSavedCard: async (input: Parameters<typeof real.payWithSavedCard>[0]) => {
@@ -29,16 +32,16 @@ mock.module("../payments/adyen", () => ({
     await settle?.();
     return fake.answer(input);
   },
-  cardBrand: async (number: string) => fake.cardBrand(number),
-  payWithNetworkToken: async (input: Parameters<typeof real.payWithNetworkToken>[0]) => {
-    const settle = fake.settle;
-    fake.settle = undefined;
-    await settle?.();
-    return fake.answer(input);
-  },
   createSession: async (input: Parameters<typeof real.createSession>[0]) => {
     fake.sessions.push(input);
-    return { id: `CS_${input.reference}`, sessionData: "fake" };
+    fake.onSession?.();
+    if (fake.sessionFails) throw new Error("Adyen refused the session");
+    return {
+      id: `CS_${input.reference}`,
+      sessionData: "fake",
+      url: input.hosted ? `https://test.adyen.link/${input.reference}` : undefined,
+      expiresAt: input.hosted?.expiresAt.toISOString(),
+    };
   },
   makeSessionPayable: async (sessionId: string, _sessionData: string, amount: number) => {
     fake.payable.push({ sessionId, amount });

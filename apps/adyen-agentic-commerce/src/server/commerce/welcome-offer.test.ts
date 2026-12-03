@@ -255,22 +255,9 @@ describe("welcome offer", () => {
     const { cookie } = await signUpCustomer();
     const created = await ucpCreate([{ item: { id: SOCKS[0]!.variantId }, quantity: 1 }]);
     expect((await claim(created.body.id, cookie)).body.welcomeOfferApplied).toBe(true);
-    const nextYear = new Date().getUTCFullYear() + 1;
+    // The only instrument an agent may name is a saved card, and this caller holds no grant.
     const token = {
-      payment: {
-        instruments: [
-          {
-            id: "nt_1",
-            handler_id: "network_token",
-            credential: {
-              type: "network_token",
-              number: "4111111111111111",
-              expiry_month: 8,
-              expiry_year: nextYear,
-            },
-          },
-        ],
-      },
+      payment: { instruments: [{ id: commerce.cardAlias("TEST_STORED_VISA_1111") }] },
     };
     const attempt = () =>
       commerce
@@ -282,8 +269,8 @@ describe("welcome offer", () => {
     expect(await attempt()).toBe("welcome_offer_account_only");
     expect(get<commerce.Checkout>("checkouts", created.body.id)!.welcomeOffer).toBeDefined();
     expect(fake.payments).toHaveLength(0);
-    // Refused before Adyen is asked anything: the token's number never reaches /cardDetails.
-    expect(fake.brandLookups).toHaveLength(0);
+    // Refused before Adyen is asked anything, the account's cards included.
+    expect(fake.lookups).toHaveLength(0);
     expect(list<commerce.Order>("orders")).toHaveLength(0);
     // Handing the checkout to the shopper still works, offer and all.
     const handed = await commerce.completeCheckout(commerce.loadCheckout(created.body.id), {});

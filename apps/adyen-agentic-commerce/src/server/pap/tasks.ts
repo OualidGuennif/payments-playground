@@ -43,7 +43,7 @@ export function tasksDocument() {
         task: "Pay with a plain card number",
         alternative: {
           instructions:
-            "Complete the checkout with a network token (number and expiry), with a saved card when signed in with ucp:pay, or with no instrument, then give the User continue_url to pay there.",
+            "Complete the checkout with a saved card when signed in with ucp:pay, or with no instrument, then give the User continue_url to pay there; or prepare the payment page with the checkout steps (prepare_payment) and give the User its link.",
           references: [
             { type: "mcp", url: `${origin}/mcp`, tool: "complete_checkout" },
             {

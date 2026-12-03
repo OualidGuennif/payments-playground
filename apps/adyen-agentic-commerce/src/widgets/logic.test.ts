@@ -153,7 +153,7 @@ describe("views of UCP answers", () => {
     const bag = checkout("ready_for_complete", {
       payment: {
         instruments: [
-          { id: "nt", handler_id: "network_token" },
+          { id: "other", handler_id: "another_handler" },
           {
             id: "alias_mc",
             handler_id: "saved_card",

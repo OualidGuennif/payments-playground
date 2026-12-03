@@ -28,6 +28,8 @@ export type SessionRequest = {
   purpose: "order" | "card-save";
   // Express checkout (owner, 2026-12-02): the three wallets alone, on the bag and in the chat.
   express?: boolean;
+  // Hosted Checkout: Adyen serves the payment page at the `url` it answers, until `expiresAt`.
+  hosted?: { expiresAt: Date };
   metadata: Record<string, string>;
 };
 
@@ -65,7 +67,10 @@ export function sessionRequest(input: SessionRequest, merchantAccount: string): 
     returnUrl: input.returnUrl,
     countryCode: "FR",
     shopperLocale: "en-US",
-    channel: S.ChannelEnum.Web,
+    // Adyen refuses `channel` on a hosted session (422): its own page decides it.
+    channel: input.hosted ? undefined : S.ChannelEnum.Web,
+    mode: input.hosted ? S.ModeEnum.Hosted : undefined,
+    expiresAt: input.hosted?.expiresAt,
     shopperReference: input.shopperReference,
     shopperEmail: input.shopperEmail,
     shopperInteraction: S.ShopperInteractionEnum.Ecommerce,
@@ -113,8 +118,15 @@ export async function createSession(input: SessionRequest) {
   const response = await checkout.PaymentsApi.sessions(sessionRequest(input, merchantAccount), {
     idempotencyKey: `session-${input.reference}`,
   });
-  if (!response.id || !response.sessionData) throw new Error("Adyen returned no session");
-  return { id: response.id, sessionData: response.sessionData };
+  // A hosted session is paid on Adyen's page: it answers a url, and the browser gets no data.
+  if (!response.id || !(response.sessionData || (input.hosted && response.url)))
+    throw new Error("Adyen returned no session");
+  return {
+    id: response.id,
+    sessionData: response.sessionData ?? "",
+    url: response.url,
+    expiresAt: response.expiresAt ? new Date(response.expiresAt).toISOString() : undefined,
+  };
 }
 
 // The one update an express session takes: the store's own final amount, and payable. Adyen
@@ -251,74 +263,6 @@ export async function payWithSavedCard(input: AgentPayment) {
       shopperEmail: input.shopperEmail,
       metadata: input.metadata,
     },
-    { idempotencyKey: input.idempotencyKey },
-  );
-  return {
-    resultCode: response.resultCode ? String(response.resultCode) : "Error",
-    pspReference: response.pspReference,
-    refusalReason: response.refusalReason,
-    refusalReasonCode: response.refusalReasonCode,
-  };
-}
-
-export type NetworkTokenPayment = {
-  amount: number;
-  reference: string;
-  // The agent's one-time credential: used for this call only, never stored or traced.
-  token: {
-    number: string;
-    expiryMonth: string;
-    expiryYear: string;
-    holderName?: string;
-    // Read by Adyen from the number (cardBrand), never taken from the agent.
-    brand: string;
-  };
-  idempotencyKey: string;
-  shopperEmail?: string;
-  metadata: Record<string, string>;
-};
-
-// POST /cardDetails: the brand Adyen reads from the number, so an agent sends only the number and
-// its expiry. The first brand Adyen supports for this merchant account wins; none is undefined.
-export async function cardBrand(number: string): Promise<string | undefined> {
-  const { checkout, merchantAccount } = api();
-  const response = await checkout.PaymentsApi.cardDetails({ merchantAccount, cardNumber: number });
-  return response.brands?.find((b) => b.type && b.supported !== false)?.type;
-}
-
-// Owner decision 2026-11-17 (ADR-015): the agent brings a network token's number and expiry, no
-// cryptogram and no CVC, and the store pays it merchant-initiated, as an unscheduled card on file.
-// Nothing is stored for later: no storePaymentMethod, and no stored-payment id is sent.
-export function networkTokenRequest(
-  input: NetworkTokenPayment,
-  merchantAccount: string,
-): Types.checkout.PaymentRequest {
-  const P = checkoutTypes.PaymentRequest;
-  return {
-    merchantAccount,
-    amount: { currency: CURRENCY, value: input.amount },
-    reference: input.reference,
-    // Required by the API type; a ContAuth payment never redirects the shopper.
-    returnUrl: `${config().publicOrigin}/agents`,
-    paymentMethod: {
-      type: checkoutTypes.CardDetails.TypeEnum.NetworkToken,
-      brand: input.token.brand,
-      number: input.token.number,
-      expiryMonth: input.token.expiryMonth,
-      expiryYear: input.token.expiryYear,
-      holderName: input.token.holderName,
-    },
-    shopperInteraction: P.ShopperInteractionEnum.ContAuth,
-    recurringProcessingModel: P.RecurringProcessingModelEnum.UnscheduledCardOnFile,
-    shopperEmail: input.shopperEmail,
-    metadata: input.metadata,
-  };
-}
-
-export async function payWithNetworkToken(input: NetworkTokenPayment) {
-  const { checkout, merchantAccount } = api();
-  const response = await checkout.PaymentsApi.payments(
-    networkTokenRequest(input, merchantAccount),
     { idempotencyKey: input.idempotencyKey },
   );
   return {

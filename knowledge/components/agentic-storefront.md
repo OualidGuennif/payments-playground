@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T21:22:00Z
+  at: 2026-12-03T23:55:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -245,7 +245,9 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   (`src/lib/testCards.ts`, the values of `packages/ui/testData.ts`) that copy without spaces, and
   the 3-D Secure challenge's TEST password, `password` (owner, 2026-11-27).
 - **Drop-in** (`DropinPanel`; owner decision 2026-11-27): an order's session lists the store's
-  methods in `allowedPaymentMethods` (`ORDER_PAYMENT_METHODS`, `src/server/payments/adyen.ts`):
+  methods in `allowedPaymentMethods` (`ORDER_PAYMENT_METHODS`, `src/server/payments/adyen.ts`;
+  the same list serves a session made in Adyen's hosted mode, which the checkout page never
+  makes: it is the conversational checkout's payment page, `src/server/commerce/hosted.ts`):
   cards (Cartes Bancaires first, then Visa, Mastercard, American Express, Discover, Diners and
   UnionPay; TEST in euros shows all but Discover), Apple Pay, Google Pay, Klarna (its
   three ways to pay), PayPal, Wero, MB WAY, Bizum and Pix; cards are named by those brands,

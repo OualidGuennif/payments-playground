@@ -209,7 +209,7 @@ const UCP_TOOLS = [
   tool(
     "complete_checkout",
     "Pay and place the order",
-    "Pays on Adyen TEST when status is ready_for_complete. Choose one: a saved card (handler_id saved_card, the id from get_checkout; needs sign-in), your own network token (handler_id network_token, credential with its number and expiry only), or no instrument to hand the shopper continue_url, where they pay themselves. If the answer says requires_escalation, show the shopper continue_url.",
+    "Pays on Adyen TEST when status is ready_for_complete. Choose one: a saved card (handler_id saved_card, the id from get_checkout; needs sign-in), or no instrument to hand the shopper continue_url, where they pay themselves. Never send card data. If the answer says requires_escalation, show the shopper continue_url.",
     {
       meta: meta(true),
       id,
@@ -226,14 +226,9 @@ const UCP_TOOLS = [
                   required: ["handler_id", "type"],
                   properties: {
                     id,
-                    handler_id: { enum: ["saved_card", "network_token"] },
+                    handler_id: { enum: ["saved_card"] },
                     type: { const: "card" },
                     selected: { type: "boolean" },
-                    credential: {
-                      type: "object",
-                      description:
-                        "network_token only: type network_token, number, expiry_month, expiry_year, optional name; no cryptogram, CVC or brand (schema at /ucp/v1/handlers/network_token.json)",
-                    },
                   },
                 },
               },

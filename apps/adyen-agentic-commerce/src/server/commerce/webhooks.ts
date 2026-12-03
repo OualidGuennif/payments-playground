@@ -4,7 +4,7 @@ import { findBy, get, put } from "../core/db";
 import type * as adyen from "../payments/adyen";
 import { type Checkout, now, type Order, type PaymentRecord } from "./model";
 import { saveCheckout } from "./checkouts";
-import { mayPay, refusalReopens } from "./lock";
+import { holdAfter, mayPay, refusalReopens } from "./lock";
 import { holdMismatch, holdReservation, placePaidOrder, releaseReservation } from "./payment";
 
 export function applyNotification(item: adyen.NotificationItem): string {
@@ -66,7 +66,7 @@ export function applyNotification(item: adyen.NotificationItem): string {
     return "order placed from webhook";
   }
   // A refused Drop-in payment no longer holds the checkout; another payment's hold stays.
-  const paying = checkout.paying?.reference === record.reference ? undefined : checkout.paying;
+  const paying = holdAfter(checkout, record);
   if (refusalReopens(checkout, record.reference)) {
     // The payer goes with the refused payment; another tab's form still holding the checkout
     // keeps its own.

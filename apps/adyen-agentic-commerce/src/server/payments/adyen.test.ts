@@ -88,6 +88,20 @@ describe("the payment session request", () => {
     ).toBeUndefined();
   });
 
+  // Adyen TEST, 2026-12-04: "The field 'channel' is not supported when mode: 'hosted'" (422).
+  test("a hosted session asks for Adyen's page until its end, and sends no channel", () => {
+    const expiresAt = new Date("2026-12-04T10:20:00.000Z");
+    const body = sessionRequest({ ...order, hosted: { expiresAt } }, "M");
+    expect([String(body.mode), body.expiresAt, body.channel]).toEqual([
+      "hosted",
+      expiresAt,
+      undefined,
+    ]);
+    // The form's own session is unchanged: embedded, on the web channel.
+    const embedded = sessionRequest(order, "M");
+    expect([embedded.mode, String(embedded.channel)]).toEqual([undefined, "Web"]);
+  });
+
   test("a PayPal order update carries the store's amount and its delivery methods, one selected", () => {
     const body = payPalOrderRequest({
       sessionId: "CS1",

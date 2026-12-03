@@ -13,26 +13,32 @@ import { fake } from "../testing/fake-adyen";
 const SOCKS = "velune-rib-socks-oat-one-size"; // 1200 + 495 shipping
 const OXFORD = "velune-oxford-shirt-white-s";
 const items = (...ids: string[]) => ids.map((id) => ({ item: { id }, quantity: 1 }));
-const nextYear = new Date().getUTCFullYear() + 1;
-// A guest agent pays with its own network token: no grant, no budget, the shortest agent path.
-const agentPays = {
-  payment: {
-    instruments: [
-      {
-        id: "nt_1",
-        handler_id: "network_token",
-        credential: {
-          type: "network_token",
-          number: "4111111111111111",
-          expiry_month: 8,
-          expiry_year: nextYear,
-        },
-      },
-    ],
-  },
+// An agent pays with the account's saved card, on its grant: the only way an agent pays.
+const savedCard = {
+  payment: { instruments: [{ id: commerce.cardAlias("TEST_STORED_VISA_1111") }] },
+};
+// A second card of the account, with the same last four digits.
+const RENEWED = "TEST_STORED_VISA_1111_B";
+const renewedCard = { payment: { instruments: [{ id: commerce.cardAlias(RENEWED) }] } };
+const saveRenewed = () => {
+  fake.cards = [...fake.cards, { ...fake.cards[0]!, storedPaymentMethodId: RENEWED }];
 };
 
-beforeEach(() => freshStore());
+let agent: TestAgent;
+let auth: Auth;
+beforeAll(async () => {
+  agent = await TestAgent.start("Lock agent");
+});
+afterAll(() => agent.stop());
+beforeEach(async () => {
+  freshStore();
+  agent.ip = randomIp();
+  await agent.signIn();
+  auth = authenticate(`Bearer ${agent.accessToken}`, "/mcp") as Auth;
+});
+// The signed-in agent's complete on a checkout, as its tool call reaches the store.
+const agentPays = (id: string, body = savedCard, as = auth) =>
+  commerce.completeCheckout(commerce.loadCheckout(id, as), body, as);
 
 // An agent's checkout the shopper opened at its link, with a Drop-in session started there.
 async function openedOnTheWeb() {
@@ -66,7 +72,7 @@ describe("payment lock", () => {
   test("a Drop-in claim holds the checkout; the agent's complete then sends nothing", async () => {
     const { checkout, session } = await openedOnTheWeb();
     commerce.claimWebPayment(checkout.id, session.id);
-    const answered = await commerce.completeCheckout(reload(checkout.id), agentPays);
+    const answered = await agentPays(checkout.id);
     expect(fake.payments).toHaveLength(0);
     expect(answered.phase).toBe("open");
     const seen = commerce.assess(reload(checkout.id), undefined, []);
@@ -76,7 +82,7 @@ describe("payment lock", () => {
 
   test("an agent that paid first makes the Drop-in claim refuse", async () => {
     const { checkout, session } = await openedOnTheWeb();
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     expect(fake.payments).toHaveLength(1);
     expect(codeOf(() => commerce.claimWebPayment(checkout.id, session.id))).toBe(
       "payment_in_progress",
@@ -86,14 +92,11 @@ describe("payment lock", () => {
   test("the agent's claim and the Drop-in claim race: one payment, the other refused", async () => {
     const { checkout, session } = await openedOnTheWeb();
     let web = "not run";
-    // The Drop-in claim lands while the agent's card brand lookup is in flight.
-    const brand = fake.cardBrand.bind(fake);
-    fake.cardBrand = (number: string) => {
+    // The Drop-in claim lands while the agent's saved cards are being read.
+    fake.onLookup = () => {
       web = codeOf(() => commerce.claimWebPayment(checkout.id, session.id));
-      return brand(number);
     };
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
-    fake.cardBrand = brand;
+    await agentPays(checkout.id);
     expect(web).toBe("passed");
     expect(fake.payments).toHaveLength(0);
   });
@@ -153,7 +156,7 @@ describe("payment lock", () => {
     fake.session = { status: "refused", payments: [{ resultCode: "Refused" }] };
     await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
     expect(reload(checkout.id).paying).toBeUndefined();
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     expect(fake.payments).toHaveLength(1);
   });
 
@@ -206,7 +209,7 @@ describe("payment lock", () => {
           pspReference: "PSPWEB",
         } as never);
       fake.answers.push(answer);
-      await commerce.completeCheckout(reload(checkout.id), agentPays);
+      await agentPays(checkout.id);
       const after = reload(checkout.id);
       expect(after.phase).toBe("completed");
       expect(list<commerce.Order>("orders")).toHaveLength(1);
@@ -234,7 +237,7 @@ describe("payment lock", () => {
       const { checkout } = await openedOnTheWeb();
       fake.during = mismatchDuring(checkout.id);
       fake.answers.push(answer);
-      await commerce.completeCheckout(reload(checkout.id), agentPays);
+      await agentPays(checkout.id);
       expect(held(checkout.id)?.phase).toBe("complete_in_progress");
       expect(held(checkout.id)?.lastMessage?.code).toBe("amount_mismatch");
     });
@@ -250,7 +253,7 @@ describe("payment lock", () => {
         pspReference: "PSPWEB",
       } as never);
     fake.answers.push({ resultCode: "Pending", pspReference: "PSPPENDING" });
-    const answered = await commerce.completeCheckout(reload(checkout.id), agentPays);
+    const answered = await agentPays(checkout.id);
     expect(answered.phase).toBe("completed");
   });
 
@@ -326,7 +329,7 @@ describe("payment lock", () => {
       await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
     };
     fake.answers.push(answer as never);
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     return { checkout, session };
   }
 
@@ -370,7 +373,7 @@ describe("payment lock", () => {
     const { checkout } = await openedOnTheWeb();
     fake.during = mismatchDuring(checkout.id);
     fake.answers.push({ resultCode: "Pending", pspReference: "PSPAGENT" });
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     // The refusal reaches the reopen rule: both the held mismatch and the authorised payment
     // behind it keep the checkout from reopening.
     expect(commerce.applyNotification(refusal(`${checkout.id}-a2`, "PSPAGENT"))).toBe(
@@ -412,7 +415,7 @@ describe("payment lock", () => {
     const { checkout } = await openedOnTheWeb();
     fake.during = () => commerce.applyNotification(refusal(`${checkout.id}-a2`));
     fake.answers.push({ resultCode: "Pending", pspReference: "PSPAGENT" });
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     const record = list<{ reference: string; resultCode?: string }>("payments").find(
       (p) => p.reference === `${checkout.id}-a2`,
     );
@@ -425,11 +428,11 @@ describe("payment lock", () => {
   test("a payment its webhook refused after a network error is not sent again", async () => {
     const { checkout } = await openedOnTheWeb();
     fake.answers.push(new Error("timeout"));
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     expect(held(checkout.id)?.phase).toBe("open");
     commerce.applyNotification(refusal(`${checkout.id}-a2`));
     fake.answers.push({ resultCode: "Pending", pspReference: "PSPAGENT" });
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     expect(sentReferences()).toEqual([`${checkout.id}-a2`, `${checkout.id}-a3`]);
     const rows = list<{ reference: string }>("payments").filter(
       (p) => p.reference === `${checkout.id}-a2`,
@@ -440,17 +443,17 @@ describe("payment lock", () => {
   test("a second network error keeps a refusal its webhook recorded meanwhile", async () => {
     const { checkout } = await openedOnTheWeb();
     fake.answers.push(new Error("timeout"));
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     // The retry's call is in flight when the first call's refusal lands, then times out too.
     fake.during = () => commerce.applyNotification(refusal(`${checkout.id}-a2`));
     fake.answers.push(new Error("timeout"));
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     const first = list<{ reference: string; resultCode?: string }>("payments").find(
       (p) => p.reference === `${checkout.id}-a2`,
     );
     expect(first?.resultCode).toBe("Refused");
     fake.answers.push({ resultCode: "Pending", pspReference: "PSPAGENT" });
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     expect(sentReferences()).toEqual([
       `${checkout.id}-a2`,
       `${checkout.id}-a2`,
@@ -461,10 +464,10 @@ describe("payment lock", () => {
   test("a retry with another bag after a network error is a new payment", async () => {
     const { checkout } = await openedOnTheWeb();
     fake.answers.push(new Error("timeout"));
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     commerce.updateCheckout(held(checkout.id)!, { line_items: items(SOCKS, OXFORD) });
     fake.answers.push({ resultCode: "Pending", pspReference: "PSPAGENT" });
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     expect(sentReferences()).toEqual([`${checkout.id}-a2`, `${checkout.id}-a3`]);
     const first = list<{ reference: string; amount: number }>("payments").find(
       (p) => p.reference === `${checkout.id}-a2`,
@@ -512,7 +515,7 @@ describe("payment lock", () => {
       await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
     };
     fake.answers.push({ resultCode: "Refused", refusalReason: "Refused" });
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     expect(held(checkout.id)?.phase).toBe("complete_in_progress");
   });
 
@@ -534,7 +537,7 @@ describe("payment lock", () => {
     const { checkout } = await openedOnTheWeb();
     fake.during = mismatchDuring(checkout.id);
     fake.answers.push({ resultCode: "Pending", pspReference: "PSPAGENT" });
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     commerce.applyNotification({
       eventCode: "AUTHORISATION",
       success: "true",
@@ -564,23 +567,22 @@ describe("payment lock", () => {
       await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
     };
     fake.answers.push(new Error("timeout"));
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     expect(held(checkout.id)?.phase).toBe("complete_in_progress");
     commerce.applyNotification(refusal(`${checkout.id}-s1`));
     expect(held(checkout.id)?.phase).toBe("open");
     fake.answers.push({ resultCode: "Pending", pspReference: "PSPAGENT" });
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     expect(sentReferences()).toEqual([`${checkout.id}-a2`, `${checkout.id}-a2`]);
   });
 
   test("a retry with another card of the same last four digits is a new payment", async () => {
+    saveRenewed();
     const { checkout } = await openedOnTheWeb();
     fake.answers.push(new Error("timeout"));
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
-    const renewed = structuredClone(agentPays);
-    renewed.payment.instruments[0]!.credential.expiry_month = 9;
+    await agentPays(checkout.id);
     fake.answers.push({ resultCode: "Pending", pspReference: "PSPAGENT" });
-    await commerce.completeCheckout(reload(checkout.id), renewed);
+    await agentPays(checkout.id, renewedCard);
     expect(sentReferences()).toEqual([`${checkout.id}-a2`, `${checkout.id}-a3`]);
   });
 
@@ -709,9 +711,9 @@ describe("payment lock", () => {
   test("an agent payment Adyen answered with Error is not resent under its key", async () => {
     const { checkout } = await openedOnTheWeb();
     fake.answers.push({ resultCode: "Error", refusalReason: "Internal error" });
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     fake.answers.push({ resultCode: "Pending", pspReference: "PSPAGENT" });
-    await commerce.completeCheckout(reload(checkout.id), agentPays);
+    await agentPays(checkout.id);
     expect(sentReferences()).toEqual([`${checkout.id}-a2`, `${checkout.id}-a3`]);
   });
 
@@ -758,16 +760,6 @@ describe("POST /api/checkouts/:id/pay-intent", () => {
 });
 
 describe("one payment at a time per account", () => {
-  let agent: TestAgent;
-  beforeAll(async () => {
-    agent = await TestAgent.start("Lock agent");
-  });
-  afterAll(() => agent.stop());
-
-  const savedCard = {
-    payment: { instruments: [{ id: commerce.cardAlias("TEST_STORED_VISA_1111") }] },
-  };
-
   test("a Drop-in hold on one checkout stops the account's agent paying another", async () => {
     agent.ip = randomIp();
     await agent.signIn();
@@ -846,6 +838,7 @@ describe("one payment at a time per account", () => {
     await agent.signIn();
     const first = authenticate(`Bearer ${agent.accessToken}`, "/mcp") as Auth;
     const theirs = commerce.createCheckout({ line_items: items(SOCKS) }, first);
+    saveRenewed();
     fake.answers.push(new Error("timeout"));
     await commerce.completeCheckout(commerce.loadCheckout(theirs.id, first), savedCard, first);
     // The shopper disconnects the agent and approves it again, which makes a second grant (a
@@ -855,7 +848,7 @@ describe("one payment at a time per account", () => {
     const second = authenticate(`Bearer ${agent.accessToken}`, "/mcp") as Auth;
     expect(second.grant.id).not.toBe(first.grant.id);
     fake.answers.push({ resultCode: "Pending", pspReference: "PSPAGENT" });
-    await commerce.completeCheckout(commerce.loadCheckout(theirs.id, second), agentPays, second);
+    await agentPays(theirs.id, renewedCard, second);
     // Adyen had authorised the first payment after all.
     commerce.applyNotification({
       eventCode: "AUTHORISATION",
@@ -901,12 +894,18 @@ describe("one payment at a time per account", () => {
     const customer = customerById(grants()[0]!.customerId)!;
     const own = commerce.createCheckout({ line_items: items(OXFORD) }, undefined, { customer });
     const ownSession = await commerce.startShopperSession(own, customer);
-    // The shopper's hold on a guest bag runs out; a guest agent then pays that bag, still pending.
+    // The shopper's hold on a guest bag runs out; another account's agent then pays that bag,
+    // still pending.
     const { checkout: guest, session } = await openedOnTheWeb();
     const expired = Date.now() - commerce.PAYING_MS - 1;
     commerce.claimWebPayment(guest.id, session.id, expired, customer.id);
+    const other = await TestAgent.start("Other agent");
+    await other.signIn();
+    const theirs = authenticate(`Bearer ${other.accessToken}`, "/mcp") as Auth;
+    other.stop();
+    expect(theirs.grant.customerId).not.toBe(customer.id);
     fake.answers.push({ resultCode: "Pending", pspReference: "PSPPENDING" });
-    await commerce.completeCheckout(reload(guest.id), agentPays);
+    await agentPays(guest.id, savedCard, theirs);
     expect(reload(guest.id).phase).toBe("complete_in_progress");
     expect(commerce.accountPaying(customer.id, own.id)).toBe(false);
     expect(codeOf(() => commerce.claimWebPayment(own.id, ownSession.id))).toBe("passed");

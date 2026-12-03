@@ -7,7 +7,7 @@ status: draft
 scope: component-chatgpt-app
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T20:41:00Z
+  at: 2026-12-03T22:59:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md
@@ -71,7 +71,7 @@ the host's choice.
   | Step    | What proves it                                    | What it opens                                                              |
   | ------- | ------------------------------------------------- | -------------------------------------------------------------------------- |
   | Connect | nothing                                           | `initialize`, `tools/list`, resources, prompts                             |
-  | Guest   | the id of a cart or checkout made without a token | catalogue, cart, checkout, the link to pay on the site, a network token    |
+  | Guest   | the id of a cart or checkout made without a token | catalogue, cart, checkout, the link to pay on the site, the payment page   |
   | Account | an access token for this resource                 | the account's own carts and checkouts, `get_order`, `get_profile`          |
   | Payment | the `ucp:pay` scope and a budget on the grant     | `complete_checkout` with a saved card, within what is left of the budget   |
 
@@ -83,6 +83,12 @@ the host's choice.
   | `create_cart`, `get_cart`, `update_cart`, `cancel_cart`                                            | `noauth`, `oauth2` (cart scope)                 |
   | `create_checkout`, `get_checkout`, `update_checkout`, `cancel_checkout`, `complete_checkout`       | `noauth`, `oauth2` (checkout scope, `ucp:pay`)  |
   | `get_order`, `get_profile`                                                                         | `noauth`, `oauth2` (order scope; `profile`)     |
+
+  Since ADR-032 the list also holds the [conversational checkout](conversational-checkout.md)'s
+  nine tools (`begin_checkout`, `set_checkout_contact`, `set_checkout_destination`,
+  `list_delivery_options`, `select_delivery_option`, `prepare_payment`, `get_checkout_status`,
+  `start_sign_in`, `start_sign_up`), each `noauth` and `oauth2` (checkout scope). A host that
+  caches the list (ChatGPT) shows them only after its connector's tools are refreshed.
 
   The two tools of the last row always need an account. They list `noauth` all the same (owner,
   2026-12-03): while they listed `oauth2` alone, ChatGPT answered its shopper "Connect this app

@@ -1,9 +1,8 @@
-// The Adyen double for bun test: scripted stored cards, card brands and payment answers, and a
+// The Adyen double for bun test: scripted stored cards and payment answers, and a
 // record of every payment request so tests can assert what would have been sent.
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import type {
   AgentPayment,
-  NetworkTokenPayment,
   PayPalOrderUpdate,
   SessionRequest,
   StoredCard,
@@ -29,7 +28,7 @@ const VISA: StoredCard = {
 export const fake = {
   cards: [VISA] as StoredCard[],
   answers: [] as PaymentAnswer[],
-  payments: [] as (AgentPayment | NetworkTokenPayment)[],
+  payments: [] as AgentPayment[],
   // The shopperReference of every stored-card lookup and every Drop-in session request.
   lookups: [] as string[],
   sessions: [] as SessionRequest[],
@@ -37,11 +36,13 @@ export const fake = {
   // Every update that made an express session payable, and whether the next ones fail.
   payable: [] as { sessionId: string; amount: number }[],
   payableFails: false,
+  // Run while the next session is being made, and whether Adyen refuses to make sessions.
+  onSession: undefined as (() => void) | undefined,
+  sessionFails: false,
   // Every update of a PayPal order's amount and delivery methods (its payment data left out).
   paypalOrders: [] as PayPalOrderUpdate[],
-  // The numbers sent to /cardDetails, and the brand (or failure) it answers.
-  brandLookups: [] as string[],
-  brand: "visa" as string | undefined | Error,
+  // Run while the next stored-card lookup is in flight.
+  onLookup: undefined as (() => void) | undefined,
   // Run while the next payment call is in flight, before it answers; `settle` is awaited there,
   // and in the next session result call.
   during: undefined as (() => void) | undefined,
@@ -55,18 +56,14 @@ export const fake = {
     this.session = NO_PAYMENT;
     this.payable = [];
     this.payableFails = false;
+    this.onSession = undefined;
+    this.sessionFails = false;
     this.paypalOrders = [];
-    this.brandLookups = [];
-    this.brand = "visa";
+    this.onLookup = undefined;
     this.during = undefined;
     this.settle = undefined;
   },
-  cardBrand(number: string) {
-    this.brandLookups.push(number);
-    if (this.brand instanceof Error) throw this.brand;
-    return this.brand;
-  },
-  answer(input: AgentPayment | NetworkTokenPayment) {
+  answer(input: AgentPayment) {
     this.payments.push(input);
     const during = this.during;
     this.during = undefined;

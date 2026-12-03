@@ -6,6 +6,9 @@
 // Signing in stays with the shopper too: start_sign_in opens the store's own page, where they
 // type, or where the agent's host draws its secure sheet; no tool takes a password or a code.
 
+import type { StepAnswer } from "./conversation";
+import { checkoutTools } from "./webmcp-checkout";
+
 export type JsonSchema = Record<string, unknown>;
 
 export type ToolAnnotations = {
@@ -62,6 +65,11 @@ export type ShopDeps = {
   signedIn(signal?: AbortSignal): Promise<boolean>;
   // The page's own path, read from the address bar, never from the agent.
   here(): string;
+  // One step of the conversational checkout, run by the store for this page's session
+  // (lib/webmcp-checkout.ts); an answer the store could not give is a refusal too.
+  step(name: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<StepAnswer>;
+  // The bag's own checkout, remembered beside the bag as the cart's Checkout button does.
+  bagCheckout: { remembered(): string | undefined; remember(id: string | undefined): void };
 };
 
 // The shopper's own pages: an agent in the page must not act on consent, account or orders.
@@ -131,7 +139,14 @@ const BOOLEAN = { type: "boolean" };
 const URI = { type: "string", format: "uri" };
 
 export function shopTools(deps: ShopDeps): WebMcpTool[] {
-  return [
+  // The bag's lines the catalogue still knows: what a checkout is made from.
+  const knownLines = async (signal?: AbortSignal) => {
+    const known = new Set(
+      (await deps.catalog({}, signal)).flatMap((p) => p.variants.map((v) => v.id)),
+    );
+    return deps.cart.read().filter((l) => known.has(l.variantId));
+  };
+  const shop: WebMcpTool[] = [
     {
       name: "search_catalog",
       title: "Search the catalogue",
@@ -368,10 +383,7 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
       async execute(input, client) {
         const email = text(input.email);
         if (email && !EMAIL.test(email)) return { started: false, reason: "invalid_email" };
-        const known = new Set(
-          (await deps.catalog({}, client?.signal)).flatMap((p) => p.variants.map((v) => v.id)),
-        );
-        const lines = deps.cart.read().filter((l) => known.has(l.variantId));
+        const lines = await knownLines(client?.signal);
         if (!lines.length) return { started: false, reason: "empty_cart" };
         const signedIn = await deps.signedIn(client?.signal);
         // The one place a sign-in is asked for, and only on the shopper's word: a guest checkout
@@ -441,6 +453,54 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
         };
       },
     },
+    {
+      name: "start_sign_up",
+      title: "Open the create-account page",
+      description:
+        "Open Atelier Velune's create-account page in this tab, only when the shopper chose to create an account. They type there, or in your host's secure sheet: never request a name, a password or a code in chat. Afterwards the page returns to the shopping step: rediscover this page's WebMCP tools; view_cart says whether they are signed in. An opened page is not an account. A guest checkout needs none.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      outputSchema: {
+        type: "object",
+        oneOf: [
+          object({
+            started: { const: true },
+            signed_in: { const: false },
+            url: URI,
+            returns_to: STRING,
+            next: STRING,
+          }),
+          refusal("started", "already_signed_in", { signed_in: { const: true } }),
+          refusal("started", "sign_up_open", { signed_in: { const: false }, next: STRING }),
+        ],
+      },
+      annotations: OPENS_PAGE,
+      async execute(_input, client) {
+        if (await deps.signedIn(client?.signal))
+          return { started: false, reason: "already_signed_in", signed_in: true };
+        const here = deps.here();
+        if (pathOf(here) === "/sign-up")
+          return {
+            started: false,
+            reason: "sign_up_open",
+            signed_in: false,
+            next: "The create-account page is already open in this tab. The shopper creates the account there, or goes on as a guest.",
+          };
+        const returnsTo = resumePath(here);
+        const path = `/sign-up?next=${encodeURIComponent(returnsTo)}`;
+        deps.navigate(path);
+        return {
+          started: true,
+          signed_in: false,
+          url: `${deps.origin}${path}`,
+          returns_to: returnsTo,
+          next: "The create-account page is opening in this tab; if it did not, open url in this same tab. The shopper types there or in your host's secure sheet; never ask for a password or a code in chat. This does not say an account exists: when the page is back on returns_to, read its tools again and call view_cart for signed_in. If they do not create one, go on as a guest.",
+        };
+      },
+    },
+  ];
+  return [
+    ...shop,
+    ...checkoutTools({ step: deps.step, bag: knownLines, checkout: deps.bagCheckout }),
   ];
 }
 

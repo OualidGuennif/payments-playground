@@ -115,7 +115,9 @@ export function setDelivery(checkout: Checkout, delivery: Delivery): Checkout {
   if (checkout.phase !== "open")
     throw err(409, "checkout_not_editable", `Checkout is ${checkout.phase}`);
   if (payingNow(checkout)) throw paymentInProgress();
-  return saveCheckout({ ...checkout, delivery, lastMessage: undefined });
+  // The page's choice is one of its own places: an address typed in a conversation goes with
+  // the choice it was typed for.
+  return saveCheckout({ ...checkout, delivery, shipTo: undefined, lastMessage: undefined });
 }
 
 export function cancelCheckout(checkout: Checkout): Checkout {
@@ -293,7 +295,8 @@ export function assess(checkout: Checkout, auth: Auth | undefined, cards: CardAl
       "shopper_pays",
       "The agent handed this checkout to the shopper, who pays at continue_url.",
     );
-  // A guest agent can still pay with its own network token, and has no limit of the store's.
+  // A guest agent pays nothing itself: it hands the checkout to the shopper (no instrument) or
+  // prepares the payment page (conversation.ts), and has no limit of the store's.
   if (!auth) return { status: "ready_for_complete", messages, total };
   const remaining = auth.grant.spendLimit - auth.grant.spent;
   if (total > remaining) {
@@ -308,7 +311,7 @@ export function assess(checkout: Checkout, auth: Auth | undefined, cards: CardAl
       type: "info",
       code: "no_saved_card",
       content:
-        "The account has no saved card: complete with a network token, or complete with no instrument to hand the shopper continue_url.",
+        "The account has no saved card: complete with no instrument to hand the shopper continue_url, or prepare the payment page with prepare_payment.",
     });
   return { status: "ready_for_complete", messages, card, total };
 }

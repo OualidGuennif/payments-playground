@@ -34,7 +34,7 @@ const WORDS: Record<string, string> = {
   missing_buyer_details: "Add your first name, your last name and a phone number before paying.",
   cart_canceled: "This bag was emptied. Add something to start again.",
   no_saved_card: "Your account has no saved card yet. Pay on this page instead.",
-  invalid_credential: "This card could not be used. Pay on this page instead.",
+  network_token_retired: "This way of paying is no longer available. Pay on this page instead.",
   unknown_instrument: "This way of paying is not available. Pay on this page instead.",
   unsupported_handler: "This way of paying is not available. Pay on this page instead.",
   too_many_line_items: "Your bag holds as many different items as it can.",

@@ -196,7 +196,7 @@ export const DOCS: Doc[] = [
       {
         title: "Shopping without signing you in",
         body: [
-          "A PAP agent can also send a signed `Poppy-Session` header. With a valid one it may shop over `/mcp` as a guest: it builds a checkout and pays with its own network token, or hands the checkout to you.",
+          "A PAP agent can also send a signed `Poppy-Session` header. With a valid one it may shop over `/mcp` as a guest: it builds a checkout, then hands it to you or prepares the payment page you open.",
         ],
       },
       {
@@ -530,7 +530,7 @@ export const DOCS: Doc[] = [
         from: "agent",
         to: "store",
         label: "GET /.well-known/ucp",
-        text: "The profile: UCP version 2026-08-25, its capabilities and two payment handlers, `saved_card` and `network_token`.",
+        text: "The profile: UCP version 2026-08-25, its capabilities and one payment handler, `saved_card`.",
       },
       {
         from: "agent",
@@ -548,13 +548,13 @@ export const DOCS: Doc[] = [
         from: "agent",
         to: "store",
         label: "POST …/{id}/complete",
-        text: "With an instrument: a saved card (signed in, `ucp:pay`) or a network token (signed in or guest). Or with none, to hand the checkout to you.",
+        text: "With an instrument: a saved card (signed in, `ucp:pay`). Or with none, to hand the checkout to you.",
       },
       {
         from: "store",
         to: "adyen",
         label: "POST /payments",
-        text: "For a network token, `POST /cardDetails` first gives its brand. Both are merchant-initiated.",
+        text: "The saved card is paid merchant-initiated.",
       },
       {
         from: "store",
@@ -581,10 +581,10 @@ export const DOCS: Doc[] = [
       },
       {
         id: "network-token-handler",
-        title: "Payment handler network_token",
+        title: "Retired: payment handler network_token",
         body: [
-          "Declared as `com.payments-playground.network_token`, schema `/ucp/v1/handlers/network_token.json`. The credential is the token's number and expiry, with an optional holder name: no cryptogram, no CVC, no brand. The store asks Adyen for the brand (`/cardDetails`), pays once as a `networkToken` payment (`ContAuth`, `UnscheduledCardOnFile`), and never stores, logs or returns it.",
-          "A guest agent may use it; a signed-in agent stays within its budget. Adyen must enable network-token payments on the merchant account.",
+          "An agent can no longer bring its own card. A client that still sends a `network_token` instrument gets `400 network_token_retired`: nothing is charged, the checkout is unchanged, and no other card is used in its place. Its schema address answers `410`.",
+          "Instead: the checkout steps (`begin_checkout` to `prepare_payment`) give the payment page you open, or the agent completes with no instrument and you pay at `continue_url`.",
         ],
       },
       {
@@ -638,19 +638,13 @@ export const DOCS: Doc[] = [
         from: "agent",
         to: "store",
         label: "complete_checkout",
-        text: "An agent pays with one of your saved cards, or its own network token.",
-      },
-      {
-        from: "store",
-        to: "adyen",
-        label: "POST /cardDetails",
-        text: "Only for a network token: Adyen reads its brand from the number.",
+        text: "An agent pays with one of your saved cards.",
       },
       {
         from: "store",
         to: "adyen",
         label: "POST /payments",
-        text: "`ContAuth` and `UnscheduledCardOnFile`: the shopper is not there, the card is on file or tokenised.",
+        text: "`ContAuth` and `UnscheduledCardOnFile`: the shopper is not there, the card is on file.",
       },
       {
         from: "adyen",

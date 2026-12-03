@@ -68,8 +68,9 @@ export function claimWebPayment(
 ): Checkout {
   const checkout = get<Checkout>("checkouts", id);
   if (!checkout) throw err(404, "not_found", "Checkout not found");
+  // A hosted page's session is no form's: the page holds the checkout by itself (hosted.ts).
   const record = findBy<PaymentRecord>("payments", "sessionId", sessionId).find(
-    (p) => p.checkoutId === id && p.purpose === "shopper",
+    (p) => p.checkoutId === id && p.purpose === "shopper" && !p.hosted,
   );
   if (!record) throw err(404, "not_found", "Unknown payment session");
   const held = payingNow(checkout, at);
@@ -261,6 +262,14 @@ export function refusalReopens(checkout: Checkout, reference: string): boolean {
     !anotherMayPay(checkout, reference)
   );
 }
+
+/**
+ * What holds the checkout once this payment was refused or went pending. A form's hold ends with
+ * its attempt. A hosted page's stays: the shopper may try another card on that same page until
+ * it ends, so no second page is made meanwhile (hosted.ts).
+ */
+export const holdAfter = (checkout: Checkout, record: PaymentRecord): Checkout["paying"] =>
+  checkout.paying?.reference === record.reference && !record.hosted ? undefined : checkout.paying;
 
 /** Frees a checkout held by this payment, and its payer; a hold by another payment stays. */
 export function releasePayment(checkoutId: string, reference: string): void {

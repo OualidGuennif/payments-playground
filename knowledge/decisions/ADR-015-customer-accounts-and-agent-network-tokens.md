@@ -5,8 +5,8 @@ description: "Customer accounts (password, passkeys), web and agent channels, ag
 tags: [decision, agentic, accounts, passkeys, network-token, ucp]
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-11-17T23:48:21Z
+  by: claude-code/fable-5.2
+  at: 2026-12-03T22:58:00Z
 sources:
   - id: spec
     resource: ../components/adyen-agentic-commerce.md
@@ -69,3 +69,8 @@ from `/cardDetails`, ContAuth, no `shopperReference`); another merchant account 
 Support to enable network-token payments and raw card data first. The accounts live in
 SQLite, so they need the agentic disk on Render. A new dependency (`@simplewebauthn`) enters the
 store.
+
+**Amended 2026-12-03.** [ADR-032](ADR-032-conversational-checkout-and-no-agent-card-data.md)
+retires the network token an agent could bring: the handler, its schema and its `/cardDetails`
+and `/payments` calls are removed, and a client that still sends one gets 400
+`network_token_retired`. The accounts, the two channels and the saved card stand.

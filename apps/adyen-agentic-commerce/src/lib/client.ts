@@ -116,6 +116,10 @@ function rememberCheckout(id: string | undefined): void {
   }
 }
 
+// The same memory for the page's conversational checkout tools (lib/webmcp-checkout.ts): the
+// checkout they begin is the bag's, so its paid order empties the bag like any other.
+export const bagCheckoutMemory = { remembered: rememberedCheckout, remember: rememberCheckout };
+
 /** The bag's checkout, made or reused; the bag itself stays until its order is paid. */
 export const openBagCheckout = (lines: CartLine[], email?: string): Promise<string | undefined> =>
   bagCheckout(

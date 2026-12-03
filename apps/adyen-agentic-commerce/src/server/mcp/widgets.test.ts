@@ -208,6 +208,16 @@ describe("the tools that name them", () => {
       cancel_checkout: [open, signedIn(CHECKOUT)],
       get_order: [open, signedIn("dev.ucp.shopping.order:read")],
       get_profile: [open, signedIn("profile")],
+      // The conversational checkout: a guest is served, an account's checkout asks for its proof.
+      begin_checkout: [open, signedIn(CHECKOUT)],
+      set_checkout_contact: [open, signedIn(CHECKOUT)],
+      set_checkout_destination: [open, signedIn(CHECKOUT)],
+      list_delivery_options: [open, signedIn(CHECKOUT)],
+      select_delivery_option: [open, signedIn(CHECKOUT)],
+      prepare_payment: [open, signedIn(CHECKOUT)],
+      get_checkout_status: [open, signedIn(CHECKOUT)],
+      start_sign_in: [open, signedIn(CHECKOUT)],
+      start_sign_up: [open, signedIn(CHECKOUT)],
     });
     for (const t of tools) {
       expect([t.name, t._meta.securitySchemes]).toEqual([t.name, t.securitySchemes]);

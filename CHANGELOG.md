@@ -5,6 +5,29 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Check out in the conversation, the same way in both channels.** The remote MCP server (the
+  ChatGPT plugin) and the page's WebMCP tools now share one set of checkout steps:
+  `begin_checkout` (the assistant asks once: sign in, create an account, or continue as a
+  guest), `set_checkout_contact`, `list_delivery_options`, `select_delivery_option`,
+  `set_checkout_destination`, `prepare_payment` and `get_checkout_status`, plus `start_sign_in`
+  and `start_sign_up`, which open the store's own pages. A guest can always go on without an
+  account. `prepare_payment` charges nothing: it freezes the total you confirmed and answers a
+  link to Adyen's hosted payment page (valid 20 minutes), which works in any browser. An order
+  exists only when Adyen confirms the payment; coming back from the page proves nothing.
+- No tool takes a password, a code or card data, and what you type (contact, address) is read
+  back masked and kept out of the logs.
+- The checkout page names the address you gave your assistant (its town, unless you are signed
+  in to the account that owns the checkout) instead of the demo's home address, and paying in
+  the page's own form ships there too.
+- **Retired: `network_token`.** An agent can no longer bring its own card. Migration: a client
+  that still sends a `network_token` instrument to `complete_checkout` gets `400
+  network_token_retired`; nothing is charged, the checkout is unchanged, and no saved card is
+  used in its place. The schema at `/ucp/v1/handlers/network_token.json` answers `410`. Use the
+  checkout steps above, or complete with no instrument and let the shopper pay at
+  `continue_url`. Paying with the account's saved card (`saved_card`) is unchanged.
+- A host that caches the tool list (ChatGPT) must refresh the connector's tools to see the new
+  ones.
+
 ## [0.27.6] - 2026-12-03
 
 - Your bag now follows your account. Sign in and the bag you made as a guest stays; if your

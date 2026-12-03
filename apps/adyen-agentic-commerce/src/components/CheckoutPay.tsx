@@ -205,7 +205,7 @@ export function CheckoutPay({
   // receipt's email: Pay asks for it in the Pay email modal (ADR-020).
   const needsEmailOnly = lacksOnlyEmail(view);
   // The modal opens by itself, once, on a checkout that arrives owing a guest's contact: the
-  // shopper who chose "Continue to checkout" is asked in the middle of the page at once (owner,
+  // shopper who chose the chat bag's "Checkout" is asked in the middle of the page at once (owner,
   // 2026-12-02). Closed, it stays closed: step 1 keeps its button.
   const [payModal, setPayModal] = useState(
     () => initial.phase === "open" && !redirect && Boolean(lockOf(initial)),

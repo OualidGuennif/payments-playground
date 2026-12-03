@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-02T23:50:00Z
+  at: 2026-12-03T08:48:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -204,11 +204,13 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   Pay in chat (`complete_checkout` with the chosen card); over the budget, Raise budget & pay in
   chat (`#velune-budget?mode=raise`); not connected with a card, Allow & pay in chat
   (`#velune-budget?mode=connect`). A guest, with or without an email, and an account with no
-  saved card see two options at once (`offersExpress`): **Express checkout**, a line "OR", and
-  **Continue to checkout**. Express checkout sends `#velune-express?checkoutId=`: the panel
+  saved card see two options at once (`offersExpress`), Checkout first (owner, 2026-12-03):
+  **Checkout**, a line "OR", and **Express payment**, a quieter button so the two are never
+  taken for one another. Express payment sends `#velune-express?checkoutId=`: the panel
   (a signed-in shopper's checkout is claimed first, `/checkout-claim`) draws `ExpressPay` in the
-  conversation, under the messages: Apple Pay, Google Pay, PayPal in that order, each only where
-  the browser and the session offer it, and a Back button. It is Adyen's standalone Components
+  conversation, under the messages: Google Pay at the left and Apple Pay at the right, PayPal
+  under them, each only where the browser and the session offer it (one alone takes the row),
+  and a Back button. It is Adyen's standalone Components
   on one Sessions session that lists the three alone (`POST /api/checkouts/:id/express-session`,
   which may start without the buyer's email); the wallet shares the email, name and phone in
   `onAuthorized`, the panel posts them with the claim of the checkout (`/express-contact`) before
@@ -218,8 +220,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   or total change in the chat (`expressPrice`), and a new conversation closes them. While shown, the checkout is held (`holdInChat` in
   `src/lib/client.ts`), so its own page does not reload under it. Once the store's answer names
   an order the wallets close and the panel reads the checkout again: the bag leads with "Payment
-  confirmed", the amount paid and the order's short reference (`paidHeader`). Continue to
-  checkout opens `/checkout/<id>` beside the chat like any store page: its Contact modal, then
+  confirmed", the amount paid and the order's short reference (`paidHeader`). Checkout
+  opens `/checkout/<id>` beside the chat like any store page: its Contact modal, then
   Delivery, then Payment with every method. In another host a missing email shows one calm line,
   "Add your email to continue to payment", and a Pay button that opens `continue_url` (never
   "Checkout ready." beside a missing email). The other `#velune-…?checkoutId=` links open their

@@ -606,9 +606,10 @@ function totals(bag: BagView) {
 }
 
 // The store's own panel: one primary action in the owner's order, then "Continue on website
-// checkout", quieter and last. With no saved card to pay by, the bag shows two options at once:
-// "Express checkout" (the three wallets, drawn by the panel in the chat), OR, "Continue to
-// checkout" (the checkout page, every method; owner, 2026-12-02).
+// checkout", quieter and last. With no saved card to pay by, the bag shows two options at once,
+// Checkout first (owner, 2026-12-03): "Checkout" (the checkout page, every method), OR, "Express
+// payment" (the three wallets, drawn by the panel in the chat), a quieter button so the two are
+// never taken for one another.
 const LEAD: Record<PayStep, string> = {
   email: "",
   pay: "Pay with a card saved in your account",
@@ -633,7 +634,7 @@ function storeActions(bag: BagView, v: Velune) {
     return h(
       "div",
       { class: "actions" },
-      button("Express checkout", () => void open(link)),
+      button("Checkout", () => void open(bag.continueUrl ?? `${STORE}/checkout/${bag.id}`)),
       h("p", { class: "or" }, "OR"),
       h(
         "button",
@@ -641,9 +642,9 @@ function storeActions(bag: BagView, v: Velune) {
           type: "button",
           class: "btn ghost",
           disabled: !!state.busy,
-          onclick: () => void open(bag.continueUrl ?? `${STORE}/checkout/${bag.id}`),
+          onclick: () => void open(link),
         },
-        "Continue to checkout",
+        "Express payment",
       ),
     );
   let primary: HTMLElement | null = null;

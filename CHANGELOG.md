@@ -5,6 +5,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- The agentic store's bag, on its page and in the chat, leads with Checkout, then "OR" and
+  "Express payment": Google Pay at the left and Apple Pay at the right, PayPal under them.
+
 - Express checkout on the agentic store: a wallet refused because the welcome offer no longer
   applies is drawn again at the new total at once, as it already was after a changed bag, and
   in both cases the total shown beside the wallets (the bag page's summary, the chat's bag) is

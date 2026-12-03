@@ -216,10 +216,25 @@ export function CartView({ variants }: { variants: Info }) {
             <dd className="tabular-nums">{money(summary.total)}</dd>
           </div>
         </dl>
-        <section aria-label="Express checkout" className="space-y-2">
-          <h2 className="eyebrow">Express checkout</h2>
+        {error ? (
+          <p role="alert" className="text-sm text-bad">
+            {error}
+          </p>
+        ) : null}
+        <button type="button" className="btn w-full" disabled={busy} onClick={checkout}>
+          {busy ? "Opening checkout…" : "Checkout"}
+        </button>
+        <p className="text-xs text-muted">
+          Contact, delivery (express or a pickup point too) and every payment method come on the
+          next page.
+        </p>
+        <p className="flex items-center gap-3 text-xs tracking-widest text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+          OR
+        </p>
+        <section aria-label="Express payment" className="space-y-2">
+          <h2 className="eyebrow">Express payment</h2>
           {ready && inChat === ready.id ? (
-            <p className="text-sm text-muted">Express checkout is open in the chat.</p>
+            <p className="text-sm text-muted">Express payment is open in the chat.</p>
           ) : ready ? (
             <ExpressPay
               key={ready.bagKey}
@@ -230,7 +245,7 @@ export function CartView({ variants }: { variants: Info }) {
             />
           ) : (
             <p className="text-sm text-muted" aria-busy="true">
-              Loading express checkout…
+              Loading express payment…
             </p>
           )}
           <p className="text-xs text-muted">
@@ -238,21 +253,6 @@ export function CartView({ variants }: { variants: Info }) {
             phone.
           </p>
         </section>
-        <p className="flex items-center gap-3 text-xs tracking-widest text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
-          OR
-        </p>
-        {error ? (
-          <p role="alert" className="text-sm text-bad">
-            {error}
-          </p>
-        ) : null}
-        <button type="button" className="btn w-full" disabled={busy} onClick={checkout}>
-          {busy ? "Opening checkout…" : "Checkout"}
-        </button>
-        <p className="text-xs text-muted">
-          Contact, delivery (express or a pickup point too) and every other payment method come on
-          the next page.
-        </p>
       </aside>
     </div>
   );

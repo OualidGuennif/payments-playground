@@ -1,7 +1,7 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 "use client";
-// Express checkout (owner, 2026-12-02): Apple Pay, Google Pay and PayPal, in that order, on one
-// Adyen session that lists them alone. One tap pays: the wallet shares the buyer's email, name
+// Express payment (owner, 2026-12-02): Google Pay and Apple Pay side by side, PayPal under them,
+// on one Adyen session that lists them alone. One tap pays: the wallet shares the buyer's email, name
 // and phone, which go to the store with the claim of the checkout before the payment goes on,
 // and the store places no order without them. Every other way of paying stays on the checkout
 // page.
@@ -30,8 +30,7 @@ type ExpressSession = {
 type Authorized = { authorizedEvent: unknown };
 type Decide = { resolve: () => void; reject: () => void };
 
-// "The checkout" reads right beside both buttons: Checkout on the bag page, Continue to checkout
-// in the chat.
+// "The checkout" reads right beside the Checkout button, on the bag page and in the chat.
 const NO_CONTACT =
   "This wallet did not share an email, a name and a phone number, so nothing was paid. Use the checkout instead.";
 const NO_WALLET = "No express wallet is available in this browser. Use the checkout instead.";
@@ -255,10 +254,15 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
 
   return (
     <div className="express-pay space-y-3" aria-busy={state === "loading" || undefined}>
-      {state === "loading" ? <p className="text-sm text-muted">Loading express checkout…</p> : null}
+      {state === "loading" ? <p className="text-sm text-muted">Loading express payment…</p> : null}
+      {/* Google Pay at the left and Apple Pay at the right, as Adyen's Drop-in sets its wallets,
+          PayPal under them (owner, 2026-12-03). A host stays empty until its wallet is mounted:
+          it then takes no room, and a wallet alone on its row takes the whole of it. */}
       <div className="space-y-2">
-        <div ref={apple} />
-        <div ref={google} />
+        <div className="flex gap-2 [&>div]:min-w-0 [&>div]:flex-1 [&>div:empty]:hidden">
+          <div ref={google} />
+          <div ref={apple} />
+        </div>
         <div ref={paypal} />
       </div>
       {state === "none" ? <p className="text-sm text-muted">{NO_WALLET}</p> : null}

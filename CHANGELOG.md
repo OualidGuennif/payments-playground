@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.27.6] - 2026-12-03
+
 - Your bag now follows your account. Sign in and the bag you made as a guest stays; if your
   account already kept pieces from an earlier visit, the store asks once whether to keep both or
   only the new bag ("You already have a bag": **Keep both** or **Keep only this bag**; closing

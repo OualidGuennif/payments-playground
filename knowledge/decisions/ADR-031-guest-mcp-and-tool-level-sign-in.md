@@ -6,7 +6,7 @@ tags: [decision, agentic, mcp, oauth, chatgpt, guest]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T17:40:00Z
+  at: 2026-12-03T18:45:00Z
 sources:
   - id: store
     resource: ../components/adyen-agentic-commerce.md
@@ -62,7 +62,12 @@ token and to stop for a missing one.
    tools, `complete_checkout` included, `noauth` and `oauth2`; `get_order` and a new
    `get_profile` (`_meta["openai/profile"]: true`) `oauth2` alone. The declaration is a notice
    to the host; the check stays where it is, in the operation (`need`, the hard gates, the
-   grant's budget).
+   grant's budget). **Amended the same day (owner: "Oui, déploie"):** these two list `noauth`
+   and `oauth2`. With `oauth2` alone ChatGPT stopped the call itself, told its shopper "Connect
+   this app with OAuth to use this action." and opened no sign-in step; the production trace
+   holds no `get_profile` from it and no `/oauth/authorize` since 2026-11-19. The tool-level
+   step needs the store's own refusal (decision 4), so the call has to arrive. Whether ChatGPT
+   then opens the step is the owner's check in ChatGPT.
 4. **A refusal takes the shape its caller can act on.** A call that lacks an account or a scope
    answers, for a host whose request carries an `openai/` key in `params._meta`, a tool result
    with `isError: true` and `_meta["mcp/www_authenticate"]` (`Bearer resource_metadata=…`,

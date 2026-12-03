@@ -235,7 +235,7 @@ export const DOCS: Doc[] = [
         from: "host",
         to: "store",
         label: "tools/list",
-        text: "Each tool says who may call it in `securitySchemes`. Open to a guest: `search_catalog`, `lookup_catalog`, `get_product`, `create_cart`, `update_cart`, `create_checkout`, `get_checkout`, `update_checkout`, `complete_checkout` and `cancel_checkout`. `get_order` and `get_profile` need your sign-in.",
+        text: "Each tool says who may call it in `securitySchemes`. Open to a guest: `search_catalog`, `lookup_catalog`, `get_product`, `create_cart`, `update_cart`, `create_checkout`, `get_checkout`, `update_checkout`, `complete_checkout` and `cancel_checkout`. `get_order` and `get_profile` always need your sign-in; they list `noauth` too, so that an assistant calls them and gets the store's request to sign in instead of stopping on its own.",
       },
       {
         from: "host",

@@ -7,7 +7,7 @@ status: draft
 scope: component-chatgpt-app
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T18:40:00Z
+  at: 2026-12-03T18:45:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md
@@ -67,10 +67,16 @@ the same guest access and the same tools.
   | `search_catalog`, `lookup_catalog`, `get_product`                                                  | `noauth`                                        |
   | `create_cart`, `get_cart`, `update_cart`, `cancel_cart`                                            | `noauth`, `oauth2` (cart scope)                 |
   | `create_checkout`, `get_checkout`, `update_checkout`, `cancel_checkout`, `complete_checkout`       | `noauth`, `oauth2` (checkout scope, `ucp:pay`)  |
-  | `get_order`, `get_profile`                                                                         | `oauth2` (order scope; `profile`)               |
+  | `get_order`, `get_profile`                                                                         | `noauth`, `oauth2` (order scope; `profile`)     |
+
+  The two tools of the last row always need an account. They list `noauth` all the same (owner,
+  2026-12-03): while they listed `oauth2` alone, ChatGPT answered its shopper "Connect this app
+  with OAuth to use this action." and never called the store (the production trace shows no
+  `get_profile` from it), so the challenge that opens the sign-in step was never read.
 
   `get_profile` takes no input and carries `_meta["openai/profile"]: true`: it answers `id`,
-  `name` and `email`, so a host with several accounts can tell them apart. The id is opaque and
+  `name` and `email`, so a host with several accounts can tell them apart; its `outputSchema` is
+  OpenAI's published profile schema, word for word (`PROFILE_SCHEMA`). The id is opaque and
   stable, one per client and account, and never the store's own customer id. It is a tool of
   `/mcp` only: not a UCP operation, so not on REST, in the OpenAPI description or in Code Mode
   (`src/server/mcp/account-profile.ts`).
@@ -117,8 +123,10 @@ the same guest access and the same tools.
 2. A guest reads no order, no profile and no saved card, and pays with none, whatever keys its
    request carries in `params._meta`. (Slice 2: same file, "a guest's limits".)
 3. Every tool in `tools/list` carries `securitySchemes`, the same at the top level and in
-   `_meta`, and the list matches the table above; a tool the operation layer gates
-   (`HARD_GATES`) never lists `noauth`. (Slice 3: `src/server/mcp/widgets.test.ts`, "securitySchemes".)
+   `_meta`, and the list matches the table above; every tool lists `noauth`, and a tool that
+   always needs an account still refuses a guest with the challenge. (Slice 3:
+   `src/server/mcp/widgets.test.ts`, "securitySchemes"; `src/server/ucp/identity.test.ts`, "a
+   tool that always needs an account lists noauth".)
 4. A refusal for a missing account or scope is a tool error with the challenge only when the
    call carries an `openai/` key in `params._meta`; otherwise it is HTTP 401 or 403. An invalid
    token is HTTP 401 in both cases. No refusal is stored under an idempotency key, in either

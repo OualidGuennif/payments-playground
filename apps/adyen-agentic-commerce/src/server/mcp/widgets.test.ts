@@ -19,7 +19,6 @@ import { grants } from "../oauth/oauth";
 import { recentTrace } from "../core/trace";
 import { freshStore, MCP, ORIGIN, randomIp, TestAgent } from "../testing/agent";
 import { ADVERTISED_SCOPES } from "../oauth/oauth";
-import { HARD_GATES, REQUIRED_SCOPE } from "../ucp/ucp";
 import { fake } from "../testing/fake-adyen";
 import {
   BAG,
@@ -207,16 +206,18 @@ describe("the tools that name them", () => {
       update_checkout: [open, signedIn(CHECKOUT)],
       complete_checkout: [open, signedIn(CHECKOUT, "ucp:pay")],
       cancel_checkout: [open, signedIn(CHECKOUT)],
-      get_order: [signedIn("dev.ucp.shopping.order:read")],
-      get_profile: [signedIn("profile")],
+      get_order: [open, signedIn("dev.ucp.shopping.order:read")],
+      get_profile: [open, signedIn("profile")],
     });
     for (const t of tools) {
       expect([t.name, t._meta.securitySchemes]).toEqual([t.name, t.securitySchemes]);
-      const gated = HARD_GATES.includes(REQUIRED_SCOPE[t.name]!) || t.name === "get_profile";
+      // Every tool lists noauth, the two that always need an account too (owner, 2026-12-03):
+      // a host that reads oauth2 alone stops the call itself and the store's challenge is never
+      // read. The refusal is the operation's ("the shape of a refusal", identity.test.ts).
       expect([
         t.name,
         t.securitySchemes.some((s: { type: string }) => s.type === "noauth"),
-      ]).toEqual([t.name, !gated]);
+      ]).toEqual([t.name, true]);
       for (const scheme of t.securitySchemes)
         for (const scope of scheme.scopes ?? []) expect(ADVERTISED_SCOPES).toContain(scope);
     }
@@ -227,8 +228,31 @@ describe("the tools that name them", () => {
       properties: {},
       additionalProperties: false,
     });
-    expect(profile.outputSchema).toMatchObject({ required: ["id"], additionalProperties: false });
-    expect(Object.keys(profile.outputSchema.properties)).toEqual(["id", "name", "email"]);
+    // OpenAI's published profile schema, word for word, written out here on its own.
+    expect(profile.outputSchema).toEqual({
+      $schema: "https://json-schema.org/draft/2020-12/schema",
+      type: "object",
+      properties: {
+        id: {
+          type: "string",
+          minLength: 1,
+          pattern: "\\S",
+          description:
+            "Opaque profile identifier, unique within this app and unchanged across token refresh, reconnection, and display-metadata changes. Never reassigned to another profile.",
+        },
+        name: { type: "string", description: "Display name for the authenticated profile." },
+        email: {
+          type: "string",
+          description: "Email address for display; not used as the profile identity.",
+        },
+        nickname: {
+          type: "string",
+          description: "A useful label that helps users distinguish connected profiles.",
+        },
+      },
+      required: ["id"],
+      additionalProperties: false,
+    });
     expect(profile.annotations).toMatchObject({
       readOnlyHint: true,
       destructiveHint: false,

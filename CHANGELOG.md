@@ -5,6 +5,15 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.27.2] - 2026-12-03
+
+- `get_order` and `get_profile` list `noauth` beside `oauth2` in `tools/list`, so that ChatGPT
+  sends the call and reads the store's request to sign in. While they listed `oauth2` alone,
+  ChatGPT stopped the call itself ("Connect this app with OAuth to use this action.") and the
+  store's challenge, which opens the sign-in step, was never read. Both still refuse a caller
+  with no token. Not yet seen in ChatGPT itself.
+- `get_profile` publishes OpenAI's profile schema as its `outputSchema`, word for word.
+
 ## [0.27.1] - 2026-12-03
 
 - The agentic store's header is in three parts: the wordmark, the departments and the Developers

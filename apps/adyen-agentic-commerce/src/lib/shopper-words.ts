@@ -47,6 +47,8 @@ const WORDS: Record<string, string> = {
   sign_in_required: "Sign in to your account first.",
   invalid_request: "Something in that request was not right. Refresh the page and try again.",
   invalid_delivery: "Choose a delivery option and an address or pickup point from the list.",
+  invalid_delivery_address:
+    "Atelier Velune delivers in France only, to a full address. Nothing was paid: check the address in your wallet, or use the checkout instead.",
   rate_limited: "Too many tries at once. Wait a minute, then try again.",
   session_failed: "The payment form could not open. Refresh the page to try again.",
   result_unconfirmed: "Adyen has not confirmed the payment yet. This page updates when it does.",

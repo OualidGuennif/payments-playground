@@ -1,9 +1,9 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 // The records commerce keeps (carts, checkouts, orders, payments), its limits and its error.
-import type { Delivery } from "../../lib/delivery";
+import type { Delivery, ShipTo } from "../../lib/delivery";
 import { type SeasonId, seasonFor } from "../../lib/seasons";
 
-export type { Delivery } from "../../lib/delivery";
+export type { Delivery, ShipTo } from "../../lib/delivery";
 export { FREE_SHIPPING_FROM, STANDARD_FEE as SHIPPING } from "../../lib/delivery";
 
 export type Line = { id: string; variantId: string; quantity: number };
@@ -101,6 +101,8 @@ export type Order = {
   currency: string;
   buyer?: Buyer;
   delivery?: Delivery;
+  // The address the paying wallet's sheet gave (Apple Pay); none means the delivery's own place.
+  shipTo?: ShipTo;
   discount?: number;
   welcomeOffer?: WelcomeOffer;
   status: "authorised" | "pending";
@@ -148,6 +150,9 @@ export type PaymentRecord = {
   sessionId?: string;
   // An express session: the three wallets only, and the wallet shares the buyer's contact.
   express?: boolean;
+  // The delivery address the wallet's sheet gave with its newest claim (lock.ts). It lives here,
+  // not on the checkout: a later payment by another way ships to the place its page shows.
+  shipTo?: ShipTo;
   resultCode?: string;
   pspReference?: string;
   refusalReason?: string;

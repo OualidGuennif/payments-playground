@@ -5,6 +5,11 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Apple Pay on the agentic store's express payment asks the delivery address in its sheet
+  (France only, said in the sheet and checked again by the store), unless the order goes to a
+  pickup point. The order page shows "Delivered to"; the whole address shows to the order's
+  own signed-in account only, and the Back Office never shows its street.
+
 - The agentic store's bag, on its page and in the chat, leads with Checkout, then "OR" and
   "Express payment": Google Pay at the left and Apple Pay at the right, PayPal under them.
 

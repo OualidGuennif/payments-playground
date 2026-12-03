@@ -1,9 +1,11 @@
 // What each wallet's answer gives the store as the buyer's contact, and when it gives too little.
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import { describe, expect, test } from "bun:test";
-import { phoneOf } from "@/server/commerce/guest";
+import { expressAddress, phoneOf } from "@/server/commerce/guest";
 import {
+  applePayAddress,
   applePayContact,
+  deliversTo,
   googlePayContact,
   payPalContact,
   repricedRefusal,
@@ -63,6 +65,49 @@ describe("an express wallet's contact", () => {
       expect(googlePayContact(odd)).toBeUndefined();
       expect(payPalContact(odd)).toBeUndefined();
     }
+  });
+
+  test("Apple Pay: the delivery address its sheet asked for, whole or not at all", () => {
+    const shippingContact = {
+      givenName: "Ada",
+      familyName: "Lovelace",
+      addressLines: [" 7 avenue Daumesnil ", "Bâtiment B", ""],
+      postalCode: "75012",
+      locality: "Paris",
+      countryCode: "fr",
+    };
+    expect(applePayAddress({ payment: { shippingContact } })).toEqual({
+      name: "Ada Lovelace",
+      street: "7 avenue Daumesnil, Bâtiment B",
+      postalCode: "75012",
+      city: "Paris",
+      country: "FR",
+    });
+    // A part missing is no address: the store never completes one with a guess.
+    for (const missing of ["addressLines", "postalCode", "locality", "countryCode"] as const)
+      expect(
+        applePayAddress({ payment: { shippingContact: { ...shippingContact, [missing]: "" } } }),
+      ).toBeUndefined();
+    expect(applePayAddress({ payment: {} })).toBeUndefined();
+    expect(applePayAddress(undefined)).toBeUndefined();
+  });
+
+  test("Apple Pay: the sheet's address is one the store takes, and France is the one country", () => {
+    const shippingContact = {
+      givenName: "Ada",
+      familyName: "Lovelace",
+      addressLines: ["7 avenue Daumesnil"],
+      postalCode: "75012",
+      locality: "Paris",
+      countryCode: "FR",
+    };
+    const read = applePayAddress({ payment: { shippingContact } });
+    expect(expressAddress(read)).toEqual(read);
+    // What the sheet is told before the payment, from the country alone.
+    expect(deliversTo("FR")).toBe(true);
+    expect(deliversTo(" fr ")).toBe(true);
+    for (const elsewhere of ["BE", "FRA", "", undefined, 250])
+      expect(deliversTo(elsewhere)).toBe(false);
   });
 
   test("a refused claim reprices the wallets for a changed bag or a withdrawn offer, nothing else", () => {

@@ -30,9 +30,19 @@ export function maskEmails<T>(value: T, depth = 0): T {
         ? maskName(v)
         : typeof v === "string" && PHONES.has(key)
           ? maskPhone(v)
-          : maskEmails(v, depth + 1);
+          : key === "shipTo" && v && typeof v === "object" && !Array.isArray(v)
+            ? maskShipTo(v as Record<string, unknown>, depth)
+            : maskEmails(v, depth + 1);
   return out as T;
 }
+
+// A wallet's delivery address, on an order or its payment: the recipient as an initial and no
+// street at all; the postal code and the city stay, as on the order's own page.
+const maskShipTo = (shipTo: Record<string, unknown>, depth: number) => ({
+  ...maskEmails(shipTo, depth + 1),
+  name: typeof shipTo.name === "string" ? maskName(shipTo.name) : undefined,
+  street: "•••",
+});
 
 const NAMES = new Set(["first_name", "last_name", "firstName", "lastName"]);
 const PHONES = new Set(["phone_number", "phone", "telephoneNumber"]);

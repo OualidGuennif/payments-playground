@@ -2,7 +2,7 @@
 // Completing a checkout: the payment instrument, the grant's budget, Adyen's answer and the order
 // it places.
 import { variantById } from "../catalog/catalog";
-import { DEFAULT_DELIVERY, type Delivery } from "../../lib/delivery";
+import { DEFAULT_DELIVERY, type Delivery, type ShipTo } from "../../lib/delivery";
 import { CURRENCY } from "../core/config";
 import { customerById } from "../accounts/customers";
 import { findBy, get, put } from "../core/db";
@@ -43,6 +43,7 @@ function placeOrder(
   paidLines: Line[],
   delivery: Delivery,
   welcomeOffer: WelcomeOffer | undefined,
+  shipTo?: ShipTo,
 ): Order {
   const p = price(paidLines, delivery, welcomeOffer);
   const order: Order = {
@@ -56,6 +57,8 @@ function placeOrder(
     currency: CURRENCY,
     buyer: buyerOf(checkout),
     delivery,
+    // A pickup point is its own address: a wallet's never replaces it.
+    shipTo: delivery.method === "pickup" ? undefined : shipTo,
     welcomeOffer,
     status,
     channel: checkout.channel,
@@ -132,7 +135,18 @@ export function placePaidOrder(
   if (total !== record.amount)
     return `The lines total ${total}, the payment was sent for ${record.amount}`;
   const paidBy = record.purpose === "agent" ? "agent" : "shopper";
-  return placeOrder(checkout, paidBy, pspReference, "authorised", lines, delivery, welcomeOffer);
+  // The address is the paying record's own: only the wallet that gave it ships to it.
+  const shipTo = record.lines ? record.shipTo : undefined;
+  return placeOrder(
+    checkout,
+    paidBy,
+    pspReference,
+    "authorised",
+    lines,
+    delivery,
+    welcomeOffer,
+    shipTo,
+  );
 }
 
 /**

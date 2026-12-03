@@ -144,3 +144,30 @@ export function withMethod(delivery: Delivery, method: DeliveryMethod): Delivery
 
 export const placeText = (place: Place) =>
   `${place.name}, ${place.street}, ${place.postalCode} ${place.city}`;
+
+// Where an order goes when its wallet's sheet gave an address (Apple Pay, owner 2026-12-03). It is
+// the shopper's own, unlike the demo's places above, so only their account reads it whole.
+export type ShipTo = {
+  name: string;
+  street: string;
+  postalCode: string;
+  city: string;
+  country: string;
+};
+
+/**
+ * An order's delivery line. A wallet's address shows whole to the order's own account and as its
+ * postal code and city to anyone else holding the order's link; a pickup point never takes one.
+ */
+export function deliveredTo(
+  order: { delivery?: Delivery; shipTo?: ShipTo },
+  whole: boolean,
+): { label: string; text: string } {
+  const delivery = order.delivery ?? DEFAULT_DELIVERY;
+  if (delivery.method === "pickup")
+    return { label: "Pickup at", text: placeText(placeOf(delivery)) };
+  const own = order.shipTo;
+  if (!own) return { label: "Delivered to", text: placeText(placeOf(delivery)) };
+  const town = `${own.postalCode} ${own.city}`;
+  return { label: "Delivered to", text: whole ? `${own.name}, ${own.street}, ${town}` : town };
+}

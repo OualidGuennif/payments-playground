@@ -3,6 +3,7 @@
 // number, required before a guest pays and kept in a guest record, so the store knows a returning
 // guest's details without an account. The record is never read back by a typed email alone.
 import { createHash } from "node:crypto";
+import type { ShipTo } from "../../lib/delivery";
 import { get, put } from "../core/db";
 import { type Assessment, buyerOf, updateCheckout } from "./checkouts";
 import { type Buyer, type Checkout, err, now } from "./model";
@@ -139,4 +140,41 @@ export function expressBuyer(
     throw err(400, "invalid_email", "buyer.email is not an email address", "$.buyer.email");
   const details = checkout.customerId ? {} : parseGuestDetails(input);
   return { ...checkout.buyer, ...details, email: set ?? typed };
+}
+
+const MAX_STREET = 100;
+
+function lineOf(value: unknown, max: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const line = value.trim().replace(/\s+/g, " ");
+  return line && line.length <= max && NAME.test(line) ? line : undefined;
+}
+
+/**
+ * The delivery address a wallet's sheet gave with its payment (Apple Pay, owner 2026-12-03), or
+ * nothing when the wallet sent none. The store delivers in France only, so an address it cannot
+ * read as a French one is refused here, before anything is claimed or saved. Only the five fields
+ * are kept: whatever else the browser sent with them is dropped.
+ */
+export function expressAddress(input: unknown): ShipTo | undefined {
+  if (input === undefined || input === null) return undefined;
+  const sent = typeof input === "object" && !Array.isArray(input) ? input : {};
+  const { name, street, postalCode, city, country } = sent as Record<string, unknown>;
+  const address = {
+    name: lineOf(name, MAX_NAME),
+    street: lineOf(street, MAX_STREET),
+    postalCode:
+      typeof postalCode === "string" && /^\d{5}$/.test(postalCode) ? postalCode : undefined,
+    city: lineOf(city, MAX_NAME),
+    country: country === "FR" ? "FR" : undefined,
+  };
+  if (!address.name || !address.street || !address.postalCode || !address.city || !address.country)
+    throw err(
+      400,
+      "invalid_delivery_address",
+      "The delivery address needs a name, a street, a five-digit postal code and a city in France",
+      "$.fulfillment",
+      "requires_buyer_input",
+    );
+  return address as ShipTo;
 }

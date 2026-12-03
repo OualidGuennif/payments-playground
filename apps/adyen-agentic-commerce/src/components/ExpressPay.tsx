@@ -3,13 +3,18 @@
 // Express payment (owner, 2026-12-02): Google Pay and Apple Pay side by side, PayPal under them,
 // on one Adyen session that lists them alone. One tap pays: the wallet shares the buyer's email, name
 // and phone, which go to the store with the claim of the checkout before the payment goes on,
-// and the store places no order without them. Every other way of paying stays on the checkout
-// page.
+// and the store places no order without them. Apple Pay's sheet also asks where the order goes
+// (owner, 2026-12-03), as Adyen's Apple Pay express guide sets it: the address in the shipping
+// contact, the country checked while the sheet is open. Every other way of paying stays on the
+// checkout page.
 import { useEffect, useRef, useState } from "react";
 import "@adyen/adyen-web/styles/adyen.css";
 import { api, bagPaid } from "@/lib/client";
+import type { ShipTo } from "@/lib/delivery";
 import {
+  applePayAddress,
   applePayContact,
+  deliversTo,
   type ExpressContact,
   googlePayContact,
   payPalContact,
@@ -26,6 +31,7 @@ type ExpressSession = {
   amount: number;
   currency: string;
   needsContact: boolean;
+  needsAddress: boolean;
 };
 type Authorized = { authorizedEvent: unknown };
 type Decide = { resolve: () => void; reject: () => void };
@@ -33,6 +39,11 @@ type Decide = { resolve: () => void; reject: () => void };
 // "The checkout" reads right beside the Checkout button, on the bag page and in the chat.
 const NO_CONTACT =
   "This wallet did not share an email, a name and a phone number, so nothing was paid. Use the checkout instead.";
+const NO_ADDRESS =
+  "This wallet did not share a full delivery address, so nothing was paid. Use the checkout instead.";
+const FRANCE_ONLY = "Atelier Velune delivers in France only.";
+// The name on Apple Pay's total line, given again with each update of its sheet.
+const STORE = "Atelier Velune";
 const NO_WALLET = "No express wallet is available in this browser. Use the checkout instead.";
 
 function wordsOf(error: { value: unknown } | null | undefined, fallback: string): string {
@@ -149,14 +160,22 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
         // refuses, stops the payment here; nothing was claimed before this (PayPal opens its
         // sheet first), so a wallet that stops never keeps the checkout from its own page.
         const share =
-          (read: (event: unknown) => ExpressContact | undefined) =>
+          (
+            read: (event: unknown) => ExpressContact | undefined,
+            readAddress?: (event: unknown) => ShipTo | undefined,
+          ) =>
           async (data: Authorized, actions: Decide) => {
             explained.current = false;
             const contact = session.needsContact ? read(data.authorizedEvent) : undefined;
             if (session.needsContact && !contact) return stop(NO_CONTACT, actions);
+            // Only a wallet whose sheet asked for the address owes one.
+            const asked = readAddress !== undefined && session.needsAddress;
+            const address = asked ? readAddress(data.authorizedEvent) : undefined;
+            if (asked && !address) return stop(NO_ADDRESS, actions);
             const claim = await checkouts()["express-contact"].post({
               sessionId: session.id,
               ...contact,
+              ...(address ? { address } : {}),
             });
             if (!active) return actions.reject();
             if (claim.error || !claim.data || "error" in claim.data) {
@@ -175,6 +194,16 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
           };
         const ink: "white" | "black" = resolvedTheme() === "dark" ? "white" : "black";
         const express = { isExpress: true, expressPage: page } as const;
+        // Apple Pay's sheet: the address when the order ships, the name with it, and the email
+        // and phone a checkout without contact still owes.
+        const appleFields: ApplePayJS.ApplePayContactField[] = [
+          ...(session.needsAddress ? (["postalAddress"] as const) : []),
+          ...(session.needsAddress || session.needsContact ? (["name"] as const) : []),
+          ...(session.needsContact ? (["email", "phone"] as const) : []),
+        ];
+        // The sheet's total never moves with the address: the fee follows the method and the
+        // subtotal alone, so each update repeats the session's amount.
+        const total = { label: STORE, amount: (session.amount / 100).toFixed(2) };
         const wallets = [
           {
             host: apple.current,
@@ -183,10 +212,28 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
                 ...express,
                 buttonType: "buy",
                 buttonColor: ink,
-                requiredShippingContactFields: session.needsContact
-                  ? ["name", "email", "phone"]
-                  : [],
-                onAuthorized: share(applePayContact),
+                totalPriceLabel: STORE,
+                requiredShippingContactFields: appleFields,
+                // Before the payment, Apple shares the town and the country alone: enough to
+                // say in the sheet that the store delivers in France only. The store checks the
+                // whole address again with the claim.
+                ...(session.needsAddress
+                  ? {
+                      onShippingContactSelected: (resolve, _reject, event) => {
+                        if (deliversTo(event.shippingContact?.countryCode))
+                          return resolve({ newTotal: total });
+                        const Problem = (window as { ApplePayError?: typeof ApplePayError })
+                          .ApplePayError;
+                        resolve({
+                          newTotal: total,
+                          errors: Problem
+                            ? [new Problem("shippingContactInvalid", "countryCode", FRANCE_ONLY)]
+                            : [],
+                        });
+                      },
+                    }
+                  : {}),
+                onAuthorized: share(applePayContact, applePayAddress),
               }),
           },
           {

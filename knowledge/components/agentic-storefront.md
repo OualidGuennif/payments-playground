@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T08:48:00Z
+  at: 2026-12-03T08:56:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -185,7 +185,8 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   and "Express payment", in that order (owner, 2026-12-03)
   (`ExpressPay`: Google Pay at the left and Apple Pay at the right as Adyen's Drop-in sets its
   wallets, PayPal under them, a wallet alone taking its row, on the bag's own checkout, made or reused
-  500 ms after the bag settles and drawn again for each new bag; the contact from the wallet;
+  500 ms after the bag settles and drawn again for each new bag; the contact from the wallet,
+  and from Apple Pay's sheet the delivery address too, invariant 17;
   while the chat shows its own wallets for that checkout the page's wait, `useChatHold`; owner,
   2026-12-02). It asks for no email and sends none. Checkout opens
   the bag's checkout and keeps the bag: the bag empties only once the store's answer names an
@@ -419,7 +420,23 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     `welcome_offer_ineligible`; `repricedRefusal`) draws the wallets again on a new session, its
     reason left on screen until the next tap, while the page reads the store's price again (the
     bag page's summary, the chat's bag), so the total shown is the one the wallets charge (owner, 2026-12-02: Google Pay answered "Payment failed", its wallet on a replaced
-    attempt). Tests: `src/server/commerce/express.test.ts`; `src/lib/sharedStart.test.ts`;
+    attempt). Apple Pay's sheet also asks where the order goes (owner, 2026-12-03: "nowhere to
+    enter the address"; Adyen's Apple Pay express guide: `requiredShippingContactFields` with
+    `postalAddress`, `onShippingContactSelected`), unless the checkout goes to a pickup point
+    (`needsAddress`). The store delivers in France only: the sheet says so on another country
+    (`shippingContactInvalid` on `countryCode`) and the store checks the address again with the
+    claim (`expressAddress`: a name and a city of 1 to 60 characters, a street of 1 to 100, a
+    five-digit postal code, country `FR`; else 400 `invalid_delivery_address`, nothing claimed).
+    The sheet's total never moves: the fee follows the method and the subtotal, never the
+    address, so the session's amount stands and no session is updated. The address is kept on
+    that payment's record once its claim passed and on the order it pays (`shipTo`), never on
+    the checkout: another payment of the same checkout ships to the place its page shows. The
+    order page shows "Delivered to": the whole address to the order's own signed-in account,
+    the postal code and city to anyone else; the Back Office shows the name as an initial and
+    no street; no agent, UCP answer or trace carries it. Google Pay and PayPal ask no address:
+    their orders go to the checkout's chosen place.
+    Tests: `src/server/commerce/express.test.ts`; `src/lib/sharedStart.test.ts`;
+    `src/lib/delivery.test.ts` "an order's delivery line";
     `src/lib/bagCheckout.test.ts` "the bag's summary"; `src/lib/expressContact.test.ts`;
     `src/server/payments/adyen.test.ts` "an express session lists Apple Pay, Google Pay and
     PayPal alone, guest or account".

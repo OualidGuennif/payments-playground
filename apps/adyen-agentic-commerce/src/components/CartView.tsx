@@ -250,7 +250,10 @@ export function CartView({ variants }: { variants: Info }) {
           )}
           <p className="text-xs text-muted">
             Pays now with {DELIVERY_PAID[summary.method]}; your wallet shares your email, name and
-            phone.
+            phone
+            {summary.method === "pickup"
+              ? "."
+              : ", and Apple Pay asks your delivery address in France."}
           </p>
         </section>
       </aside>

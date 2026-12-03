@@ -2,7 +2,14 @@
 // The contact a wallet shares when an express payment is authorised (owner, 2026-12-02): an
 // email, a first name, a last name and a phone, read from each wallet's own answer. The store
 // checks them again; a wallet that shares less places no order.
+import type { ShipTo } from "./delivery";
+
 export type ExpressContact = { email: string; firstName: string; lastName: string; phone: string };
+
+// The one country the store delivers to; Apple Pay's sheet is told before the payment, and the
+// store checks the address again with the claim.
+export const deliversTo = (countryCode: unknown): boolean =>
+  typeof countryCode === "string" && countryCode.trim().toUpperCase() === "FR";
 
 // The store's refusals of an express claim that mean the wallets' price no longer stands: the bag
 // or its session changed, or the welcome offer was withdrawn and the total with it. The wallets
@@ -25,7 +32,7 @@ export function splitName(full: string): { firstName: string; lastName: string }
 const whole = (contact: ExpressContact): ExpressContact | undefined =>
   contact.email && contact.firstName && contact.lastName && contact.phone ? contact : undefined;
 
-/** Apple Pay: the shipping contact asked for with name, email and phone (no postal address). */
+/** Apple Pay: the shipping contact's name, email and phone. */
 export function applePayContact(authorizedEvent: unknown): ExpressContact | undefined {
   const payment = record(record(authorizedEvent).payment);
   const shipping = record(payment.shippingContact);
@@ -36,6 +43,24 @@ export function applePayContact(authorizedEvent: unknown): ExpressContact | unde
     lastName: text(shipping.familyName) || text(billing.familyName),
     phone: text(shipping.phoneNumber),
   });
+}
+
+// Where the order goes, when the wallet's sheet asks for it (owner, 2026-12-03: Apple Pay's sheet
+// had nowhere to enter an address). The store checks it again and delivers in France only.
+/** Apple Pay: the shipping contact's postal address, complete or not at all. */
+export function applePayAddress(authorizedEvent: unknown): ShipTo | undefined {
+  const shipping = record(record(record(authorizedEvent).payment).shippingContact);
+  const lines = Array.isArray(shipping.addressLines)
+    ? shipping.addressLines.map(text).filter(Boolean)
+    : [];
+  const address = {
+    name: [text(shipping.givenName), text(shipping.familyName)].filter(Boolean).join(" "),
+    street: lines.join(", "),
+    postalCode: text(shipping.postalCode),
+    city: text(shipping.locality),
+    country: text(shipping.countryCode).toUpperCase(),
+  };
+  return Object.values(address).every(Boolean) ? address : undefined;
 }
 
 /** Google Pay: the email, and the billing address's name and phone (format MIN, phone required). */

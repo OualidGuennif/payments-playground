@@ -4,7 +4,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import * as commerce from "./commerce";
 import { handle } from "../api";
+import { ordersPage, paymentsPage } from "../back-office/back-office";
 import { list } from "../core/db";
+import { recentTrace } from "../core/trace";
 import { freshStore, GUEST, GUEST_FORM, ORIGIN, randomIp, signUpCustomer } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
 
@@ -30,6 +32,15 @@ const authorised = (pspReference: string) => {
   fake.session = { status: "completed", payments: [{ resultCode: "Authorised", pspReference }] };
 };
 const CONTACT = { email: "wallet@example.com", ...GUEST_FORM };
+const ADDRESS = {
+  name: "Ada Lovelace",
+  street: "12 rue de la Roquette",
+  postalCode: "75011",
+  city: "Paris",
+  country: "FR",
+};
+const record = (checkoutId: string) =>
+  list<commerce.PaymentRecord>("payments").find((p) => p.checkoutId === checkoutId);
 
 beforeEach(() => freshStore());
 
@@ -165,6 +176,108 @@ describe("express checkout", () => {
     });
     expect([late.status, late.body.code]).toEqual([409, "checkout_not_payable"]);
     expect(list("orders")).toHaveLength(0);
+  });
+
+  test("Apple Pay's delivery address comes with the claim, checked, and ships the order it pays", async () => {
+    const checkout = commerce.createCheckout({ line_items: items() });
+    const path = `/api/checkouts/${checkout.id}/express-contact`;
+    const session = await call(`/api/checkouts/${checkout.id}/express-session`);
+    expect(session.body.needsAddress).toBe(true);
+    const sessionId = session.body.id;
+    for (const address of [
+      "12 rue de la Roquette",
+      [ADDRESS],
+      { ...ADDRESS, country: "BE" },
+      { ...ADDRESS, country: "fr" },
+      { ...ADDRESS, postalCode: "7501" },
+      { ...ADDRESS, postalCode: 75011 },
+      { ...ADDRESS, street: " " },
+      { ...ADDRESS, street: "<b>12 rue</b>" },
+      { ...ADDRESS, street: "x".repeat(101) },
+      { ...ADDRESS, city: "x".repeat(61) },
+      { ...ADDRESS, name: undefined },
+    ]) {
+      const refused = await call(path, { ...CONTACT, sessionId, address });
+      expect([refused.status, refused.body.code]).toEqual([400, "invalid_delivery_address"]);
+    }
+    // A refused address claimed nothing and saved nothing, the contact included.
+    expect(reload(checkout.id).paying).toBeUndefined();
+    expect(reload(checkout.id).buyer).toBeUndefined();
+    expect(record(checkout.id)?.shipTo).toBeUndefined();
+    const claim = await call(path, {
+      ...CONTACT,
+      sessionId,
+      address: { ...ADDRESS, street: "  12  rue de la Roquette ", door: "dropped" },
+    });
+    expect([claim.status, claim.body.held]).toEqual([200, true]);
+    // On the payment that brought it, never on the checkout another payment may still pay.
+    expect(record(checkout.id)?.shipTo).toEqual(ADDRESS);
+    expect(reload(checkout.id)).not.toHaveProperty("shipTo");
+    authorised("PSPADDRESS");
+    await commerce.finishShopperSession(reload(checkout.id), sessionId, "r");
+    expect(list<commerce.Order>("orders")[0]).toMatchObject({
+      pspReference: "PSPADDRESS",
+      shipTo: ADDRESS,
+    });
+  });
+
+  test("an address is kept for no refused claim, no pickup point and no later wallet without one", async () => {
+    const path = (id: string) => `/api/checkouts/${id}/express-contact`;
+    // A bag that changed under the wallet: the claim is refused, the address goes with it.
+    const changed = commerce.createCheckout({ line_items: items() });
+    const priced = await commerce.startShopperSession(changed, undefined, { express: true });
+    commerce.updateCheckout(reload(changed.id), {
+      line_items: [{ item: { id: SOCKS }, quantity: 2 }],
+    });
+    const refused = await call(path(changed.id), {
+      ...CONTACT,
+      sessionId: priced.id,
+      address: ADDRESS,
+    });
+    expect(refused.body.code).toBe("checkout_changed");
+    expect(record(changed.id)?.shipTo).toBeUndefined();
+    // A pickup point is its own address: the sheet is not asked for one, and one sent is dropped.
+    const pickup = commerce.setDelivery(commerce.createCheckout({ line_items: items() }), {
+      method: "pickup",
+      placeId: "relay-roquette",
+    });
+    const collect = await call(`/api/checkouts/${pickup.id}/express-session`);
+    expect(collect.body).toMatchObject({ amount: 1200, needsAddress: false });
+    await call(path(pickup.id), { ...CONTACT, sessionId: collect.body.id, address: ADDRESS });
+    expect(reload(pickup.id).paying).toBeDefined();
+    expect(record(pickup.id)?.shipTo).toBeUndefined();
+    // Apple Pay gave an address and was refused by the bank; Google Pay then pays on the same
+    // session and gives none: the order goes to the checkout's own place.
+    const twice = commerce.createCheckout({ line_items: items() });
+    const session = await commerce.startShopperSession(twice, undefined, { express: true });
+    await call(path(twice.id), { ...CONTACT, sessionId: session.id, address: ADDRESS });
+    expect(record(twice.id)?.shipTo).toEqual(ADDRESS);
+    await call(path(twice.id), { ...CONTACT, sessionId: session.id });
+    expect(record(twice.id)?.shipTo).toBeUndefined();
+    authorised("PSPNOADDRESS");
+    await commerce.finishShopperSession(reload(twice.id), session.id, "r");
+    const order = list<commerce.Order>("orders").find((o) => o.checkoutId === twice.id);
+    expect(order?.pspReference).toBe("PSPNOADDRESS");
+    expect(order?.shipTo).toBeUndefined();
+  });
+
+  test("a shared screen never shows the address's street or the recipient's name", async () => {
+    const checkout = commerce.createCheckout({ line_items: items() });
+    const session = await commerce.startShopperSession(checkout, undefined, { express: true });
+    await call(`/api/checkouts/${checkout.id}/express-contact`, {
+      ...CONTACT,
+      sessionId: session.id,
+      address: ADDRESS,
+    });
+    authorised("PSPMASKED");
+    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    const masked = { ...ADDRESS, name: "A•••", street: "•••" };
+    expect(ordersPage(1).items[0]?.shipTo).toEqual(masked);
+    expect(paymentsPage(1).items[0]?.shipTo).toEqual(masked);
+    // The trace is checked as stored, before the Back Office masks anything.
+    const shown = JSON.stringify([ordersPage(1), paymentsPage(1), recentTrace()]);
+    expect(shown).not.toContain("Roquette");
+    expect(shown).not.toContain("Lovelace");
   });
 
   test("an account's express payment needs no contact from the wallet", async () => {

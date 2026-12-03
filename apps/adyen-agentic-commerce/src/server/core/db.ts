@@ -8,6 +8,7 @@ import { config } from "./config";
 // by collection keep the schema in the TypeScript types instead of in migrations.
 export type Collection =
   | "carts"
+  | "bags"
   | "checkouts"
   | "orders"
   | "payments"

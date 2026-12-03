@@ -118,6 +118,12 @@ describe("an order's delivery line", () => {
       text: "Ada Lovelace, 12 rue de la Roquette, 75011 Paris",
     });
     expect(deliveredTo({ shipTo }, false)).toEqual({ label: "Delivered to", text: "75011 Paris" });
+    // Another country of the store's delivery area is named after the town.
+    const munich = { ...shipTo, postalCode: "80636", city: "Munich", country: "DE" };
+    expect(deliveredTo({ shipTo: munich }, false).text).toBe("80636 Munich, Germany");
+    expect(deliveredTo({ shipTo: munich }, true).text).toBe(
+      "Ada Lovelace, 12 rue de la Roquette, 80636 Munich, Germany",
+    );
   });
 
   test("without one it names the delivery's own place, and a pickup point always", () => {

@@ -2,14 +2,14 @@
 // The contact a wallet shares when an express payment is authorised (owner, 2026-12-02): an
 // email, a first name, a last name and a phone, read from each wallet's own answer. The store
 // checks them again; a wallet that shares less places no order.
-import type { ShipTo } from "./delivery";
+import { DELIVERY_AREA, deliversTo, METHODS, type ShipTo } from "./delivery";
+import { money } from "./money";
 
 export type ExpressContact = { email: string; firstName: string; lastName: string; phone: string };
 
-// The one country the store delivers to; Apple Pay's sheet is told before the payment, and the
-// store checks the address again with the claim.
-export const deliversTo = (countryCode: unknown): boolean =>
-  typeof countryCode === "string" && countryCode.trim().toUpperCase() === "FR";
+// Where the store delivers: a wallet's sheet is told before the payment, and the store checks
+// the address again with the claim.
+export { DELIVERY_AREA, deliversTo };
 
 // The store's refusals of an express claim that mean the wallets' price no longer stands: the bag
 // or its session changed, or the welcome offer was withdrawn and the total with it. The wallets
@@ -46,7 +46,7 @@ export function applePayContact(authorizedEvent: unknown): ExpressContact | unde
 }
 
 // Where the order goes, when the wallet's sheet asks for it (owner, 2026-12-03: Apple Pay's sheet
-// had nowhere to enter an address). The store checks it again and delivers in France only.
+// had nowhere to enter an address). The store checks it again and delivers in Europe only.
 /** Apple Pay: the shipping contact's postal address, complete or not at all. */
 export function applePayAddress(authorizedEvent: unknown): ShipTo | undefined {
   const shipping = record(record(record(authorizedEvent).payment).shippingContact);
@@ -73,6 +73,112 @@ export function googlePayContact(authorizedEvent: unknown): ExpressContact | und
     ...splitName(text(billing.name)),
     phone: text(billing.phoneNumber),
   });
+}
+
+/** Google Pay: the sheet's shipping address, complete or not at all. */
+export function googlePayAddress(authorizedEvent: unknown): ShipTo | undefined {
+  const shipping = record(record(authorizedEvent).shippingAddress);
+  const address = {
+    name: text(shipping.name),
+    street: [shipping.address1, shipping.address2, shipping.address3]
+      .map(text)
+      .filter(Boolean)
+      .join(", "),
+    postalCode: text(shipping.postalCode),
+    city: text(shipping.locality),
+    country: text(shipping.countryCode).toUpperCase(),
+  };
+  return Object.values(address).every(Boolean) ? address : undefined;
+}
+
+// Google Pay's sheet also lets the shopper choose how the order ships (owner, 2026-12-03, as
+// Adyen's Google Pay express guide sets it): standard or express, each at the fee and total the
+// store gave with the session. The store prices the chosen one again with the claim.
+export type ExpressMethod = "standard" | "express";
+export type ExpressDelivery = {
+  method: string;
+  subtotal: number;
+  discount: number;
+  options: { id: ExpressMethod; fee: number; total: number }[];
+};
+
+const optionOf = (delivery: ExpressDelivery, id: unknown) =>
+  delivery.options.find((o) => o.id === id) ??
+  delivery.options.find((o) => o.id === delivery.method) ??
+  delivery.options[0];
+
+/** Google Pay: the delivery method chosen in the sheet, when it is one the store offered. */
+export function googlePayMethod(
+  authorizedEvent: unknown,
+  delivery: ExpressDelivery,
+): ExpressMethod | undefined {
+  const id = record(record(authorizedEvent).shippingOptionData).id;
+  return delivery.options.find((o) => o.id === id)?.id;
+}
+
+// Google's sheet takes amounts as decimal strings, two digits for euros.
+const decimal = (minor: number) => (minor / 100).toFixed(2);
+
+/** The sheet's delivery options, the store's method (or the one just chosen) selected. */
+export function googlePayOptions(delivery: ExpressDelivery, selected?: unknown) {
+  return {
+    defaultSelectedOptionId: optionOf(delivery, selected)?.id ?? "standard",
+    shippingOptions: delivery.options.map((o) => {
+      const method = METHODS.find((m) => m.id === o.id);
+      return {
+        id: o.id,
+        label: `${method?.label ?? o.id} · ${o.fee ? money(o.fee) : "Free"}`,
+        description: method?.timing ?? "",
+      };
+    }),
+  };
+}
+
+/** The sheet's lines and total for one delivery option, from the store's own prices. */
+export function googlePayTransaction(delivery: ExpressDelivery, selected?: unknown) {
+  const option = optionOf(delivery, selected);
+  return {
+    displayItems: [
+      { label: "Subtotal", type: "SUBTOTAL" as const, price: decimal(delivery.subtotal) },
+      ...(delivery.discount
+        ? [
+            {
+              label: "Welcome offer",
+              type: "DISCOUNT" as const,
+              price: decimal(-delivery.discount),
+            },
+          ]
+        : []),
+      { label: "Delivery", type: "LINE_ITEM" as const, price: decimal(option?.fee ?? 0) },
+    ],
+    countryCode: "FR",
+    currencyCode: "EUR",
+    totalPriceStatus: "FINAL" as const,
+    totalPrice: decimal(option?.total ?? 0),
+    totalPriceLabel: "Total",
+  };
+}
+
+/**
+ * Google Pay's sheet changed (opened, another address, another delivery option): what it shows
+ * next. An address the store does not deliver to is said in the sheet, before any payment; otherwise the lines
+ * and total of the option now chosen, and the options again when the address moved.
+ */
+export function googlePayChange(delivery: ExpressDelivery, intermediate: unknown) {
+  const data = record(intermediate);
+  const country = record(data.shippingAddress).countryCode;
+  if (country !== undefined && !deliversTo(country))
+    return {
+      error: {
+        reason: "SHIPPING_ADDRESS_UNSERVICEABLE" as const,
+        message: DELIVERY_AREA,
+        intent: "SHIPPING_ADDRESS" as const,
+      },
+    };
+  const chosen = record(data.shippingOptionData).id;
+  const newTransactionInfo = googlePayTransaction(delivery, chosen);
+  if (data.callbackTrigger === "SHIPPING_OPTION") return { newTransactionInfo };
+  return { newShippingOptionParameters: googlePayOptions(delivery, chosen), newTransactionInfo };
 }
 
 /** PayPal: the payer of the approved order; PayPal shares a phone only when the payer has one. */

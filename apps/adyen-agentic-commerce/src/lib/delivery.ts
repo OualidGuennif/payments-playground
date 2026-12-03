@@ -145,6 +145,29 @@ export function withMethod(delivery: Delivery, method: DeliveryMethod): Delivery
 export const placeText = (place: Place) =>
   `${place.name}, ${place.street}, ${place.postalCode} ${place.city}`;
 
+// Where the store delivers when a wallet's sheet gives the address: the European Union, and
+// Iceland, Liechtenstein, Monaco, Norway, Switzerland and the United Kingdom, at the same fees.
+// France alone left nothing to choose in Google Pay on TEST, whose test profiles hold no French
+// address (owner, 2026-12-03: "I cannot choose anything").
+export const DELIVERY_COUNTRIES: ReadonlyArray<string> = [
+  ...["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE"],
+  ...["IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"],
+  ...["CH", "GB", "IS", "LI", "MC", "NO"],
+];
+export const deliversTo = (countryCode: unknown): boolean =>
+  typeof countryCode === "string" && DELIVERY_COUNTRIES.includes(countryCode.trim().toUpperCase());
+export const DELIVERY_AREA = "Atelier Velune delivers in Europe only.";
+
+const REGIONS = new Intl.DisplayNames(["en"], { type: "region" });
+// A code the browser cannot name shows as it is, never as nothing.
+const countryName = (code: string): string => {
+  try {
+    return REGIONS.of(code) ?? code;
+  } catch {
+    return code;
+  }
+};
+
 // Where an order goes when its wallet's sheet gave an address (Apple Pay, owner 2026-12-03). It is
 // the shopper's own, unlike the demo's places above, so only their account reads it whole.
 export type ShipTo = {
@@ -157,7 +180,7 @@ export type ShipTo = {
 
 /**
  * An order's delivery line. A wallet's address shows whole to the order's own account and as its
- * postal code and city to anyone else holding the order's link; a pickup point never takes one.
+ * postal code, city and country to anyone else holding the order's link; a pickup point never takes one.
  */
 export function deliveredTo(
   order: { delivery?: Delivery; shipTo?: ShipTo },
@@ -168,6 +191,8 @@ export function deliveredTo(
     return { label: "Pickup at", text: placeText(placeOf(delivery)) };
   const own = order.shipTo;
   if (!own) return { label: "Delivered to", text: placeText(placeOf(delivery)) };
-  const town = `${own.postalCode} ${own.city}`;
+  // The demo's own places are all in France, so only another country is named.
+  const abroad = own.country && own.country !== "FR" ? `, ${countryName(own.country)}` : "";
+  const town = `${own.postalCode} ${own.city}${abroad}`;
   return { label: "Delivered to", text: whole ? `${own.name}, ${own.street}, ${town}` : town };
 }

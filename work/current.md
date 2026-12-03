@@ -8,8 +8,8 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 ## Agentic v0.27: the ChatGPT app rebuilt around a guest — ACTIVE
 
 - Owner decision: 2026-12-03, in chat: "yes go with the plan !" (guest `/mcp`, sign-in at tool level, two payment doors; two releases, v0.27.0 = slices 1-4 and 6, v0.27.1 = 5, 7, 8).
-- State: v0.26.0 live (PR #44, `main` `99313cc`, tag v0.26.0, CI green; Back Office gate read in prod). No v0.27 code yet.
-- Next: v0.26.1 (the wallets' mark-only buttons: Google Pay ran under Apple Pay in the bag's box in prod), then slice 1: ADR-031 and `knowledge/components/chatgpt-app.md` (who: agent); Apple Pay on https, the mail to OpenAI's Web Bot Auth inbox (who: owner). Owner 2026-12-03: "avance sur la 27 et push ca en prod".
+- State: v0.26.1 live (PR #45, tag v0.26.1). v0.26.2 in hand: Google Pay's sheet with address and delivery choice, Europe as the wallets' delivery area, no empty bag after paying. v0.27 slices 1-2 drafted and set aside in `.aeion/tmp/v027-new/`, not committed.
+- Next: release v0.26.2, then slice 1: ADR-031 and `knowledge/components/chatgpt-app.md` (who: agent); a Google Pay payment with a European test address, Apple Pay on https, the mail to OpenAI's Web Bot Auth inbox (who: owner). Owner 2026-12-03: "avance sur la 27 et push ca en prod".
 - Blocker: none; the check inside ChatGPT after v0.27.0 needs the owner's account.
 - Evidence: knowledge/current/digital-status.md (v0.26.0 row); this session's handover (the plan's slices and OpenAI's contract as read 2026-12-03).
 

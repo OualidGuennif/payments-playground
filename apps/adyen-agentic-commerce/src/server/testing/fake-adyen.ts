@@ -33,6 +33,9 @@ export const fake = {
   lookups: [] as string[],
   sessions: [] as SessionRequest[],
   session: NO_PAYMENT,
+  // Every update that made an express session payable, and whether the next ones fail.
+  payable: [] as { sessionId: string; amount: number }[],
+  payableFails: false,
   // The numbers sent to /cardDetails, and the brand (or failure) it answers.
   brandLookups: [] as string[],
   brand: "visa" as string | undefined | Error,
@@ -47,6 +50,8 @@ export const fake = {
     this.lookups = [];
     this.sessions = [];
     this.session = NO_PAYMENT;
+    this.payable = [];
+    this.payableFails = false;
     this.brandLookups = [];
     this.brand = "visa";
     this.during = undefined;

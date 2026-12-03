@@ -40,6 +40,14 @@ mock.module("../payments/adyen", () => ({
     fake.sessions.push(input);
     return { id: `CS_${input.reference}`, sessionData: "fake" };
   },
+  makeSessionPayable: async (sessionId: string, _sessionData: string, amount: number) => {
+    fake.payable.push({ sessionId, amount });
+    const settle = fake.settle;
+    fake.settle = undefined;
+    await settle?.();
+    if (fake.payableFails) throw new Error("Adyen refused the update");
+    return "fake-payable";
+  },
   sessionResult: async () => {
     const settle = fake.settle;
     fake.settle = undefined;

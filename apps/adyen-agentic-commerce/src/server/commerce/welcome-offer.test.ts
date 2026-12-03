@@ -225,6 +225,32 @@ describe("welcome offer", () => {
     expect(list<commerce.Order>("orders")).toHaveLength(1);
   });
 
+  test("a wallet's sheet that changes the delivery cannot bring a withdrawn offer back", async () => {
+    const { cookie } = await signUpCustomer();
+    const a = await guestCheckout();
+    const b = await guestCheckout();
+    await claim(a, cookie);
+    await claim(b, cookie);
+    const opened = await call("POST", `/api/checkouts/${b}/express-session`, { cookie });
+    expect(opened.body.amount).toBe(9500);
+    await pay(a, cookie);
+    // The claim moves the delivery, the offer is withdrawn under it, and only the delivery goes back.
+    const refused = await call("POST", `/api/checkouts/${b}/express-contact`, {
+      cookie,
+      body: { sessionId: opened.body.id, delivery: "express" },
+    });
+    expect([refused.status, refused.body.code]).toEqual([409, "welcome_offer_ineligible"]);
+    const view = await call("GET", `/api/checkouts/${b}`, { cookie });
+    expect([view.body.welcomeOffer, view.body.delivery.method, view.body.total]).toEqual([
+      undefined,
+      "standard",
+      10000,
+    ]);
+    // The wallets are drawn again on a session at the price without the offer.
+    const again = await call("POST", `/api/checkouts/${b}/express-session`, { cookie });
+    expect([again.status, again.body.amount]).toEqual([200, 10000]);
+  });
+
   test("an agent without the account's grant cannot pay the account's offer, and leaves it in place", async () => {
     const { cookie } = await signUpCustomer();
     const created = await ucpCreate([{ item: { id: SOCKS[0]!.variantId }, quantity: 1 }]);

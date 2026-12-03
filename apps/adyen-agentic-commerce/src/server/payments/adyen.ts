@@ -101,6 +101,10 @@ export function sessionRequest(input: SessionRequest, merchantAccount: string): 
           },
         ],
     metadata: input.metadata,
+    // A wallet's sheet may change the delivery, and the amount with it, after the session is made.
+    // An express session therefore starts not payable, and the store gives it its final amount
+    // once, just before the wallet submits (Adyen's Google Pay express guide, Sessions flow).
+    payable: input.express ? false : undefined,
   };
 }
 
@@ -111,6 +115,19 @@ export async function createSession(input: SessionRequest) {
   });
   if (!response.id || !response.sessionData) throw new Error("Adyen returned no session");
   return { id: response.id, sessionData: response.sessionData };
+}
+
+// The one update an express session takes: the store's own final amount, and payable. Adyen
+// refuses any update after it (422, seen on TEST 2026-12-03), so the caller asks once a session.
+export async function makeSessionPayable(sessionId: string, sessionData: string, amount: number) {
+  const { checkout } = api();
+  const response = await checkout.PaymentsApi.updateSession(sessionId, {
+    sessionData,
+    amount: { currency: CURRENCY, value: amount },
+    payable: true,
+  });
+  if (!response.sessionData) throw new Error("Adyen returned no session data");
+  return response.sessionData;
 }
 
 export async function sessionResult(sessionId: string, result: string) {

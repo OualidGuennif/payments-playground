@@ -7,7 +7,9 @@ import { findBy, get, put } from "../core/db";
 import { trace } from "../core/trace";
 import { newId } from "../core/util";
 import * as adyen from "../payments/adyen";
-import { type Checkout, err, now, type PaymentRecord, paymentInProgress } from "./model";
+import { DEFAULT_DELIVERY, withMethod } from "../../lib/delivery";
+import { type Checkout, err, now, type PaymentRecord, payingNow, paymentInProgress } from "./model";
+import { price } from "./pricing";
 import { forgetCardCache } from "./saved-cards";
 import {
   accountBuyer,
@@ -18,7 +20,7 @@ import {
   saveCheckout,
 } from "./checkouts";
 import { hasContact, lacksOnlyEmail, requireGuestDetails } from "./guest";
-import { refusalReopens, releasePayment, ships } from "./lock";
+import { refusalReopens, releasePayment, sameLines, ships } from "./lock";
 import { holdMismatch, placePaidOrder } from "./payment";
 
 // Saved cards show in Drop-in only for the checkout's own signed-in account; anyone else, guest or
@@ -103,7 +105,99 @@ export async function startShopperSession(
     needsContact: !hasContact(checkout),
     // Whether a wallet whose sheet can ask a delivery address should: a pickup point needs none.
     needsAddress: ships(checkout.delivery),
+    // What a wallet's sheet may offer when the order ships (Google Pay): standard or express,
+    // each at the store's own fee and total, so the sheet never shows a price the store did
+    // not give. The claim prices the chosen one again.
+    delivery: express && ships(checkout.delivery) ? expressDelivery(checkout) : undefined,
   };
+}
+
+function expressDelivery(checkout: Checkout) {
+  const current = checkout.delivery ?? DEFAULT_DELIVERY;
+  const base = price(checkout.lines, current, checkout.welcomeOffer);
+  return {
+    method: current.method,
+    subtotal: base.subtotal,
+    discount: base.discount,
+    options: (["standard", "express"] as const).map((id) => {
+      const priced = price(checkout.lines, withMethod(current, id), checkout.welcomeOffer);
+      return { id, fee: priced.fulfillment, total: priced.total };
+    }),
+  };
+}
+
+// Adyen's session data is a few thousand characters; far more is not one.
+const MAX_SESSION_DATA = 20000;
+
+const changed = () =>
+  err(
+    409,
+    "checkout_changed",
+    "This checkout changed since the payment form opened",
+    undefined,
+    "requires_buyer_review",
+  );
+
+/**
+ * An express wallet is about to submit: its session, made not payable, takes its final amount and
+ * becomes payable (Adyen's Google Pay express guide, Sessions flow). The amount is the one the
+ * store holds for that payment, never one the browser sends: the claim's when the wallet claimed
+ * first (Apple Pay, Google Pay), the checkout's own price when it has not yet (PayPal asks before
+ * its sheet opens). Adyen takes one update a session, so the amount is kept: the same session asks
+ * again only at that amount, and a claim that would change it is refused.
+ */
+export async function makeExpressPayable(id: string, sessionId: unknown, sessionData: unknown) {
+  if (
+    typeof sessionId !== "string" ||
+    typeof sessionData !== "string" ||
+    !sessionData ||
+    sessionData.length > MAX_SESSION_DATA
+  )
+    throw err(400, "invalid_request", "sessionId and sessionData are required");
+  const checkout = get<Checkout>("checkouts", id);
+  const record = checkout
+    ? findBy<PaymentRecord>("payments", "sessionId", sessionId).find(
+        (p) => p.checkoutId === id && p.express === true,
+      )
+    : undefined;
+  if (!checkout || !record?.sessionId) throw err(404, "not_found", "Unknown express session");
+  if (checkout.phase !== "open")
+    throw err(409, "checkout_not_payable", "This checkout cannot be paid now");
+  if (record.reference !== `${id}-s${checkout.attempts}`) throw changed();
+  const held = payingNow(checkout);
+  if (held && held.reference !== record.reference) throw paymentInProgress();
+  if (record.finalAmount !== undefined) {
+    if (record.finalAmount !== record.amount) throw changed();
+    return { sessionData };
+  }
+  // No claim has priced this payment yet: the session must still be the checkout as it stands.
+  if (
+    !held &&
+    (record.amount !== price(checkout.lines, checkout.delivery, checkout.welcomeOffer).total ||
+      !sameLines(record.lines, checkout.lines))
+  )
+    throw changed();
+  // Kept before Adyen is asked: a claim arriving meanwhile cannot move the amount under the call.
+  const amount = record.amount;
+  put("payments", record.id, { ...record, finalAmount: amount, updatedAt: now() });
+  let payable: string;
+  try {
+    payable = await adyen.makeSessionPayable(record.sessionId, sessionData, amount);
+  } catch (error) {
+    const fresh = get<PaymentRecord>("payments", record.id) ?? record;
+    put("payments", fresh.id, { ...fresh, finalAmount: undefined, updatedAt: now() });
+    throw error;
+  }
+  trace({
+    channel: "adyen",
+    actor: "shopper",
+    method: "PATCH",
+    path: "/sessions/{id}",
+    status: 200,
+    ref: checkout.id,
+    detail: { reference: record.reference, amount, payable: true },
+  });
+  return { sessionData: payable };
 }
 
 // The session statuses that end a payment without paying; "active" is still under way.

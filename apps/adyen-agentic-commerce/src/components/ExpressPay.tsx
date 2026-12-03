@@ -5,18 +5,28 @@
 // and phone, which go to the store with the claim of the checkout before the payment goes on,
 // and the store places no order without them. Apple Pay's sheet also asks where the order goes
 // (owner, 2026-12-03), as Adyen's Apple Pay express guide sets it: the address in the shipping
-// contact, the country checked while the sheet is open. Every other way of paying stays on the
-// checkout page.
+// contact, the country checked while the sheet is open. Google Pay's sheet asks the address too
+// and lets the shopper choose standard or express delivery, as Adyen's Google Pay express guide
+// sets it: the session starts not payable, and the store makes it payable at its own final
+// amount just before the wallet submits. Every other way of paying stays on the checkout page.
 import { useEffect, useRef, useState } from "react";
 import "@adyen/adyen-web/styles/adyen.css";
 import { api, bagPaid } from "@/lib/client";
-import type { ShipTo } from "@/lib/delivery";
+import { DELIVERY_COUNTRIES, type ShipTo } from "@/lib/delivery";
 import {
   applePayAddress,
   applePayContact,
   deliversTo,
   type ExpressContact,
+  type ExpressDelivery,
+  type ExpressMethod,
+  DELIVERY_AREA,
+  googlePayAddress,
+  googlePayChange,
   googlePayContact,
+  googlePayMethod,
+  googlePayOptions,
+  googlePayTransaction,
   payPalContact,
   repricedRefusal,
 } from "@/lib/expressContact";
@@ -32,6 +42,8 @@ type ExpressSession = {
   currency: string;
   needsContact: boolean;
   needsAddress: boolean;
+  /** Standard and express at the store's prices, when the order ships. */
+  delivery?: ExpressDelivery;
 };
 type Authorized = { authorizedEvent: unknown };
 type Decide = { resolve: () => void; reject: () => void };
@@ -41,7 +53,6 @@ const NO_CONTACT =
   "This wallet did not share an email, a name and a phone number, so nothing was paid. Use the checkout instead.";
 const NO_ADDRESS =
   "This wallet did not share a full delivery address, so nothing was paid. Use the checkout instead.";
-const FRANCE_ONLY = "Atelier Velune delivers in France only.";
 // The name on Apple Pay's total line, given again with each update of its sheet.
 const STORE = "Atelier Velune";
 const NO_WALLET = "No express wallet is available in this browser. Use the checkout instead.";
@@ -107,6 +118,29 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
         // Why this page stopped the payment under way. Adyen Web then reports a failure of its
         // own (a refusal, or PayPal's "parsing" error), which must not replace the reason given.
         let stopped: string | undefined;
+        // The sheet's delivery became the checkout's with a claim that passed. If that payment
+        // then fails, the page's total is of the old delivery and is read again. The wallets
+        // are drawn again too, on a session of the new delivery, but only once the store has
+        // Adyen's answer: until then this payment still holds the checkout, and a new session
+        // would be refused.
+        let rechosen = false;
+        const fail = (message: string, settled: boolean) => {
+          setError(message);
+          if (!rechosen) return;
+          repriced.current?.();
+          if (!settled) return;
+          explained.current = true;
+          setRound((n) => n + 1);
+        };
+        // The bag or its price is no longer this session's: the wallets are drawn again on a
+        // session at the new price, and the page reads that price again, so the total above
+        // them is the one they charge. The reason given stays on screen meanwhile.
+        const redrawIfRepriced = (code: unknown) => {
+          if (!repricedRefusal(code)) return;
+          explained.current = true;
+          setRound((n) => n + 1);
+          repriced.current?.();
+        };
         const stop = (message: string, actions: Decide) => {
           stopped = message;
           setError(message);
@@ -120,7 +154,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
 
         const finish = async (result?: { sessionResult?: string }) => {
           if (!active) return;
-          if (!result?.sessionResult) return setError(said() ?? shopperWords("payment_refused"));
+          if (!result?.sessionResult) return fail(said() ?? shopperWords("payment_refused"), false);
           const { data, error: failed } = await checkouts()["session-result"].post({
             sessionId: session.id,
             sessionResult: result.sessionResult,
@@ -131,12 +165,14 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
           const order = (data as { order?: { id: string } }).order;
           if (!order) {
             const message = (data as { messages?: { content?: string }[] }).messages?.[0];
-            return setError(message?.content ?? shopperWords("payment_refused"));
+            return fail(message?.content ?? shopperWords("payment_refused"), true);
           }
+          // The page hears of the order before its bag empties, so it never draws an empty bag
+          // on the way to the order.
+          paid.current(order.id);
           bagPaid(checkoutId);
           setError(undefined);
           setState("done");
-          paid.current(order.id);
         };
         const checkout = await AdyenCheckout({
           environment: "test",
@@ -152,6 +188,27 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
             if (!active || e.name === "CANCEL") return;
             setError(message ?? e.message);
           },
+          // The last step before the money: the session, made not payable, becomes payable at
+          // the amount the store holds for this payment, and the payment goes on with the
+          // session data Adyen answers. The browser sends no amount.
+          beforeSubmit: async (data, component, actions) => {
+            const latest = (
+              component as { core?: { session?: { session?: { sessionData?: string } } } }
+            ).core?.session?.session?.sessionData;
+            const payable = await checkouts()["express-payable"].post({
+              sessionId: session.id,
+              sessionData: latest ?? session.sessionData,
+            });
+            const answer = payable.data as { sessionData?: unknown } | null;
+            if (!active) return actions.reject();
+            if (payable.error || typeof answer?.sessionData !== "string") {
+              redrawIfRepriced(codeOf(payable.error));
+              stopped = wordsOf(payable.error, shopperWords("payment_unavailable"));
+              setError(stopped);
+              return actions.reject();
+            }
+            actions.resolve({ ...data, sessionData: answer.sessionData } as typeof data);
+          },
         });
         if (!active) return;
 
@@ -163,6 +220,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
           (
             read: (event: unknown) => ExpressContact | undefined,
             readAddress?: (event: unknown) => ShipTo | undefined,
+            readMethod?: (event: unknown) => ExpressMethod | undefined,
           ) =>
           async (data: Authorized, actions: Decide) => {
             explained.current = false;
@@ -172,26 +230,27 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
             const asked = readAddress !== undefined && session.needsAddress;
             const address = asked ? readAddress(data.authorizedEvent) : undefined;
             if (asked && !address) return stop(NO_ADDRESS, actions);
+            // The delivery chosen in the sheet, from a wallet whose sheet offered the choice.
+            const delivery = asked ? readMethod?.(data.authorizedEvent) : undefined;
             const claim = await checkouts()["express-contact"].post({
               sessionId: session.id,
               ...contact,
               ...(address ? { address } : {}),
+              ...(delivery ? { delivery } : {}),
             });
             if (!active) return actions.reject();
             if (claim.error || !claim.data || "error" in claim.data) {
-              // The bag or its price is no longer this session's: the reason shows, nothing is
-              // paid, the wallets are drawn again on a session at the new price, and the page
-              // reads that price again, so the total above them is the one they charge.
-              if (repricedRefusal(codeOf(claim.error))) {
-                explained.current = true;
-                setRound((n) => n + 1);
-                repriced.current?.();
-              }
+              // The reason shows and nothing is paid.
+              redrawIfRepriced(codeOf(claim.error));
               return stop(wordsOf(claim.error, shopperWords("payment_unavailable")), actions);
             }
             setError(undefined);
+            rechosen = delivery !== undefined && delivery !== offered?.method;
             actions.resolve();
           };
+        // Google Pay's sheet asks the address and offers the delivery only for an order that
+        // ships, at the prices the store gave with this session.
+        const offered = session.needsAddress ? session.delivery : undefined;
         const ink: "white" | "black" = resolvedTheme() === "dark" ? "white" : "black";
         const express = { isExpress: true, expressPage: page } as const;
         // The wallet's mark alone, no "Buy with": Google's worded button is never under 152 px
@@ -219,7 +278,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
                 totalPriceLabel: STORE,
                 requiredShippingContactFields: appleFields,
                 // Before the payment, Apple shares the town and the country alone: enough to
-                // say in the sheet that the store delivers in France only. The store checks the
+                // say in the sheet that the store delivers in Europe only. The store checks the
                 // whole address again with the claim.
                 ...(session.needsAddress
                   ? {
@@ -231,7 +290,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
                         resolve({
                           newTotal: total,
                           errors: Problem
-                            ? [new Problem("shippingContactInvalid", "countryCode", FRANCE_ONLY)]
+                            ? [new Problem("shippingContactInvalid", "countryCode", DELIVERY_AREA)]
                             : [],
                         });
                       },
@@ -254,7 +313,27 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
                 billingAddressParameters: session.needsContact
                   ? { format: "MIN", phoneNumberRequired: true }
                   : undefined,
-                onAuthorized: share(googlePayContact),
+                ...(offered
+                  ? {
+                      callbackIntents: ["SHIPPING_ADDRESS", "SHIPPING_OPTION"],
+                      shippingAddressRequired: true,
+                      shippingAddressParameters: {
+                        allowedCountryCodes: [...DELIVERY_COUNTRIES],
+                      },
+                      shippingOptionRequired: true,
+                      shippingOptionParameters: googlePayOptions(offered),
+                      transactionInfo: googlePayTransaction(offered),
+                      paymentDataCallbacks: {
+                        onPaymentDataChanged: async (intermediate: unknown) =>
+                          googlePayChange(offered, intermediate),
+                      },
+                    }
+                  : {}),
+                onAuthorized: share(
+                  googlePayContact,
+                  googlePayAddress,
+                  offered ? (event) => googlePayMethod(event, offered) : undefined,
+                ),
               }),
           },
           {

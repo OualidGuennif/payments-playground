@@ -3,7 +3,7 @@
 // number, required before a guest pays and kept in a guest record, so the store knows a returning
 // guest's details without an account. The record is never read back by a typed email alone.
 import { createHash } from "node:crypto";
-import type { ShipTo } from "../../lib/delivery";
+import { DELIVERY_COUNTRIES, type ShipTo } from "../../lib/delivery";
 import { get, put } from "../core/db";
 import { type Assessment, buyerOf, updateCheckout } from "./checkouts";
 import { type Buyer, type Checkout, err, now } from "./model";
@@ -142,7 +142,33 @@ export function expressBuyer(
   return { ...checkout.buyer, ...details, email: set ?? typed };
 }
 
+/**
+ * The delivery method a wallet's sheet let the shopper choose (Google Pay, owner 2026-12-03), or
+ * nothing when the wallet sent none. A sheet only ever offers the two methods that ship: a pickup
+ * point, or anything else, is refused here, before anything is claimed or saved.
+ */
+export function expressMethod(input: unknown): "standard" | "express" | undefined {
+  if (input === undefined || input === null) return undefined;
+  if (input === "standard" || input === "express") return input;
+  throw err(
+    400,
+    "invalid_delivery",
+    "The delivery method is standard or express",
+    "$.fulfillment",
+    "requires_buyer_input",
+  );
+}
+
 const MAX_STREET = 100;
+
+// A French postal code is five digits; another country's is 3 to 10 letters, digits, spaces or
+// hyphens ("N1C 4AG", "00-113"), which is as far as the store reads a foreign code.
+function postalOf(value: unknown, country: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  if (country === "FR") return /^\d{5}$/.test(value) ? value : undefined;
+  const code = value.trim().replace(/\s+/g, " ");
+  return /^[A-Za-z0-9][A-Za-z0-9 -]{1,8}[A-Za-z0-9]$/.test(code) ? code : undefined;
+}
 
 function lineOf(value: unknown, max: number): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -152,8 +178,8 @@ function lineOf(value: unknown, max: number): string | undefined {
 
 /**
  * The delivery address a wallet's sheet gave with its payment (Apple Pay, owner 2026-12-03), or
- * nothing when the wallet sent none. The store delivers in France only, so an address it cannot
- * read as a French one is refused here, before anything is claimed or saved. Only the five fields
+ * nothing when the wallet sent none. The store delivers in Europe only (`DELIVERY_COUNTRIES`), so
+ * an address it cannot read as one there is refused here, before anything is claimed or saved. Only the five fields
  * are kept: whatever else the browser sent with them is dropped.
  */
 export function expressAddress(input: unknown): ShipTo | undefined {
@@ -163,16 +189,15 @@ export function expressAddress(input: unknown): ShipTo | undefined {
   const address = {
     name: lineOf(name, MAX_NAME),
     street: lineOf(street, MAX_STREET),
-    postalCode:
-      typeof postalCode === "string" && /^\d{5}$/.test(postalCode) ? postalCode : undefined,
+    postalCode: postalOf(postalCode, country),
     city: lineOf(city, MAX_NAME),
-    country: country === "FR" ? "FR" : undefined,
+    country: DELIVERY_COUNTRIES.find((c) => c === country),
   };
   if (!address.name || !address.street || !address.postalCode || !address.city || !address.country)
     throw err(
       400,
       "invalid_delivery_address",
-      "The delivery address needs a name, a street, a five-digit postal code and a city in France",
+      "The delivery address needs a name, a street, a postal code and a city in a country the store delivers to",
       "$.fulfillment",
       "requires_buyer_input",
     );

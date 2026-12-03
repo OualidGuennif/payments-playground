@@ -886,7 +886,10 @@ describe("web channel", () => {
     const path = `/api/checkouts/${body.id}/email`;
     const email = { email: "mallory@example.com" };
     expect((await call("POST", path, { cookie: bob.cookie, body: email })).status).toBe(404);
-    expect((await call("POST", path, { body: email })).status).toBe(404);
+    // No session: asked to sign in (ADR-031, decision 6), and still nothing is taken.
+    const signedOut = await call("POST", path, { body: email });
+    expect([signedOut.status, signedOut.body.code]).toEqual([401, "sign_in_required"]);
+    expect(get<Checkout>("checkouts", body.id)?.buyer?.email).toBeUndefined();
     // Ada's own checkout has her account's email already.
     expect((await call("POST", path, { cookie: ada.cookie, body: email })).status).toBe(409);
   });

@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T19:30:00Z
+  at: 2026-12-03T20:12:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -291,7 +291,7 @@ before, every deploy or restart emptied orders, agents and grants.
   its link, once"); a signed-in viewer's page posts the account's email at once. Delivery (owner, 2026-11-26):
   standard (4.95 EUR, free from 100 EUR), express (9.95 EUR) or a pickup point (free), to a demo address or pickup
   point on ordinary French streets (`src/lib/delivery.ts`), preselected; `POST /api/checkouts/:id/delivery` `{
-  method, placeId }` (open, not held, the viewer's or no account's; else 400 `invalid_delivery`, 409 or 404). The
+  method, placeId }` (open, not held, the viewer's or no account's; else 400 `invalid_delivery`, 409, 404 for another account, or 401 `sign_in_required` for an account's checkout read with no session, as `/email` and `/lines` answer: the view then carries `needsSignIn` and the page offers sign-in back to this checkout, ADR-031 decision 6; owner, 2026-12-03, a signed-in agent's `continue_url` opened signed out). The
   fee is the `fulfillment` total; no choice is standard to the first address; the payment and the order keep the
   delivery they priced, and another place at the same price chosen before Pay is taken at the claim
   (`commerce.test.ts` "delivery", `src/lib/delivery.test.ts`). The chat's "Arrives by" counts from the order's

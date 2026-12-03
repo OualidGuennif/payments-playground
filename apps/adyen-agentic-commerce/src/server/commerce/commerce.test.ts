@@ -208,8 +208,42 @@ describe("POST /api/checkouts/:id/delivery", () => {
     const { id } = (await created.json()) as { id: string };
     const home = { method: "standard", placeId: "home" };
     expect((await choose(id, home, someone.cookie)).status).toBe(404);
-    expect((await choose(id, home)).status).toBe(404);
     expect((await choose(id, home, owner.cookie)).status).toBe(200);
+  });
+
+  // An account's agent hands its checkout to a browser that is often signed out (ChatGPT's
+  // webview, owner 2026-12-03): "not found" there read as a lost bag. ADR-031, decision 6.
+  test("an account's checkout asks a signed-out viewer to sign in, and changes nothing", async () => {
+    const owner = await signUpCustomer();
+    const created = await handle(
+      new Request(`${ORIGIN}/api/checkouts`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": randomIp(),
+          cookie: owner.cookie,
+        },
+        body: JSON.stringify({ lines: [{ variantId: SOCKS, quantity: 1 }], email: owner.email }),
+      }),
+    );
+    const { id } = (await created.json()) as { id: string };
+    const read = async (cookie?: string) => {
+      const response = await handle(
+        new Request(`${ORIGIN}/api/checkouts/${id}`, { headers: cookie ? { cookie } : {} }),
+      );
+      return (await response.json()) as Record<string, unknown>;
+    };
+    const express = { method: "express", placeId: "office" };
+    const signedOut = await choose(id, express);
+    expect(signedOut).toMatchObject({ status: 401, body: { code: "sign_in_required" } });
+    expect(commerce.loadCheckout(id, "browser").delivery).toBeUndefined();
+    // The page is told why before the shopper tries: it offers sign-in, and shows no buyer.
+    const guestView = await read();
+    expect(guestView.needsSignIn).toBe(true);
+    expect(guestView.buyer).toBeUndefined();
+    // Signed in, the same link is the account's own checkout again.
+    expect((await read(owner.cookie)).needsSignIn).toBe(false);
+    expect((await choose(id, express, owner.cookie)).status).toBe(200);
   });
 });
 

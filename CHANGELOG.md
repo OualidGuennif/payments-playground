@@ -5,6 +5,14 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.27.4] - 2026-12-03
+
+- A checkout your signed-in assistant made, opened on the site in a browser that is not signed
+  in (ChatGPT's webview), no longer answers "We could not find this checkout" when you change
+  the delivery: the page says the checkout is on an account and offers Sign in, which brings you
+  back to it. The link itself carries no sign-in.
+- The Personal Shopper is not drawn on the sign-in and sign-up pages.
+
 ## [0.27.3] - 2026-12-03
 
 - The sign-in an assistant opens (ChatGPT's "Connect") is one quiet card: no store header, bar

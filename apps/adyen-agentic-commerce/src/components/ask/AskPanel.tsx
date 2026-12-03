@@ -66,8 +66,17 @@ import {
 import { ChatBudgetModal, ChatCardSaveModal, ChatNewModal, ChatStepUpModal } from "./ChatOverlays";
 import { WidgetFrame } from "./WidgetFrame";
 
-// Pages where the assistant has no place: the owner's tools and the consent screens.
-const HIDDEN = ["/console", "/back-office", "/consent", "/device", "/oauth"];
+// Pages where the assistant has no place: the owner's tools, the consent screens and the pages
+// where a password is typed (in the connect step its backdrop would cover the one card).
+const HIDDEN = [
+  "/console",
+  "/back-office",
+  "/consent",
+  "/device",
+  "/oauth",
+  "/sign-in",
+  "/sign-up",
+];
 const hiddenOn = (path: string) => HIDDEN.some((p) => path === p || path.startsWith(`${p}/`));
 const MAX_CHARS = 1000;
 const DOCKS = "(min-width: 1024px)";

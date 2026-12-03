@@ -18,6 +18,8 @@ import { handle } from "../api";
 import { grants } from "../oauth/oauth";
 import { recentTrace } from "../core/trace";
 import { freshStore, MCP, ORIGIN, randomIp, TestAgent } from "../testing/agent";
+import { ADVERTISED_SCOPES } from "../oauth/oauth";
+import { HARD_GATES, REQUIRED_SCOPE } from "../ucp/ucp";
 import { fake } from "../testing/fake-adyen";
 import {
   BAG,
@@ -129,8 +131,10 @@ describe("the UI resources", () => {
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "resources/list" }),
       }),
     );
-    expect(response.status).toBe(401);
-    // A signed-out PAP agent with a verified Session lists them, as it lists the tools.
+    // A guest lists the tools (ADR-031), so it lists the widgets they name too.
+    expect(response.status).toBe(200);
+    expect((await response.json()).result.resources).toHaveLength(2);
+    // A signed-out PAP agent with a verified Session lists them the same.
     agent.accessToken = "";
     agent.delegation = await agent.makeDelegation();
     const session = await agent.mcp("resources/list");
@@ -163,13 +167,72 @@ describe("the tools that name them", () => {
       complete_checkout: BAG,
       cancel_checkout: undefined,
       get_order: undefined,
+      get_profile: undefined,
     });
-    for (const t of tools.filter((t: { _meta?: unknown }) => t._meta)) {
+    for (const t of tools.filter((t: { _meta?: { ui?: unknown } }) => t._meta?.ui)) {
       expect(t._meta["openai/outputTemplate"]).toBe(t._meta.ui.resourceUri);
       expect(t._meta.ui.visibility).toEqual(["model", "app"]);
       expect(t._meta["openai/widgetAccessible"]).toBe(true);
       expect(t._meta["openai/toolInvocation/invoking"].length).toBeLessThanOrEqual(64);
     }
+  });
+
+  // ADR-031, decision 3: the notice a host reads before it asks its shopper to sign in.
+  test("securitySchemes: every tool says who may call it, the same at the top level and in _meta", async () => {
+    const { tools } = (
+      await agent.mcp(
+        "tools/list",
+        {},
+        { omitHeaders: ["poppy-session", "poppy-version"], token: null },
+      )
+    ).body.result;
+    const CART = "dev.ucp.shopping.cart:manage";
+    const CHECKOUT = "dev.ucp.shopping.checkout:manage";
+    const open = { type: "noauth" };
+    const signedIn = (...scopes: string[]) => ({ type: "oauth2", scopes });
+    expect(
+      Object.fromEntries(
+        tools.map((t: { name: string; securitySchemes: unknown }) => [t.name, t.securitySchemes]),
+      ),
+    ).toEqual({
+      search_catalog: [open],
+      lookup_catalog: [open],
+      get_product: [open],
+      create_cart: [open, signedIn(CART)],
+      get_cart: [open, signedIn(CART)],
+      update_cart: [open, signedIn(CART)],
+      cancel_cart: [open, signedIn(CART)],
+      create_checkout: [open, signedIn(CHECKOUT)],
+      get_checkout: [open, signedIn(CHECKOUT)],
+      update_checkout: [open, signedIn(CHECKOUT)],
+      complete_checkout: [open, signedIn(CHECKOUT, "ucp:pay")],
+      cancel_checkout: [open, signedIn(CHECKOUT)],
+      get_order: [signedIn("dev.ucp.shopping.order:read")],
+      get_profile: [signedIn("profile")],
+    });
+    for (const t of tools) {
+      expect([t.name, t._meta.securitySchemes]).toEqual([t.name, t.securitySchemes]);
+      const gated = HARD_GATES.includes(REQUIRED_SCOPE[t.name]!) || t.name === "get_profile";
+      expect([
+        t.name,
+        t.securitySchemes.some((s: { type: string }) => s.type === "noauth"),
+      ]).toEqual([t.name, !gated]);
+      for (const scheme of t.securitySchemes)
+        for (const scope of scheme.scopes ?? []) expect(ADVERTISED_SCOPES).toContain(scope);
+    }
+    const profile = tools.find((t: { name: string }) => t.name === "get_profile");
+    expect(profile._meta["openai/profile"]).toBe(true);
+    expect(profile.inputSchema).toEqual({
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    });
+    expect(profile.outputSchema).toMatchObject({ required: ["id"], additionalProperties: false });
+    expect(Object.keys(profile.outputSchema.properties)).toEqual(["id", "name", "email"]);
+    expect(profile.annotations).toMatchObject({
+      readOnlyHint: true,
+      destructiveHint: false,
+    });
   });
 
   test("paying is destructive and open-world, cancelling destructive, reading neither", async () => {

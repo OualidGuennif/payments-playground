@@ -1,6 +1,6 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 // The authorization code flow up to the shopper's consent, which also answers a device request.
-import { get, put } from "../core/db";
+import { findBy, get, put } from "../core/db";
 import { trace } from "../core/trace";
 import { newId, secret, sha256 } from "../core/util";
 import {
@@ -139,17 +139,35 @@ export function decide(input: {
     return errorRedirect(request.redirectUri!, "access_denied", why, request.state);
   }
   const limit = limitOf(input.spendLimit);
-  const grant: Grant = {
-    id: newId("gr"),
-    clientId: request.clientId,
-    clientName: request.clientName,
-    customerId: input.customerId,
-    scopes,
-    spendLimit: limit,
-    spent: 0,
-    revoked: false,
-    createdAt: new Date().toISOString(),
-  };
+  // One client holds one grant per account (ADR-031, decision 5): a later consent adds its scopes
+  // to that grant, so the shopper has one agent to find and disconnect, not one per sign-in. The
+  // budget approved now is what the agent may spend from now on: the count starts again and a
+  // payment started earlier no longer moves it (`budgetSince`), so the limit stays the figure the
+  // shopper approved. A consent that does not let it pay leaves the budget alone. The code or
+  // device answer below still carries this consent's scopes only, never the earlier ones.
+  const held = findBy<Grant>("grants", "customerId", input.customerId)
+    .filter((g) => g.clientId === request.clientId && !g.revoked)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+  const grant: Grant = held
+    ? {
+        ...held,
+        clientName: request.clientName,
+        scopes: [...new Set([...held.scopes, ...scopes])],
+        ...(scopes.includes("ucp:pay")
+          ? { spendLimit: limit, spent: 0, budgetSince: new Date().toISOString() }
+          : {}),
+      }
+    : {
+        id: newId("gr"),
+        clientId: request.clientId,
+        clientName: request.clientName,
+        customerId: input.customerId,
+        scopes,
+        spendLimit: limit,
+        spent: 0,
+        revoked: false,
+        createdAt: new Date().toISOString(),
+      };
   put("grants", grant.id, grant);
   trace({
     channel: "oauth",
@@ -158,7 +176,7 @@ export function decide(input: {
     path: input.via ?? (device ? "/device" : "/oauth/authorize"),
     status: device ? 303 : 302,
     ref: grant.id,
-    detail: { scopes, spendLimit: limit, account: input.customerId },
+    detail: { scopes, spendLimit: limit, account: input.customerId, widened: held !== undefined },
   });
   // A device code waits for its agent's next poll; a code goes back on the redirect.
   if (device) {

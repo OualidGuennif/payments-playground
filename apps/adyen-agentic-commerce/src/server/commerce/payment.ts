@@ -101,7 +101,7 @@ export function releaseReservation(
   const fresh = get<PaymentRecord>("payments", record.id) ?? record;
   const grant = fresh.grantId ?? grantId;
   if (fresh.reservation !== "held" || !grant) return fresh;
-  chargeGrant(grant, -fresh.amount);
+  chargeGrant(grant, -fresh.amount, fresh.createdAt);
   return put("payments", fresh.id, { ...fresh, reservation: "released", updatedAt: now() });
 }
 
@@ -113,7 +113,7 @@ export function holdReservation(record: PaymentRecord, grantId: string | undefin
   const fresh = get<PaymentRecord>("payments", record.id) ?? record;
   const grant = fresh.grantId ?? grantId;
   if (fresh.reservation !== "released" || !grant) return;
-  chargeGrant(grant, fresh.amount);
+  chargeGrant(grant, fresh.amount, fresh.createdAt);
   put("payments", fresh.id, { ...fresh, reservation: "held", updatedAt: now() });
 }
 
@@ -136,7 +136,7 @@ export function placePaidOrder(
   if (reportedAmount !== undefined && reportedAmount !== record.amount)
     return `Adyen authorised ${reportedAmount}, the payment was sent for ${record.amount}`;
   // A shopper's order names who it ships to: an express wallet that shared no contact places none.
-  if (record.purpose === "shopper" && !hasContact(checkout))
+  if (record.purpose === "shopper" && !hasContact(checkout, record.phoneWaived))
     return "the payment came without the buyer's email, name and phone";
   const total = price(lines, delivery, welcomeOffer).total;
   if (total !== record.amount)
@@ -269,13 +269,26 @@ const unknownInstrument = () =>
     "$.payment.instruments",
   );
 
-export function chosenInstrument(body: Record<string, unknown>): Instrument | undefined {
+// The instrument a complete names: the one marked selected, else the first.
+function sentInstrument(body: Record<string, unknown>): { sent: unknown } | undefined {
   const payment = isRecord(body.payment) ? body.payment : undefined;
   const instruments = Array.isArray(payment?.instruments) ? payment.instruments : [];
+  if (!instruments.length) return undefined;
+  return { sent: instruments.find((i) => isRecord(i) && i.selected === true) ?? instruments[0] };
+}
+
+// Whether a complete names the saved_card handler, with a card the caller may use or not.
+export function asksSavedCard(body: Record<string, unknown>): boolean {
+  const sent = sentInstrument(body)?.sent;
+  return isRecord(sent) && sent.handler_id === "saved_card";
+}
+
+export function chosenInstrument(body: Record<string, unknown>): Instrument | undefined {
   // Only an empty list is "no instrument", which hands the checkout to the shopper; anything sent
   // that names no usable instrument is a 400 and changes nothing.
-  if (!instruments.length) return undefined;
-  const chosen = instruments.find((i) => isRecord(i) && i.selected === true) ?? instruments[0];
+  const named = sentInstrument(body);
+  if (!named) return undefined;
+  const chosen = named.sent;
   if (!isRecord(chosen)) throw unknownInstrument();
   if (chosen.handler_id === "network_token") return networkToken(chosen.credential);
   if (chosen.handler_id !== undefined && chosen.handler_id !== "saved_card") {

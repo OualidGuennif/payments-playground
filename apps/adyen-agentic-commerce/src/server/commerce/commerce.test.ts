@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import * as commerce from "./commerce";
 import { handle } from "../api";
-import { list, put } from "../core/db";
+import { list, put, removeIdle } from "../core/db";
 import { freshStore, GUEST, ORIGIN, randomIp, signUpCustomer } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
 
@@ -210,6 +210,29 @@ describe("POST /api/checkouts/:id/delivery", () => {
     expect((await choose(id, home, someone.cookie)).status).toBe(404);
     expect((await choose(id, home)).status).toBe(404);
     expect((await choose(id, home, owner.cookie)).status).toBe(200);
+  });
+});
+
+describe("a guest cart", () => {
+  const lines = [{ item: { id: "velune-rib-socks-oat-one-size" }, quantity: 1 }];
+  const aged = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
+
+  test("a guest cart expires a day after its last change, for its holder and from the store", () => {
+    const cart = commerce.createCart({ line_items: lines });
+    expect(commerce.loadCart(cart.id).id).toBe(cart.id);
+    put("carts", cart.id, { ...cart, updatedAt: aged(23) });
+    expect(commerce.loadCart(cart.id).id).toBe(cart.id);
+    put("carts", cart.id, { ...cart, updatedAt: aged(25) });
+    expect(() => commerce.loadCart(cart.id)).toThrow("Cart not found");
+    // The sweep drops what no client holds and is past its day, and nothing else.
+    const fresh = commerce.createCart({ line_items: lines });
+    const held = put("carts", "cart_held", { ...cart, id: "cart_held", clientId: "client-a" });
+    removeIdle("carts", aged(24));
+    expect(
+      list("carts")
+        .map((c) => (c as { id: string }).id)
+        .sort(),
+    ).toEqual([fresh.id, held.id].sort());
   });
 });
 

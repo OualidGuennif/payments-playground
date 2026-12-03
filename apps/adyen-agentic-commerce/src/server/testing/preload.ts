@@ -48,6 +48,11 @@ mock.module("../payments/adyen", () => ({
     if (fake.payableFails) throw new Error("Adyen refused the update");
     return "fake-payable";
   },
+  updatePayPalOrder: async (input: Parameters<typeof real.updatePayPalOrder>[0]) => {
+    fake.paypalOrders.push({ ...input, paymentData: "sent" });
+    if (fake.payableFails) throw new Error("Adyen refused the update");
+    return `paypal-${fake.paypalOrders.length}`;
+  },
   sessionResult: async () => {
     const settle = fake.settle;
     fake.settle = undefined;

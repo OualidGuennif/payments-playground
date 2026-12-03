@@ -8,10 +8,10 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 ## Agentic v0.27: the ChatGPT app rebuilt around a guest — ACTIVE
 
 - Owner decision: 2026-12-03, in chat: "yes go with the plan !" (guest `/mcp`, sign-in at tool level, two payment doors; two releases, v0.27.0 = slices 1-4 and 6, v0.27.1 = 5, 7, 8).
-- State: v0.26.1 live (PR #45, tag v0.26.1). v0.26.2 in hand: Google Pay's sheet with address and delivery choice, Europe as the wallets' delivery area, no empty bag after paying. v0.27 slices 1-2 drafted and set aside in `.aeion/tmp/v027-new/`, not committed.
-- Next: release v0.26.2, then slice 1: ADR-031 and `knowledge/components/chatgpt-app.md` (who: agent); a Google Pay payment with a European test address, Apple Pay on https, the mail to OpenAI's Web Bot Auth inbox (who: owner). Owner 2026-12-03: "avance sur la 27 et push ca en prod".
+- State: v0.27.0 released from `develop` (`a635316` guest `/mcp`, `0c85dde` review 20's fixes and the owner's Shopper changes: a card under the header, named Lune, "Ask Lune" doors, a confirmation on +, the bag's count on the product page). It carries v0.26.3: PayPal express paid end to end in the sandbox lightbox signed in by the owner on 2026-12-03 (45.95 EUR authorised, order placed). Reviews 20 (NOT OK, fixed) and 21 (OK, two low findings left).
+- Next: review 21's two low findings (a resent payment across a budget approved again keeps its first date and its release is skipped, payment.ts; the skip link under the docked seasonal bar, layout.tsx); the owner's polish asks of 2026-12-03 (folds and other switches that open abruptly, a loading sign, the header bar's layout); a new feature asked the same day: Lune remembers a shopper's preferences, by account when signed in and by session otherwise, GDPR-clean, spec first; then v0.27.1 (slices 5, 7, 8) (who: agent).
 - Blocker: none; the check inside ChatGPT after v0.27.0 needs the owner's account.
-- Evidence: knowledge/current/digital-status.md (v0.26.0 row); this session's handover (the plan's slices and OpenAI's contract as read 2026-12-03).
+- Evidence: knowledge/current/digital-status.md (v0.26.0 to v0.26.2 rows); this session's handover (the plan's slices and OpenAI's contract as read 2026-12-03).
 
 ## Agentic v0.24.0: chat carousel tidy and one-sheet chat checkout in black — WAITING-OWNER
 

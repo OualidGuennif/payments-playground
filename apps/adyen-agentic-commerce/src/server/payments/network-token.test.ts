@@ -246,18 +246,17 @@ describe("a guest agent", () => {
     expect(fake.payments.map((p) => p.reference)).toEqual([`${created.id}-a1`]);
   });
 
+  // A saved card asks an account and ucp:pay (ADR-031, decision 2): the guest is told to sign in.
   test("cannot pay with a saved card; an instrument naming nothing is refused, not a hand-over", async () => {
     const created = await guestCheckout();
-    for (const sent of [
-      { id: "card_0123456789abcdef0123", handler_id: "saved_card" },
-      { handler_id: "saved_card", type: "card" },
-      "card",
-    ]) {
+    for (const [sent, status, code] of [
+      [{ id: "card_0123456789abcdef0123", handler_id: "saved_card" }, 401, "identity_required"],
+      [{ handler_id: "saved_card", type: "card" }, 401, "identity_required"],
+      [{ id: "card_0123456789abcdef0123" }, 400, "unknown_instrument"],
+      ["card", 400, "unknown_instrument"],
+    ] as const) {
       const answer = await guestComplete(created.id, { payment: { instruments: [sent] } });
-      expect([answer.status, JSON.parse(answer.text).messages[0].code]).toEqual([
-        400,
-        "unknown_instrument",
-      ]);
+      expect([answer.status, JSON.parse(answer.text).messages[0].code]).toEqual([status, code]);
     }
     expect(fake.payments).toHaveLength(0);
     expect(await statusOf(created.id)).toBe("ready_for_complete");

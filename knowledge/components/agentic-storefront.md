@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T13:35:00Z
+  at: 2026-12-03T15:50:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -170,7 +170,7 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   its swatches shows that colour's picture and points the card's link at that variant.
 - **Product page:** sticky picture with colour thumbnails, badge, demo rating labelled "(demo
   data)", price with the struck earlier price on a markdown, colour swatches, a size grid, Add to
-  bag, "Ask your Personal Shopper about this piece", the composition with
+  bag (the button says "Added to bag ✓" for a moment), "Ask Lune" with the Shopper's mark right under it, then how many of the chosen variant the bag holds with its link, the composition with
   percentages and the care under the description, in view (owner, 2026-11-30), folds (details,
   fit, delivery and returns), an "OpenAI feed & UCP data" fold with the variant's UCP id and feed row,
   and Complete the look (the best-rated piece of up to four other departments that suits the same
@@ -316,7 +316,10 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   save, budget, chat-pay confirmation) `z-[60]`. Opening the Personal
   Shopper closes the header's menus (`velune:close-menus`); opening the Menu or the account menu on
   a phone minimises an open Personal Shopper.
-- **Personal Shopper:** the Ask panel under its new name: a rail from 1024 px (440 px, 520 px from 1280 px), a sheet of
+- **Personal Shopper:** the Ask panel under its new name, called Lune in its own header: a rail from 1024 px (440 px, 520 px from 1280 px)
+  that is a card under the seasonal bar and the header (which both keep the whole window and
+  stay on top, the header above the rail so its menus open over it), 12 px lower, its top
+  rounded (`--rail-top` in `globals.css`; owner, 2026-12-03); a sheet of
   88 or 96 % of the dynamic viewport below with only the composer in its footer, held to the
   bottom of the visual viewport (`#ask-panel[data-sheet]` in `globals.css`, `useVisualViewport`):
   the iOS keyboard shrinks it to the visible height with its header and composer in view, the
@@ -458,8 +461,25 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     the checkout: another payment of the same checkout ships to the place its page shows. The
     order page shows "Delivered to": the whole address to the order's own signed-in account,
     the postal code and city (and the country when it is not France) to anyone else; the Back Office shows the name as an initial and
-    no street; no agent, UCP answer or trace carries it. PayPal asks no address: its orders go
-    to the checkout's chosen place.
+    no street; no agent, UCP answer or trace carries it. PayPal's lightbox (owner, 2026-12-03;
+    Adyen's PayPal express guide) shows the shopper's PayPal address and, for an order that
+    ships, the same two deliveries: an address outside the delivery countries is refused in the
+    lightbox (`onShippingAddressChange`, `COUNTRY_ERROR`), and each opening or change goes
+    through the store (`POST /api/checkouts/:id/express-paypal`, `updateExpressPayPal`), which
+    prices the delivery now chosen itself and sends Adyen the PayPal order's amount and delivery
+    methods (`/paypal/updateOrder`); the browser names a method, never an amount. Adyen takes
+    that amount only as the order's first amount plus the delivery selected (422 otherwise,
+    seen on TEST 2026-12-03), so PayPal's session, for an order that ships, is made payable at
+    the price without delivery (`express-payable` with `wallet: "paypal"`, `paypal.base`), and
+    the lightbox adds the delivery. A session made payable so pays nothing else: any other
+    wallet's claim, and a PayPal claim before the lightbox took its delivery from the store,
+    is refused before it claims (`checkout_changed`, wallets drawn again). PayPal's claim
+    ships by the method the store last sent, at that amount, with the address of the approved
+    order. PayPal shares a phone only when the merchant's PayPal account asks for one, so its
+    claim alone (`wallet: "paypal"`) may come with the email and the name without a phone
+    (`phoneWaived` on that payment), and its order is placed so; every other way of paying
+    still needs a guest's phone. The claim's word is a hint, never a boundary: an order is only
+    placed for the amount Adyen authorised, equal to the payment's.
     Tests: `src/server/commerce/express.test.ts`; `src/lib/sharedStart.test.ts`;
     `src/lib/delivery.test.ts` "an order's delivery line";
     `src/lib/bagCheckout.test.ts` "the bag's summary"; `src/lib/expressContact.test.ts`;
@@ -480,7 +500,7 @@ The catalogue and the feed are pure functions of the build and `PUBLIC_ORIGIN`.
 - In a browser at 375 and 1440 px, light and dark: home, shop, a product page, cart and checkout
   read cleanly; a signed-in shopper is never asked who they are.
 - At 1440x900 and 390x844, light, dark and reduced motion: the seasonal bar, Sign in in the header,
-  the Menu above the minimised Personal Shopper, the header on one line with the rail docked, the
+  the Menu above the minimised Personal Shopper, the header whole above the docked rail, the
   ambience faint and absent under reduced motion, a product fold that leaves the page's width.
 - Pay with no email, on `/checkout` and in the Personal Shopper: an account's email signs in and
   Drop-in opens; a new email creates an account and pays the discounted total with the tote on

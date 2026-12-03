@@ -67,7 +67,7 @@ export default function Home() {
             <Link href="/shop?collection=new" className="btn">
               Shop new in
             </Link>
-            <AskButton question={edit.ask}>Ask your Personal Shopper</AskButton>
+            <AskButton question={edit.ask} />
           </div>
         </div>
         <div

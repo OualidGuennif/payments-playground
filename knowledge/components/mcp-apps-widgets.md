@@ -7,7 +7,7 @@ status: draft
 scope: component-mcp-apps-widgets
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T08:48:00Z
+  at: 2026-12-03T19:30:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -141,7 +141,7 @@ hold no token, no card data and no authority the agent does not already have.
   added, nothing is said on REST, and the connector stays the first choice ("directly").
 - **Plugin package:** `GET /downloads/atelier-velune-plugin.zip` packages `plugin/atelier-velune/`
   (`plugin.json` meeting OpenAI listing limits, `mcp.json` with Agent Plugins `$schema`,
-  `${PUBLIC_ORIGIN}/mcp` and `extensions["com.openai"].auth` CIMD, `personal-stylist` skill,
+  `${PUBLIC_ORIGIN}/mcp` and `extensions["com.openai"].auth` `mixed` with CIMD, `personal-stylist` skill,
   icons), without hooks or app references; `/docs/chatgpt` explains direct MCP vs ZIP import.
 - **Refusals:** a widget never shows a raw code; the store's payment lock (`payment_in_progress`)
   reads as "A payment for this bag is already in progress."
@@ -156,7 +156,7 @@ hold no token, no card data and no authority the agent does not already have.
    message, and the bridge pins parent origin and suppresses stale host `toolOutput` / composer
    text (`src/widgets/logic.test.ts`, `src/server/mcp/widgets.test.ts`, `src/widgets/bridge.test.ts`).
 3. (Store 30.) The plugin ZIP holds its listed files, `$schema`, `${PUBLIC_ORIGIN}/mcp`, OpenAI
-   OAuth CIMD and valid listing fields, with no app reference or hook
+   `mixed` access with OAuth CIMD ([chatgpt-app](chatgpt-app.md), invariant 9) and valid listing fields, with no app reference or hook
    (`src/server/mcp/plugin.test.ts`).
 4. The WebMCP sentence is the same, word for word, in both servers' instructions, the skill, the
    prompt and `/docs/webmcp`; the hand-over hint rides only on a `requires_escalation` result

@@ -71,6 +71,14 @@ export function loadCheckout(id: string, auth?: Auth | "browser"): Checkout {
   return checkout;
 }
 
+// Once an account took a checkout made without a token on the site, that account alone changes,
+// cancels or pays it: a caller with no token that still holds the id reads it, without its
+// buyer, and nothing more (ADR-031, decision 6). One the account's agent paid or tried to pay is
+// that agent's, and `loadCheckout` hides it from anyone else. `account` is the caller's: a
+// token's, or the site session's when the store's own agent calls in-process.
+export const changeableBy = (checkout: Checkout, account?: string): boolean =>
+  Boolean(checkout.clientId) || !checkout.customerId || checkout.customerId === account;
+
 export const saveCheckout = (c: Checkout) => put("checkouts", c.id, { ...c, updatedAt: now() });
 
 export function updateCheckout(checkout: Checkout, body: Record<string, unknown>): Checkout {

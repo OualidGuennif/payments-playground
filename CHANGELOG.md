@@ -5,6 +5,45 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-03
+
+- The agentic store's MCP server serves a guest (ADR-031): ChatGPT, or any MCP client, connects
+  to `/mcp`, lists the tools, searches, fills a bag and gets a checkout with no sign-in. A cart
+  made without a token is gone a day after its last change, and a guest's idempotency key is
+  honoured only as a UUID. `/mcp/code` keeps its sign-in.
+- Each MCP tool says who may call it (`securitySchemes`, at the top level and in `_meta`), and a
+  call that needs an account or a scope is refused in the shape its caller can act on: a tool
+  error carrying `_meta["mcp/www_authenticate"]` for a host that speaks ChatGPT's contract, HTTP
+  401 or 403 for any other. An invalid token stays HTTP 401 for everyone.
+- Paying with a saved card asks for the account at that step: `complete_checkout` naming the
+  `saved_card` handler with no token answers `identity_required` (401), and with a token without
+  `ucp:pay` `insufficient_scope` (403), where both answered `unknown_instrument` (400).
+- New MCP tool `get_profile`: the signed-in account's opaque id, name and email, for a host that
+  links several accounts.
+- One agent per account: a consent for a client that already acts for the account adds its
+  scopes to the same grant instead of making a second one, and the budget approved then is what
+  the agent may spend from then on: its count starts again, and a payment started before it no
+  longer moves it.
+- Once an account took a checkout made without a token on the site, a caller with no token only
+  reads it; once the account's agent paid or tried to, it no longer finds it.
+- The plugin declares `mixed` access, and its texts, the stylist skill and `/docs/mcp` and
+  `/docs/chatgpt` say the same: shop first, sign in when a tool asks, pay on the store or with
+  a saved card.
+- The Personal Shopper is called Lune. Docked on a wide screen it is a card under the seasonal
+  bar and the header, which keep the whole window; its header shows its name and the budget
+  only, and its + asks before it starts a new conversation.
+
+## [0.26.3] - 2026-12-03
+
+- PayPal's express lightbox now shows the shopper's PayPal address and, for an order that ships,
+  standard or express delivery at the store's own prices (Adyen's PayPal express guide): each
+  change goes through the store, which sends Adyen the PayPal order's amount and delivery methods
+  (`POST /api/checkouts/:id/express-paypal`, Adyen's `/paypal/updateOrder`). An address outside
+  Europe is refused in the lightbox, and the approved order's address ships the order.
+- A guest's PayPal express payment no longer stops with "this wallet did not share a phone":
+  PayPal shares a phone only when the merchant's PayPal account asks for one, so its claim alone
+  is taken with the email and the name. Every other wallet and the checkout page still ask it.
+
 ## [0.26.2] - 2026-12-03
 
 - Google Pay's sheet now asks where the order goes and lets the shopper choose standard or

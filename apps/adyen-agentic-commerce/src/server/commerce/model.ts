@@ -156,6 +156,13 @@ export type PaymentRecord = {
   // The amount an express session was made payable with (shopper-session.ts): Adyen takes that
   // update once, so a session that is final pays this amount or nothing.
   finalAmount?: number;
+  // PayPal's lightbox (shopper-session.ts): the price without delivery its session was made
+  // payable at, then the delivery last sent to Adyen for the PayPal order and the amount with
+  // it. PayPal charges that amount, whatever the session was made payable at.
+  paypal?: { base: number; method?: "standard" | "express"; amount?: number };
+  // A PayPal claim that came without a phone: PayPal shares one only when the merchant's PayPal
+  // account asks for it, so this payment's order is placed with the email and the name alone.
+  phoneWaived?: boolean;
   resultCode?: string;
   pspReference?: string;
   refusalReason?: string;

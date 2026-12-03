@@ -159,7 +159,10 @@ export function claimExpressPayment(
   if (!checkout || !record?.sessionId) throw err(404, "not_found", "Unknown express session");
   if (checkout.phase !== "open")
     throw err(409, "checkout_not_payable", "This checkout cannot be paid now");
-  const buyer = expressBuyer(checkout, input);
+  // PayPal's claim says so itself. It is a hint, not a boundary: whatever a browser claims, an
+  // order is only ever placed for the amount Adyen authorised, equal to the record's.
+  const paypal = input.wallet === "paypal";
+  const buyer = expressBuyer(checkout, input, paypal);
   const shipTo = expressAddress(input.address);
   // The wallets were drawn for the session's delivery: a sheet that asked no address cannot pay
   // an order that ships, nor one that asked pay a pickup. A change between the two at the same
@@ -173,7 +176,9 @@ export function claimExpressPayment(
       undefined,
       "requires_buyer_review",
     );
-  const chosen = expressMethod(input.delivery);
+  // PayPal's lightbox chose through the store (express-paypal): its method is the one the store
+  // last sent to Adyen for the PayPal order, never one the browser repeats.
+  const chosen = paypal ? record.paypal?.method : expressMethod(input.delivery);
   const current = checkout.delivery ?? DEFAULT_DELIVERY;
   // Only a session still priced as the checkout stands may move: a stale one is left as it is,
   // and the claim below refuses it as a changed checkout.
@@ -182,18 +187,24 @@ export function claimExpressPayment(
     ships(current) &&
     chosen !== current.method &&
     record.amount === price(checkout.lines, current, checkout.welcomeOffer).total;
+  const delivery = moved ? withMethod(current, chosen) : current;
+  const amount = moved
+    ? price(checkout.lines, delivery, checkout.welcomeOffer).total
+    : record.amount;
+  // A session already made payable takes no other amount: the wallets are drawn again. PayPal
+  // alone charges the amount of its own order instead, which the store set with that delivery;
+  // a session made payable for PayPal (at the price without delivery) so pays nothing else, and
+  // nothing before PayPal's lightbox took its delivery from the store.
+  const paypalOrder = paypal && record.paypal?.amount === amount;
+  if (!paypalOrder && record.finalAmount !== undefined && record.finalAmount !== amount)
+    throw err(
+      409,
+      "checkout_changed",
+      "This checkout changed since the payment form opened",
+      undefined,
+      "requires_buyer_review",
+    );
   if (moved) {
-    const delivery = withMethod(current, chosen);
-    const amount = price(checkout.lines, delivery, checkout.welcomeOffer).total;
-    // A session already made payable takes no other amount: the wallets are drawn again.
-    if (record.finalAmount !== undefined && record.finalAmount !== amount)
-      throw err(
-        409,
-        "checkout_changed",
-        "This checkout changed since the payment form opened",
-        undefined,
-        "requires_buyer_review",
-      );
     put("payments", record.id, { ...record, amount, delivery, updatedAt: now() });
     put("checkouts", checkout.id, { ...checkout, delivery });
   }
@@ -216,7 +227,11 @@ export function claimExpressPayment(
   // just written the record's delivery.
   const fresh = get<PaymentRecord>("payments", record.id) ?? record;
   const kept = ships(fresh.delivery) ? shipTo : undefined;
-  if (kept || fresh.shipTo) put("payments", fresh.id, { ...fresh, shipTo: kept, updatedAt: now() });
+  // A claim that passed without a phone (PayPal) says so on its payment, for the order's check.
+  const phoneWaived =
+    buyer && !claimed.customerId && !buyer.phone_number ? true : fresh.phoneWaived;
+  if (kept || fresh.shipTo || phoneWaived !== fresh.phoneWaived)
+    put("payments", fresh.id, { ...fresh, shipTo: kept, phoneWaived, updatedAt: now() });
   return buyer ? saveCheckout({ ...claimed, buyer }) : claimed;
 }
 

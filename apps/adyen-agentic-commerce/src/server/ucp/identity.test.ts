@@ -7,7 +7,7 @@ import { handle } from "../api";
 import { PRODUCTS, productById } from "../catalog/catalog";
 import { cardAlias } from "../commerce/commerce";
 import { put } from "../core/db";
-import { ADVERTISED_SCOPES } from "../oauth/oauth";
+import { ADVERTISED_SCOPES, grants } from "../oauth/oauth";
 import { freshStore, MCP, ORIGIN, randomIp, TestAgent } from "../testing/agent";
 import { ucpAgent } from "../testing/platform";
 import { HARD_GATES } from "./ucp";
@@ -141,9 +141,16 @@ describe("401 and 403", () => {
       new Request(MCP, {
         method: "POST",
         headers: { "content-type": "application/json", "x-forwarded-for": randomIp() },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "get_order", arguments: { id: "ord_x" } },
+        }),
       }),
     );
+    // No token is no failure by itself (ADR-031): the challenge comes from the tool that needs
+    // an account, and names where to sign in.
     expect(anonymous.status).toBe(401);
     const challenge = anonymous.headers.get("www-authenticate")!;
     expect(challenge).toContain(`realm="${ORIGIN}"`);
@@ -366,16 +373,81 @@ describe("MCP", () => {
     expect(challenge).not.toContain("error=");
   });
 
-  test("without a token or a Session, MCP is 401 identity_required, so generic clients sign in", async () => {
+  // A generic MCP client: no token, no Session (ADR-031).
+  const guest = (method: string, params: Record<string, unknown> = {}) =>
+    agent.mcp(method, params, { omitHeaders: ["poppy-session", "poppy-version"], token: null });
+  const guestTool = async (name: string, args: Record<string, unknown>) =>
+    (await guest("tools/call", { name, arguments: args })).body.result;
+
+  test("MCP, a guest: without a token or a Session it connects, lists the tools and fills a bag", async () => {
     await signedOut();
-    const r = await agent.mcp(
-      "tools/list",
-      {},
-      { omitHeaders: ["poppy-session", "poppy-version"] },
+    const hello = await guest("initialize", { protocolVersion: "2025-06-18" });
+    expect([hello.status, hello.body.result.serverInfo.name]).toEqual([200, "atelier-velune-ucp"]);
+    const listed = await guest("tools/list");
+    expect([listed.status, listed.headers.get("www-authenticate")]).toEqual([200, null]);
+    expect(listed.body.result.tools.map((t: { name: string }) => t.name)).toContain(
+      "search_catalog",
     );
-    expect(r.status).toBe(401);
-    expect(r.body.error.data.code).toBe("identity_required");
-    expect(r.headers.get("www-authenticate")).not.toContain("error=");
+    expect((await guest("resources/list")).status).toBe(200);
+    const found = await guestTool("search_catalog", { catalog: { query: "socks" } });
+    expect(found.structuredContent.products.length).toBeGreaterThan(0);
+    const cart = await guestTool("create_cart", { cart: { line_items: lines(SOCKS) } });
+    expect(cart.structuredContent.id).toStartWith("cart_");
+    const checkout = await guestTool("create_checkout", {
+      checkout: { cart_id: cart.structuredContent.id, buyer: { email: "guest@example.com" } },
+    });
+    expect(checkout.structuredContent.status).toBe("ready_for_complete");
+    expect(codes(checkout.structuredContent)).toContain("identity_optional");
+    expect(checkout.structuredContent.continue_url).toContain(checkout.structuredContent.id);
+    // No account, so no saved card is offered.
+    expect(checkout.structuredContent.payment?.instruments ?? []).toEqual([]);
+  });
+
+  test("a guest's limits: no order, no saved card, no Code Mode", async () => {
+    await signedOut();
+    const order = await guest("tools/call", { name: "get_order", arguments: { id: "ord_x" } });
+    expect([order.status, order.body.error.data.code]).toEqual([401, "identity_required"]);
+    expect(order.headers.get("www-authenticate")).not.toContain("error=");
+    const checkout = await guestTool("create_checkout", {
+      checkout: { line_items: lines(SOCKS), buyer: { email: "guest@example.com" } },
+    });
+    // A saved card asks an account and ucp:pay: the guest is told to sign in, and nothing is paid.
+    const paid = await guest("tools/call", {
+      name: "complete_checkout",
+      arguments: {
+        id: checkout.structuredContent.id,
+        checkout: {
+          payment: { instruments: [{ id: ALIAS, handler_id: "saved_card", type: "card" }] },
+        },
+      },
+    });
+    expect([paid.status, paid.body.error.data.code]).toEqual([401, "identity_required"]);
+    const after = await guestTool("get_checkout", { id: checkout.structuredContent.id });
+    expect(after.structuredContent.status).toBe("ready_for_complete");
+    const code = await handle(
+      new Request(`${ORIGIN}/mcp/code`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": randomIp() },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      }),
+    );
+    expect(code.status).toBe(401);
+    expect(code.headers.get("www-authenticate")).toContain("/mcp/code");
+  });
+
+  test("a guest's idempotency key is honoured only as a UUID: guests share one scope", async () => {
+    await signedOut();
+    const make = async (key: string) =>
+      (
+        await guestTool("create_cart", {
+          meta: { "idempotency-key": key },
+          cart: { line_items: lines(SOCKS) },
+        })
+      ).structuredContent.id as string;
+    const uuid = crypto.randomUUID();
+    expect(await make(uuid)).toBe(await make(uuid));
+    // A key anyone could send replays nothing: two calls, two carts.
+    expect(await make("retry-1")).not.toBe(await make("retry-1"));
   });
 
   test("a signed-out idempotent answer belongs to the Session's User ID", async () => {
@@ -393,5 +465,221 @@ describe("MCP", () => {
     const first = (await create("user-a")).body.result.structuredContent.id;
     expect((await create("user-a")).body.result.structuredContent.id).toBe(first);
     expect((await create("user-b")).body.result.structuredContent.id).not.toBe(first);
+  });
+});
+
+// ADR-031, decision 4: a host that speaks ChatGPT's contract (an openai/ key in params._meta) is
+// refused with a tool error carrying the challenge; any other caller keeps the HTTP status.
+describe("the shape of a refusal", () => {
+  const HOST = {
+    "openai/subject": "anon-user-1",
+    "openai/session": "anon-conversation-1",
+  };
+  const call = (
+    name: string,
+    args: Record<string, unknown>,
+    opts: { hosted?: boolean; token?: string | null } = {},
+  ) =>
+    agent.mcp(
+      "tools/call",
+      { name, arguments: args, ...(opts.hosted ? { _meta: HOST } : {}) },
+      { omitHeaders: ["poppy-session", "poppy-version"], token: opts.token },
+    );
+  const challengeOf = (r: Awaited<ReturnType<typeof call>>) =>
+    r.body.result._meta["mcp/www_authenticate"] as string[];
+
+  test("no token where an account is needed: a tool error with the challenge for the host, HTTP 401 for others", async () => {
+    const hosted = await call("get_order", { id: "ord_x" }, { hosted: true, token: null });
+    expect([hosted.status, hosted.headers.get("www-authenticate")]).toEqual([200, null]);
+    expect(hosted.body.error).toBeUndefined();
+    expect(hosted.body.result.isError).toBe(true);
+    expect(hosted.body.result.structuredContent).toBeUndefined();
+    expect(hosted.body.result.content).toEqual([
+      { type: "text", text: "Sign in to read the orders your agent placed" },
+    ]);
+    const [challenge, ...rest] = challengeOf(hosted);
+    expect(rest).toEqual([]);
+    expect(challenge).toStartWith("Bearer ");
+    expect(challenge).toContain(
+      `resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/mcp"`,
+    );
+    expect(challenge).toContain('error="insufficient_scope"');
+    expect(challenge).toContain(`scope="${ORDERS}"`);
+    expect(challenge).toContain('error_description="Sign in to read the orders your agent placed"');
+
+    const plain = await call("get_order", { id: "ord_x" }, { token: null });
+    expect([plain.status, plain.body.error.data.code]).toEqual([401, "identity_required"]);
+    expect(plain.body.result).toBeUndefined();
+    expect(plain.headers.get("www-authenticate")).not.toContain("error=");
+  });
+
+  test("a missing scope: the same tool error for the host, HTTP 403 for others", async () => {
+    await agent.signIn({
+      ask: `${CART} ${CHECKOUT}`,
+      scopes: [CART, CHECKOUT],
+    });
+    const hosted = await call("get_order", { id: "ord_x" }, { hosted: true });
+    expect([hosted.status, hosted.body.result.isError]).toEqual([200, true]);
+    expect(challengeOf(hosted)[0]).toContain(`scope="${ORDERS}"`);
+    const plain = await call("get_order", { id: "ord_x" });
+    expect([plain.status, plain.body.error.data.code]).toEqual([403, "insufficient_scope"]);
+    expect(plain.headers.get("www-authenticate")).toContain(`scope="${ORDERS}"`);
+  });
+
+  test("an invalid token is HTTP 401 invalid_token for the host too, on every method", async () => {
+    for (const method of ["initialize", "tools/list", "tools/call"]) {
+      const r = await agent.mcp(
+        method,
+        { name: "search_catalog", arguments: {}, _meta: HOST },
+        {
+          omitHeaders: ["poppy-session", "poppy-version"],
+          token: "not-a-token",
+        },
+      );
+      expect([method, r.status]).toEqual([method, 401]);
+      expect(r.headers.get("www-authenticate")).toContain('error="invalid_token"');
+      expect(r.body.result).toBeUndefined();
+    }
+  });
+
+  test("neither shape is kept by idempotency: the same key runs once a better token is sent", async () => {
+    await agent.signIn({ ask: CART, scopes: [CART] });
+    const args = {
+      meta: { "idempotency-key": crypto.randomUUID() },
+      checkout: { line_items: lines(SOCKS) },
+    };
+    const refused = await call("create_checkout", args, { hosted: true });
+    expect([refused.status, refused.body.result.isError]).toEqual([200, true]);
+    expect(challengeOf(refused)[0]).toContain(`scope="${CHECKOUT}"`);
+    await agent.signIn({ ask: CHECKOUT, scopes: [CHECKOUT] });
+    const created = await call("create_checkout", args, { hosted: true });
+    expect(created.body.result.isError).toBe(false);
+    expect(created.body.result.structuredContent.id).toStartWith("chk_");
+  });
+
+  test("the host's keys change no right, no price and no owner", async () => {
+    const make = async (hosted: boolean) =>
+      (
+        await call(
+          "create_checkout",
+          {
+            checkout: {
+              line_items: lines(SOCKS),
+              buyer: { email: "guest@example.com" },
+            },
+          },
+          { hosted, token: null },
+        )
+      ).body.result.structuredContent;
+    const [withKeys, without] = [await make(true), await make(false)];
+    expect(withKeys.totals).toEqual(without.totals);
+    expect(withKeys.status).toBe(without.status);
+    expect(withKeys.payment?.instruments ?? []).toEqual([]);
+    // A guest that claims to be someone reads the other guest's checkout as any holder of its id
+    // does, and no order, profile or saved card.
+    const read = await call("get_checkout", { id: without.id }, { hosted: true, token: null });
+    expect(read.body.result.structuredContent.id).toBe(without.id);
+    expect(read.body.result.structuredContent.buyer).toBeUndefined();
+    const claimed = await agent.mcp(
+      "tools/call",
+      {
+        name: "get_profile",
+        arguments: {},
+        _meta: {
+          ...HOST,
+          "openai/subject": "the-owner",
+          "openai/profile": true,
+        },
+      },
+      { omitHeaders: ["poppy-session", "poppy-version"], token: null },
+    );
+    expect(claimed.body.result.isError).toBe(true);
+    expect(claimed.body.result.structuredContent).toBeUndefined();
+  });
+
+  // The spec's acceptance check: a host that speaks ChatGPT's contract, from a guest's first
+  // call to a paid order, signing in only when a tool asks and for what it asks.
+  test("a stand-in host: a guest fills a bag, signs in for the saved card, then for the order", async () => {
+    const guest = { hosted: true, token: null };
+    const hello = await agent.mcp(
+      "initialize",
+      { protocolVersion: "2025-06-18", _meta: HOST },
+      { omitHeaders: ["poppy-session", "poppy-version"], token: null },
+    );
+    expect([hello.status, hello.headers.get("www-authenticate")]).toEqual([200, null]);
+    const cart = (await call("create_cart", { cart: { line_items: lines(SOCKS) } }, guest)).body
+      .result.structuredContent;
+    const checkout = (
+      await call(
+        "create_checkout",
+        { checkout: { cart_id: cart.id, buyer: { email: "guest@example.com" } } },
+        guest,
+      )
+    ).body.result.structuredContent;
+    expect(checkout.continue_url).toContain(checkout.id);
+
+    const card = { handler_id: "saved_card", type: "card" };
+    const asked = await call(
+      "complete_checkout",
+      { id: checkout.id, checkout: { payment: { instruments: [card] } } },
+      guest,
+    );
+    expect([asked.status, asked.body.result.isError]).toEqual([200, true]);
+    expect(challengeOf(asked)[0]).toContain(`scope="${CHECKOUT} ucp:pay"`);
+    expect(asked.body.result.content[0].text).toBe("Sign in to pay with a saved card");
+
+    await agent.signIn({
+      ask: `${CHECKOUT} ucp:pay`,
+      scopes: [CHECKOUT, "ucp:pay"],
+      spendLimitEur: 50,
+    });
+    // The account takes the guest's checkout and sees its own saved card on it.
+    const mine = (await call("get_checkout", { id: checkout.id }, { hosted: true })).body.result
+      .structuredContent;
+    const [saved] = mine.payment.instruments;
+    const paid = (
+      await call(
+        "complete_checkout",
+        {
+          meta: { "idempotency-key": crypto.randomUUID() },
+          id: checkout.id,
+          checkout: { payment: { instruments: [{ ...card, id: saved.id }] } },
+        },
+        { hosted: true },
+      )
+    ).body.result.structuredContent;
+    expect(paid.status).toBe("completed");
+
+    const refused = await call("get_order", { id: paid.order.id }, { hosted: true });
+    expect(refused.body.result.isError).toBe(true);
+    expect(challengeOf(refused)[0]).toContain(`scope="${ORDERS}"`);
+    await agent.signIn({ ask: ORDERS, scopes: [ORDERS] });
+    const order = await call("get_order", { id: paid.order.id }, { hosted: true });
+    expect(order.body.result.structuredContent.id).toBe(paid.order.id);
+    // Two consents, one agent on the account.
+    const [grant, ...others] = grants();
+    expect(others).toEqual([]);
+    expect(grant?.scopes).toEqual([CHECKOUT, "ucp:pay", ORDERS]);
+  });
+
+  test("get_profile: the signed-in account's opaque id, name and email, with the profile scope only", async () => {
+    const guest = await call("get_profile", {}, { token: null });
+    expect([guest.status, guest.body.error.data.code]).toEqual([401, "identity_required"]);
+    await agent.signIn({ ask: CART, scopes: [CART] });
+    const narrow = await call("get_profile", {});
+    expect([narrow.status, narrow.body.error.data.code]).toEqual([403, "insufficient_scope"]);
+    expect(narrow.headers.get("www-authenticate")).toContain('scope="profile"');
+    const asked = await call("get_profile", {}, { hosted: true });
+    expect(challengeOf(asked)[0]).toContain('scope="profile"');
+    await agent.signIn({ ask: `${CART} profile`, scopes: [CART, "profile"] });
+    const first = (await call("get_profile", {}, { hosted: true })).body.result;
+    expect(first.isError).toBe(false);
+    expect(Object.keys(first.structuredContent).sort()).toEqual(["email", "id", "name"]);
+    expect(first.structuredContent.id).toMatch(/^acct_[0-9a-f]{32}$/);
+    expect(first.structuredContent.email).toEndWith("@example.com");
+    expect(JSON.parse(first.content[0].text)).toEqual(first.structuredContent);
+    expect((await call("get_profile", {})).body.result.structuredContent).toEqual(
+      first.structuredContent,
+    );
   });
 });

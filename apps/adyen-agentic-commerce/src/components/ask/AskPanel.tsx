@@ -15,7 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Icon } from "./AskIcon";
+import { Icon, SHOPPER_NAME, SPARK } from "./AskIcon";
 import { AskDelivery } from "./AskDelivery";
 import { AskText } from "./AskText";
 import { MuteButton, useVoice, VoiceButton, VoicePanel } from "./AskVoice";
@@ -65,7 +65,7 @@ import {
   voicePage,
   widgetLine,
 } from "./askLogic";
-import { ChatBudgetModal, ChatCardSaveModal, ChatStepUpModal } from "./ChatOverlays";
+import { ChatBudgetModal, ChatCardSaveModal, ChatNewModal, ChatStepUpModal } from "./ChatOverlays";
 import { WidgetFrame } from "./WidgetFrame";
 
 // Pages where the assistant has no place: the owner's tools and the consent screens.
@@ -79,10 +79,9 @@ const DOCKS = "(min-width: 1024px)";
 type Overlay =
   | { kind: "card"; checkoutId: string }
   | { kind: "budget"; checkoutId: string; mode: "connect" | "raise" }
-  | { kind: "step-up" };
+  | { kind: "step-up" }
+  | { kind: "new" };
 
-const SPARK =
-  "M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z";
 const EXPAND = "M14 4h6v6 M10 20H4v-6 M20 4l-7 7 M4 20l7-7";
 const COLLAPSE = "M4 14h6v6 M20 10h-6V4 M10 14l-7 7 M14 10l7-7";
 const CLOSE = "M6 6l12 12 M18 6L6 18";
@@ -103,12 +102,13 @@ export function AskLauncher() {
       aria-expanded={state === "open"}
       aria-controls="ask-panel"
       aria-keyshortcuts="Meta+K Control+K"
-      title="Personal Shopper (Ctrl+K or ⌘K)"
+      title={`Ask ${SHOPPER_NAME}, your Personal Shopper (Ctrl+K or ⌘K)`}
       onClick={() => setAskState(launcherNext(state))}
     >
       <Icon d={SPARK} />
-      <span className="header-launcher-label sr-only whitespace-nowrap sm:not-sr-only">
-        Personal Shopper
+      <span className="sr-only whitespace-nowrap sm:not-sr-only">
+        Ask {SHOPPER_NAME}
+        <span className="sr-only">, your Personal Shopper</span>
       </span>
     </button>
   );
@@ -687,11 +687,6 @@ export function AskPanel() {
     view?.state === "active" && view.endsAt
       ? `Open until ${new Date(view.endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
       : "Answers can be wrong; check before you pay.";
-  // The header's short form, beside the connection's budget on a phone.
-  const closes =
-    view?.state === "active" && view.endsAt
-      ? `Until ${new Date(view.endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-      : until;
   const velune = veluneOf(view, bagCount);
   // A bar is never big, however it was minimised (sheetOf, tested), so its size, its frame and the
   // page lock in globals.css all follow one name.
@@ -740,7 +735,7 @@ export function AskPanel() {
             ? "inset-x-0 bottom-0 h-[96dvh] rounded-t-3xl border-t border-line lg:inset-0 lg:h-auto lg:rounded-none lg:border-0"
             : minimised
               ? "inset-x-3 bottom-3 max-h-[60dvh] rounded-3xl border border-line lg:inset-x-auto lg:right-4 lg:bottom-4 lg:w-[380px]"
-              : "inset-x-0 bottom-0 h-[88dvh] rounded-t-3xl border-t border-line lg:inset-x-auto lg:top-0 lg:right-0 lg:h-dvh lg:w-[440px] xl:w-[520px] lg:rounded-none lg:border-t-0 lg:border-l"
+              : "inset-x-0 bottom-0 h-[88dvh] rounded-t-3xl border-t border-line lg:inset-x-auto lg:top-[var(--rail-top)] lg:right-0 lg:h-[calc(100dvh-var(--rail-top))] lg:w-[440px] xl:w-[520px] lg:border-l"
         }`}
       >
         <header className={`border-b border-line px-4 ${minimised ? "py-2" : "py-3"}`}>
@@ -752,27 +747,26 @@ export function AskPanel() {
           )}
           <div className={`flex items-center gap-1 ${inner}`}>
             <div className="min-w-0 flex-1">
-              <h2 id="ask-title" className="font-serif text-lg leading-tight">
-                Personal Shopper
-                {minimised && <span className="sr-only"> (minimised)</span>}
+              <h2
+                id="ask-title"
+                className="flex items-center gap-2 font-serif text-xl leading-tight"
+              >
+                <Icon d={SPARK} />
+                Ask {SHOPPER_NAME}
+                <span className="sr-only">
+                  , your Personal Shopper{minimised ? " (minimised)" : ""}
+                </span>
+                {!minimised && velune.grantRemaining !== undefined && (
+                  <span className="velune-glass-pill pill shrink-0 border-line font-sans text-[11px] text-ok tabular-nums">
+                    <span className="sr-only sm:not-sr-only">Connected ·&nbsp;</span>
+                    {money(velune.grantRemaining)} left
+                  </span>
+                )}
               </h2>
-              {minimised ? (
+              {minimised && (
                 <p aria-live="polite" className="line-clamp-2 text-xs text-muted">
                   {status ?? preview(visible) ?? until}
                 </p>
-              ) : (
-                <>
-                  <p className="truncate text-xs text-muted">{help.context}</p>
-                  <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
-                    <span className="truncate">{closes}</span>
-                    {velune.grantRemaining !== undefined && (
-                      <span className="velune-glass-pill pill shrink-0 border-line text-ok tabular-nums">
-                        <span className="sr-only sm:not-sr-only">Connected ·&nbsp;</span>
-                        {money(velune.grantRemaining)} left
-                      </span>
-                    )}
-                  </p>
-                </>
               )}
             </div>
             {minimised && (
@@ -791,7 +785,7 @@ export function AskPanel() {
               <button
                 type="button"
                 className="grid size-11 place-items-center rounded-full hover:bg-line/60 disabled:opacity-40"
-                onClick={() => void startNew()}
+                onClick={() => setOverlay({ kind: "new" })}
                 disabled={status !== undefined}
                 title="New conversation"
               >
@@ -872,6 +866,9 @@ export function AskPanel() {
                   let it pay with a saved card.
                 </p>
                 <div className="pt-1">{chips}</div>
+                {/* The header no longer carries it (owner, 2026-12-03): said once, where a
+                    conversation starts. */}
+                <p className="text-xs text-muted">Answers can be wrong; check before you pay.</p>
               </div>
             )}
             <ol role="log" aria-live="polite" aria-label="Conversation" className="space-y-4">
@@ -1013,6 +1010,15 @@ export function AskPanel() {
       )}
       {overlay?.kind === "step-up" && (
         <ChatStepUpModal webauthn={Boolean(view?.webauthn)} onDone={stepUpEnded} />
+      )}
+      {overlay?.kind === "new" && (
+        <ChatNewModal
+          onClose={() => setOverlay(undefined)}
+          onConfirm={() => {
+            setOverlay(undefined);
+            void startNew();
+          }}
+        />
       )}
     </>
   );

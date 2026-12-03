@@ -84,7 +84,7 @@ describe("the plugin package", () => {
     expect(skill).toContain("none sets the delivery or pays");
   });
 
-  test("declares schema, OpenAI OAuth CIMD, submission limits, and no app reference or hook", async () => {
+  test("declares schema, OpenAI mixed access with OAuth CIMD, submission limits, and no app reference or hook", async () => {
     const files = await download();
     const mcp = JSON.parse(files["atelier-velune/mcp.json"]!);
     expect(mcp).toEqual({
@@ -96,7 +96,7 @@ describe("the plugin package", () => {
           extensions: {
             "com.openai": {
               auth: {
-                type: "oauth",
+                type: "mixed",
                 client: { mode: "cimd" },
               },
             },

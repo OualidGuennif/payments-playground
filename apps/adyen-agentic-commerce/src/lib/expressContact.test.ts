@@ -13,7 +13,9 @@ import {
   googlePayMethod,
   googlePayOptions,
   googlePayTransaction,
+  payPalAddress,
   payPalContact,
+  payPalMethod,
   repricedRefusal,
   splitName,
 } from "./expressContact";
@@ -72,8 +74,61 @@ describe("an express wallet's contact", () => {
     const contact = payPalContact(order);
     expect(contact).toEqual({ ...ADA, phone: "0612345678" });
     expect(phoneOf(contact?.phone)).toBe("0612345678");
-    // PayPal shares no phone for a payer who has none: no contact, so no payment goes on.
-    expect(payPalContact({ payer: { ...order.payer, phone: undefined } })).toBeUndefined();
+    // PayPal shares a phone only when the merchant's PayPal account asks for one: the email
+    // and the name still make its contact, and the store waives the phone for PayPal alone.
+    expect(payPalContact({ payer: { ...order.payer, phone: undefined } })).toEqual({
+      ...ADA,
+      phone: "",
+    });
+    const nameless = { ...order.payer, name: { given_name: "Ada" } };
+    expect(payPalContact({ payer: nameless })).toBeUndefined();
+    expect(payPalContact({ payer: { ...order.payer, email_address: " " } })).toBeUndefined();
+  });
+
+  test("PayPal: the approved order's shipping address, whole or not at all", () => {
+    const shipping = {
+      name: { full_name: "Ada Lovelace" },
+      address: {
+        address_line_1: " Erika-Mann-Straße 33 ",
+        address_line_2: "Haus B",
+        admin_area_2: "Munich",
+        admin_area_1: "BY",
+        postal_code: "80636",
+        country_code: "de",
+      },
+    };
+    expect(payPalAddress({ purchase_units: [{ shipping }] })).toEqual({
+      name: "Ada Lovelace",
+      street: "Erika-Mann-Straße 33, Haus B",
+      postalCode: "80636",
+      city: "Munich",
+      country: "DE",
+    });
+    const { postal_code: _, ...noCode } = shipping.address;
+    for (const odd of [
+      undefined,
+      {},
+      { purchase_units: "x" },
+      { purchase_units: [] },
+      { purchase_units: [{ shipping: { ...shipping, address: noCode } }] },
+      { purchase_units: [{ shipping: { address: shipping.address } }] },
+    ])
+      expect(payPalAddress(odd)).toBeUndefined();
+  });
+
+  test("PayPal: the delivery chosen in the lightbox, by its reference or its label", () => {
+    expect(payPalMethod({ id: "express", label: "Express" }, OFFERED)).toBe("express");
+    expect(payPalMethod({ id: "standard" }, OFFERED)).toBe("standard");
+    // PayPal may answer an id of its own: the label the store sent names the method.
+    expect(payPalMethod({ id: "1", label: "Express" }, OFFERED)).toBe("express");
+    for (const odd of [
+      undefined,
+      {},
+      { id: "pickup" },
+      { id: "x", label: "Pickup point" },
+      "express",
+    ])
+      expect(payPalMethod(odd, OFFERED)).toBeUndefined();
   });
 
   test("an answer of another shape gives no contact, never a guess", () => {

@@ -4,8 +4,8 @@ title: Components index
 description: "What each app and shared package owns."
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-11-15T21:00:00Z
+  by: claude-code/fable-5.2
+  at: 2026-12-03T17:40:00Z
 ---
 
 # Components
@@ -17,6 +17,7 @@ generated:
 | [adyen-agentic-commerce](adyen-agentic-commerce.md) | draft  | Store agents shop over UCP and PAP, paid on TEST    |
 | [Ask agent](ask-agent.md)                           | draft  | The store's own chat: Flue agent, gate, console     |
 | [MCP Apps widgets](mcp-apps-widgets.md)             | draft  | The store's carousel and bag inside agent hosts     |
+| [ChatGPT app](chatgpt-app.md)                       | draft  | Guest /mcp, sign-in by tool, two ways to pay (v0.27) |
 | [Code Mode](code-mode.md)                           | draft  | The store's MCP tools as sandboxed agent code       |
 | [landing](landing.md)                               | stable | Static front door linking to the three apps         |
 | [packages/platform](platform-package.md)            | stable | Server library, module by module                    |

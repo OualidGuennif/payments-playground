@@ -1,7 +1,12 @@
 // Spec: knowledge/components/agentic-storefront.md
 import { describe, expect, test } from "bun:test";
 import { CARD_BRANDS } from "../../lib/payment-methods";
-import { ORDER_PAYMENT_METHODS, type SessionRequest, sessionRequest } from "./adyen";
+import {
+  ORDER_PAYMENT_METHODS,
+  payPalOrderRequest,
+  type SessionRequest,
+  sessionRequest,
+} from "./adyen";
 
 const order: SessionRequest = {
   amount: 18900,
@@ -81,6 +86,39 @@ describe("the payment session request", () => {
       sessionRequest({ ...order, amount: 0, purpose: "card-save", shopperReference: "c" }, "M")
         .payable,
     ).toBeUndefined();
+  });
+
+  test("a PayPal order update carries the store's amount and its delivery methods, one selected", () => {
+    const body = payPalOrderRequest({
+      sessionId: "CS1",
+      paymentData: "pd",
+      amount: 2195,
+      methods: [
+        { id: "standard", description: "Standard", fee: 495, selected: false },
+        { id: "express", description: "Express", fee: 995, selected: true },
+      ],
+    });
+    expect(JSON.parse(JSON.stringify(body))).toEqual({
+      sessionId: "CS1",
+      paymentData: "pd",
+      amount: { currency: "EUR", value: 2195 },
+      deliveryMethods: [
+        {
+          reference: "standard",
+          description: "Standard",
+          type: "Shipping",
+          amount: { currency: "EUR", value: 495 },
+          selected: false,
+        },
+        {
+          reference: "express",
+          description: "Express",
+          type: "Shipping",
+          amount: { currency: "EUR", value: 995 },
+          selected: true,
+        },
+      ],
+    });
   });
 
   test("a card save lists the card brands alone, stores it, and needs an account", () => {

@@ -124,6 +124,16 @@ export function removeExpired(collection: Collection, before: number): void {
     .run({ c: collection, path: "$.expiresAt", t: before });
 }
 
+// Drops a collection's documents no client holds (no clientId) whose updatedAt, an ISO date, is
+// before `before`: what a caller with no token made and left.
+export function removeIdle(collection: Collection, before: string): void {
+  database()
+    .query(
+      "delete from docs where collection = $c and json_extract(data, '$.clientId') is null and json_extract(data, '$.updatedAt') < $t",
+    )
+    .run({ c: collection, t: before });
+}
+
 export function count(collection: Collection): number {
   return (
     database()

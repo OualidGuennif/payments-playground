@@ -35,6 +35,7 @@ export {
   type Assessment,
   budgetUrl,
   cancelCheckout,
+  changeableBy,
   claimCheckout,
   confirmWelcomeOffer,
   createCheckout,
@@ -54,7 +55,13 @@ export {
   setGuestContact,
   hasContact,
 } from "./guest";
-export { chosenInstrument, completeCheckout, type Instrument, type NetworkToken } from "./payment";
+export {
+  asksSavedCard,
+  chosenInstrument,
+  completeCheckout,
+  type Instrument,
+  type NetworkToken,
+} from "./payment";
 export {
   finishCardSave,
   finishShopperSession,
@@ -62,6 +69,7 @@ export {
   sessionIdForReference,
   startCardSave,
   startShopperSession,
+  updateExpressPayPal,
 } from "./shopper-session";
 export { accountPaying, claimExpressPayment, claimWebPayment, releasePayment } from "./lock";
 export { applyNotification } from "./webhooks";

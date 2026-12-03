@@ -715,6 +715,45 @@ describe("receipt email", () => {
     expect(JSON.stringify(view)).not.toContain("dora.new");
   });
 
+  test("after the claim the shopper's own chat still changes the checkout, and no other chat does", async () => {
+    // ADR-031, decision 6: an account's checkout takes no change from a caller with no token, and
+    // the store's own agent is one. Its shopper's site account is what lets their chat go on.
+    type Stored = { lines: { quantity: number }[]; customerId?: string };
+    const browser = new Browser();
+    await browser.call("POST", "/api/ask/session");
+    const checkoutId = await shownCheckout(browser);
+    const { cookie } = await signUpCustomer("erin.new@example.com", browser.ip);
+    browser.keep(cookie);
+    const claimed = await browser.call("POST", "/api/ask/checkout-claim", { checkoutId });
+    expect(claimed.status).toBe(200);
+    const change = (from: Browser, quantity: number) =>
+      from.call("POST", "/api/ask/widget", {
+        name: "update_checkout",
+        arguments: {
+          id: checkoutId,
+          checkout: { line_items: [{ item: { id: SOCKS }, quantity }] },
+        },
+      });
+    const own = await change(browser, 2);
+    expect(own.status).toBe(200);
+    expect(((await own.json()) as { result: { isError?: boolean } }).result.isError).not.toBe(true);
+    const mine = get<Stored>("checkouts", checkoutId);
+    expect(mine?.lines.map((l) => l.quantity)).toEqual([2]);
+    // Another shopper's chat, signed in to another account, holds the id and changes nothing.
+    const stranger = new Browser();
+    await stranger.call("POST", "/api/ask/session");
+    const other = await signUpCustomer("eve.other@example.com", stranger.ip);
+    stranger.keep(other.cookie);
+    const refused = await change(stranger, 5);
+    const answer = (await refused.json().catch(() => ({}))) as { result?: { isError?: boolean } };
+    expect(refused.status !== 200 || answer.result?.isError === true).toBe(true);
+    const after = get<Stored>("checkouts", checkoutId);
+    expect([after?.lines.map((l) => l.quantity), after?.customerId]).toEqual([
+      [2],
+      mine?.customerId,
+    ]);
+  });
+
   test("another session cannot reach a checkout it did not show", async () => {
     const owner = new Browser();
     await owner.call("POST", "/api/ask/session");

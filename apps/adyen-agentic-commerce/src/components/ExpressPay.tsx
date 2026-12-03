@@ -8,7 +8,10 @@
 // contact, the country checked while the sheet is open. Google Pay's sheet asks the address too
 // and lets the shopper choose standard or express delivery, as Adyen's Google Pay express guide
 // sets it: the session starts not payable, and the store makes it payable at its own final
-// amount just before the wallet submits. Every other way of paying stays on the checkout page.
+// amount just before the wallet submits. PayPal's lightbox shows the PayPal address and the
+// same two deliveries, as Adyen's PayPal express guide sets it: each change goes through the
+// store, which sends Adyen the PayPal order's amount. Every other way of paying stays on the
+// checkout page.
 import { useEffect, useRef, useState } from "react";
 import "@adyen/adyen-web/styles/adyen.css";
 import { api, bagPaid } from "@/lib/client";
@@ -27,7 +30,9 @@ import {
   googlePayMethod,
   googlePayOptions,
   googlePayTransaction,
+  payPalAddress,
   payPalContact,
+  payPalMethod,
   repricedRefusal,
 } from "@/lib/expressContact";
 import { sharedStart } from "@/lib/sharedStart";
@@ -124,6 +129,12 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
         // Adyen's answer: until then this payment still holds the checkout, and a new session
         // would be refused.
         let rechosen = false;
+        // The delivery PayPal's lightbox last chose, as the store answered it.
+        let payPalChose: ExpressMethod | undefined;
+        // PayPal's click made this session payable at the price without delivery, which no
+        // other wallet can pay: a lightbox closed without paying draws the wallets again on a
+        // new session, so the next tap, on any wallet, pays at once.
+        let payPalOpened = false;
         const fail = (message: string, settled: boolean) => {
           setError(message);
           if (!rechosen) return;
@@ -185,7 +196,12 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
           onPaymentFailed: (data) => void finish(data as { sessionResult?: string }),
           onError: (e) => {
             const message = said();
-            if (!active || e.name === "CANCEL") return;
+            if (!active) return;
+            if (e.name === "CANCEL") {
+              // After PayPal's own teardown: its SDK still talks to the closing lightbox.
+              if (payPalOpened) setTimeout(() => active && setRound((n) => n + 1), 400);
+              return;
+            }
             setError(message ?? e.message);
           },
           // The last step before the money: the session, made not payable, becomes payable at
@@ -195,9 +211,14 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
             const latest = (
               component as { core?: { session?: { session?: { sessionData?: string } } } }
             ).core?.session?.session?.sessionData;
+            // PayPal's order starts at the price without delivery: its lightbox then takes
+            // the delivery, and its price, from the store.
+            const payPal =
+              (data as { paymentMethod?: { type?: unknown } }).paymentMethod?.type === "paypal";
             const payable = await checkouts()["express-payable"].post({
               sessionId: session.id,
               sessionData: latest ?? session.sessionData,
+              ...(payPal ? { wallet: "paypal" } : {}),
             });
             const answer = payable.data as { sessionData?: unknown } | null;
             if (!active) return actions.reject();
@@ -207,6 +228,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
               setError(stopped);
               return actions.reject();
             }
+            payPalOpened = payPal;
             actions.resolve({ ...data, sessionData: answer.sessionData } as typeof data);
           },
         });
@@ -221,6 +243,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
             read: (event: unknown) => ExpressContact | undefined,
             readAddress?: (event: unknown) => ShipTo | undefined,
             readMethod?: (event: unknown) => ExpressMethod | undefined,
+            wallet?: "paypal",
           ) =>
           async (data: Authorized, actions: Decide) => {
             explained.current = false;
@@ -237,6 +260,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
               ...contact,
               ...(address ? { address } : {}),
               ...(delivery ? { delivery } : {}),
+              ...(wallet ? { wallet } : {}),
             });
             if (!active) return actions.reject();
             if (claim.error || !claim.data || "error" in claim.data) {
@@ -245,12 +269,38 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
               return stop(wordsOf(claim.error, shopperWords("payment_unavailable")), actions);
             }
             setError(undefined);
-            rechosen = delivery !== undefined && delivery !== offered?.method;
+            // PayPal's choice went through the store while its lightbox was open.
+            const moved = wallet ? payPalChose : delivery;
+            rechosen = moved !== undefined && moved !== offered?.method;
             actions.resolve();
           };
         // Google Pay's sheet asks the address and offers the delivery only for an order that
         // ships, at the prices the store gave with this session.
         const offered = session.needsAddress ? session.delivery : undefined;
+        // PayPal's lightbox opened, or its address or delivery changed: the store prices the
+        // delivery now chosen and sends Adyen the PayPal order's amount; the browser names a
+        // method, never an amount. The PayPal order then carries Adyen's new payment data.
+        const updatePayPal = async (
+          component: { paymentData: string | null; updatePaymentData: (data: string) => void },
+          method: ExpressMethod | undefined,
+        ): Promise<boolean> => {
+          const answer = await checkouts()["express-paypal"].post({
+            sessionId: session.id,
+            paymentData: component.paymentData ?? "",
+            ...(method ? { method } : {}),
+          });
+          const data = answer.data as { paymentData?: unknown; method?: ExpressMethod } | null;
+          if (!active) return false;
+          if (answer.error || typeof data?.paymentData !== "string") {
+            redrawIfRepriced(codeOf(answer.error));
+            stopped = wordsOf(answer.error, shopperWords("payment_unavailable"));
+            setError(stopped);
+            return false;
+          }
+          component.updatePaymentData(data.paymentData);
+          payPalChose = data.method;
+          return true;
+        };
         const ink: "white" | "black" = resolvedTheme() === "dark" ? "white" : "black";
         const express = { isExpress: true, expressPage: page } as const;
         // The wallet's mark alone, no "Buy with": Google's worded button is never under 152 px
@@ -345,7 +395,24 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
                 blockPayPalCreditButton: true,
                 blockPayPalPayLaterButton: true,
                 blockPayPalVenmoButton: true,
-                onAuthorized: share(payPalContact),
+                // The lightbox shows the PayPal address and the two deliveries only for an
+                // order that ships; an address outside the delivery area is refused there.
+                ...(offered
+                  ? {
+                      onShippingAddressChange: async (data, actions, component) => {
+                        if (!deliversTo(data.shippingAddress?.countryCode))
+                          return actions.reject(data.errors?.COUNTRY_ERROR);
+                        if (!(await updatePayPal(component, undefined)))
+                          return actions.reject(data.errors?.ADDRESS_ERROR);
+                      },
+                      onShippingOptionsChange: async (data, actions, component) => {
+                        const method = payPalMethod(data.selectedShippingOption, offered);
+                        if (!method || !(await updatePayPal(component, method)))
+                          return actions.reject(data.errors?.METHOD_UNAVAILABLE);
+                      },
+                    }
+                  : {}),
+                onAuthorized: share(payPalContact, payPalAddress, undefined, "paypal"),
               }),
           },
         ];

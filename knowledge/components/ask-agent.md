@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T17:20:00Z
+  at: 2026-12-03T15:50:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -158,15 +158,17 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
 - **Panel:** the Personal Shopper (ADR-019). A "Personal Shopper" button in the header (icon only
   under 640 px) or Cmd/Ctrl+K opens it on the composer (the shortcut minimises it from the
   composer; `askLogic.test.ts` "Cmd or Ctrl+K"). From 1024 px it is a rail (440 px, 520 px from 1280 px) and the page makes
-  room for it (the header then hands its departments and Developers links to the Menu below a
-  1720 px screen); below, a sheet of 88 % of the dynamic viewport over a dimmed page, 96 % with
+  room for it (the rail is a card under the seasonal bar and the header, which keep the whole
+  window: [storefront](agentic-storefront.md)); below, a sheet of 88 % of the dynamic viewport over a dimmed page, 96 % with
   "Make it bigger", which is full screen from 1024 px (ADR-021), its column 768 px wide, 1024 px
   from 1280 px and 1152 px from 1536 px, with text bubbles kept to a readable line (owner,
   2026-11-30: on a large screen it stayed small). Below 1024 px a product or
   checkout page the shopper opens minimises it (`askLogic.test.ts` "below 1024 px a product or
-  checkout page"). Its header names the page's help ("Here to help with this piece" and so on) and,
-  in its subtitle, the closing time ("Until 16:20") and, when connected, "Connected · €X left" (the
-  budget alone on a phone, re-read after a payment in the chat); three questions
+  checkout page"). Its header carries the Shopper's name, Lune (the prompts of the chat and of the voice say the
+  same), and, when connected, "Connected · €X left" (the budget alone on a phone, re-read after a
+  payment in the chat), and nothing else (owner, 2026-12-03: the page's help line and the closing
+  time read as noise); its + asks "Start a new conversation?" before it clears the conversation;
+  "Answers can be wrong; check before you pay." is said once, on the empty conversation; three questions
   fit the page as chips on the empty conversation only (the shop's third follows the season,
   "A warm layer for winter" in winter); the footer holds the composer alone (the
   budget card lives in the checkout card's overlays); a bar shows the site bag's count
@@ -324,8 +326,10 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
    Test: `ask/config.test.ts` "keys never serialized"; `ask/api.test.ts` "session view fields";
    `ask/console.test.ts` "no browser module imports the Ask server code".
 2. **No privilege.** The agent's only store tools are the store's 13 MCP tools, called in-process
-   (`handleHouseMcp`) as a signed-out PAP guest or with the token of the shopper's own grant
-   (connected). A payment uses that grant's scopes, budget and step-up exactly as for an outside
+   (`handleHouseMcp`) as a guest or with the token of the shopper's own grant (connected). As a
+   guest it names its shopper's site account to the handler (`site`), so a checkout that
+   account took stays the shopper's to change in the chat while any other caller with no token
+   only reads it ([ADR-031](../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md), decision 6). A payment uses that grant's scopes, budget and step-up exactly as for an outside
    agent. The tool list is the same for every session (the cached prefix); the in-process door
    decides at each call: no tool runs outside a shopper message, `complete_checkout` with a saved
    card needs a connected account and normal mode, card data (a network token) is always refused,

@@ -2,6 +2,7 @@
 // MCP tool descriptors for the UCP shopping operations (names and argument keys from UCP's OpenRPC).
 import { toolUiMeta } from "./widgets";
 import { CATEGORIES } from "../catalog/catalog";
+import { HARD_GATES, REQUIRED_SCOPE } from "../ucp/ucp";
 
 const meta = (required: boolean) => ({
   type: "object",
@@ -270,11 +271,67 @@ const HINTS: Record<string, { destructiveHint: boolean; openWorldHint?: boolean 
   cancel_checkout: { destructiveHint: true },
 };
 
+type SecurityScheme = { type: "noauth" } | { type: "oauth2"; scopes: string[] };
+
+// Who may call a tool (ADR-031, decision 3), read from the table the operations check: a notice
+// to the host, which asks its shopper to sign in only for a tool that lists no `noauth`. A read
+// by id needs no scope, so it names its family's; paying with a saved card also takes ucp:pay.
+export function securitySchemes(name: string): SecurityScheme[] {
+  const scope = REQUIRED_SCOPE[name] ?? REQUIRED_SCOPE[name.replace(/^get_/, "update_")];
+  if (!scope) return [{ type: "noauth" }];
+  const oauth2: SecurityScheme = {
+    type: "oauth2",
+    scopes: name === "complete_checkout" ? [scope, "ucp:pay"] : [scope],
+  };
+  return HARD_GATES.includes(scope) ? [oauth2] : [{ type: "noauth" }, oauth2];
+}
+
+// ChatGPT reads the schemes in _meta, other hosts at the top level: both, always the same.
+const withSchemes = <T extends { _meta?: Record<string, unknown> }>(
+  t: T,
+  schemes: SecurityScheme[],
+) => ({ ...t, securitySchemes: schemes, _meta: { ...t._meta, securitySchemes: schemes } });
+
+// UCP's tools: what REST, the OpenAPI description and Code Mode also serve.
 export const MCP_TOOLS = UCP_TOOLS.map((t) => {
   const ui = toolUiMeta(t.name);
-  return {
-    ...t,
-    annotations: { ...t.annotations, ...HINTS[t.name] },
-    ...(ui ? { _meta: ui } : {}),
-  };
+  return withSchemes(
+    { ...t, annotations: { ...t.annotations, ...HINTS[t.name] }, ...(ui ? { _meta: ui } : {}) },
+    securitySchemes(t.name),
+  );
 });
+
+export const PROFILE_SCOPE = "profile";
+
+// Not a UCP operation: a host that links several accounts asks which one a connection acts for
+// (knowledge/components/chatgpt-app.md, Inputs).
+const PROFILE_SCHEMA = {
+  type: "object",
+  properties: {
+    id: { type: "string", description: "Opaque and stable for this app and account." },
+    name: { type: "string" },
+    email: { type: "string" },
+  },
+  required: ["id"],
+  additionalProperties: false,
+};
+
+export const PROFILE_TOOL = withSchemes(
+  {
+    ...tool(
+      "get_profile",
+      "Who is signed in",
+      "The Atelier Velune account this connection acts for: an opaque id that stays the same across token refresh and reconnection, its name and its email. Needs sign-in.",
+      {},
+      [],
+      true,
+    ),
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    outputSchema: PROFILE_SCHEMA,
+    _meta: { "openai/profile": true },
+  },
+  [{ type: "oauth2", scopes: [PROFILE_SCOPE] }],
+);
+
+// What tools/list on /mcp answers.
+export const HOST_TOOLS = [...MCP_TOOLS, PROFILE_TOOL];

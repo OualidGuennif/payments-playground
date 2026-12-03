@@ -48,13 +48,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <SeasonalAmbience seasonId={season.id} />
-        <p className="truncate bg-ink px-4 py-1.5 text-center text-[11px] tracking-[0.08em] text-paper">
+        <p className="site-banner h-[var(--banner-h)] truncate bg-ink px-4 text-center text-[11px] leading-[var(--banner-h)] tracking-[0.08em] text-paper">
           <span className="hidden sm:inline">{season.bannerTagline}</span>
           <span className="sm:hidden">{season.bannerCompact}</span>
         </p>
         {/* Layers (storefront spec): ambience 10, minimised Shopper 30, header and its menus 40,
             open Shopper 50, Pay email modal 60. One line on every width: nothing wraps. */}
-        <header className="velune-glass sticky top-0 z-40 border-b border-line">
+        <header className="site-header velune-glass sticky top-0 z-40 border-b border-line">
           <div className="header-frame flex flex-nowrap items-center gap-2 px-3 py-2.5 sm:px-6">
             <Link
               href="/"

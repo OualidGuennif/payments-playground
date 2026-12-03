@@ -5,6 +5,12 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-03
+
+- The express wallets show their mark alone, without "Buy with": in the bag page's new box,
+  Google Pay's worded button was wider than its half of the row and ran under Apple Pay's
+  wherever both are offered.
+
 ## [0.26.0] - 2026-12-03
 
 - The agentic store's Back Office sits behind the console's password: its page shows the

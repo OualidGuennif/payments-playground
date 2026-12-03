@@ -5,13 +5,13 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
-## Agentic: express payment layout and Apple Pay's delivery address (after v0.25.0) — ACTIVE
+## Agentic v0.27: the ChatGPT app rebuilt around a guest — ACTIVE
 
-- Owner decision: 2026-12-03, in chat: Google Pay left, Apple Pay right, PayPal under; Checkout first, OR, "Express payment"; Apple Pay's sheet must ask the address, "focus on Adyen's Apple Pay express doc".
-- State: v0.25.0 live (PR #43, `main` `3233c2e`). On develop, not released: the layout and order (`45a5539`, seen on local `/cart`) and Apple Pay's delivery address (France only, kept on the payment and its order as `shipTo`; tests only, the sheet itself never run).
-- Next: owner said "push prod" (2026-12-03) after two fixes (guest contact masked, Back Office behind the console's password): on develop in `9ba27e6`, `703648b`, `ac752e8`, pushed with Review OK; release v0.26.0, then check prod (who: agent); pay with Apple Pay on https, and a yes or no to the v0.27 ChatGPT app plan proposed in chat (who: owner).
-- Blocker: none; Apple Pay's sheet runs only on https, so only the owner can try it.
-- Evidence: knowledge/components/agentic-storefront.md invariant 17; `src/server/commerce/express.test.ts`; knowledge/current/digital-status.md (v0.25.0 row).
+- Owner decision: 2026-12-03, in chat: "yes go with the plan !" (guest `/mcp`, sign-in at tool level, two payment doors; two releases, v0.27.0 = slices 1-4 and 6, v0.27.1 = 5, 7, 8).
+- State: v0.26.0 live (PR #44, `main` `99313cc`, tag v0.26.0, CI green; Back Office gate read in prod). No v0.27 code yet.
+- Next: v0.26.1 (the wallets' mark-only buttons: Google Pay ran under Apple Pay in the bag's box in prod), then slice 1: ADR-031 and `knowledge/components/chatgpt-app.md` (who: agent); Apple Pay on https, the mail to OpenAI's Web Bot Auth inbox (who: owner). Owner 2026-12-03: "avance sur la 27 et push ca en prod".
+- Blocker: none; the check inside ChatGPT after v0.27.0 needs the owner's account.
+- Evidence: knowledge/current/digital-status.md (v0.26.0 row); this session's handover (the plan's slices and OpenAI's contract as read 2026-12-03).
 
 ## Agentic v0.24.0: chat carousel tidy and one-sheet chat checkout in black — WAITING-OWNER
 

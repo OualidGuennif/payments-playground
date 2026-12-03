@@ -3,7 +3,7 @@
 // checkout before it submits, an agent's complete claims it by moving it to complete_in_progress.
 // Each claim reads and writes in one synchronous step (bun:sqlite, one process), so two claims
 // never both pass.
-import { DEFAULT_DELIVERY } from "../../lib/delivery";
+import { DEFAULT_DELIVERY, withMethod } from "../../lib/delivery";
 import { findBy, get, put } from "../core/db";
 import { trace } from "../core/trace";
 import {
@@ -19,7 +19,7 @@ import {
 } from "./model";
 import { price } from "./pricing";
 import { assess, confirmWelcomeOffer, saveCheckout } from "./checkouts";
-import { expressAddress, expressBuyer, lacksOnlyEmail } from "./guest";
+import { expressAddress, expressBuyer, expressMethod, lacksOnlyEmail } from "./guest";
 
 // Adyen's answers after which a payment has paid, or may still pay (a Drop-in session reports
 // `paymentPending`, a /payments answer `Pending` or `Received`).
@@ -136,8 +136,11 @@ export function claimWebPayment(
  * synchronous step, so a wallet that stops earlier (no contact, a closed sheet: PayPal opens its
  * sheet before this) never holds the checkout, and a payment that cannot go on leaves no contact
  * behind. The contact is saved past the edit lock on purpose: the buyer is no part of what the
- * payment was priced with. Apple Pay's sheet also gives the delivery address: it is checked with
- * the contact and kept on the payment's record, on the same terms.
+ * payment was priced with. Apple Pay's and Google Pay's sheets also give the delivery address: it
+ * is checked with the contact and kept on the payment's record, on the same terms. Google Pay's
+ * sheet lets the shopper choose standard or express as well: that choice becomes the checkout's,
+ * and the payment's amount the store's own price for it, but only with a claim that passed; a
+ * refused claim leaves the checkout and the record as they were.
  */
 export function claimExpressPayment(
   id: string,
@@ -170,7 +173,40 @@ export function claimExpressPayment(
       undefined,
       "requires_buyer_review",
     );
-  const claimed = claimWebPayment(id, record.sessionId, at, viewerId);
+  const chosen = expressMethod(input.delivery);
+  const current = checkout.delivery ?? DEFAULT_DELIVERY;
+  // Only a session still priced as the checkout stands may move: a stale one is left as it is,
+  // and the claim below refuses it as a changed checkout.
+  const moved =
+    chosen !== undefined &&
+    ships(current) &&
+    chosen !== current.method &&
+    record.amount === price(checkout.lines, current, checkout.welcomeOffer).total;
+  if (moved) {
+    const delivery = withMethod(current, chosen);
+    const amount = price(checkout.lines, delivery, checkout.welcomeOffer).total;
+    // A session already made payable takes no other amount: the wallets are drawn again.
+    if (record.finalAmount !== undefined && record.finalAmount !== amount)
+      throw err(
+        409,
+        "checkout_changed",
+        "This checkout changed since the payment form opened",
+        undefined,
+        "requires_buyer_review",
+      );
+    put("payments", record.id, { ...record, amount, delivery, updatedAt: now() });
+    put("checkouts", checkout.id, { ...checkout, delivery });
+  }
+  let claimed: Checkout;
+  try {
+    claimed = claimWebPayment(id, record.sessionId, at, viewerId);
+  } catch (error) {
+    if (moved) {
+      put("payments", record.id, record);
+      put("checkouts", checkout.id, checkout);
+    }
+    throw error;
+  }
   // The address of this claim alone: a wallet that gives none (Google Pay, PayPal) after one that
   // did leaves none, and a pickup point is never replaced by one. Read again: the claim may have
   // just written the record's delivery.

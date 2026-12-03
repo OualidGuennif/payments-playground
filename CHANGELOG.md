@@ -5,6 +5,18 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Google Pay's sheet now asks where the order goes and lets the shopper choose standard or
+  express delivery, each at the store's own fee and total (Adyen's Google Pay express guide):
+  the express session starts not payable and the store makes it payable once, at its own final
+  amount, just before the wallet submits (`POST /api/checkouts/:id/express-payable`).
+- A wallet's delivery address may be anywhere in Europe (the EU, Iceland, Liechtenstein, Monaco,
+  Norway, Switzerland, the United Kingdom), no longer France alone: Google Pay's TEST profiles
+  hold no French address, so nothing could be chosen. Apple Pay follows the same list.
+- The bag page no longer shows "Your bag is empty" for a moment after an express payment: it
+  says "Payment confirmed" until the order's page opens.
+- `.env.example` of the agentic store: the Ask agent's example models and efforts (owner's
+  values).
+
 ## [0.26.1] - 2026-12-03
 
 - The express wallets show their mark alone, without "Buy with": in the bag page's new box,

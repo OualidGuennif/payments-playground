@@ -281,6 +281,19 @@ const browserApi = new Elysia({ prefix: "/api" })
       throw error;
     }
   })
+  // An express wallet is about to submit: its session becomes payable at the amount the store
+  // holds for it. The body names the session and carries its data, never an amount.
+  .post("/checkouts/:id/express-payable", async ({ request, params, body }) => {
+    const limited = sessionLimit(request, "payment");
+    if (limited) return limited;
+    const input = isRecord(body) ? body : {};
+    try {
+      return await commerce.makeExpressPayable(params.id, input.sessionId, input.sessionData);
+    } catch (error) {
+      if (error instanceof commerce.CommerceError) return refusedBy(error);
+      return refused(502, "session_failed");
+    }
+  })
   // The Pay email modal's sign-in or new account (ADR-020): the open checkout becomes the signed-in
   // shopper's, with the welcome offer when asked for and the account has no order yet.
   .post("/checkouts/:id/claim", ({ request, params, body }) => {

@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T17:20:00Z
+  at: 2026-12-03T13:35:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -429,18 +429,37 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     `postalAddress`, `onShippingContactSelected`), unless the checkout goes to a pickup point
     (`needsAddress`); a delivery that moves between an address and a pickup point after the
     wallets were drawn, even at the same price, refuses the claim (`checkout_changed`), so the
-    wallets are drawn again and ask what the new delivery needs. The store delivers in France only: the sheet says so on another country
-    (`shippingContactInvalid` on `countryCode`) and the store checks the address again with the
-    claim (`expressAddress`: a name and a city of 1 to 60 characters, a street of 1 to 100, a
-    five-digit postal code, country `FR`; else 400 `invalid_delivery_address`, nothing claimed).
-    The sheet's total never moves: the fee follows the method and the subtotal, never the
-    address, so the session's amount stands and no session is updated. The address is kept on
+    wallets are drawn again and ask what the new delivery needs. A wallet's address is delivered in Europe only
+    (`DELIVERY_COUNTRIES` in `src/lib/delivery.ts`: the EU, Iceland, Liechtenstein, Monaco,
+    Norway, Switzerland, the United Kingdom, at the same fees; owner, 2026-12-03: France alone
+    left nothing to choose in Google Pay on TEST, whose test profiles hold no French address):
+    the sheet says so on another country (`shippingContactInvalid` on `countryCode`) and the
+    store checks the address again with the claim (`expressAddress`: a name and a city of 1 to
+    60 characters, a street of 1 to 100, a country of that list, a five-digit postal code in
+    France and 3 to 10 letters, digits, spaces or hyphens elsewhere; else 400
+    `invalid_delivery_address`, nothing claimed).
+    Apple Pay's total never moves: the fee follows the method and the subtotal, never the
+    address. Google Pay's sheet (owner, 2026-12-03: "I still cannot choose the address and the
+    delivery in Google"; Adyen's Google Pay express guide) asks the address too, in the same countries
+    (`allowedCountryCodes`, and `SHIPPING_ADDRESS_UNSERVICEABLE` from `onPaymentDataChanged`),
+    and offers standard or express with the store's own fee and total for each, which the
+    session answer carries (`delivery.options`); the choice goes with the claim (`delivery`),
+    becomes the checkout's method and sets the payment's amount, and a refused claim leaves the
+    checkout and the payment as they were. Since a wallet may change the amount, an express
+    session is made not payable (`payable: false`), and Adyen Web's `beforeSubmit` asks the
+    store to make it payable once, at the amount the store itself holds for that payment
+    (`POST /api/checkouts/:id/express-payable`, `makeExpressPayable`): never an amount from the
+    browser; only the checkout's newest express session, on an open checkout no other payment
+    holds; a session already payable answers again at the same amount and is refused
+    (`checkout_changed`, wallets drawn again) at another, since Adyen takes one update. A payment
+    that fails after the sheet changed the delivery reads the page's price again, and draws the
+    wallets again once Adyen's answer has released the checkout. The address is kept on
     that payment's record once its claim passed and on the order it pays (`shipTo`), never on
     the checkout: another payment of the same checkout ships to the place its page shows. The
     order page shows "Delivered to": the whole address to the order's own signed-in account,
-    the postal code and city to anyone else; the Back Office shows the name as an initial and
-    no street; no agent, UCP answer or trace carries it. Google Pay and PayPal ask no address:
-    their orders go to the checkout's chosen place.
+    the postal code and city (and the country when it is not France) to anyone else; the Back Office shows the name as an initial and
+    no street; no agent, UCP answer or trace carries it. PayPal asks no address: its orders go
+    to the checkout's chosen place.
     Tests: `src/server/commerce/express.test.ts`; `src/lib/sharedStart.test.ts`;
     `src/lib/delivery.test.ts` "an order's delivery line";
     `src/lib/bagCheckout.test.ts` "the bag's summary"; `src/lib/expressContact.test.ts`;

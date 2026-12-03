@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T15:10:00Z
+  at: 2026-12-03T13:35:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -66,9 +66,9 @@ a guest, or hand the checkout to the shopper, who pays at `continue_url`.
 |                                           | seen JWT ids, idempotency records, protocol trace, webhooks,   |       |                     |
 |                                           | customers, customer sessions, passkeys, WebAuthn challenges,   |       |                     |
 |                                           | the Ask agent's records ([ask-agent](ask-agent.md))            |       |                     |
-| Adyen Checkout API v72 TEST               | `/sessions`, `/payments` (stored card or network token), the   | Adyen | Per call            |
-|                                           | stored payment methods of each account's `shopperReference`,   |       |                     |
-|                                           | a network token's brand (`/cardDetails`)                       |       |                     |
+| Adyen Checkout API v72 TEST               | `/sessions` and the one update that makes an express session   | Adyen | Per call            |
+|                                           | payable, `/payments` (stored card or network token), stored    |       |                     |
+|                                           | payment methods per `shopperReference`, `/cardDetails` brands  |       |                     |
 | Adyen standard webhooks (HMAC)            | `AUTHORISATION` and other event codes                          | Adyen | Asynchronous        |
 | Agent client metadata document + jwks_uri | `client_id`, `redirect_uris`, `jwks_uri`, public keys          | Agent | Cached 5 min        |
 | Platform profile named by `UCP-Agent`     | `ucp.version`, `ucp.capabilities`                              | Agent | Cached per URL      |

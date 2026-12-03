@@ -153,6 +153,9 @@ export type PaymentRecord = {
   // The delivery address the wallet's sheet gave with its newest claim (lock.ts). It lives here,
   // not on the checkout: a later payment by another way ships to the place its page shows.
   shipTo?: ShipTo;
+  // The amount an express session was made payable with (shopper-session.ts): Adyen takes that
+  // update once, so a session that is final pays this amount or nothing.
+  finalAmount?: number;
   resultCode?: string;
   pspReference?: string;
   refusalReason?: string;

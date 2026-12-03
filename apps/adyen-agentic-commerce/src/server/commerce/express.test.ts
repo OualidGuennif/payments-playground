@@ -187,8 +187,10 @@ describe("express checkout", () => {
     for (const address of [
       "12 rue de la Roquette",
       [ADDRESS],
-      { ...ADDRESS, country: "BE" },
+      { ...ADDRESS, country: "US" },
       { ...ADDRESS, country: "fr" },
+      { ...ADDRESS, country: "DE", postalCode: "8" },
+      { ...ADDRESS, country: "GB", postalCode: "N1C<4AG" },
       { ...ADDRESS, postalCode: "7501" },
       { ...ADDRESS, postalCode: 75011 },
       { ...ADDRESS, street: " " },
@@ -351,5 +353,229 @@ describe("express checkout", () => {
         buyer: expect.objectContaining({ email }),
       }),
     ]);
+  });
+});
+
+// Google Pay's sheet (owner, 2026-12-03): the shopper chooses standard or express in it, so the
+// session starts not payable and the store gives it its final amount once.
+describe("express checkout: the delivery chosen in the wallet's sheet", () => {
+  const contact = (id: string) => `/api/checkouts/${id}/express-contact`;
+  const payable = (id: string) => `/api/checkouts/${id}/express-payable`;
+  const express = async (checkout = commerce.createCheckout({ line_items: items() })) => ({
+    checkout,
+    session: await commerce.startShopperSession(checkout, undefined, { express: true }),
+  });
+
+  test("the session answer offers standard and express at the store's prices, when the order ships", async () => {
+    const checkout = commerce.createCheckout({ line_items: items() });
+    const session = await call(`/api/checkouts/${checkout.id}/express-session`);
+    expect(session.body.delivery).toEqual({
+      method: "standard",
+      subtotal: 1200,
+      discount: 0,
+      options: [
+        { id: "standard", fee: 495, total: 1695 },
+        { id: "express", fee: 995, total: 2195 },
+      ],
+    });
+    // A pickup point asks no address and offers no choice; the full form's session neither.
+    commerce.setDelivery(reload(checkout.id), { method: "pickup", placeId: "relay-daumesnil" });
+    const pickup = await call(`/api/checkouts/${checkout.id}/express-session`);
+    expect([pickup.body.needsAddress, pickup.body.delivery]).toEqual([false, undefined]);
+    const full = commerce.createCheckout({ line_items: items(), buyer: GUEST });
+    expect((await call(`/api/checkouts/${full.id}/session`)).body.delivery).toBeUndefined();
+  });
+
+  test("the choice becomes the checkout's method and the payment's amount, and the order ships by it", async () => {
+    const { checkout, session } = await express();
+    const claim = await call(contact(checkout.id), {
+      ...CONTACT,
+      sessionId: session.id,
+      address: ADDRESS,
+      delivery: "express",
+    });
+    expect([claim.status, claim.body.held]).toEqual([200, true]);
+    expect(reload(checkout.id).delivery).toMatchObject({ method: "express" });
+    expect(record(checkout.id)).toMatchObject({ amount: 2195, delivery: { method: "express" } });
+    // The session becomes payable at that amount, whatever the browser adds to its request.
+    const made = await call(payable(checkout.id), {
+      sessionId: session.id,
+      sessionData: "fake",
+      amount: 1,
+    });
+    expect([made.status, made.body]).toEqual([200, { sessionData: "fake-payable" }]);
+    expect(fake.payable).toEqual([{ sessionId: session.id, amount: 2195 }]);
+    fake.session = {
+      status: "completed",
+      payments: [{ resultCode: "Authorised", pspReference: "PSPEXPRESS", amount: 2195 }],
+    };
+    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    expect(list<commerce.Order>("orders")).toEqual([
+      expect.objectContaining({
+        pspReference: "PSPEXPRESS",
+        delivery: expect.objectContaining({ method: "express" }),
+        shipTo: ADDRESS,
+      }),
+    ]);
+    // The session data is no part of the trace.
+    expect(JSON.stringify(recentTrace())).not.toContain("fake-payable");
+  });
+
+  test("an address elsewhere in Europe ships the order, read in its own country's form", async () => {
+    for (const address of [
+      {
+        ...ADDRESS,
+        street: "Erika-Mann-Straße 33",
+        postalCode: "80636",
+        city: "Munich",
+        country: "DE",
+      },
+      {
+        ...ADDRESS,
+        street: "6 Pancras Square",
+        postalCode: "N1C 4AG",
+        city: "London",
+        country: "GB",
+      },
+      {
+        ...ADDRESS,
+        street: "Emilii Plater 53",
+        postalCode: "00-113",
+        city: "Warsaw",
+        country: "PL",
+      },
+    ]) {
+      const { checkout, session } = await express();
+      const claim = await call(contact(checkout.id), {
+        ...CONTACT,
+        sessionId: session.id,
+        address,
+      });
+      expect([claim.status, claim.body.held]).toEqual([200, true]);
+      expect(record(checkout.id)?.shipTo).toEqual(address);
+    }
+  });
+
+  test("a refused claim leaves the delivery and the amount as they were", async () => {
+    // A method the sheet never offers claims nothing.
+    const { checkout, session } = await express();
+    for (const delivery of ["pickup", "drone", 1, { method: "express" }]) {
+      const refused = await call(contact(checkout.id), {
+        ...CONTACT,
+        sessionId: session.id,
+        delivery,
+      });
+      expect([refused.status, refused.body.code]).toEqual([400, "invalid_delivery"]);
+    }
+    expect(reload(checkout.id).paying).toBeUndefined();
+    // A bag that changed under the wallet: its session is stale, so nothing moves.
+    commerce.updateCheckout(reload(checkout.id), {
+      line_items: [{ item: { id: SOCKS }, quantity: 2 }],
+    });
+    const stale = await call(contact(checkout.id), {
+      ...CONTACT,
+      sessionId: session.id,
+      delivery: "express",
+    });
+    expect([stale.status, stale.body.code]).toEqual([409, "checkout_changed"]);
+    expect(reload(checkout.id).delivery?.method ?? "standard").toBe("standard");
+    expect(record(checkout.id)).toMatchObject({ amount: 1695 });
+    expect(reload(checkout.id).buyer).toBeUndefined();
+    // The same method as the checkout's moves nothing and claims as before.
+    const same = await express();
+    const kept = await call(contact(same.checkout.id), {
+      ...CONTACT,
+      sessionId: same.session.id,
+      delivery: "standard",
+    });
+    expect([kept.status, kept.body.held]).toEqual([200, true]);
+    expect(record(same.checkout.id)).toMatchObject({ amount: 1695 });
+  });
+
+  test("a session becomes payable once: again at the same amount, never at another", async () => {
+    // PayPal asks before its sheet opens, so before any claim: the checkout's own price.
+    const { checkout, session } = await express();
+    const body = { sessionId: session.id, sessionData: "fake" };
+    expect((await call(payable(checkout.id), body)).body).toEqual({ sessionData: "fake-payable" });
+    expect(fake.payable).toEqual([{ sessionId: session.id, amount: 1695 }]);
+    expect(reload(checkout.id).paying).toBeUndefined();
+    // Asked again (a retry in the same sheet): Adyen is not asked twice, the data goes on.
+    const again = await call(payable(checkout.id), { ...body, sessionData: "newer" });
+    expect([again.status, again.body]).toEqual([200, { sessionData: "newer" }]);
+    expect(fake.payable).toHaveLength(1);
+    // A delivery that would change the amount of a payable session is refused, nothing moved.
+    const moved = await call(contact(checkout.id), {
+      ...CONTACT,
+      sessionId: session.id,
+      delivery: "express",
+    });
+    expect([moved.status, moved.body.code]).toEqual([409, "checkout_changed"]);
+    expect(reload(checkout.id).delivery?.method ?? "standard").toBe("standard");
+    const claim = await call(contact(checkout.id), { ...CONTACT, sessionId: session.id });
+    expect([claim.status, claim.body.held]).toEqual([200, true]);
+  });
+
+  test("only the checkout's newest express session, still priced as the checkout, becomes payable", async () => {
+    const { checkout, session } = await express();
+    const full = commerce.createCheckout({ line_items: items(), buyer: GUEST });
+    const other = await commerce.startShopperSession(full);
+    for (const [body, status, code] of [
+      [{ sessionId: session.id }, 400, "invalid_request"],
+      [{ sessionData: "fake" }, 400, "invalid_request"],
+      [{ sessionId: session.id, sessionData: "x".repeat(20001) }, 400, "invalid_request"],
+      [{ sessionId: "CS_unknown", sessionData: "fake" }, 404, "not_found"],
+      // The full form's session is always payable: it is no express session.
+      [{ sessionId: other.id, sessionData: "fake" }, 404, "not_found"],
+    ] as const) {
+      const refused = await call(payable(checkout.id), body);
+      expect([refused.status, refused.body.code]).toEqual([status, code]);
+    }
+    // Adyen fails: nothing is kept, and the same session may ask again.
+    fake.payableFails = true;
+    const failed = await call(payable(checkout.id), { sessionId: session.id, sessionData: "fake" });
+    expect([failed.status, failed.body.code]).toEqual([502, "session_failed"]);
+    expect(record(checkout.id)?.finalAmount).toBeUndefined();
+    fake.payableFails = false;
+    // A bag that changed since the session was priced.
+    commerce.updateCheckout(reload(checkout.id), {
+      line_items: [{ item: { id: SOCKS }, quantity: 2 }],
+    });
+    const changed = await call(payable(checkout.id), {
+      sessionId: session.id,
+      sessionData: "fake",
+    });
+    expect([changed.status, changed.body.code]).toEqual([409, "checkout_changed"]);
+    // A session a newer one replaced.
+    const newer = await commerce.startShopperSession(reload(checkout.id), undefined, {
+      express: true,
+    });
+    const replaced = await call(payable(checkout.id), {
+      sessionId: session.id,
+      sessionData: "fake",
+    });
+    expect([replaced.status, replaced.body.code]).toEqual([409, "checkout_changed"]);
+    expect(fake.payable).toHaveLength(1);
+    const made = await call(payable(checkout.id), { sessionId: newer.id, sessionData: "fake" });
+    expect(made.status).toBe(200);
+    expect(fake.payable.at(-1)).toEqual({ sessionId: newer.id, amount: 2895 });
+  });
+
+  test("a claim that arrives while Adyen is asked cannot move the amount under the call", async () => {
+    const { checkout, session } = await express();
+    let racing: Promise<{ status: number; body: { code?: string } }> | undefined;
+    fake.settle = async () => {
+      racing = call(contact(checkout.id), {
+        ...CONTACT,
+        sessionId: session.id,
+        delivery: "express",
+      });
+      await racing;
+    };
+    const made = await call(payable(checkout.id), { sessionId: session.id, sessionData: "fake" });
+    expect(made.status).toBe(200);
+    const raced = await racing;
+    expect([raced?.status, raced?.body.code]).toEqual([409, "checkout_changed"]);
+    expect(record(checkout.id)).toMatchObject({ amount: 1695, finalAmount: 1695 });
+    expect(reload(checkout.id).delivery?.method ?? "standard").toBe("standard");
   });
 });

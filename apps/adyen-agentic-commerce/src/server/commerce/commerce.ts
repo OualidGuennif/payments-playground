@@ -58,6 +58,7 @@ export { chosenInstrument, completeCheckout, type Instrument, type NetworkToken 
 export {
   finishCardSave,
   finishShopperSession,
+  makeExpressPayable,
   sessionIdForReference,
   startCardSave,
   startShopperSession,

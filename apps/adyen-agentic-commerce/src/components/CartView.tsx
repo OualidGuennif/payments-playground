@@ -51,6 +51,9 @@ export function CartView({ variants }: { variants: Info }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  // An express payment empties the bag a moment before the order's page shows: the page says
+  // so, never "Your bag is empty" (owner, 2026-12-03: an empty bag flashed after paying).
+  const [paid, setPaid] = useState(false);
   const known = lines.filter((l) => variants[l.variantId]);
   const subtotal = known.reduce(
     (sum, l) => sum + (variants[l.variantId]?.price ?? 0) * l.quantity,
@@ -102,6 +105,14 @@ export function CartView({ variants }: { variants: Info }) {
     router.push(`/checkout/${id}`);
   }
 
+  if (paid) {
+    return (
+      <div className="panel mx-auto max-w-lg space-y-4 text-center" role="status">
+        <h1 className="text-3xl">Payment confirmed</h1>
+        <p className="text-sm text-muted">Opening your order…</p>
+      </div>
+    );
+  }
   if (!known.length) {
     return (
       <div className="panel mx-auto max-w-lg space-y-4 text-center">
@@ -237,7 +248,10 @@ export function CartView({ variants }: { variants: Info }) {
               checkoutId={ready.id}
               page="cart"
               onRepriced={() => void reprice(ready.id)}
-              onPaid={(orderId) => router.push(`/orders/${orderId}`)}
+              onPaid={(orderId) => {
+                setPaid(true);
+                router.push(`/orders/${orderId}`);
+              }}
             />
           ) : (
             <p className="text-sm text-muted" aria-busy="true">

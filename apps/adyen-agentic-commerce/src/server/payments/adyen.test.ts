@@ -72,7 +72,15 @@ describe("the payment session request", () => {
       const body = sessionRequest({ ...order, express: true, shopperReference }, "M");
       expect(body.allowedPaymentMethods).toEqual(["applepay", "googlepay", "paypal"]);
       expect(body.lineItems).toHaveLength(1);
+      // A wallet's sheet may change the amount: the session starts not payable.
+      expect(body.payable).toBe(false);
     }
+    // An order's Drop-in session and a card save are payable as made: the field is not sent.
+    expect(sessionRequest(order, "M").payable).toBeUndefined();
+    expect(
+      sessionRequest({ ...order, amount: 0, purpose: "card-save", shopperReference: "c" }, "M")
+        .payable,
+    ).toBeUndefined();
   });
 
   test("a card save lists the card brands alone, stores it, and needs an account", () => {

@@ -6,11 +6,28 @@ import {
   applePayAddress,
   applePayContact,
   deliversTo,
+  type ExpressDelivery,
+  googlePayAddress,
+  googlePayChange,
   googlePayContact,
+  googlePayMethod,
+  googlePayOptions,
+  googlePayTransaction,
   payPalContact,
   repricedRefusal,
   splitName,
 } from "./expressContact";
+
+// A bag of 12 EUR that ships: what the store gives with an express session.
+const OFFERED: ExpressDelivery = {
+  method: "standard",
+  subtotal: 1200,
+  discount: 0,
+  options: [
+    { id: "standard", fee: 495, total: 1695 },
+    { id: "express", fee: 995, total: 2195 },
+  ],
+};
 
 const ADA = { email: "ada@example.com", firstName: "Ada", lastName: "Lovelace" };
 
@@ -92,7 +109,7 @@ describe("an express wallet's contact", () => {
     expect(applePayAddress(undefined)).toBeUndefined();
   });
 
-  test("Apple Pay: the sheet's address is one the store takes, and France is the one country", () => {
+  test("Apple Pay: the sheet's address is one the store takes, in Europe only", () => {
     const shippingContact = {
       givenName: "Ada",
       familyName: "Lovelace",
@@ -106,7 +123,8 @@ describe("an express wallet's contact", () => {
     // What the sheet is told before the payment, from the country alone.
     expect(deliversTo("FR")).toBe(true);
     expect(deliversTo(" fr ")).toBe(true);
-    for (const elsewhere of ["BE", "FRA", "", undefined, 250])
+    for (const europe of ["DE", "be", "GB", "CH"]) expect(deliversTo(europe)).toBe(true);
+    for (const elsewhere of ["US", "JP", "RS", "FRA", "", undefined, 250])
       expect(deliversTo(elsewhere)).toBe(false);
   });
 
@@ -116,6 +134,111 @@ describe("an express wallet's contact", () => {
     // Another payment under way, a contact refused, an unknown answer: the price still stands.
     for (const other of ["payment_in_progress", "invalid_buyer", "not_found", undefined, 409])
       expect(repricedRefusal(other)).toBe(false);
+  });
+
+  test("Google Pay: the address and the delivery its sheet asked for", () => {
+    const shippingAddress = {
+      name: "Ada Lovelace",
+      address1: " 7 avenue Daumesnil ",
+      address2: "Bâtiment B",
+      address3: "",
+      postalCode: "75012",
+      locality: "Paris",
+      countryCode: "fr",
+    };
+    const read = googlePayAddress({ shippingAddress });
+    expect(read).toEqual({
+      name: "Ada Lovelace",
+      street: "7 avenue Daumesnil, Bâtiment B",
+      postalCode: "75012",
+      city: "Paris",
+      country: "FR",
+    });
+    expect(expressAddress(read)).toEqual(read);
+    for (const missing of ["name", "address1", "postalCode", "locality", "countryCode"] as const)
+      expect(
+        googlePayAddress({ shippingAddress: { ...shippingAddress, address2: "", [missing]: "" } }),
+      ).toBeUndefined();
+    expect(googlePayAddress({})).toBeUndefined();
+    // Only a method the store offered with the session is a choice.
+    expect(googlePayMethod({ shippingOptionData: { id: "express" } }, OFFERED)).toBe("express");
+    for (const odd of [{ shippingOptionData: { id: "pickup" } }, {}, undefined])
+      expect(googlePayMethod(odd, OFFERED)).toBeUndefined();
+  });
+
+  test("Google Pay: the sheet shows the store's own fee and total for each delivery", () => {
+    expect(googlePayOptions(OFFERED)).toEqual({
+      defaultSelectedOptionId: "standard",
+      shippingOptions: [
+        { id: "standard", label: "Standard · €4.95", description: "3 to 5 working days" },
+        { id: "express", label: "Express · €9.95", description: "Next working day" },
+      ],
+    });
+    expect(googlePayTransaction(OFFERED)).toEqual({
+      displayItems: [
+        { label: "Subtotal", type: "SUBTOTAL", price: "12.00" },
+        { label: "Delivery", type: "LINE_ITEM", price: "4.95" },
+      ],
+      countryCode: "FR",
+      currencyCode: "EUR",
+      totalPriceStatus: "FINAL",
+      totalPrice: "16.95",
+      totalPriceLabel: "Total",
+    });
+    // Free standard delivery and a welcome offer, as the store priced them.
+    const free: ExpressDelivery = {
+      method: "express",
+      subtotal: 12000,
+      discount: 1200,
+      options: [
+        { id: "standard", fee: 0, total: 10800 },
+        { id: "express", fee: 995, total: 11795 },
+      ],
+    };
+    expect(googlePayOptions(free).defaultSelectedOptionId).toBe("express");
+    expect(googlePayOptions(free).shippingOptions[0]?.label).toBe("Standard · Free");
+    expect(googlePayTransaction(free, "standard")).toMatchObject({
+      displayItems: [
+        { label: "Subtotal", price: "120.00" },
+        { label: "Welcome offer", type: "DISCOUNT", price: "-12.00" },
+        { label: "Delivery", price: "0.00" },
+      ],
+      totalPrice: "108.00",
+    });
+  });
+
+  test("Google Pay: each change of the sheet is answered from the store's prices, Europe only", () => {
+    // The sheet opens, or the address moves: the options again, and the total of the chosen one.
+    const opened = googlePayChange(OFFERED, {
+      callbackTrigger: "INITIALIZE",
+      shippingAddress: { countryCode: "FR", postalCode: "75012", locality: "Paris" },
+      shippingOptionData: { id: "shipping_option_unselected" },
+    });
+    expect(opened).toEqual({
+      newShippingOptionParameters: googlePayOptions(OFFERED),
+      newTransactionInfo: googlePayTransaction(OFFERED),
+    });
+    // Another delivery: its total alone.
+    const chosen = googlePayChange(OFFERED, {
+      callbackTrigger: "SHIPPING_OPTION",
+      shippingAddress: { countryCode: "FR" },
+      shippingOptionData: { id: "express" },
+    });
+    expect(chosen).toEqual({ newTransactionInfo: googlePayTransaction(OFFERED, "express") });
+    expect(chosen.newTransactionInfo?.totalPrice).toBe("21.95");
+    // Another country is said in the sheet, before any payment.
+    expect(
+      googlePayChange(OFFERED, {
+        callbackTrigger: "SHIPPING_ADDRESS",
+        shippingAddress: { countryCode: "US" },
+      }),
+    ).toEqual({
+      error: {
+        reason: "SHIPPING_ADDRESS_UNSERVICEABLE",
+        message: "Atelier Velune delivers in Europe only.",
+        intent: "SHIPPING_ADDRESS",
+      },
+    });
   });
 
   test("one full name splits at its last word", () => {

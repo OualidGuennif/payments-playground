@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-03
+
 - The agentic store's header is in three parts: the wordmark, the departments and the Developers
   menu in the window's centre, and on the right Ask Lune as the only framed button, then the
   theme, Sign in and the bag as quiet controls (the bag is an icon with its count as a badge, the

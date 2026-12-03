@@ -504,6 +504,15 @@ const browserApi = new Elysia({ prefix: "/api" })
 // The buyer's details show whole to the checkout's own signed-in customer alone. A checkout no
 // account holds is read by whoever holds its link, so its buyer shows masked (owner, 2026-12-03):
 // enough for the page to say where the receipt goes, never a guest's email, name or phone.
+const guestBuyer = (checkout: commerce.Checkout, viewer?: Customer) => {
+  const masked = maskEmails(checkout.buyer);
+  // A signed-in viewer's own address, which the page just posted for the receipt, is no secret
+  // to them: it reads whole so the page can say it is their account's.
+  const own =
+    viewer && checkout.buyer?.email?.trim().toLowerCase() === viewer.email.trim().toLowerCase();
+  return masked && own ? { ...masked, email: viewer.email } : masked;
+};
+
 export function checkoutView(checkout: commerce.Checkout, viewer?: Customer) {
   const ownsIt = !checkout.customerId || checkout.customerId === viewer?.id;
   const assessment = commerce.assess(checkout, undefined, []);
@@ -534,7 +543,11 @@ export function checkoutView(checkout: commerce.Checkout, viewer?: Customer) {
     fulfillment: priced.fulfillment,
     total: priced.total,
     delivery: checkout.delivery ?? DEFAULT_DELIVERY,
-    buyer: !ownsIt ? undefined : checkout.customerId ? checkout.buyer : maskEmails(checkout.buyer),
+    buyer: !ownsIt
+      ? undefined
+      : checkout.customerId
+        ? checkout.buyer
+        : guestBuyer(checkout, viewer),
     // The page offers the signed-in shopper their own address for a receipt instead of a blank
     // field, and offers sign-in instead when the session has ended.
     signedIn: Boolean(viewer),

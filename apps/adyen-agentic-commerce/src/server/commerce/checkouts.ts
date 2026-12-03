@@ -131,14 +131,23 @@ export function claimCheckout(
   return saveCheckout({
     ...checkout,
     customerId: customer.id,
-    buyer: {
-      ...checkout.buyer,
-      email: customer.email,
-      first_name: checkout.buyer?.first_name ?? (customer.name || undefined),
-    },
+    buyer: accountBuyer(checkout, customer),
     welcomeOffer: offer,
     lastMessage: undefined,
   });
+}
+
+// The contact an account takes with a checkout no account held (owner, 2026-12-03). What a guest
+// typed there stays only when its email is the account's own, the same person signing in: any
+// other contact is someone else's, so the account's replaces it instead of being read with it.
+export function accountBuyer(checkout: Checkout, customer: Customer): Buyer {
+  const own = checkout.buyer?.email?.trim().toLowerCase() === customer.email.trim().toLowerCase();
+  const kept = own ? checkout.buyer : undefined;
+  return {
+    ...kept,
+    email: customer.email,
+    first_name: kept?.first_name ?? (customer.name || undefined),
+  };
 }
 
 // Checked again right before a payment: an account that ordered since the claim (another tab,

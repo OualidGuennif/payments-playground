@@ -79,8 +79,9 @@ webhook still settles it. An agent that completes again after a network
 error with another bag or card, or after the shopper's form started a new attempt, sends a new
 payment while the first one's outcome is still unknown.
 When two payments are authorised, the second is cancelled by hand, as above. A signed-in shopper who opens the
-payment form of a checkout no account holds becomes that checkout's account, and a checkout an
-agent created without a token stays open to any agent that has its id.
+payment form of a checkout no account holds becomes that checkout's account (with its own contact:
+a guest's is dropped unless its email is the account's), and a checkout an agent created without a
+token stays open to any agent that has its id, which reads its lines and status but not its buyer.
 
 Code Mode (`/mcp/code`) runs the agent's JavaScript in QuickJS on the server's main thread, not in
 a separate process or worker. One run can hold the store for at most half a second of interpreter

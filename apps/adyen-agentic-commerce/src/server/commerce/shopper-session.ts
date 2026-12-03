@@ -9,7 +9,14 @@ import { newId } from "../core/util";
 import * as adyen from "../payments/adyen";
 import { type Checkout, err, now, type PaymentRecord, paymentInProgress } from "./model";
 import { forgetCardCache } from "./saved-cards";
-import { assess, buyerOf, confirmWelcomeOffer, loadCheckout, saveCheckout } from "./checkouts";
+import {
+  accountBuyer,
+  assess,
+  buyerOf,
+  confirmWelcomeOffer,
+  loadCheckout,
+  saveCheckout,
+} from "./checkouts";
 import { hasContact, lacksOnlyEmail, requireGuestDetails } from "./guest";
 import { refusalReopens, releasePayment, ships } from "./lock";
 import { holdMismatch, placePaidOrder } from "./payment";
@@ -23,7 +30,11 @@ export async function startShopperSession(
 ) {
   const express = options.express === true;
   const owner = customer && (!loaded.customerId || loaded.customerId === customer.id);
-  const checkout = owner && !loaded.customerId ? { ...loaded, customerId: customer.id } : loaded;
+  // The account that takes it brings its own contact: a guest's is not theirs to read (accountBuyer).
+  const checkout =
+    owner && !loaded.customerId
+      ? { ...loaded, customerId: customer.id, buyer: accountBuyer(loaded, customer) }
+      : loaded;
   confirmWelcomeOffer(checkout);
   const assessment = assess(checkout, undefined, []);
   // An express session may lack the email: the wallet shares it with the payment.

@@ -1,5 +1,5 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
-import { cookies } from "next/headers";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { BackOfficeSignIn } from "@/components/back-office/BackOfficeSignIn";
 import { LogList, stamp, statusTone } from "@/components/back-office/LogList";
@@ -37,7 +37,8 @@ export default async function BackOffice({ searchParams }: { searchParams: Promi
   // Behind the console's password sign-in (owner, 2026-12-03): without a console password the
   // page does not exist, and signed out it shows the password form and nothing of the store.
   if (!askConfig().consolePassword) notFound();
-  if (!consoleSignedIn((await cookies()).toString())) return <BackOfficeSignIn />;
+  // The raw header, as the API reads it: Next's cookie jar keeps one value per name.
+  if (!consoleSignedIn((await headers()).get("cookie"))) return <BackOfficeSignIn />;
   const query = await searchParams;
   const tab: Tab = TABS.find(([id]) => id === first(query.tab))?.[0] ?? "overview";
   const page = bo.pageParam(query.page);

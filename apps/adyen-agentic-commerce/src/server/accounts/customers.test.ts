@@ -606,6 +606,99 @@ describe("web channel", () => {
     expect(fake.sessions.at(-1)!.shopperReference).toBeUndefined();
   });
 
+  test("an account that takes a guest's checkout brings its own contact and reads none of the guest's", async () => {
+    // Anyone may open an account, so signing in must not turn a link into the guest's contact.
+    for (const take of ["session", "express-session", "claim"]) {
+      const { body } = await call("POST", "/api/checkouts", { body: checkoutBody });
+      const path = `/api/checkouts/${body.id}`;
+      const mallory = await signUpCustomer();
+      const taken = await call("POST", `${path}/${take}`, { cookie: mallory.cookie, body: {} });
+      expect([take, taken.status]).toEqual([take, 200]);
+      const read = await call("GET", path, { cookie: mallory.cookie });
+      expect(read.body.buyer).toEqual({ email: mallory.email, first_name: "Test shopper" });
+      const stored = get<Checkout>("checkouts", body.id)!;
+      expect(stored.customerId).toBe(customerFromCookies(mallory.cookie)!.id);
+      expect(JSON.stringify([taken.body, read.body, stored.buyer])).not.toMatch(
+        /ada@example|Ada|Lovelace|612345678|12 34 56 78/,
+      );
+    }
+    // The same person signing in keeps what they typed as a guest: the email is their account's.
+    const ada = await signUpCustomer();
+    const { body } = await call("POST", "/api/checkouts", {
+      body: { ...checkoutBody, email: ada.email.toUpperCase() },
+    });
+    await call("POST", `/api/checkouts/${body.id}/claim`, { cookie: ada.cookie, body: {} });
+    expect(get<Checkout>("checkouts", body.id)?.buyer).toMatchObject({
+      email: ada.email,
+      first_name: "Ada",
+      last_name: "Lovelace",
+    });
+  });
+
+  test("a signed-in viewer's own address on a checkout no account holds reads whole to them alone", async () => {
+    const ada = await signUpCustomer();
+    const { body } = await call("POST", "/api/checkouts", { body: { lines: checkoutBody.lines } });
+    const path = `/api/checkouts/${body.id}`;
+    const set = await call("POST", `${path}/email`, {
+      cookie: ada.cookie,
+      body: { email: ada.email },
+    });
+    expect([set.status, set.body.buyer.email]).toEqual([200, ada.email]);
+    expect((await call("GET", path)).body.buyer.email).toBe(`s•••@example.com`);
+    const bob = await signUpCustomer();
+    expect((await call("GET", path, { cookie: bob.cookie })).body.buyer.email).toBe(
+      "s•••@example.com",
+    );
+  });
+
+  test("an agent's checkout made without a token gives its buyer to the request that set it, and to no reader", async () => {
+    const rest = async (method: string, path: string, body?: unknown) => {
+      const answer = await handle(
+        new Request(`${ORIGIN}/ucp/v1${path}`, {
+          method,
+          headers: {
+            "content-type": "application/json",
+            "ucp-agent": ucpAgent(),
+            "request-id": crypto.randomUUID(),
+            "x-forwarded-for": randomIp(),
+            ...(method === "GET" ? {} : { "idempotency-key": crypto.randomUUID() }),
+          },
+          body: body ? JSON.stringify(body) : undefined,
+        }),
+      );
+      return { status: answer.status, body: await answer.json() };
+    };
+    const buyer = { email: "ada@example.com", first_name: "Ada", last_name: "Lovelace" };
+    const line_items = [{ item: { id: SOCKS }, quantity: 1 }];
+    const created = await rest("POST", "/checkout-sessions", { line_items, buyer });
+    expect([created.status, created.body.buyer]).toEqual([201, buyer]);
+    const id = created.body.id as string;
+    const read = await rest("GET", `/checkout-sessions/${id}`);
+    expect([read.status, read.body.buyer]).toEqual([200, undefined]);
+    expect(read.body.status).toBe("ready_for_complete");
+    // An update that names no buyer, or part of one, is not the request that set it.
+    const lines = await rest("PUT", `/checkout-sessions/${id}`, { line_items });
+    expect([lines.status, lines.body.buyer]).toEqual([200, undefined]);
+    const renamed = await rest("PUT", `/checkout-sessions/${id}`, {
+      line_items,
+      buyer: { ...buyer, first_name: "Augusta" },
+    });
+    expect(renamed.body.buyer).toEqual({ ...buyer, first_name: "Augusta" });
+    // What the shopper types at the link stays out of the protocol's answers too.
+    const bare = await rest("POST", "/checkout-sessions", { line_items });
+    const typed = await call("POST", `/api/checkouts/${bare.body.id}/email`, {
+      body: { email: "guest@example.com", ...GUEST_FORM },
+    });
+    expect(typed.status).toBe(200);
+    const after = await rest("GET", `/checkout-sessions/${bare.body.id}`);
+    expect(after.body.buyer).toBeUndefined();
+    expect(JSON.stringify(after.body)).not.toMatch(/guest@example|Lovelace|612345678/);
+    // A cart the same: its buyer answers the request that carried it only.
+    const cart = await rest("POST", "/carts", { line_items, buyer });
+    expect([cart.status, cart.body.buyer]).toEqual([201, buyer]);
+    expect((await rest("GET", `/carts/${cart.body.id}`)).body.buyer).toBeUndefined();
+  });
+
   test("a checkout handed over without an email takes one at its link, once", async () => {
     const { body } = await call("POST", "/api/checkouts", {
       body: { lines: checkoutBody.lines },

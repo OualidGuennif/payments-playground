@@ -11,7 +11,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 - A guest checkout no longer gives its contact back in full: whoever holds its link reads the
   email, name and phone masked (`a•••@example.com`, `A•••`, `•••78`); the store keeps them whole
-  for the order and the receipt.
+  for the order and the receipt. An account that takes a guest's checkout brings its own contact
+  (the guest's stays only when its email is that account's), and over UCP and MCP a cart or
+  checkout made without a token answers its buyer only to the request that set it.
 
 - Apple Pay on the agentic store's express payment asks the delivery address in its sheet
   (France only, said in the sheet and checked again by the store), unless the order goes to a

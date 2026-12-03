@@ -15,10 +15,10 @@ import { openConsoleSession } from "../ask/console";
 
 // A test value only: the console's password in this process's test configuration.
 const PASSWORD = "console-test-password-0001";
-// The cookies of the page request under test: the page reads them through next/headers.
+// The cookie header of the page request under test: the page reads it through next/headers.
 let cookieHeader = "";
 mock.module("next/headers", () => ({
-  cookies: async () => ({ toString: () => cookieHeader }),
+  headers: async () => ({ get: (name: string) => (name === "cookie" ? cookieHeader : null) }),
 }));
 const api = (path = "") =>
   handle(

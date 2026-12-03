@@ -454,6 +454,8 @@ describe("the MCP Apps host", () => {
     // The site's bag is named only while it holds pieces (owner, 2026-12-02: the chat's Bag tab
     // said "empty" beside a bag of two).
     expect(veluneOf(undefined, 2)).toMatchObject({ signedIn: false, bagCount: 2 });
+    expect(veluneOf(undefined, 0, "chk_1")).toMatchObject({ express: "chk_1" });
+    expect(veluneOf(undefined)).not.toHaveProperty("express");
     expect(veluneOf(view({}), 0)).not.toHaveProperty("bagCount");
     expect(JSON.stringify(veluneOf(view({})))).not.toContain("grant_1");
     const reply = await hostReply(

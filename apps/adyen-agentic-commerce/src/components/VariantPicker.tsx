@@ -253,7 +253,7 @@ export function VariantPicker({
           </p>
         </div>
         <div>{children}</div>
-        <details className="group rounded-2xl border border-line bg-card">
+        <details className="fold group rounded-2xl border border-line bg-card">
           <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
             OpenAI feed &amp; UCP data
             <span className="text-xs text-muted group-open:hidden">For developers</span>

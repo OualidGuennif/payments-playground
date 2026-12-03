@@ -35,8 +35,8 @@ export function DevelopersMenu() {
     };
   }, []);
   return (
-    <details ref={menu} className="header-developers relative hidden lg:block">
-      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-full px-3 text-sm hover:bg-line/60 [&::-webkit-details-marker]:hidden">
+    <details ref={menu} className="relative">
+      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-full px-3 text-sm text-muted hover:bg-line/60 hover:text-ink [&::-webkit-details-marker]:hidden">
         Developers
         <svg viewBox="0 0 12 12" className="size-3" aria-hidden="true">
           <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
@@ -44,7 +44,7 @@ export function DevelopersMenu() {
       </summary>
       <nav
         aria-label="Developers"
-        className="absolute right-0 top-[calc(100%+8px)] z-30 velune-glass-card grid w-72 gap-0.5 rounded-2xl border border-line p-2 shadow-lg"
+        className="menu-pop absolute right-0 top-[calc(100%+8px)] z-30 velune-glass-card grid w-72 gap-0.5 rounded-2xl border border-line p-2 shadow-lg"
       >
         {DEVELOPER_LINKS.map(([href, label, hint]) =>
           href.startsWith("/api/") ? (

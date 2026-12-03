@@ -94,7 +94,7 @@ export function ConsentForm({
         </button>
       </div>
 
-      <details className="text-xs text-muted">
+      <details className="fold text-xs text-muted">
         <summary className="cursor-pointer select-none">Details</summary>
         <ul className="mt-2 space-y-1">
           <li>

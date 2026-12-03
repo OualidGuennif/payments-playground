@@ -65,9 +65,16 @@ export type VeluneContext = {
   grantRemaining?: number;
   grantLimit?: number;
   bagCount?: number;
+  express?: string;
 };
 // `bagCount`: the pieces in the site's bag, so the widget's Bag tab is never "empty" beside them.
-export function veluneOf(view: SessionView | undefined, bagCount = 0): VeluneContext {
+// `express`: the checkout whose wallets the panel shows under the card, which then drops its two
+// buttons.
+export function veluneOf(
+  view: SessionView | undefined,
+  bagCount = 0,
+  express?: string,
+): VeluneContext {
   const live = view?.state === "active" || view?.state === "none";
   const grant = live && view?.connected ? view.grant : undefined;
   return {
@@ -76,6 +83,7 @@ export function veluneOf(view: SessionView | undefined, bagCount = 0): VeluneCon
     cardCount: view?.signedIn ? (view.cardCount ?? 0) : 0,
     ...(grant ? { grantRemaining: grant.remaining, grantLimit: grant.spendLimit } : {}),
     ...(bagCount > 0 ? { bagCount } : {}),
+    ...(express ? { express } : {}),
   };
 }
 export type StreamEvent =
@@ -220,8 +228,8 @@ export function receiptNeeded(feed: Widget[]): string | undefined {
 
 const CHANGEABLE = new Set(["incomplete", "requires_escalation", "ready_for_complete"]);
 
-// The newest bag's checkout while its delivery can still change: the panel's delivery block, with
-// the bag's subtotal so the block reads the fees again when the lines change (free from 100 EUR).
+// The newest bag's checkout while it can still change, with its subtotal and total: what the
+// express wallets were priced with.
 export function deliveryCheckout(
   feed: Widget[],
 ): { id: string; subtotal?: number; total?: number } | undefined {

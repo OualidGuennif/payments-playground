@@ -254,9 +254,7 @@ export function CartView({ variants }: { variants: Info }) {
               }}
             />
           ) : (
-            <p className="text-sm text-muted" aria-busy="true">
-              Loading express payment…
-            </p>
+            <div role="status" aria-label="Loading express payment" className="skeleton h-12" />
           )}
         </section>
       </aside>

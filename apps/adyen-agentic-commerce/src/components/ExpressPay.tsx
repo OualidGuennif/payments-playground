@@ -1,6 +1,7 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 "use client";
-// Express payment (owner, 2026-12-02): Google Pay and Apple Pay side by side, PayPal under them,
+// Express payment (owner, 2026-12-02): Apple Pay, Google Pay and PayPal, one under the other and
+// alike (owner, 2026-12-03: two on a row overlapped in Safari and the three looked unrelated),
 // on one Adyen session that lists them alone. One tap pays: the wallet shares the buyer's email, name
 // and phone, which go to the store with the claim of the checkout before the payment goes on,
 // and the store places no order without them. Apple Pay's sheet also asks where the order goes
@@ -451,15 +452,16 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
 
   return (
     <div className="express-pay space-y-3" aria-busy={state === "loading" || undefined}>
-      {state === "loading" ? <p className="text-sm text-muted">Loading express payment…</p> : null}
-      {/* Google Pay at the left and Apple Pay at the right, as Adyen's Drop-in sets its wallets,
-          PayPal under them (owner, 2026-12-03). A host stays empty until its wallet is mounted:
-          it then takes no room, and a wallet alone on its row takes the whole of it. */}
-      <div className="space-y-2">
-        <div className="flex gap-2 [&>div]:min-w-0 [&>div]:flex-1 [&>div:empty]:hidden">
-          <div ref={google} />
-          <div ref={apple} />
-        </div>
+      {state === "loading" ? (
+        <div role="status" aria-label="Loading express payment" className="skeleton h-12" />
+      ) : null}
+      {/* One wallet a row, each the row's whole width: nothing can run under its neighbour,
+          whatever width a wallet's own script insists on. A host stays empty until its wallet
+          is mounted and then takes no room. The cell, not the clipped wallet, shows the
+          keyboard's focus (`.express-wallets`). */}
+      <div className="express-wallets grid gap-2 [&>div:empty]:hidden [&>div]:min-w-0 [&>div]:overflow-hidden [&>div]:rounded-full">
+        <div ref={apple} />
+        <div ref={google} />
         <div ref={paypal} />
       </div>
       {state === "none" ? <p className="text-sm text-muted">{NO_WALLET}</p> : null}

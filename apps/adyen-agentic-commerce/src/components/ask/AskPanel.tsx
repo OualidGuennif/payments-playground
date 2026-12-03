@@ -16,7 +16,6 @@ import {
   useState,
 } from "react";
 import { Icon, SHOPPER_NAME, SPARK } from "./AskIcon";
-import { AskDelivery } from "./AskDelivery";
 import { AskText } from "./AskText";
 import { MuteButton, useVoice, VoiceButton, VoicePanel } from "./AskVoice";
 import { SESSION_EVENT } from "@/components/AccountMenu";
@@ -51,7 +50,6 @@ import {
   preview,
   BAG_URI,
   chatAction,
-  deliveryCheckout,
   type SessionView,
   shortcutNext,
   sheetOf,
@@ -98,7 +96,7 @@ export function AskLauncher() {
     <button
       type="button"
       id="ask-launcher"
-      className="btn-ghost w-11 shrink-0 gap-1.5 px-0 py-1.5 sm:w-auto sm:px-3"
+      className="btn-ghost mr-1 w-11 shrink-0 gap-1.5 px-0 py-1.5 sm:w-auto sm:px-3.5"
       aria-expanded={state === "open"}
       aria-controls="ask-panel"
       aria-keyshortcuts="Meta+K Control+K"
@@ -459,7 +457,7 @@ export function AskPanel() {
     },
     [fedBag, load],
   );
-  // Express payment in the chat: the checkout whose three wallets are shown under the messages.
+  // Express payment in the chat: the checkout whose wallets are shown in the bag's card.
   const [express, setExpress] = useState<string>();
   const expressPriced = useRef("");
   useEffect(() => {
@@ -676,7 +674,6 @@ export function AskPanel() {
 
   const visible = shownMessages(messages);
   const one = oneWidget(visible, taps);
-  const delivery = one && view?.state === "active" ? deliveryCheckout(one.feed) : undefined;
   // The wallets are drawn again, on a new Adyen session, when their bag's lines or total change.
   const pricedNow = express && one ? expressPrice(one.feed, express) : undefined;
   if (pricedNow) expressPriced.current = pricedNow;
@@ -687,7 +684,7 @@ export function AskPanel() {
     view?.state === "active" && view.endsAt
       ? `Open until ${new Date(view.endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
       : "Answers can be wrong; check before you pay.";
-  const velune = veluneOf(view, bagCount);
+  const velune = veluneOf(view, bagCount, express);
   // A bar is never big, however it was minimised (sheetOf, tested), so its size, its frame and the
   // page lock in globals.css all follow one name.
   const sheet = sheetOf(state, wide);
@@ -735,7 +732,7 @@ export function AskPanel() {
             ? "inset-x-0 bottom-0 h-[96dvh] rounded-t-3xl border-t border-line lg:inset-0 lg:h-auto lg:rounded-none lg:border-0"
             : minimised
               ? "inset-x-3 bottom-3 max-h-[60dvh] rounded-3xl border border-line lg:inset-x-auto lg:right-4 lg:bottom-4 lg:w-[380px]"
-              : "inset-x-0 bottom-0 h-[88dvh] rounded-t-3xl border-t border-line lg:inset-x-auto lg:top-[var(--rail-top)] lg:right-0 lg:h-[calc(100dvh-var(--rail-top))] lg:w-[440px] xl:w-[520px] lg:border-l"
+              : "rail-in inset-x-0 bottom-0 h-[88dvh] rounded-t-3xl border-t border-line lg:inset-x-auto lg:top-[var(--rail-top)] lg:right-0 lg:h-[calc(100dvh-var(--rail-top))] lg:w-[440px] xl:w-[520px] lg:border-l"
         }`}
       >
         <header className={`border-b border-line px-4 ${minimised ? "py-2" : "py-3"}`}>
@@ -878,7 +875,10 @@ export function AskPanel() {
                   message={message}
                   widget={
                     one?.home === index ? (
-                      // One commerce card: the store's widget, then its delivery line.
+                      // One commerce card: the store's widget, then, once the shopper chose
+                      // Express payment, the wallets in the card itself. No delivery line: the
+                      // wallet's own sheet asks it, and every other choice is the checkout page's
+                      // (owner, 2026-12-03).
                       <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card">
                         <WidgetFrame
                           uri={one.uri}
@@ -889,13 +889,23 @@ export function AskPanel() {
                           onStepUp={askStepUp}
                           onResized={followTap}
                         />
-                        {delivery && (
-                          <AskDelivery
-                            key={`delivery:${delivery.id}:${delivery.subtotal ?? ""}`}
-                            checkoutId={delivery.id}
-                            onResult={onResult}
-                          />
-                        )}
+                        {express ? (
+                          <section aria-label="Express payment" className="p-3.5">
+                            <ExpressPay
+                              key={express}
+                              checkoutId={express}
+                              page="minicart"
+                              priced={expressPriced.current}
+                              onRepriced={() => void refreshCheckout(express)}
+                              onBack={() => setExpress(undefined)}
+                              onPaid={() => {
+                                const paid = express;
+                                setExpress(undefined);
+                                void refreshCheckout(paid);
+                              }}
+                            />
+                          </section>
+                        ) : null}
                       </div>
                     ) : undefined
                   }
@@ -912,24 +922,6 @@ export function AskPanel() {
                 {status}
               </p>
             )}
-            {express ? (
-              <section aria-label="Express payment" className="panel space-y-3">
-                <h3 className="text-base font-medium">Express payment</h3>
-                <ExpressPay
-                  key={express}
-                  checkoutId={express}
-                  page="minicart"
-                  priced={expressPriced.current}
-                  onRepriced={() => void refreshCheckout(express)}
-                  onBack={() => setExpress(undefined)}
-                  onPaid={() => {
-                    const paid = express;
-                    setExpress(undefined);
-                    void refreshCheckout(paid);
-                  }}
-                />
-              </section>
-            ) : null}
             <div ref={bottom} />
           </div>
         </div>

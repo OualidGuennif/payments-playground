@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T15:50:00Z
+  at: 2026-12-03T20:40:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -172,7 +172,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   fit the page as chips on the empty conversation only (the shop's third follows the season,
   "A warm layer for winter" in winter); the footer holds the composer alone (the
   budget card lives in the checkout card's overlays); a bar shows the site bag's count
-  with "View bag", and the widget, the delivery block and the receipt block read as one card.
+  with "View bag", and the widget, the express wallets and the receipt block read as one card.
   A page's Ask button opens it and sends its question at once (owner, 2026-11-30).
   Escape minimises it; it reopens, open or minimised, after a reload in the same tab. It is absent on `/console`, `/back-office`, `/consent`,
   `/device` and `/oauth`. Answers are light Markdown parsed to data and drawn by React (no HTML;
@@ -209,10 +209,10 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   saved card see two options at once (`offersExpress`), Checkout first (owner, 2026-12-03):
   **Checkout**, a line "OR", and **Express payment**, a quieter button so the two are never
   taken for one another. Express payment sends `#velune-express?checkoutId=`: the panel
-  (a signed-in shopper's checkout is claimed first, `/checkout-claim`) draws `ExpressPay` in the
-  conversation, under the messages: Google Pay at the left and Apple Pay at the right (their mark alone, no "Buy with"), PayPal
-  under them, each only where the browser and the session offer it (one alone takes the row),
-  and a Back button. It is Adyen's standalone Components
+  (a signed-in shopper's checkout is claimed first, `/checkout-claim`) draws `ExpressPay` inside
+  the bag's card, whose two buttons then leave (`velune.express`, `expressOpen`): Apple Pay, Google Pay and PayPal, one a row and alike (their mark alone, no "Buy with"),
+  each only where the browser and the session offer it,
+  and a Back button that brings the two buttons back. It is Adyen's standalone Components
   on one Sessions session that lists the three alone (`POST /api/checkouts/:id/express-session`,
   which may start without the buyer's email); the wallet shares the email, name and phone in
   `onAuthorized`, the panel posts them with the claim of the checkout (`/express-contact`) before
@@ -235,13 +235,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   lists none. A paying tap answered 401 `step_up_required` opens the chat-pay confirmation over
   the panel and, once confirmed, sends the same call again; a cancel answers the widget with an
   error, so it never stays busy. Without `velune` (ChatGPT, any MCP host) the widget keeps its
-  links (`continue_url`, `manage_url`). While the
-  newest bag's checkout can still change (incomplete,
-  needing review or ready), a delivery block under the widget shows one line (method, price,
-  place) with Edit, which unfolds Standard, Express or a pickup point with the store's preset
-  addresses or pickup points, preselected; the choice goes to the
-  store's own `POST /api/checkouts/:id/delivery`, never to the model, and the widget then re-reads
-  the checkout (`get_checkout`) for the store's new total (`askLogic.test.ts` "site bag").
+  links (`continue_url`, `manage_url`). The chat shows no delivery block (owner, 2026-12-03:
+  that choice is the checkout page's): a wallet's own sheet asks the address and the method,
+  and a shopper who wants another delivery in the chat asks Lune (`choose_delivery`).
   **One bag per browser:** the widget's bag starts from the site's: the agent starts its cart from
   the lines `<shop_context>` names, and the widget's first add with no bag of its own joins the
   site's lines (quantities summed per variant, at most 10) instead of replacing them
@@ -259,7 +255,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   `connected`), `autonomous pay` (yes only with a live grant that may pay, budget
   left, normal mode and a recent proof, invariant 22), `budget left` and `saved cards` (counted,
   for a connected session only);
-  the prompt (agent `ask-7`, "Personal Shopper") never asks a signed-in shopper to sign in or for an
+  the prompt (agent `ask-8`, "Personal Shopper") never asks a signed-in shopper to sign in or for an
   email (`ask/pipeline.test.ts` "the shop context").
   When voice is offered, a round icon of five bars beside Send shows from the panel's first
   opening, before any message; it asks for the password (unlocking starts the conversation when
@@ -402,7 +398,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
    is short and never explains how it was detected. It speaks as an upbeat, enthusiastic boutique
    salesperson, never about itself (being an AI, feelings, family, opinions), and a message that
    is not about shopping here (small talk, a personal question, politics, any other topic) gets
-   only the store's line, the `off_topic` sentence, in the shopper's language (`ask-7`). At most `ASK_MAX_MODEL_CALLS` model calls per message,
+   only the store's line, the `off_topic` sentence, in the shopper's language. Its prompt carries a ten-point craft (read the need, search again with other words, check stock before a size, recommend at most three with a favourite, build the look, remember the conversation, do a whole errand in one turn, general fashion know-how as advice, one next step, plain words on a failure; `ask-8`), and the voice passes the whole need when it delegates. At most `ASK_MAX_MODEL_CALLS` model calls per message,
    retries included; the next one never reaches a provider and ends the message
    (`model_call_cap`). Test: `ask/agent.test.ts` "turn cap", "no task child".
 8. **Stage 5 (output filter):** the canary in an answer blocks it and locks the session (score 0);

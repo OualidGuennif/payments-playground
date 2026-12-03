@@ -6,7 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { rememberAccount } from "@/lib/known";
 import { maskEmail } from "@/lib/mask";
+import { Icon } from "./ask/AskIcon";
 import { useHeaderMenu } from "./useHeaderMenu";
+
+const PERSON = "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M4.5 20a7.5 7.5 0 0 1 15 0";
 
 type Who = { email: string; name: string } | null;
 
@@ -108,14 +111,11 @@ export function AccountMenu() {
     };
   }, []);
 
-  if (who === undefined) return <span aria-hidden="true" className="block h-11 w-16 shrink-0" />;
+  if (who === undefined) return <span aria-hidden="true" className="block size-11 shrink-0" />;
   if (!who) {
     return (
-      <Link
-        href={signInHref(pathname)}
-        className="btn-ghost shrink-0 whitespace-nowrap px-2.5 py-1.5 text-[13px] sm:px-3.5 sm:text-sm"
-      >
-        Sign in
+      <Link href={signInHref(pathname)} className="icon-btn" aria-label="Sign in" title="Sign in">
+        <Icon d={PERSON} />
       </Link>
     );
   }
@@ -123,11 +123,13 @@ export function AccountMenu() {
     <details ref={menu} className="relative shrink-0">
       <summary
         aria-label={`Account menu, signed in as ${who.name}`}
-        className="grid size-11 cursor-pointer list-none place-items-center rounded-full bg-ink text-base font-semibold text-paper hover:opacity-85 [&::-webkit-details-marker]:hidden"
+        className="icon-btn list-none [&::-webkit-details-marker]:hidden"
       >
-        {initialOf(who)}
+        <span className="grid size-8 place-items-center rounded-full bg-ink text-sm font-semibold text-paper">
+          {initialOf(who)}
+        </span>
       </summary>
-      <div className="absolute right-0 top-[calc(100%+8px)] z-30 velune-glass-card w-64 rounded-2xl border border-line p-2 shadow-lg">
+      <div className="menu-pop absolute right-0 top-[calc(100%+8px)] z-30 velune-glass-card w-64 rounded-2xl border border-line p-2 shadow-lg">
         <p className="px-3.5 py-2 text-sm">
           <span className="block truncate font-medium">{who.name}</span>
           <span className="block truncate text-xs text-muted">{maskEmail(who.email)}</span>

@@ -140,6 +140,9 @@ export type PaymentRecord = {
   // An agent payment's hold on the grant's budget: settled once, by whichever path learns first,
   // on the grant it was made on, whatever grant the checkout names by then.
   reservation?: "held" | "released";
+  // When this attempt took its reservation. A resent payment keeps its first `createdAt`, and a
+  // budget approved again in between must still get this attempt's reservation back.
+  reservedAt?: string;
   grantId?: string;
   // The PSP references Adyen's webhooks settled under this reference (a form may try several
   // cards): a session answer brings back as pending only a payment not among them.

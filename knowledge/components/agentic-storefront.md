@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T15:50:00Z
+  at: 2026-12-03T20:40:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -139,19 +139,27 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   `{ "items": [...] }`; JSONL one row per line. Both are public and cacheable for 300 s.
 - **Header:** a slim seasonal sandbox bar ("Winter Edition · Agentic Commerce Sandbox · 5% off &
   free Winter Tote on your first order"; its first two parts under 640 px); the wordmark (ATELIER
-  VELUNE, VELUNE under 640 px); New and the five departments from 1280 px; on the right the
-  Personal Shopper, a Developers menu from 1024 px (Connect an agent, Technical docs, Back Office,
-  OpenAI product feed, Agent console), the theme switch (system, light, dark, kept in
-  `localStorage` and applied by a head script before the first paint), the bag with its count,
-  and Sign in or the account's initial on every width (it follows `velune:auth-changed` at once).
-  Below 1280 px the Menu holds the departments, the Developers links and the theme, never the
-  account. Header items never wrap onto a second line. Page width (UI policy): every page and the
-  footer sit on one centred column of at most 1140 px (`.page-frame`, side margins
-  `clamp(16px, 4vw, 48px)`); the header's row takes the wide column, 1240 px with its 12 and 24 px
-  edges, because beside the departments its items need about 1220 px. The Adyen TEST notice stays on
-  `/legal` and the footer, not on the modals (owner, 2026-11-30). The footer (`SiteFooter`, owner 2026-11-27) shows the
-  brand with one line, the departments, the Developers links, then one quiet row: "A fictional
-  store on Adyen TEST, a sandbox for demos and play." and the terms; no protocol versions.
+  VELUNE, VELUNE under 640 px); from 1280 px, in the window's centre, New and the five departments
+  then, after a hairline and in the muted colour, the Developers menu (Connect an agent, Technical
+  docs, Back Office, OpenAI product feed, Agent console); on the right what a shopper does: Ask
+  Lune, the only framed pill, then quiet controls without a frame (`.icon-btn`, 44 px): the theme
+  switch (system, light, dark, kept in `localStorage` and applied by a head script before the
+  first paint), Sign in (a person icon) or the account's initial on every width (it follows
+  `velune:auth-changed` at once) and the bag, an icon whose count is a small badge from one item (owner, 2026-12-03:
+  five framed pills of the same weight read as a mess). Below 1280 px a menu icon holds the
+  departments, the Developers links and the theme, never the account. Header items never wrap onto a second line. Page width (UI policy): every page, the
+  header's row and the footer sit on one centred column of at most 1140 px (`.page-frame`, side
+  margins `clamp(16px, 4vw, 48px)`), so the wordmark and the bag line up with the content (owner,
+  2026-12-03: a header wider than the page read as misaligned); beside the docked Shopper the
+  row keeps the window and its left edge follows the content's. The Adyen TEST notice stays on
+  `/legal` alone (owner, 2026-12-03: not in the footer, not on the modals). The footer
+  (`SiteFooter`, owner 2026-12-03, after Apple's Human Interface Guidelines) shows the brand with
+  one line, then three groups on the same column, Shop (the departments), Help (Returns, Terms
+  of service, Privacy: anchors of `/legal`) and Developers, with 44 px rows under a finger and a
+  denser list under a pointer, then one row: the copyright. A product card (`ProductCard`) keeps
+  one rhythm: the name on one line (two on a phone, where every card keeps room for two), a
+  line about it, the price on its own line (a sale price beside the old one), then the swatches
+  on a row of one height, so a grid's cards are all the same height.
 - **Home:** follows the store's season (`src/lib/seasonal.ts`, owner 2026-11-30: no spring outfit
   in winter): the eyebrow "Winter edition · 42 pieces", the hero's materials line, its Ask question
   ("Help me pick an outfit for a winter evening") and its picture, one of the season's hero pieces
@@ -164,8 +172,8 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   for women or men, price band, on sale, colour, size; sort featured, new, price, rating) and the
   address follows (`/shop?category=…&q=…` and the rest), so links and the Personal Shopper's
   `open_page` open the same view; 2 columns, 3 from 768 px, 4 from 1280 px; under 1024 px the
-  filters are a bottom sheet. A card's markdown price stacks over its struck earlier price, which
-  side by side overflowed a 375 px card and scrolled the page sideways (2026-11-30). A card says
+  filters are a bottom sheet. A card's markdown price sits beside its struck earlier price on a
+  row that wraps, so a 375 px card never scrolls the page sideways (2026-11-30, 2026-12-03). A card says
   "1 colour" or "N colours"; tapping or hovering one of
   its swatches shows that colour's picture and points the card's link at that variant.
 - **Product page:** sticky picture with colour thumbnails, badge, demo rating labelled "(demo
@@ -185,10 +193,10 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   and "Express payment", in that order (owner, 2026-12-03); the express wallets sit in a
   rounded, bordered box under that title, centred, 40 px high under the 44 px Checkout, and no
   note stands under either action (owner, 2026-12-03, same day)
-  (`ExpressPay`: Google Pay at the left and Apple Pay at the right as Adyen's Drop-in sets its
-  wallets, each with its mark alone (`buttonType: "plain"`: Google's "Buy with" button is never
-  under 152 px wide and ran under Apple Pay's in the box's 268 px row, seen in production
-  2026-12-03), PayPal under them, a wallet alone taking its row, on the bag's own checkout, made or reused
+  (`ExpressPay`: Apple Pay, Google Pay and PayPal, one a row, each the row's whole width and
+  clipped to one pill, each with its mark alone (`buttonType: "plain"`); two wallets on one row
+  ran under each other, seen in production 2026-12-03; the cell shows the keyboard's focus,
+  `.express-wallets`; on the bag's own checkout, made or reused
   500 ms after the bag settles and drawn again for each new bag; the contact from the wallet,
   and from Apple Pay's sheet the delivery address too, invariant 17;
   while the chat shows its own wallets for that checkout the page's wait, `useChatHold`; owner,
@@ -339,14 +347,22 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   short conversation sits on the composer with its latest message at the bottom, and opening the
   sheet shows the latest message (owner, 2026-11-30). It has Cmd/Ctrl+K, a
   header line and three questions per kind of page (before the first message), the bag's count,
-  and the widget with its delivery block as one card; Pay opens its overlays above it and never
+  and the widget with its express wallets as one card; Pay opens its overlays above it and never
   leaves the chat unless the shopper taps "Continue on website checkout"; it reads the site
   session as soon as it changes and steps aside on a phone when a product or checkout page opens
   ([Ask spec](ask-agent.md), Panel; ADR-021).
 - **Transitions:** each page enters with a short fade and an 8 px rise (`app/template.tsx`,
   CSS keyframes, about 240 ms, filled backwards so no transform stays on the page), and a
   product's picture fades in when its colour changes; neither runs under reduced motion, and the Personal Shopper, outside the template,
-  keeps its conversation across pages.
+  keeps its conversation across pages. Nothing else snaps either (owner, 2026-12-03): a content
+  fold (`.fold`: the product page's sections and its feed data, the test cards, an agent's
+  permissions, the consent's details, a trace's row) opens and closes over its own height in
+  260 ms where the browser animates to `auto` (`interpolate-size`) and fades in elsewhere; a
+  header menu drops in (`.menu-pop`); the docked Shopper slides in while the page makes room at
+  the same pace; Drop-in and the express wallets hold their place with a pulsing block
+  (`.skeleton`, named for a screen reader) instead of a line of text; and a link whose page takes
+  more than 150 ms runs a thin accent bar under the header (`NavProgress`) until the page
+  arrives, 8 s at most. All of it is still under reduced motion.
 - **Glass** (`.velune-glass`, `.velune-glass-pill`, ADR-021): the sticky header, the Personal
   Shopper's rail, sheet and minimised bar, the overlays and the header menus (Menu, Developers,
   account) are translucent and

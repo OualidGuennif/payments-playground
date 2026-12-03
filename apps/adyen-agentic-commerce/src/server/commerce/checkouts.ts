@@ -32,11 +32,17 @@ export function createCheckout(
   // UCP 2026-08-25 cart extension: the business uses the cart's contents and ignores the checkout
   // payload's overlapping fields, so they are not even parsed.
   const cart = typeof body.cart_id === "string" ? loadCart(body.cart_id, auth) : undefined;
+  // A cart made without a token is anyone's who holds its id: an account's agent takes its lines,
+  // and its contact only when that is the account's own (ownContact).
+  const cartBuyer =
+    cart && auth && !cart.clientId
+      ? ownContact(cart.buyer, customerById(auth.grant.customerId))
+      : cart?.buyer;
   const checkout: Checkout = {
     id: newId("chk"),
     cartId: cart?.id,
     lines: cart ? cart.lines : parseLines(body.line_items),
-    buyer: cart?.buyer ?? parseBuyer(body.buyer),
+    buyer: cartBuyer ?? parseBuyer(body.buyer),
     phase: "open",
     channel: web ? "web" : "agent",
     customerId: web ? web.customer?.id : auth?.grant.customerId,
@@ -137,12 +143,17 @@ export function claimCheckout(
   });
 }
 
-// The contact an account takes with a checkout no account held (owner, 2026-12-03). What a guest
-// typed there stays only when its email is the account's own, the same person signing in: any
-// other contact is someone else's, so the account's replaces it instead of being read with it.
+// The contact on a record no account held (owner, 2026-12-03) is whoever typed it's. The account
+// that takes the record keeps it only when its email is the account's own, the same person
+// signing in: any other contact is someone else's, never read with the record.
+export const ownContact = (buyer: Buyer | undefined, customer: Customer | undefined) =>
+  buyer && customer && buyer.email?.trim().toLowerCase() === customer.email.trim().toLowerCase()
+    ? buyer
+    : undefined;
+
+// The buyer of a checkout an account takes on the site: its own contact, in place of a guest's.
 export function accountBuyer(checkout: Checkout, customer: Customer): Buyer {
-  const own = checkout.buyer?.email?.trim().toLowerCase() === customer.email.trim().toLowerCase();
-  const kept = own ? checkout.buyer : undefined;
+  const kept = ownContact(checkout.buyer, customer);
   return {
     ...kept,
     email: customer.email,

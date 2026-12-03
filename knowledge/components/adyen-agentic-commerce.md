@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T11:40:00Z
+  at: 2026-12-03T12:35:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -310,7 +310,7 @@ before, every deploy or restart emptied orders, agents and grants.
 - **Channels:** every checkout, payment and order records `channel` (`web` or `agent`), the
   account (`customerId`) when there is one, and for an agent the client; records made before
   v0.4.0 read as `agent` when an agent made them, else `web`. UCP and MCP never reach a `web`
-  checkout (404), one made by the shopper's browser before v0.4.0 included, and an agent reads a cart, checkout or order only for its own client and account. A cart or checkout made without a token is read by whoever holds its id, so its `buyer` answers only the request that set it, never a later read (owner, 2026-12-03).
+  checkout (404), one made by the shopper's browser before v0.4.0 included, and an agent reads a cart, checkout or order only for its own client and account. A cart or checkout made without a token is read by whoever holds its id, so its `buyer` answers only the request that set it, never a later read, and once an account took it on the site another account's agent no longer reaches it (owner, 2026-12-03).
 - **Back Office:** `/back-office` with tabs in the URL (`?tab=`): Overview (counts of orders,
   payments Authorised and refused, connected agents, webhooks, the last server error (5xx), the
   latest ten events), Orders, Payments, Agents (every grant: agent, account, permissions in words, limit,
@@ -517,7 +517,7 @@ before, every deploy or restart emptied orders, agents and grants.
     before Adyen is called, as invariant 3 describes; a guest's network-token payment has no limit
     of the store's (`src/server/payments/network-token.test.ts`).
 18. Drop-in shows saved cards, and the checkout shows its buyer whole, only to the checkout's own
-    signed-in customer; a checkout no account holds gives whoever holds its link a masked buyer (UCP and MCP: none, but to the request that set it), an account that takes one brings its own contact unless the guest's email is its own, and a guest pays without
+    signed-in customer; a checkout no account holds gives whoever holds its link a masked buyer (UCP and MCP: none, but to the request that set it), an account that takes one (on the site, or its agent from a cart or by paying it) brings its own contact unless the guest's email is its own, and a guest pays without
     stored-card fields. The browser API ignores bearer tokens (`src/server/accounts/customers.test.ts`, "web channel").
 19. The store connects to an agent-given URL only after its host resolved to public addresses
     alone (loopback too on a loopback store), and a failure there is `invalid_client` or a profile

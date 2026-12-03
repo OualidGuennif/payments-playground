@@ -69,6 +69,13 @@ describe("Back Office sign-in", () => {
 
   test("an older cookie beside the new one does not hide the sign-in", async () => {
     cookieHeader = `av_console=${"y".repeat(43)}; ${cookieHeader}`;
+    // Signed in, the answer is kept by no cache and listed by no crawler.
+    const answered = await api();
+    expect([
+      answered.status,
+      answered.headers.get("cache-control"),
+      answered.headers.get("x-robots-tag"),
+    ]).toEqual([200, "no-store", "noindex, nofollow"]);
     expect((await api()).status).toBe(200);
     expect(await page({})).not.toContain("Console password");
   });

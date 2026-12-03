@@ -22,8 +22,11 @@ export function createCart(body: Record<string, unknown>, auth?: Auth): Cart {
 }
 
 // A record made through a token is the same client's for the same account, and no one else's.
+// One made without a token is open to whoever holds its id, except that once an account took it
+// on the site, another account's agent does not reach it.
 export function ownedBy(record: { clientId?: string; customerId?: string }, auth?: Auth): boolean {
-  if (!record.clientId) return true;
+  if (!record.clientId)
+    return !record.customerId || !auth || auth.grant.customerId === record.customerId;
   return record.clientId === auth?.token.clientId && record.customerId === auth.grant.customerId;
 }
 

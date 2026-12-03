@@ -81,7 +81,8 @@ payment while the first one's outcome is still unknown.
 When two payments are authorised, the second is cancelled by hand, as above. A signed-in shopper who opens the
 payment form of a checkout no account holds becomes that checkout's account (with its own contact:
 a guest's is dropped unless its email is the account's), and a checkout an agent created without a
-token stays open to any agent that has its id, which reads its lines and status but not its buyer.
+token stays open to any agent that has its id, which reads its lines and status but not its buyer,
+until an account takes it: another account's agent then no longer reaches it.
 
 Code Mode (`/mcp/code`) runs the agent's JavaScript in QuickJS on the server's main thread, not in
 a separate process or worker. One run can hold the store for at most half a second of interpreter

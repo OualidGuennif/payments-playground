@@ -453,7 +453,9 @@ const browserApi = new Elysia({ prefix: "/api" })
   })
   // The Back Office sits behind the console's password sign-in (owner, 2026-12-03): without a
   // console password it does not exist, and without that sign-in it answers nothing.
-  .get("/back-office", ({ request, query }) => {
+  .get("/back-office", ({ request, query, set }) => {
+    set.headers["cache-control"] = "no-store";
+    set.headers["x-robots-tag"] = "noindex, nofollow";
     if (!askConfig().consolePassword) return status(404, { error: "Not found" });
     if (
       !consoleSignedIn(request.headers.get("cookie")) ||

@@ -400,6 +400,24 @@ describe("passkeys", () => {
   });
 });
 
+// A UCP REST call with no token: what any caller holding an id can send.
+async function rest(method: string, path: string, body?: unknown) {
+  const answer = await handle(
+    new Request(`${ORIGIN}/ucp/v1${path}`, {
+      method,
+      headers: {
+        "content-type": "application/json",
+        "ucp-agent": ucpAgent(),
+        "request-id": crypto.randomUUID(),
+        "x-forwarded-for": randomIp(),
+        ...(method === "GET" ? {} : { "idempotency-key": crypto.randomUUID() }),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    }),
+  );
+  return { status: answer.status, body: await answer.json() };
+}
+
 describe("agents act for an account", () => {
   let agent: TestAgent;
   beforeAll(async () => {
@@ -452,6 +470,83 @@ describe("agents act for an account", () => {
     expect(content.payment.instruments).toHaveLength(1);
     expect(fake.lookups).toContain(customer.id);
     expect(fake.lookups.every((ref) => ref === customer.id)).toBe(true);
+  });
+
+  test("an account's agent takes a cart or checkout made without a token, never the contact a guest left on it", async () => {
+    await agent.signIn();
+    expect(agent.scope).toContain("profile");
+    const account = customerFromCookies(agent.customerCookie)!;
+    const guest = {
+      email: "ada@example.com",
+      first_name: "Ada",
+      last_name: "Lovelace",
+      phone_number: "+33612345678",
+    };
+    const line_items = [{ item: { id: SOCKS }, quantity: 1 }];
+    const PII = /ada@example|Ada|Lovelace|612345678/;
+    // A cart: its lines come along, its contact does not.
+    const cart = await rest("POST", "/carts", { line_items, buyer: guest });
+    const fromCart = await agent.tool("create_checkout", { checkout: { cart_id: cart.body.id } });
+    expect(fromCart.content.line_items).toHaveLength(1);
+    expect(JSON.stringify(fromCart.content)).not.toMatch(PII);
+    expect(get<Checkout>("checkouts", fromCart.content.id)?.buyer).toBeUndefined();
+    // A checkout, a contact typed at its link included: paying it makes it the account's, with
+    // the account's contact on the checkout, the answer and the order.
+    const open = await rest("POST", "/checkout-sessions", { line_items, buyer: guest });
+    const seen = await agent.tool("get_checkout", { id: open.body.id });
+    expect(JSON.stringify(seen.content)).not.toMatch(PII);
+    const paid = await agent.tool("complete_checkout", {
+      id: open.body.id,
+      checkout: { payment: { instruments: [{ id: seen.content.payment.instruments[0].id }] } },
+    });
+    expect(paid.content.status).toBe("completed");
+    const stored = get<Checkout>("checkouts", open.body.id)!;
+    expect([stored.customerId, stored.buyer]).toEqual([account.id, undefined]);
+    const order = get<{ buyer?: { email?: string } }>("orders", paid.content.order.id)!;
+    expect(order.buyer?.email).toBe(account.email);
+    const again = await agent.tool("get_checkout", { id: open.body.id });
+    expect(JSON.stringify([paid.content, again.content, order])).not.toMatch(PII);
+    // The account's own contact, typed before it signed in, stays.
+    const own = { ...guest, email: account.email.toUpperCase() };
+    const mine = await rest("POST", "/checkout-sessions", { line_items, buyer: own });
+    const kept = await agent.tool("complete_checkout", {
+      id: mine.body.id,
+      checkout: { payment: { instruments: [{ id: seen.content.payment.instruments[0].id }] } },
+    });
+    expect(kept.content.status).toBe("completed");
+    expect(get<Checkout>("checkouts", mine.body.id)?.buyer?.last_name).toBe("Lovelace");
+  });
+
+  test("a checkout an account took on the site is out of another account's agent's reach", async () => {
+    const created = await rest("POST", "/checkout-sessions", {
+      line_items: [{ item: { id: SOCKS }, quantity: 1 }],
+    });
+    const bob = await signUpCustomer();
+    const claim = await call("POST", `/api/checkouts/${created.body.id}/claim`, {
+      cookie: bob.cookie,
+      body: {},
+    });
+    expect(claim.status).toBe(200);
+    await agent.signIn();
+    for (const [tool, args] of [
+      ["get_checkout", {}],
+      ["update_checkout", { checkout: { line_items: [{ item: { id: SOCKS }, quantity: 2 }] } }],
+      ["complete_checkout", { checkout: { payment: { instruments: [] } } }],
+      ["cancel_checkout", {}],
+    ] as const)
+      expect([tool, (await agent.tool(tool, { id: created.body.id, ...args })).isError]).toEqual([
+        tool,
+        true,
+      ]);
+    const kept = get<Checkout>("checkouts", created.body.id)!;
+    expect([kept.customerId, kept.phase, kept.buyer?.email]).toEqual([
+      customerFromCookies(bob.cookie)!.id,
+      "open",
+      bob.email,
+    ]);
+    // Without a token the id still reads its lines and status, and no buyer.
+    const read = await rest("GET", `/checkout-sessions/${created.body.id}`);
+    expect([read.status, read.body.buyer]).toEqual([200, undefined]);
   });
 
   test("one agent client signed in for two accounts keeps their checkouts and orders apart", async () => {
@@ -652,22 +747,6 @@ describe("web channel", () => {
   });
 
   test("an agent's checkout made without a token gives its buyer to the request that set it, and to no reader", async () => {
-    const rest = async (method: string, path: string, body?: unknown) => {
-      const answer = await handle(
-        new Request(`${ORIGIN}/ucp/v1${path}`, {
-          method,
-          headers: {
-            "content-type": "application/json",
-            "ucp-agent": ucpAgent(),
-            "request-id": crypto.randomUUID(),
-            "x-forwarded-for": randomIp(),
-            ...(method === "GET" ? {} : { "idempotency-key": crypto.randomUUID() }),
-          },
-          body: body ? JSON.stringify(body) : undefined,
-        }),
-      );
-      return { status: answer.status, body: await answer.json() };
-    };
     const buyer = { email: "ada@example.com", first_name: "Ada", last_name: "Lovelace" };
     const line_items = [{ item: { id: SOCKS }, quantity: 1 }];
     const created = await rest("POST", "/checkout-sessions", { line_items, buyer });

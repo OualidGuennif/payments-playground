@@ -26,7 +26,14 @@ import {
 import { accountPaying, refusalReopens, sameLines } from "./lock";
 import { price } from "./pricing";
 import { savedCards } from "./saved-cards";
-import { assess, buyerOf, confirmWelcomeOffer, loadCheckout, saveCheckout } from "./checkouts";
+import {
+  assess,
+  buyerOf,
+  confirmWelcomeOffer,
+  loadCheckout,
+  ownContact,
+  saveCheckout,
+} from "./checkouts";
 
 function snapshot(lines: Line[]): OrderLine[] {
   return lines.map((l) => {
@@ -397,6 +404,10 @@ export async function completeCheckout(
           agentName: live.grant.clientName,
           clientId: live.token.clientId,
           customerId: live.grant.customerId,
+          // A checkout no account held comes without a contact that is not this account's.
+          buyer: checkout.customerId
+            ? checkout.buyer
+            : ownContact(checkout.buyer, customerById(live.grant.customerId)),
         }
       : { agentName: checkout.agentName ?? "Guest agent" }),
   });

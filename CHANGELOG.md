@@ -20,11 +20,16 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   links several accounts.
 - One agent per account: a consent for a client that already acts for the account adds its
   scopes to the same grant instead of making a second one, and the budget approved then is what
-  the agent may spend from then on.
-- Once an account took a checkout made without a token, a caller with no token only reads it.
+  the agent may spend from then on: its count starts again, and a payment started before it no
+  longer moves it.
+- Once an account took a checkout made without a token on the site, a caller with no token only
+  reads it; once the account's agent paid or tried to, it no longer finds it.
 - The plugin declares `mixed` access, and its texts, the stylist skill and `/docs/mcp` and
   `/docs/chatgpt` say the same: shop first, sign in when a tool asks, pay on the store or with
   a saved card.
+- The Personal Shopper is called Lune. Docked on a wide screen it is a card under the seasonal
+  bar and the header, which keep the whole window; its header shows its name and the budget
+  only, and its + asks before it starts a new conversation.
 
 ## [0.26.3] - 2026-12-03
 

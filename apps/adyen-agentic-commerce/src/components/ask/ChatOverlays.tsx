@@ -128,6 +128,32 @@ export function ChatBudgetModal({
   );
 }
 
+// The header's + clears the conversation on screen, so it asks first: one tap by mistake lost
+// it, and the sign alone did not say what it does (owner, 2026-12-03).
+export function ChatNewModal({
+  onClose,
+  onConfirm,
+}: {
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <ChatOverlayModal title="Start a new conversation?" onClose={onClose}>
+      <p className="text-sm text-muted">
+        This conversation ends here and its messages leave the screen.
+      </p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" className="btn-ghost" onClick={onClose}>
+          Keep this one
+        </button>
+        <button type="button" className="btn" onClick={onConfirm}>
+          New conversation
+        </button>
+      </div>
+    </ChatOverlayModal>
+  );
+}
+
 // A chat payment with a saved card asks for the password or a passkey once an hour.
 export function ChatStepUpModal({
   webauthn,

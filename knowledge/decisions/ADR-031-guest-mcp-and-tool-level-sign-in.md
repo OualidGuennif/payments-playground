@@ -74,10 +74,12 @@ token and to stop for a missing one.
 5. **Signing in mid-conversation keeps the bag.** The account takes the guest's cart or checkout
    by the v0.26.0 rule: it brings its own contact and keeps the guest's only when the email is
    its own. A later consent for the same client and account widens the one grant (a scope, a
-   budget) instead of making a second.
-6. **Once an account took a checkout, a caller with no token only reads it** (no buyer, as
-   before): a change, a cancel or a payment is asked to sign in (`identity_required`), and the
-   account that signs in is the one that goes on. This closes the limit recorded in
+   budget) instead of making a second; a budget approved again starts its count again, and a
+   payment started before it no longer moves it.
+6. **Once an account took a checkout on the site, a caller with no token only reads it** (no
+   buyer, as before): a change, a cancel or a payment is asked to sign in (`identity_required`),
+   and the account that signs in is the one that goes on. Once the account's agent paid or tried
+   to, the checkout is that agent's and a caller with no token no longer finds it (404). This closes the limit recorded in
    `docs/KNOWN_LIMITS.md` with v0.26.0. The store's own Ask agent, which reaches the handler
    in-process, passes its shopper's site account instead.
 7. **Two ways to pay, both already built, shown as two doors:** on Atelier Velune, at the

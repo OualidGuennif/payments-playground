@@ -1,7 +1,7 @@
 // Spec: knowledge/components/agentic-storefront.md
 "use client";
 import Link from "next/link";
-import { type ReactNode, useId, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { AskButton } from "@/components/ask/AskButton";
 import { useCart } from "@/lib/client";
 import { money } from "@/lib/money";
@@ -79,14 +79,24 @@ export function VariantPicker({
     variants.find((v) => v.id === initial) ?? variants.find((v) => v.available) ?? variants[0]!;
   const [colour, setColour] = useState(start.colourId);
   const [size, setSize] = useState(start.size);
-  const [added, setAdded] = useState(false);
-  const { add } = useCart();
+  // The button itself says the piece went in, for a moment. It is never remounted for the
+  // effect: a keyboard's focus stays on it.
+  const [flash, setFlash] = useState(0);
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(0), 1600);
+    return () => clearTimeout(timer);
+  }, [flash]);
+  const { add, lines } = useCart();
   const colours = useMemo(
     () => [...new Map(variants.map((v) => [v.colourId, v])).values()],
     [variants],
   );
   const sizes = useMemo(() => [...new Set(variants.map((v) => v.size))], [variants]);
   const chosen = variants.find((v) => v.colourId === colour && v.size === size) ?? start;
+  // What the bag already holds of this variant: the line under the buttons says it, on a
+  // return to the page too (owner, 2026-12-03: a second tap said nothing new).
+  const inBag = lines.find((l) => l.variantId === chosen.id)?.quantity ?? 0;
   const oneSize = sizes.length === 1 && sizes[0] === "One size";
 
   return (
@@ -113,7 +123,6 @@ export function VariantPicker({
                 type="button"
                 onClick={() => {
                   setColour(c.colourId);
-                  setAdded(false);
                 }}
                 aria-label={`Show ${c.colour}`}
                 aria-pressed={colour === c.colourId}
@@ -175,7 +184,6 @@ export function VariantPicker({
                 type="button"
                 onClick={() => {
                   setColour(c.colourId);
-                  setAdded(false);
                 }}
                 aria-pressed={colour === c.colourId}
                 aria-label={c.colour}
@@ -201,7 +209,6 @@ export function VariantPicker({
                     disabled={!v?.available}
                     onClick={() => {
                       setSize(s);
-                      setAdded(false);
                     }}
                     aria-pressed={size === s}
                     className="chip min-h-11 justify-center"
@@ -217,31 +224,33 @@ export function VariantPicker({
         <div className="space-y-3">
           <button
             type="button"
-            className="btn w-full"
+            className={`btn w-full ${flash ? "added-pop" : ""}`}
             disabled={!chosen.available}
             onClick={() => {
               add(chosen.id);
-              setAdded(true);
+              setFlash((n) => n + 1);
             }}
           >
-            {chosen.available ? `Add to bag · ${money(product.price)}` : "Sold out"}
+            {!chosen.available
+              ? "Sold out"
+              : flash
+                ? "Added to bag ✓"
+                : `Add to bag · ${money(product.price)}`}
           </button>
-          <p className="min-h-5 text-center text-sm" role="status">
-            {added ? (
+          <AskButton
+            question={`Tell me about the ${product.title} in ${chosen.colour}${oneSize ? "" : `, size ${size}`}: fit, care and what to wear it with.`}
+            className="btn-ghost w-full"
+          />
+          <p className="text-center text-sm empty:hidden" role="status">
+            {inBag ? (
               <>
-                Added to your bag.{" "}
+                {inBag} in your bag.{" "}
                 <Link href="/cart" className="underline">
                   View bag
                 </Link>
               </>
             ) : null}
           </p>
-          <AskButton
-            question={`Tell me about the ${product.title} in ${chosen.colour}${oneSize ? "" : `, size ${size}`}: fit, care and what to wear it with.`}
-            className="btn-ghost w-full"
-          >
-            Ask your Personal Shopper about this piece
-          </AskButton>
         </div>
         <div>{children}</div>
         <details className="group rounded-2xl border border-line bg-card">

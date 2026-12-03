@@ -3,6 +3,7 @@
 // Opens the Personal Shopper and sends its question at once (owner, 2026-11-30).
 import type { ReactNode } from "react";
 import { askAbout } from "./askClient";
+import { Icon, SHOPPER_NAME, SPARK } from "./AskIcon";
 
 export function AskButton({
   question,
@@ -10,12 +11,18 @@ export function AskButton({
   className = "btn-ghost",
 }: {
   question: string;
-  children: ReactNode;
+  // Without a label of its own the button names the Shopper: its mark, then "Ask Lune".
+  children?: ReactNode;
   className?: string;
 }) {
   return (
     <button type="button" className={className} onClick={() => askAbout(question)}>
-      {children}
+      {children ?? (
+        <>
+          <Icon d={SPARK} />
+          Ask {SHOPPER_NAME}
+        </>
+      )}
     </button>
   );
 }

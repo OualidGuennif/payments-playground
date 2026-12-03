@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T19:30:00Z
+  at: 2026-12-03T15:50:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -523,9 +523,9 @@ before, every deploy or restart emptied orders, agents and grants.
     alone (loopback too on a loopback store), and a failure there is `invalid_client` or a profile
     refusal, never a 500 (`src/server/core/outbound.test.ts`; `src/server/pap/conformance.test.ts` "§3";
     `src/server/ucp/profile.test.ts`, "fetching the profile").
-20. On MCP an authorization failure is never a successful answer: HTTP 401 or 403 with the REST
-    challenge, never stored under an idempotency key. A call without a token is a guest's, with
-    or without a Session ([ADR-031](../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md)):
+20. On MCP an authorization failure is never a successful answer: HTTP 401 or 403 with the REST challenge, or for a host
+    that asks it a tool error (`isError`) carrying that challenge ([chatgpt-app](chatgpt-app.md), invariant 4), never
+    stored under an idempotency key. A call without a token is a guest's, with or without a Session ([ADR-031](../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md)):
     a guest's access, no saved card or order (`src/server/ucp/identity.test.ts`, "MCP").
 21. Revoking a live refresh token revokes its grant: no token of that sign-in authenticates again
     (`src/server/oauth/oauth.test.ts`, "sign-out").

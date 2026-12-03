@@ -25,6 +25,12 @@
   --page-max: 1140px;
   --page-max-wide: 1240px;
   --page-gutter: clamp(16px, 4vw, 48px);
+  /* The seasonal bar's and the header's heights, and the space the docked Shopper keeps under
+     them (owner, 2026-12-03). */
+  --banner-h: 1.75rem;
+  --header-h: 4.0625rem;
+  --rail-gap: 0.75rem;
+  --rail-top: calc(var(--banner-h) + var(--header-h) + var(--rail-gap));
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -345,45 +351,54 @@
    under it. From 1280 px the rail is 520 px wide, so a conversation and its cards breathe (owner,
    2026-11-30); the panel's own width follows the same steps (AskPanel.tsx). */
 @media (min-width: 1024px) {
+  html[data-ask="docked"] {
+    --rail-w: 440px;
+  }
   html[data-ask="docked"] body {
-    padding-right: 440px;
+    padding-right: var(--rail-w);
+  }
+  /* The seasonal bar and the header keep the whole window and stay on top; the rail is a card
+     that starts under them, with a space and a rounded top (owner, 2026-12-03: a rail up to the
+     window's top cut the bar and read as broken). The header sits above the rail so its menus
+     open over it. */
+  html[data-ask="docked"] .site-banner,
+  html[data-ask="docked"] .site-header {
+    position: sticky;
+    margin-right: calc(-1 * var(--rail-w));
+  }
+  html[data-ask="docked"] .site-banner {
+    top: 0;
+    z-index: 55;
+  }
+  html[data-ask="docked"] .site-header {
+    top: var(--banner-h);
+    z-index: 55;
   }
 }
 @media (min-width: 1280px) {
-  html[data-ask="docked"] body {
-    padding-right: 520px;
+  html[data-ask="docked"] {
+    --rail-w: 520px;
   }
 }
-/* Docked beside a page under 1280 px wide (a screen under 1800 px), the header hands the
-   departments and the Developers links to its Menu. */
-@media (min-width: 1024px) and (max-width: 1799px) {
-  html[data-ask="docked"] .header-departments,
-  html[data-ask="docked"] .header-developers {
-    display: none;
+
+/* "Add to bag" answers the tap on the button itself: a short press and release. */
+@keyframes added-pop {
+  0% {
+    transform: scale(1);
   }
-  html[data-ask="docked"] .header-menu {
-    display: block;
+  35% {
+    transform: scale(0.96);
   }
-  html[data-ask="docked"] .header-actions {
-    margin-left: auto;
-  }
-  html[data-ask="docked"] .header-wordmark-long {
-    display: none;
+  100% {
+    transform: scale(1);
   }
 }
-/* Docked, the panel names itself: the header's button keeps its icon and its accessible name, so
-   the header stays on one line beside the rail. */
-@media (min-width: 1024px) {
-  html[data-ask="docked"] .header-launcher-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border-width: 0;
+.added-pop {
+  animation: added-pop 320ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .added-pop {
+    animation: none;
   }
 }
 

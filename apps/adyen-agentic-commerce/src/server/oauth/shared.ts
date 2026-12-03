@@ -28,6 +28,9 @@ export type Grant = {
   scopes: Scope[];
   spendLimit: number;
   spent: number;
+  // When the shopper last approved this budget in a consent that widened the grant: `spent`
+  // counts the payments started since, and an older one no longer moves it (ADR-031, decision 5).
+  budgetSince?: string;
   revoked: boolean;
   // Consent, token and first request are three facts; the account shows which ones happened.
   createdAt: string;

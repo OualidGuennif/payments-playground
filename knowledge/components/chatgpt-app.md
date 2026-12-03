@@ -7,7 +7,7 @@ status: draft
 scope: component-chatgpt-app
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T19:30:00Z
+  at: 2026-12-03T15:40:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md
@@ -101,10 +101,11 @@ the same guest access and the same tools.
   `error="invalid_token"`, for every caller and every method, `initialize` included.
 - **A saved card over the budget:** the refusal names what is left and the step that raises it
   (the store's spec, grants); the payment door on the site stays open.
-- **After an account took a checkout** (on the site or with a token), a caller with no token
-  that holds its id reads it without its buyer; a change, a cancel or a payment is refused as a
-  missing account is (`identity_required`, with the challenge), and the account that signs in
-  goes on with it.
+- **After an account took a checkout on the site**, a caller with no token that holds its id
+  reads it without its buyer; a change, a cancel or a payment is refused as a missing account is
+  (`identity_required`, with the challenge), and the account that signs in goes on with it.
+  After the account's agent paid or tried to, the checkout is that agent's: a caller with no
+  token no longer finds it (404).
 - **Limits:** 429 with `Retry-After`; a guest is counted by address, and by the host's anonymous
   subject only when the address is inside the host's published ranges.
 
@@ -127,8 +128,9 @@ the same guest access and the same tools.
 6. An account that signs in mid-conversation takes its guest cart or checkout with its own
    contact (v0.26.0's rule), and one client has one live grant per account: a later consent adds
    its scopes to it. The budget approved in a consent that lets the agent pay is what it may
-   spend from then on (what it spent stays counted); a consent that does not leaves the budget
-   alone. The tokens of a consent carry that consent's scopes, never the earlier ones. A
+   spend from then on: the limit is the figure approved, the count starts again, and a payment
+   started before that consent no longer moves it, refused or authorised late. A consent that
+   does not let it pay leaves the budget alone. The tokens of a consent carry that consent's scopes, never the earlier ones. A
    disconnected agent, another account and another client each get a grant of their own.
    (Slice 4: `src/server/oauth/oauth.test.ts`, "one grant per client and account";
    `src/server/ucp/identity.test.ts`, "a stand-in host".)

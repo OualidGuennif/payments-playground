@@ -141,9 +141,10 @@ export function decide(input: {
   const limit = limitOf(input.spendLimit);
   // One client holds one grant per account (ADR-031, decision 5): a later consent adds its scopes
   // to that grant, so the shopper has one agent to find and disconnect, not one per sign-in. The
-  // budget approved now is what the agent may spend from now on: what it spent stays counted, and
-  // a consent that does not let it pay leaves the budget alone. The code or device answer below
-  // still carries this consent's scopes only, never the earlier ones.
+  // budget approved now is what the agent may spend from now on: the count starts again and a
+  // payment started earlier no longer moves it (`budgetSince`), so the limit stays the figure the
+  // shopper approved. A consent that does not let it pay leaves the budget alone. The code or
+  // device answer below still carries this consent's scopes only, never the earlier ones.
   const held = findBy<Grant>("grants", "customerId", input.customerId)
     .filter((g) => g.clientId === request.clientId && !g.revoked)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
@@ -152,7 +153,9 @@ export function decide(input: {
         ...held,
         clientName: request.clientName,
         scopes: [...new Set([...held.scopes, ...scopes])],
-        spendLimit: scopes.includes("ucp:pay") ? held.spent + limit : held.spendLimit,
+        ...(scopes.includes("ucp:pay")
+          ? { spendLimit: limit, spent: 0, budgetSince: new Date().toISOString() }
+          : {}),
       }
     : {
         id: newId("gr"),

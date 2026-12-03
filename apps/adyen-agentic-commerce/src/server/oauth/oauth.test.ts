@@ -4,7 +4,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { SignJWT, UnsecuredJWT } from "jose";
 import { handle } from "../api";
-import { DEVICE_GRANT, grants, pendingRequest, updateGrant } from "./oauth";
+import { DEVICE_GRANT, grants, pendingRequest, SPEND_LIMIT_MAX, updateGrant } from "./oauth";
+import { holdReservation, releaseReservation } from "../commerce/payment";
+import type { PaymentRecord } from "../commerce/model";
 import { put } from "../core/db";
 import { freshStore, MCP, ORIGIN, randomIp, signUpCustomer, TestAgent } from "../testing/agent";
 import { ucpAgent } from "../testing/platform";
@@ -826,8 +828,48 @@ describe("one grant per client and account", () => {
     await agent.signIn({ ask: ORDERS, scopes: [ORDERS], spendLimitEur: 900 });
     expect(grants()).toMatchObject([{ id: grant.id, spendLimit: 5000, spent: 1200 }]);
     await agent.signIn({ ask: "ucp:pay", scopes: ["ucp:pay"], spendLimitEur: 30 });
-    // What was spent stays counted, and 30 EUR are left.
-    expect(grants()).toMatchObject([{ id: grant.id, spendLimit: 4200, spent: 1200 }]);
+    // The count starts again: 30 EUR are left, and the limit is the figure approved.
+    expect(grants()).toMatchObject([{ id: grant.id, spendLimit: 3000, spent: 0 }]);
+    expect(grants()[0]?.budgetSince).toBeDefined();
+  });
+
+  test("a payment started before the budget was approved again no longer moves it", async () => {
+    await agent.signIn({ spendLimitEur: 1000 });
+    const [grant] = grants();
+    if (!grant) throw new Error("no grant");
+    const payment = (id: string, createdAt: string, reservation: "held" | "released") =>
+      put("payments", id, {
+        id,
+        purpose: "agent",
+        reference: id,
+        amount: 1500,
+        reservation,
+        grantId: grant.id,
+        createdAt,
+        updatedAt: createdAt,
+      } satisfies PaymentRecord);
+    // One payment in flight on the old budget, most of which is spent.
+    const earlier = payment("pay_before", new Date(Date.now() - 60_000).toISOString(), "held");
+    put("grants", grant.id, { ...grant, spent: 90_000 });
+    await agent.signIn({ ask: "ucp:pay", scopes: ["ucp:pay"], spendLimitEur: 1000 });
+    const budget = () => {
+      const [g] = grants();
+      return [g?.spendLimit, g?.spent];
+    };
+    // Never above the store's ceiling, which a sum of the two would pass.
+    expect(budget()).toEqual([SPEND_LIMIT_MAX, 0]);
+    // Refused afterwards, it gives nothing back; authorised after all, it takes nothing.
+    const released = releaseReservation(earlier, undefined);
+    expect(released.reservation).toBe("released");
+    expect(budget()).toEqual([SPEND_LIMIT_MAX, 0]);
+    holdReservation(released, undefined);
+    expect(budget()).toEqual([SPEND_LIMIT_MAX, 0]);
+    // A payment started since counts as before.
+    const later = payment("pay_after", new Date(Date.now() + 1000).toISOString(), "released");
+    holdReservation(later, undefined);
+    expect(budget()).toEqual([SPEND_LIMIT_MAX, 1500]);
+    releaseReservation({ ...later, reservation: "held" }, undefined);
+    expect(budget()).toEqual([SPEND_LIMIT_MAX, 0]);
   });
 
   test("a disconnected agent, another account and another client each get their own grant", async () => {

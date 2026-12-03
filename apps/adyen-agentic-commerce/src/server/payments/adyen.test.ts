@@ -97,9 +97,43 @@ describe("the payment session request", () => {
       expiresAt,
       undefined,
     ]);
+    // Owner, 2026-12-04: the page asks for no billing address when the request carries one.
+    // Adyen TEST refuses the redirect methods on a hosted session (422), as it does `channel`.
+    const billingAddress = {
+      street: "rue de la Paix",
+      houseNumberOrName: "12",
+      postalCode: "75002",
+      city: "Paris",
+      country: "FR",
+    };
+    const full = sessionRequest({ ...order, hosted: { expiresAt }, billingAddress }, "M");
+    expect(full.billingAddress).toEqual(billingAddress);
+    expect([full.redirectFromIssuerMethod, full.redirectToIssuerMethod]).toEqual([
+      undefined,
+      undefined,
+    ]);
+    // A signed-in account's page offers to save the card, on the shopper's consent.
+    const account = sessionRequest(
+      { ...order, hosted: { expiresAt }, shopperReference: "cus_1" },
+      "M",
+    );
+    expect([
+      account.shopperReference,
+      String(account.storePaymentMethodMode),
+      String(account.recurringProcessingModel),
+    ]).toEqual(["cus_1", "askForConsent", "CardOnFile"]);
+    expect(body.storePaymentMethodMode).toBeUndefined();
     // The form's own session is unchanged: embedded, on the web channel.
     const embedded = sessionRequest(order, "M");
     expect([embedded.mode, String(embedded.channel)]).toEqual([undefined, "Web"]);
+    // The store's own form: both 3-D Secure redirects are GET, which in-app browsers handle
+    // where a POST fails (owner, 2026-12-04); /api/return takes either.
+    expect([
+      embedded.billingAddress,
+      embedded.redirectFromIssuerMethod,
+      embedded.redirectToIssuerMethod,
+    ]).toEqual([undefined, "GET", "GET"]);
+    expect(sessionRequest({ ...order, billingAddress }, "M").billingAddress).toBeUndefined();
   });
 
   test("a PayPal order update carries the store's amount and its delivery methods, one selected", () => {

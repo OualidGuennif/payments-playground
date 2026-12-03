@@ -19,6 +19,7 @@ export function DeliveryPicker({
   disabled,
   onChange,
   quietLegend,
+  ownAddress,
 }: {
   value: Delivery;
   subtotal: number;
@@ -26,6 +27,8 @@ export function DeliveryPicker({
   onChange: (next: Delivery) => void;
   /** The caller already titles the choice (the checkout's Delivery step): the legend is read only. */
   quietLegend?: boolean;
+  /** The order ships to an address the shopper gave elsewhere: the store's own places are not offered for it. */
+  ownAddress?: boolean;
 }) {
   const id = useId();
   const pickup = value.method === "pickup";
@@ -60,21 +63,23 @@ export function DeliveryPicker({
           );
         })}
       </div>
-      <label className="block space-y-1 text-sm" htmlFor={`${id}-place`}>
-        <span className="text-muted">{pickup ? "Pickup point" : "Deliver to"}</span>
-        <select
-          id={`${id}-place`}
-          className="field min-h-11"
-          value={value.placeId}
-          onChange={(event) => onChange({ method: value.method, placeId: event.target.value })}
-        >
-          {placesFor(value.method).map((place) => (
-            <option key={place.id} value={place.id}>
-              {placeText(place)}
-            </option>
-          ))}
-        </select>
-      </label>
+      {ownAddress && !pickup ? null : (
+        <label className="block space-y-1 text-sm" htmlFor={`${id}-place`}>
+          <span className="text-muted">{pickup ? "Pickup point" : "Deliver to"}</span>
+          <select
+            id={`${id}-place`}
+            className="field min-h-11"
+            value={value.placeId}
+            onChange={(event) => onChange({ method: value.method, placeId: event.target.value })}
+          >
+            {placesFor(value.method).map((place) => (
+              <option key={place.id} value={place.id}>
+                {placeText(place)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
     </fieldset>
   );
 }

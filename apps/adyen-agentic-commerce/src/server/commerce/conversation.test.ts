@@ -683,6 +683,44 @@ describe("an account's checkout answers that account's proof only", () => {
       undefined,
     );
 
+    // Review 40: an address typed before any email, then an account's email put on the checkout
+    // by its page: the address was not typed under that email, and does not become the account's.
+    const early = await page("begin_checkout", { mode: "guest", lines });
+    const bare = early.body.checkout.checkout_id as string;
+    const shipped = await page("select_delivery_option", {
+      checkout_id: bare,
+      revision: early.body.checkout.revision,
+      option_id: "standard",
+    });
+    await page("set_checkout_destination", {
+      checkout_id: bare,
+      revision: shipped.body.checkout.revision,
+      address: ADDRESS,
+    });
+    expect(stored(bare).shipTo).toBeDefined();
+    const emailed = await handle(
+      new Request(`${ORIGIN}/api/checkouts/${bare}/email`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: other.cookie,
+          "x-forwarded-for": randomIp(),
+        },
+        body: JSON.stringify({ email: other.email }),
+      }),
+    );
+    expect(emailed.status).toBe(200);
+    const claimed = await handle(
+      new Request(`${ORIGIN}/api/checkouts/${bare}/session`, {
+        method: "POST",
+        headers: { cookie: other.cookie, "x-forwarded-for": randomIp() },
+      }),
+    );
+    expect(claimed.status).toBe(200);
+    expect(stored(bare).customerId).toBeDefined();
+    expect(stored(bare).shipTo).toBeUndefined();
+    expect(JSON.stringify(await pageView(bare, other.cookie))).not.toContain(ADDRESS.street);
+
     // The guest who then signs in with the email they gave keeps what they typed.
     const kept = await toReview(guestPage);
     const same = await signUpCustomer(CONTACT.email);

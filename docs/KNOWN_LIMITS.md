@@ -37,7 +37,11 @@ before, while the conversational steps record field names only. Adyen's hosted p
 itself "Pay by Link" in its browser title although the store makes it with `/sessions` and
 `mode: hosted`, never `/paymentLinks`. A guest's draft is reached by its id alone (an
 unguessable handle), and answers no contact whole and no street; an account's checkout needs
-that account's proof.
+that account's proof. The billing address sent with a hosted session is the address the
+order goes to (the shopper's, or the pickup point's), not one the shopper gave as their card's:
+an address check on it means nothing. The payment link of an account's checkout offers to save
+the card to that account and may show its saved cards, masked, to whoever opens the link.
+Adyen accepts no redirect method on a hosted session: only the store's own form asks for `GET`.
 
 Every UCP REST request must name a platform profile the store can fetch (`UCP-Agent:
 profile="<https url>"`); a `curl` with a made-up URL now gets `profile_unreachable` (424). An MCP

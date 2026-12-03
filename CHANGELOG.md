@@ -19,6 +19,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 - The checkout page names the address you gave your assistant (its town, unless you are signed
   in to the account that owns the checkout) instead of the demo's home address, and paying in
   the page's own form ships there too.
+- Adyen's hosted payment page no longer asks for a billing address: the store sends the address
+  the order goes to. When you are signed in, the page offers "Save for my next payment".
+- The store's own payment form asks Adyen for 3-D Secure redirects by `GET` in both directions,
+  which in-app browsers handle where a POST fails.
 - **Retired: `network_token`.** An agent can no longer bring its own card. Migration: a client
   that still sends a `network_token` instrument to `complete_checkout` gets `400
   network_token_retired`; nothing is charged, the checkout is unchanged, and no saved card is

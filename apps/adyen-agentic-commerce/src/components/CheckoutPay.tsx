@@ -493,7 +493,7 @@ export function CheckoutPay({
                 {view.shipsTo ? (
                   <p className="text-sm">
                     Ships to {view.shipsTo}, the address you gave your assistant.{" "}
-                    <span className="text-muted">A delivery chosen here replaces it.</span>
+                    <span className="text-muted">Another delivery chosen here replaces it.</span>
                   </p>
                 ) : null}
                 <DeliveryPicker
@@ -502,6 +502,7 @@ export function CheckoutPay({
                   disabled={savingDelivery || view.needsSignIn}
                   onChange={(next) => void chooseDelivery(next)}
                   quietLegend
+                  ownAddress={Boolean(view.shipsTo)}
                 />
               </div>
             ) : view.shipsTo ? (

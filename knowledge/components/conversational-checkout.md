@@ -7,7 +7,7 @@ status: draft
 scope: component-conversational-checkout
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T23:22:00Z
+  at: 2026-12-03T23:36:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -163,8 +163,10 @@ nothing in what a guest is offered or told.
   `start_sign_in` (OAuth), then `begin_checkout` with `mode: account` and the same
   `checkout_id`: the draft becomes that account's (`claimCheckout`), and from then on a caller
   with no token is asked to sign in. The account takes the guest's contact and address only
-  when the guest's email is the account's own, the same person signing in (`ownContact`,
-  `ownShipTo`); otherwise both are dropped and the destination is asked again. A draft that expired or is being paid is not taken;
+  when the guest's email is the account's own, the same person signing in (`ownContact`), and
+  the address only when it was typed under that email (`shipToEmail`, `ownShipTo`): an email put
+  on the checkout afterwards proves nothing. Otherwise they are dropped and the destination is
+  asked again. A draft that expired or is being paid is not taken;
   `mode: guest` stays open throughout.
 
 **Contact.** A guest gives a first name, a last name, an email and a phone, in any number of
@@ -193,10 +195,17 @@ store's total (`total_changed` otherwise: the shopper confirms the new total fir
 nothing. It takes the checkout's payment hold, creates an Adyen session with `mode: hosted`
 (reference `<checkout>-s<attempt>`, the amount, lines, delivery and address kept on the payment
 record), and answers `action_required` with the HTTPS `url` and its `expires_at` (20 minutes; the checkout stays held five minutes more, for a payment started in the page's last minute).
-Asked again while that link lives, it answers the same link. The session names no account
-(`shopperReference` absent): the page shows no saved card and stores none, so whoever opens the
-link pays as a guest with their own means. The link works in any browser, with none of the
-store's cookies.
+Asked again while that link lives, it answers the same link. A guest's session names no account
+(`shopperReference` absent): the page shows no saved card and stores none. An account's
+checkout names that account (owner, 2026-12-04), so its page offers "Save for my next payment"
+on the shopper's consent (`askForConsent`, `CardOnFile`), and may show that account's saved
+cards to whoever opens the link. The link works in any browser, with none of the store's
+cookies. The request carries a `billingAddress`, so Adyen's page asks for none (owner,
+2026-12-04): the address the order goes to, the shopper's own or the pickup point's, with the
+house number split from the street line (`billingOf`). Adyen refuses `channel`,
+`redirectFromIssuerMethod` and `redirectToIssuerMethod` on a hosted session (422, seen on
+TEST), so none is sent; the store's own form sessions send both redirect methods as `GET`,
+which in-app browsers handle where a POST fails, and `/api/return` takes either.
 
 **Result.** Adyen returns the shopper to `/api/checkouts/<id>/paid?...` with `sessionId` and
 `sessionResult`; the store asks Adyen for that session's result, places the order from the
@@ -228,7 +237,9 @@ nothing by itself.
 4. `prepare_payment` charges nothing, and one payable link exists per checkout at a time: while
    it lives, the checkout cannot change, be canceled, or get another session. Tests:
    `hosted.test.ts` "it is an Adyen session in hosted mode that names no account, and charges
-   nothing", "the checkout is held from before Adyen is asked until the page can no longer pay";
+   nothing", "the session carries the address the order goes to, the house number apart", "an
+   account's checkout names that account, so its page offers to save the card", "the checkout
+   is held from before Adyen is asked until the page can no longer pay";
    `conversation.test.ts`, the group "one payable page at a time".
 5. An order comes from Adyen's answer or an HMAC-valid webhook, for the record's amount and
    lines; a return with no valid result changes nothing. Tests: "a return Adyen does not confirm

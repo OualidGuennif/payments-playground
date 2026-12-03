@@ -30,7 +30,18 @@ export type SessionRequest = {
   express?: boolean;
   // Hosted Checkout: Adyen serves the payment page at the `url` it answers, until `expiresAt`.
   hosted?: { expiresAt: Date };
+  // The address the shopper already gave: sent with a hosted session so that Adyen's page does
+  // not ask for it again (owner, 2026-12-04).
+  billingAddress?: BillingAddress;
   metadata: Record<string, string>;
+};
+
+export type BillingAddress = {
+  street: string;
+  houseNumberOrName: string;
+  postalCode: string;
+  city: string;
+  country: string;
 };
 
 export const EXPRESS_PAYMENT_METHODS = ["applepay", "googlepay", "paypal"] as const;
@@ -71,6 +82,12 @@ export function sessionRequest(input: SessionRequest, merchantAccount: string): 
     channel: input.hosted ? undefined : S.ChannelEnum.Web,
     mode: input.hosted ? S.ModeEnum.Hosted : undefined,
     expiresAt: input.hosted?.expiresAt,
+    billingAddress: input.hosted ? input.billingAddress : undefined,
+    // A 3-D Secure redirect by POST often fails in an in-app browser, so both ways are GET
+    // (owner, 2026-12-04). Adyen refuses the two fields on a hosted session (422): its own page
+    // decides them.
+    redirectFromIssuerMethod: input.hosted ? undefined : "GET",
+    redirectToIssuerMethod: input.hosted ? undefined : "GET",
     shopperReference: input.shopperReference,
     shopperEmail: input.shopperEmail,
     shopperInteraction: S.ShopperInteractionEnum.Ecommerce,

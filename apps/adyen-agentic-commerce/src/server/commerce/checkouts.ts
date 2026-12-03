@@ -117,7 +117,13 @@ export function setDelivery(checkout: Checkout, delivery: Delivery): Checkout {
   if (payingNow(checkout)) throw paymentInProgress();
   // The page's choice is one of its own places: an address typed in a conversation goes with
   // the choice it was typed for.
-  return saveCheckout({ ...checkout, delivery, shipTo: undefined, lastMessage: undefined });
+  return saveCheckout({
+    ...checkout,
+    delivery,
+    shipTo: undefined,
+    shipToEmail: undefined,
+    lastMessage: undefined,
+  });
 }
 
 export function cancelCheckout(checkout: Checkout): Checkout {
@@ -170,10 +176,19 @@ export const ownContact = (buyer: Buyer | undefined, customer: Customer | undefi
     ? buyer
     : undefined;
 
-// An address typed in a conversation goes with the contact it was typed with: the account that
-// takes the record keeps it only with that contact, never a guest's name and street.
+export const emailKey = (email: string | undefined): string | undefined =>
+  email?.trim().toLowerCase() || undefined;
+
+// An address typed in a conversation follows the email it was typed under, never the email the
+// checkout holds now: anyone can put an email on a checkout no account holds (setAccountEmail),
+// so a match made afterwards proves nothing. An account that takes the record keeps the address
+// only when it was typed under the account's own email; otherwise a guest's name and street are
+// dropped and the destination is asked again.
 export const ownShipTo = (checkout: Checkout, customer: Customer | undefined) =>
-  checkout.customerId || ownContact(checkout.buyer, customer) ? checkout.shipTo : undefined;
+  checkout.customerId ||
+  (checkout.shipToEmail !== undefined && checkout.shipToEmail === emailKey(customer?.email))
+    ? checkout.shipTo
+    : undefined;
 
 // The buyer of a checkout an account takes on the site: its own contact, in place of a guest's.
 export function accountBuyer(checkout: Checkout, customer: Customer): Buyer {

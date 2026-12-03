@@ -3,6 +3,7 @@
 // shopper opens in any browser. Preparing it charges nothing. It holds the checkout the way the
 // checkout page's form does (lock.ts), from before Adyen is asked until the page can no longer
 // pay, so one checkout never has two pages that may both be paid.
+import { DEFAULT_DELIVERY, placeOf } from "../../lib/delivery";
 import { config } from "../core/config";
 import { findBy, get, put } from "../core/db";
 import { trace } from "../core/trace";
@@ -18,6 +19,7 @@ import {
   type PaymentRecord,
   payingNow,
   paymentInProgress,
+  type ShipTo,
 } from "./model";
 import { finishShopperSession } from "./shopper-session";
 
@@ -42,6 +44,26 @@ export function hostedLink(
  * second page; a page Adyen did not make frees it again. The session names no account: whoever
  * opens the link pays with their own means, and the page shows and stores no saved card.
  */
+// Adyen takes the house number apart from the street: a number that opens or ends the line is
+// it, and a line with none goes whole with "N/A" for the number.
+export function billingOf(shipTo: Omit<ShipTo, "name">): adyen.BillingAddress {
+  const line = shipTo.street.trim();
+  const lead = /^(\d+\s?(?:bis|ter|[a-z])?)[\s,]+(.+)$/i.exec(line);
+  const trail = lead ? null : /^(.+?)[\s,]+(\d+\s?[a-z]?)$/i.exec(line);
+  const [houseNumberOrName, street] = lead
+    ? [lead[1]!, lead[2]!]
+    : trail
+      ? [trail[2]!, trail[1]!]
+      : ["N/A", line];
+  return {
+    street,
+    houseNumberOrName,
+    postalCode: shipTo.postalCode,
+    city: shipTo.city,
+    country: shipTo.country,
+  };
+}
+
 export async function prepareHostedPayment(loaded: Checkout, at = Date.now()): Promise<Checkout> {
   confirmWelcomeOffer(loaded);
   if (loaded.phase !== "open" || payingNow(loaded, at)) throw paymentInProgress();
@@ -80,6 +102,16 @@ export async function prepareHostedPayment(loaded: Checkout, at = Date.now()): P
       shopperEmail: buyerOf(held)?.email,
       purpose: "order",
       hosted: { expiresAt },
+      // An account's checkout names the account: its page offers to save the card, on the
+      // shopper's consent (owner, 2026-12-04). A guest's names no one and stores nothing.
+      shopperReference: held.customerId,
+      // Adyen's page asks for no address: the request carries the one the order goes to, the
+      // shopper's own or the pickup point's (owner, 2026-12-04).
+      billingAddress: billingOf(
+        ships(held.delivery) && held.shipTo
+          ? held.shipTo
+          : { ...placeOf(held.delivery ?? DEFAULT_DELIVERY), country: "FR" },
+      ),
       metadata: { checkoutId: loaded.id, channel: channelOf(loaded) },
     });
     if (!session.url) throw new Error("Adyen returned no page for the hosted session");

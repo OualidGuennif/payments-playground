@@ -35,7 +35,14 @@ import type { Auth } from "../oauth/oauth";
 import { trace } from "../core/trace";
 import { isRecord } from "../core/util";
 import { loadCart } from "./carts";
-import { buyerOf, claimCheckout, createCheckout, loadCheckout, saveCheckout } from "./checkouts";
+import {
+  buyerOf,
+  claimCheckout,
+  createCheckout,
+  emailKey,
+  loadCheckout,
+  saveCheckout,
+} from "./checkouts";
 import { lineOf, nameOf, phoneOf, postalOf } from "./guest";
 import { hostedLink, prepareHostedPayment } from "./hosted";
 import { ships } from "./lock";
@@ -451,7 +458,12 @@ function destination(caller: Caller, input: Record<string, unknown>): Checkout {
   if (same(shipTo, checkout.shipTo)) return checkout;
   editable(checkout);
   sameRevision(checkout, input.revision);
-  return saveCheckout({ ...checkout, shipTo, lastMessage: undefined });
+  return saveCheckout({
+    ...checkout,
+    shipTo,
+    shipToEmail: emailKey(checkout.buyer?.email),
+    lastMessage: undefined,
+  });
 }
 
 function select(caller: Caller, input: Record<string, unknown>): Checkout {

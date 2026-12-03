@@ -7,9 +7,10 @@ import * as commerce from "./commerce";
 import { handle } from "../api";
 import { get, list } from "../core/db";
 import { DEFAULT_DELIVERY } from "../../lib/delivery";
-import { freshStore, GUEST, ORIGIN, randomIp } from "../testing/agent";
+import { customerOf } from "../accounts/account-api";
+import { freshStore, GUEST, ORIGIN, randomIp, signUpCustomer } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
-import { GRACE_MS, hostedLink, LINK_MS, prepareHostedPayment } from "./hosted";
+import { billingOf, GRACE_MS, hostedLink, LINK_MS, prepareHostedPayment } from "./hosted";
 import type { Checkout, Order, PaymentRecord } from "./model";
 
 const SOCKS = "velune-rib-socks-oat-one-size"; // 1200 + 495 standard delivery
@@ -72,6 +73,50 @@ describe("the hosted payment page", () => {
     const link = hostedLink(held);
     expect(link?.url.startsWith("https://")).toBe(true);
     expect(Date.parse(link!.expiresAt)).toBeGreaterThan(Date.now());
+  });
+
+  // Owner, 2026-12-04: Adyen's page asks for no address, so the request carries the one the
+  // order goes to: the shopper's, or the pickup point's.
+  test("the session carries the address the order goes to, the house number apart", async () => {
+    await prepareHostedPayment(ready());
+    expect(fake.sessions[0]!.billingAddress).toEqual({
+      street: "rue de la Paix",
+      houseNumberOrName: "12",
+      postalCode: "75002",
+      city: "Paris",
+      country: "FR",
+    });
+    const made = commerce.createCheckout({ line_items: items, buyer: GUEST });
+    const pickup = saveCheckout({
+      ...made,
+      delivery: { method: "pickup", placeId: "relay-daumesnil" },
+      shipTo: undefined,
+    });
+    await prepareHostedPayment(pickup);
+    expect(fake.sessions[1]!.billingAddress).toEqual({
+      street: "avenue Daumesnil",
+      houseNumberOrName: "40",
+      postalCode: "75012",
+      city: "Paris",
+      country: "FR",
+    });
+    expect(billingOf({ ...SHIP_TO, street: "Hauptstraße 5a" })).toMatchObject({
+      street: "Hauptstraße",
+      houseNumberOrName: "5a",
+    });
+    expect(billingOf({ ...SHIP_TO, street: "Lieu-dit Les Granges" })).toMatchObject({
+      street: "Lieu-dit Les Granges",
+      houseNumberOrName: "N/A",
+    });
+  });
+
+  // Owner, 2026-12-04: a signed-in shopper may save the card on Adyen's page.
+  test("an account's checkout names that account, so its page offers to save the card", async () => {
+    const { cookie } = await signUpCustomer();
+    const customer = customerOf(new Request(ORIGIN, { headers: { cookie } }))!;
+    const owned = saveCheckout({ ...ready(), customerId: customer.id });
+    await prepareHostedPayment(owned);
+    expect(fake.sessions[0]!.shopperReference).toBe(customer.id);
   });
 
   test("the payment's record keeps what was priced: lines, delivery and the typed address", async () => {

@@ -6,7 +6,7 @@ tags: [decision, agentic, checkout, mcp, webmcp, adyen, hosted-checkout, network
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T22:58:00Z
+  at: 2026-12-03T23:36:00Z
 sources:
   - id: spec
     resource: ../components/conversational-checkout.md
@@ -59,8 +59,10 @@ as a network token (ADR-015).
 5. **The payment is Adyen's hosted page.** `prepare_payment` freezes the total the shopper
    confirmed, holds the checkout, and asks Adyen for a session with `mode: "hosted"`; the answer
    carries the page's HTTPS URL and its end (20 minutes). It charges nothing. The page works in
-   any browser with no store cookie. The session names no account, so the page shows and stores no
-   saved card. The checkout stays held until that page can no longer pay (its end plus five
+   any browser with no store cookie. A guest's session names no account, so the page shows and stores
+   no saved card; an account's checkout names that account, so its page offers to save the card
+   on consent, and the request carries the address the order goes to so the page asks for none
+   (amended 2026-12-04, owner). The checkout stays held until that page can no longer pay (its end plus five
    minutes), so one checkout never has two pages that may both be paid; asking again meanwhile
    returns the same page.
 6. **"Payment confirmed" means authorised by Adyen**, learned from Adyen's session result or its

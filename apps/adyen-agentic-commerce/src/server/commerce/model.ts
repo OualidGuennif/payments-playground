@@ -90,6 +90,9 @@ export type Checkout = {
   // order of a payment prepared in the conversation; the checkout page shows its own places.
   intent?: "guest" | "account";
   shipTo?: ShipTo;
+  // The contact email the address was typed under, if any. Anyone can put an email on a
+  // checkout no account holds, so the address follows only the email it came with (ownShipTo).
+  shipToEmail?: string;
   createdAt: string;
   updatedAt: string;
   expiresAt: string;

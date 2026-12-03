@@ -11,6 +11,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   keeps both). Afterwards every change is saved to the account, so another browser signed in to
   it opens on the same bag, and a paid order empties it. Signing out leaves the bag in the
   browser. The question never interrupts a payment or a sign-in: it waits for the next page.
+- A paid order empties the account's bag also when its confirmation page is opened or
+  reloaded after the payment: the paid pieces no longer come back from the account.
 
 ## [0.27.5] - 2026-12-03
 

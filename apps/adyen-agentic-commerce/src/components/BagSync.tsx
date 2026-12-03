@@ -161,8 +161,11 @@ export function BagSync() {
       if (!writing.current) void sync.changed();
     };
     window.addEventListener(CART_EVENT, onChange);
+    // A change made before this listened (the checkout page empties a paid bag as it mounts, and
+    // no meeting runs there) is saved now.
+    if (deps.unsaved()) void sync.changed();
     return () => window.removeEventListener(CART_EVENT, onChange);
-  }, [sync]);
+  }, [sync, deps]);
 
   // The bag moved under an open question (emptied, made the same, or answered in another tab): it
   // may need no answer now. `lines` is only the signal that it moved; the bag is read fresh.

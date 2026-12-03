@@ -7,7 +7,7 @@ status: draft
 scope: component-account-bag
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T22:40:00Z
+  at: 2026-12-03T22:45:00Z
 sources:
   - id: storefront
     resource: ./agentic-storefront.md
@@ -30,6 +30,12 @@ sources:
   - id: sync-tests
     resource: ../../apps/adyen-agentic-commerce/src/lib/bagSync.test.ts
     title: "Signing in with a bag, the shopper's answer, the account's bag afterwards"
+  - id: bag-writes
+    resource: ../../apps/adyen-agentic-commerce/src/lib/client.ts
+    title: "The browser's bag: every write goes through writeCart, which notes a change to an account's bag"
+  - id: bag-writes-tests
+    resource: ../../apps/adyen-agentic-commerce/src/lib/client.test.ts
+    title: "A change is noted where it is written, also when nothing listens"
   - id: component
     resource: ../../apps/adyen-agentic-commerce/src/components/BagSync.tsx
     title: "The layout's component: the two routes' calls, the marks, the modal (BagAsk)"
@@ -137,6 +143,12 @@ either by surprise.
    run one at a time, and a save that the bag outran is followed by another. Tests:
    `bagSync.test.ts` "a change the store missed is sent at the next visit instead of being
    overwritten" and the group "changes that cross a save or a read".
+7. A change to an account's bag is noted as unsaved by the write itself, not by whoever hears
+   it, and the layout's sync sends a noted change as it starts, on any page: a bag emptied by a
+   paid order before the sync listened (a checkout page that loads already paid) still empties
+   the account's, so paid pieces never come back from it. Only the account's own copy taking
+   the browser's place is written without the note. Tests: `client.test.ts` "a change to an
+   account's bag is noted where it is written".
 
 ## Determinism
 

@@ -26,14 +26,18 @@ export function readCart(): CartLine[] {
 }
 
 // Every writer goes through here, so the header count and the cart page follow the page's
-// WebMCP tools as they follow the buttons.
-function writeCart(next: CartLine[]): CartLine[] {
+// WebMCP tools as they follow the buttons. A change to an account's bag is noted as unsaved here,
+// not by whoever hears the event: a bag emptied before the sync listens (a checkout page that
+// loads already paid) would otherwise never reach the account, whose copy would bring the paid
+// pieces back. `fromAccount` is the account's own copy taking the browser's place: nothing to save.
+function writeCart(next: CartLine[], fromAccount = false): CartLine[] {
   memory = next;
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
   } catch {
     /* private mode: memory holds it */
   }
+  if (!fromAccount && bagNote("owner")) setBagNote("unsaved", "1");
   window.dispatchEvent(new Event(EVENT));
   return next;
 }
@@ -64,7 +68,10 @@ export const clearCart = (): CartLine[] => writeCart([]);
 
 /** The account's bag takes the browser's place (knowledge/components/account-bag.md). */
 export const replaceCart = (lines: CartLine[]): CartLine[] =>
-  writeCart(lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })));
+  writeCart(
+    lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })),
+    true,
+  );
 
 // What the account-bag sync remembers beside the bag: `owner`, the opaque tag of the account this
 // bag belongs to (never an email or an id), and `unsaved`, set while a change has not reached it.

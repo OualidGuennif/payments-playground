@@ -457,8 +457,9 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
       ) : null}
       {/* One wallet a row, each the row's whole width: nothing can run under its neighbour,
           whatever width a wallet's own script insists on. A host stays empty until its wallet
-          is mounted and then takes no room. */}
-      <div className="grid gap-2 [&>div:empty]:hidden [&>div]:min-w-0 [&>div]:overflow-hidden [&>div]:rounded-full">
+          is mounted and then takes no room. The cell, not the clipped wallet, shows the
+          keyboard's focus (`.express-wallets`). */}
+      <div className="express-wallets grid gap-2 [&>div:empty]:hidden [&>div]:min-w-0 [&>div]:overflow-hidden [&>div]:rounded-full">
         <div ref={apple} />
         <div ref={google} />
         <div ref={paypal} />

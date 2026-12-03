@@ -749,6 +749,12 @@ html[data-ask="minimised"] body {
   min-width: 0 !important;
   outline: none !important;
 }
+/* A cell clips its wallet to one pill, which would clip the wallet's focus ring too, and Google's
+   own outline is the hairline dropped above: the cell draws the ring, outside its own clip. */
+.express-wallets > div:has(:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
 .express-pay .adyen-checkout__paypal__button {
   margin-bottom: 0;
 }

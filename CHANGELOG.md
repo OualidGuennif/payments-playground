@@ -24,7 +24,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   then the copyright. Its sandbox line is gone; the notice stays on `/legal`.
 - In the Personal Shopper, Express payment shows its wallets inside the bag's card, one a row
   and alike, and the card's two buttons leave while they show. The chat no longer shows a
-  delivery line: the wallet's sheet asks it, and the checkout page has every choice.
+  delivery line: the wallet's sheet asks it, and the checkout page has every choice. Everywhere
+  the wallets show, one stands on each row and a keyboard's focus rings its row.
 - Lune follows an expert shopper's method (reads the need, searches again, checks stock before a
   size, recommends at most three with a favourite, completes the look, does a whole errand in
   one turn), and its voice passes the whole need on.

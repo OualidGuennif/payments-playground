@@ -172,8 +172,8 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   for women or men, price band, on sale, colour, size; sort featured, new, price, rating) and the
   address follows (`/shop?category=…&q=…` and the rest), so links and the Personal Shopper's
   `open_page` open the same view; 2 columns, 3 from 768 px, 4 from 1280 px; under 1024 px the
-  filters are a bottom sheet. A card's markdown price stacks over its struck earlier price, which
-  side by side overflowed a 375 px card and scrolled the page sideways (2026-11-30). A card says
+  filters are a bottom sheet. A card's markdown price sits beside its struck earlier price on a
+  row that wraps, so a 375 px card never scrolls the page sideways (2026-11-30, 2026-12-03). A card says
   "1 colour" or "N colours"; tapping or hovering one of
   its swatches shows that colour's picture and points the card's link at that variant.
 - **Product page:** sticky picture with colour thumbnails, badge, demo rating labelled "(demo
@@ -193,10 +193,10 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   and "Express payment", in that order (owner, 2026-12-03); the express wallets sit in a
   rounded, bordered box under that title, centred, 40 px high under the 44 px Checkout, and no
   note stands under either action (owner, 2026-12-03, same day)
-  (`ExpressPay`: Google Pay at the left and Apple Pay at the right as Adyen's Drop-in sets its
-  wallets, each with its mark alone (`buttonType: "plain"`: Google's "Buy with" button is never
-  under 152 px wide and ran under Apple Pay's in the box's 268 px row, seen in production
-  2026-12-03), PayPal under them, a wallet alone taking its row, on the bag's own checkout, made or reused
+  (`ExpressPay`: Apple Pay, Google Pay and PayPal, one a row, each the row's whole width and
+  clipped to one pill, each with its mark alone (`buttonType: "plain"`); two wallets on one row
+  ran under each other, seen in production 2026-12-03; the cell shows the keyboard's focus,
+  `.express-wallets`; on the bag's own checkout, made or reused
   500 ms after the bag settles and drawn again for each new bag; the contact from the wallet,
   and from Apple Pay's sheet the delivery address too, invariant 17;
   while the chat shows its own wallets for that checkout the page's wait, `useChatHold`; owner,

@@ -457,7 +457,7 @@ export function AskPanel() {
     },
     [fedBag, load],
   );
-  // Express payment in the chat: the checkout whose three wallets are shown under the messages.
+  // Express payment in the chat: the checkout whose wallets are shown in the bag's card.
   const [express, setExpress] = useState<string>();
   const expressPriced = useRef("");
   useEffect(() => {

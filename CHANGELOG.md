@@ -5,6 +5,12 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- ChatGPT can now be asked to sign in from the chat: `get_order` and `get_profile` list `noauth`
+  beside `oauth2` in `tools/list`. While they listed `oauth2` alone, ChatGPT stopped the call
+  itself ("Connect this app with OAuth to use this action.") and the store's challenge, which
+  opens the sign-in step, was never read. Both still refuse a caller with no token.
+- `get_profile` publishes OpenAI's profile schema as its `outputSchema`, word for word.
+
 ## [0.27.1] - 2026-12-03
 
 - The agentic store's header is in three parts: the wordmark, the departments and the Developers

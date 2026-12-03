@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-04
+
 - **Check out in the conversation, the same way in both channels.** The remote MCP server (the
   ChatGPT plugin) and the page's WebMCP tools now share one set of checkout steps:
   `begin_checkout` (the assistant asks once: sign in, create an account, or continue as a

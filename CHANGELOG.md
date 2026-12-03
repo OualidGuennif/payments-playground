@@ -16,6 +16,18 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 - An agent's payment resent after its budget was approved again gives its reservation back when
   refused: the count follows the time the reservation was taken, not the first attempt's.
 - The skip link shows above the docked seasonal bar.
+- The agentic store's header row sits on the page's own column, so the wordmark and the bag line
+  up with the content; Sign in is a person icon.
+- Product cards share one rhythm (name, a line about it, price, swatches), so a grid's cards are
+  all the same height.
+- The footer is laid out again: the brand, then Shop, Help and Developers on the page's column,
+  then the copyright. Its sandbox line is gone; the notice stays on `/legal`.
+- In the Personal Shopper, Express payment shows its wallets inside the bag's card, one a row
+  and alike, and the card's two buttons leave while they show. The chat no longer shows a
+  delivery line: the wallet's sheet asks it, and the checkout page has every choice.
+- Lune follows an expert shopper's method (reads the need, searches again, checks stock before a
+  size, recommends at most three with a favourite, completes the look, does a whole errand in
+  one turn), and its voice passes the whole need on.
 
 ## [0.27.0] - 2026-12-03
 

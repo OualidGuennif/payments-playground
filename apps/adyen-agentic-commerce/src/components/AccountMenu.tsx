@@ -6,7 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { rememberAccount } from "@/lib/known";
 import { maskEmail } from "@/lib/mask";
+import { Icon } from "./ask/AskIcon";
 import { useHeaderMenu } from "./useHeaderMenu";
+
+const PERSON = "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M4.5 20a7.5 7.5 0 0 1 15 0";
 
 type Who = { email: string; name: string } | null;
 
@@ -108,14 +111,11 @@ export function AccountMenu() {
     };
   }, []);
 
-  if (who === undefined) return <span aria-hidden="true" className="block h-11 w-16 shrink-0" />;
+  if (who === undefined) return <span aria-hidden="true" className="block size-11 shrink-0" />;
   if (!who) {
     return (
-      <Link
-        href={signInHref(pathname)}
-        className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-[13px] font-medium transition hover:bg-line/60 sm:px-3 sm:text-sm"
-      >
-        Sign in
+      <Link href={signInHref(pathname)} className="icon-btn" aria-label="Sign in" title="Sign in">
+        <Icon d={PERSON} />
       </Link>
     );
   }

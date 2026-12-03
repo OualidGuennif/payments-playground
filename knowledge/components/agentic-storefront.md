@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T18:40:00Z
+  at: 2026-12-03T20:40:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -144,16 +144,22 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   docs, Back Office, OpenAI product feed, Agent console); on the right what a shopper does: Ask
   Lune, the only framed pill, then quiet controls without a frame (`.icon-btn`, 44 px): the theme
   switch (system, light, dark, kept in `localStorage` and applied by a head script before the
-  first paint), Sign in or the account's initial on every width (it follows `velune:auth-changed`
-  at once) and the bag, an icon whose count is a small badge from one item (owner, 2026-12-03:
+  first paint), Sign in (a person icon) or the account's initial on every width (it follows
+  `velune:auth-changed` at once) and the bag, an icon whose count is a small badge from one item (owner, 2026-12-03:
   five framed pills of the same weight read as a mess). Below 1280 px a menu icon holds the
-  departments, the Developers links and the theme, never the account. Header items never wrap onto a second line. Page width (UI policy): every page and the
-  footer sit on one centred column of at most 1140 px (`.page-frame`, side margins
-  `clamp(16px, 4vw, 48px)`); the header's row takes the wide column, 1240 px with its 12 and 24 px
-  edges, because beside the departments its items need about 1220 px. The Adyen TEST notice stays on
-  `/legal` and the footer, not on the modals (owner, 2026-11-30). The footer (`SiteFooter`, owner 2026-11-27) shows the
-  brand with one line, the departments, the Developers links, then one quiet row: "A fictional
-  store on Adyen TEST, a sandbox for demos and play." and the terms; no protocol versions.
+  departments, the Developers links and the theme, never the account. Header items never wrap onto a second line. Page width (UI policy): every page, the
+  header's row and the footer sit on one centred column of at most 1140 px (`.page-frame`, side
+  margins `clamp(16px, 4vw, 48px)`), so the wordmark and the bag line up with the content (owner,
+  2026-12-03: a header wider than the page read as misaligned); beside the docked Shopper the
+  row keeps the window and its left edge follows the content's. The Adyen TEST notice stays on
+  `/legal` alone (owner, 2026-12-03: not in the footer, not on the modals). The footer
+  (`SiteFooter`, owner 2026-12-03, after Apple's Human Interface Guidelines) shows the brand with
+  one line, then three groups on the same column, Shop (the departments), Help (Returns, Terms
+  of service, Privacy: anchors of `/legal`) and Developers, with 44 px rows under a finger and a
+  denser list under a pointer, then one row: the copyright. A product card (`ProductCard`) keeps
+  one rhythm: the name on one line (two on a phone, where every card keeps room for two), a
+  line about it, the price on its own line (a sale price beside the old one), then the swatches
+  on a row of one height, so a grid's cards are all the same height.
 - **Home:** follows the store's season (`src/lib/seasonal.ts`, owner 2026-11-30: no spring outfit
   in winter): the eyebrow "Winter edition · 42 pieces", the hero's materials line, its Ask question
   ("Help me pick an outfit for a winter evening") and its picture, one of the season's hero pieces
@@ -341,7 +347,7 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   short conversation sits on the composer with its latest message at the bottom, and opening the
   sheet shows the latest message (owner, 2026-11-30). It has Cmd/Ctrl+K, a
   header line and three questions per kind of page (before the first message), the bag's count,
-  and the widget with its delivery block as one card; Pay opens its overlays above it and never
+  and the widget with its express wallets as one card; Pay opens its overlays above it and never
   leaves the chat unless the shopper taps "Continue on website checkout"; it reads the site
   session as soon as it changes and steps aside on a phone when a product or checkout page opens
   ([Ask spec](ask-agent.md), Panel; ADR-021).

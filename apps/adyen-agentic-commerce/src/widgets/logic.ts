@@ -477,6 +477,8 @@ export type Velune = {
   grantLimit?: number;
   // The pieces in the site's own bag, when it holds any.
   bagCount?: number;
+  // The checkout whose express wallets the panel shows right under this card.
+  express?: string;
 };
 export function veluneContext(raw: unknown): Velune | undefined {
   if (!record(raw) || typeof raw.signedIn !== "boolean" || typeof raw.connected !== "boolean")
@@ -492,6 +494,9 @@ export function veluneContext(raw: unknown): Velune | undefined {
     ...(remaining !== undefined ? { grantRemaining: remaining } : {}),
     ...(limit !== undefined ? { grantLimit: limit } : {}),
     ...(pieces !== undefined && pieces >= 1 ? { bagCount: Math.floor(pieces) } : {}),
+    ...(typeof raw.express === "string" && raw.express.startsWith("chk_")
+      ? { express: raw.express }
+      : {}),
   };
 }
 
@@ -533,6 +538,10 @@ export function payStep(bag: BagView, v: Velune): PayStep {
 export function offersExpress(step: PayStep): boolean {
   return step === "email" || step === "dropin";
 }
+// Once the shopper chose Express payment the panel draws the wallets in the card itself: the two
+// buttons that led there leave, so the choice is not asked a second time (owner, 2026-12-03).
+export const expressOpen = (v: Velune | undefined, checkoutId: string): boolean =>
+  v?.express === checkoutId;
 
 // The panel's own action for a step; it never leaves the chat.
 export function chatLink(store: string, step: PayStep, checkoutId: string): string | undefined {

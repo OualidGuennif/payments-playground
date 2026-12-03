@@ -47,6 +47,7 @@ import {
   type Velune,
   variantFor,
   veluneContext,
+  expressOpen,
 } from "./logic";
 
 type State = {
@@ -630,6 +631,7 @@ function storeActions(bag: BagView, v: Velune) {
   const button = (label: string, onclick: () => void) =>
     h("button", { type: "button", class: "btn", disabled: !!state.busy, onclick }, label);
   const link = chatLink(STORE, step, bag.id);
+  if (offersExpress(step) && expressOpen(v, bag.id)) return null;
   if (offersExpress(step) && link)
     return h(
       "div",

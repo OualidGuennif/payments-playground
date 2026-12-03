@@ -56,32 +56,38 @@ export function ProductCard({
             </span>
           ) : null}
         </div>
-        <div className="mt-3 flex items-baseline justify-between gap-3">
-          <Heading className="font-serif text-base leading-snug">{product.title}</Heading>
-          {/* A sale price stacks over the old one: side by side they overflowed a 375 px phone's
-              half-width card and the page scrolled sideways. */}
-          <span className="shrink-0 text-right text-sm tabular-nums">
-            {product.compareAt ? (
-              <>
-                <span className="sr-only">Now </span>
-                <span className="text-bad">{money(product.price)}</span>{" "}
-                <s className="block text-muted">
-                  <span className="sr-only">was </span>
-                  {money(product.compareAt)}
-                </s>
-              </>
-            ) : (
-              money(product.price)
-            )}
-          </span>
-        </div>
-        <p className="mt-0.5 text-xs text-muted">{product.subtitle}</p>
+        {/* One rhythm for every card (owner, 2026-12-03): a name, a line about it and a price,
+            each on its own line and never more, so a long name or a sale price moves nothing in
+            the cards beside it. On a phone the name may take two lines, and every card keeps
+            room for two. */}
+        <Heading
+          title={product.title}
+          className="mt-3 line-clamp-2 min-h-[2.75rem] font-serif text-base leading-snug sm:line-clamp-1 sm:min-h-0"
+        >
+          {product.title}
+        </Heading>
+        <p className="mt-0.5 truncate text-xs text-muted">{product.subtitle}</p>
+        <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums">
+          {product.compareAt ? (
+            <>
+              <span className="sr-only">Now </span>
+              <span className="text-bad">{money(product.price)}</span>
+              <s className="text-muted">
+                <span className="sr-only">was </span>
+                {money(product.compareAt)}
+              </s>
+            </>
+          ) : (
+            money(product.price)
+          )}
+        </p>
       </Link>
       {/* Outside the link: a swatch is its own control. Tapping or hovering one shows that colour
           and points the card's link at it. */}
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-1">
+      <div className="mt-1 flex min-h-9 items-center gap-x-1">
         {count > 1 ? (
-          <ul className="flex flex-wrap gap-1" aria-label={`${product.title}: colours`}>
+          // Pulled left by the swatch's own margin, so the first dot starts where the text does.
+          <ul className="-ml-2.5 flex" aria-label={`${product.title}: colours`}>
             {product.colours.map((c) => (
               <li key={c.id}>
                 <button
@@ -89,7 +95,7 @@ export function ProductCard({
                   aria-pressed={c.id === colour}
                   aria-label={`Show ${c.label}`}
                   title={c.label}
-                  className="relative grid size-9 cursor-pointer place-items-center rounded-full after:absolute after:-inset-0.5 hover:bg-line/60 aria-pressed:ring-1 aria-pressed:ring-ink"
+                  className="relative grid size-9 cursor-pointer place-items-center rounded-full hover:bg-line/60 [&[aria-pressed=true]>svg]:ring-1 [&[aria-pressed=true]>svg]:ring-ink [&[aria-pressed=true]>svg]:ring-offset-2 [&[aria-pressed=true]>svg]:ring-offset-paper"
                   onClick={() => setColour(c.id)}
                   onMouseEnter={() => setColour(c.id)}
                   onFocus={() => setColour(c.id)}

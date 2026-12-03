@@ -104,14 +104,6 @@
     margin-inline: auto;
     padding-inline: var(--page-gutter);
   }
-  /* The header's row on the wide column, with the 12 and 24 px edges it always had: beside the
-     departments its items need about 1220 px, so on the page column they would not fit on one
-     line. A header wider than the page, as on most stores; at 1720 px with the Shopper docked
-     the row is 1232 px, as before. */
-  .header-frame {
-    max-width: calc(var(--page-max-wide) + 3rem);
-    margin-inline: auto;
-  }
   .btn {
     @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-paper transition hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40;
   }
@@ -377,6 +369,11 @@
   html[data-ask="docked"] .site-header {
     top: var(--banner-h);
     z-index: 55;
+  }
+  /* The page's column moved left to make room: the header's row keeps the window, and its left
+     edge follows the content's. */
+  html[data-ask="docked"] .site-header > .page-frame {
+    max-width: none;
   }
 }
 @media (min-width: 1280px) {
@@ -743,6 +740,14 @@ html[data-ask="minimised"] body {
    Drop-in's list. */
 .express-pay .adyen-checkout__paywithgoogle {
   height: 40px;
+}
+/* The three read as one set: Google's button alone draws a hairline inside its edge, which the
+   other two do not have, and may ask for more width than its row. */
+.express-pay .gpay-button-fill,
+.express-pay .gpay-button {
+  width: 100% !important;
+  min-width: 0 !important;
+  outline: none !important;
 }
 .express-pay .adyen-checkout__paypal__button {
   margin-bottom: 0;

@@ -33,6 +33,7 @@ import {
   payStep,
   type Velune,
   veluneContext,
+  expressOpen,
 } from "./logic";
 
 const KEY = "11111111-1111-4111-8111-111111111111";
@@ -502,6 +503,17 @@ describe("the checkout card in the store's own panel (ADR-021)", () => {
     expect(veluneContext({ signedIn: true, connected: true, cardCount: -3 })).toMatchObject({
       cardCount: 0,
     });
+  });
+
+  test("the two buttons leave the card whose wallets the panel shows, and no other", () => {
+    const guest = (express: unknown) =>
+      veluneContext({ signedIn: false, connected: false, express });
+    expect(expressOpen(guest("chk_1"), "chk_1")).toBe(true);
+    expect(expressOpen(guest("chk_1"), "chk_2")).toBe(false);
+    expect(expressOpen(guest(undefined), "chk_1")).toBe(false);
+    expect(expressOpen(undefined, "chk_1")).toBe(false);
+    // Anything but a checkout's id is dropped.
+    for (const none of ["cart_1", 3, "", null]) expect(guest(none)).not.toHaveProperty("express");
   });
 
   test("the site's bag is the bag while the widget has no lines of its own", () => {

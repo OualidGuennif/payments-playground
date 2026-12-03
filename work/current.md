@@ -9,7 +9,7 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 
 - Owner decision: 2026-12-03, in chat: Google Pay left, Apple Pay right, PayPal under; Checkout first, OR, "Express payment"; Apple Pay's sheet must ask the address, "focus on Adyen's Apple Pay express doc".
 - State: v0.25.0 live (PR #43, `main` `3233c2e`). On develop, not released: the layout and order (`45a5539`, seen on local `/cart`) and Apple Pay's delivery address (France only, kept on the payment and its order as `shipTo`; tests only, the sheet itself never run).
-- Next: owner said "push prod" (2026-12-03), then asked two fixes first: a guest checkout's contact masked for link holders, the Back Office behind the console's password (both written, uncommitted); then check, review, push, release v0.26.0, check prod (who: agent); pay with Apple Pay on https (who: owner).
+- Next: owner said "push prod" (2026-12-03) after two fixes (guest contact masked, Back Office behind the console's password): on develop in `9ba27e6`, `703648b`, `ac752e8`, pushed with Review OK; release v0.26.0, then check prod (who: agent); pay with Apple Pay on https, and a yes or no to the v0.27 ChatGPT app plan proposed in chat (who: owner).
 - Blocker: none; Apple Pay's sheet runs only on https, so only the owner can try it.
 - Evidence: knowledge/components/agentic-storefront.md invariant 17; `src/server/commerce/express.test.ts`; knowledge/current/digital-status.md (v0.25.0 row).
 

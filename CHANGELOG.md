@@ -7,7 +7,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 - The sign-in an assistant opens (ChatGPT's "Connect") is one quiet card: no store header, bar
   or footer around it, the password note under its field, and a consent card with the store's
-  and the agent's marks, one list of permissions and Allow over Deny.
+  and the agent's marks, one list of permissions and Allow over Deny. Terms and Privacy stay
+  under the card.
 
 ## [0.27.2] - 2026-12-03
 

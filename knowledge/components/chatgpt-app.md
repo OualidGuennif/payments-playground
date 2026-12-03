@@ -7,7 +7,7 @@ status: draft
 scope: component-chatgpt-app
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T18:45:00Z
+  at: 2026-12-03T19:45:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md
@@ -38,6 +38,15 @@ for an account only when the person wants something that is theirs (an order, a 
 for a payment budget only when they choose to pay with that card in the conversation. Nothing
 here is special to ChatGPT except the shape of one refusal and a few labels: any MCP client gets
 the same guest access and the same tools.
+
+Two sign-in doors, by surface (owner, 2026-12-03). Through the plugin or `/mcp`, the sign-in is
+OAuth: a tool's challenge opens ChatGPT's own Connect step, and the password is typed on the
+store's page only (the connect step, [storefront](agentic-storefront.md)). When an assistant
+browses the website itself (its own browser, WebMCP), the door is the store's ordinary
+`/sign-in`: the assistant may draw its own credential sheet over that form, which the store
+neither triggers nor styles, and the password then passes through the assistant, the shopper's
+choice. Seen in production on 2026-12-03: the first door, end to end, from ChatGPT (a guest
+`get_profile`, the challenge, the consent, a token, the profile). Not seen: the second.
 
 ## Data sources
 

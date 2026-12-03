@@ -171,7 +171,7 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   or `/sign-up` when their `next` leads to one of those (`src/lib/connect.ts`), are one card under
   the store's name and nothing else (`ConnectShell`, `data-connect`): no seasonal bar, header,
   footer, ambience or Shopper, so no link leads out of a sign-in, and the card is centred on any
-  height. The sign-in there has its title and, under the password, one small line: "Your
+  height; the footer's Terms and Privacy stay under the card, opening `/legal` in a new tab. The sign-in there has its title and, under the password, one small line: "Your
   password stays on this page: <agent> never sees it."; the agent's name comes from the pending
   request. The consent card shows the store's and the agent's marks joined, "Connect <agent>",
   the masked account, the permissions as one list with the tick on the right, the budget only

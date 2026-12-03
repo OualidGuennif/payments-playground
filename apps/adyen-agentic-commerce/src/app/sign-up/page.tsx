@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ConnectShell } from "@/components/ConnectShell";
 import { SignInForm } from "@/components/SignInForm";
 import { connectStep } from "@/lib/connect";
+import { resumeAfterSignIn } from "@/lib/resume";
 import { currentCustomer, safeNext } from "@/lib/session";
 
 export const metadata = { title: "Create an account" };
@@ -13,7 +14,7 @@ export default async function SignUp({
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
-  const next = safeNext((await searchParams).next);
+  const next = resumeAfterSignIn(safeNext((await searchParams).next));
   if (await currentCustomer()) redirect(next);
   const connect = connectStep(next);
   if (!connect) return <SignInForm mode="sign-up" next={next} />;

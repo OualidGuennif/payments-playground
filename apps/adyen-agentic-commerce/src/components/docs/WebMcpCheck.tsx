@@ -13,7 +13,7 @@ export function WebMcpCheck() {
         {present === undefined
           ? "Checking…"
           : present
-            ? "This browser exposes document.modelContext: an agent built into it can use this store's five tools on the shop pages, registered when each page loads."
+            ? "This browser exposes document.modelContext: an agent built into it can use this store's six tools on the shop pages, registered when each page loads."
             : "This browser does not expose document.modelContext. Chrome's origin trial or chrome://flags/#enable-webmcp-testing turns it on."}
       </p>
     </section>

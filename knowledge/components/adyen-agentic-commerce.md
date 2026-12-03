@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T20:12:00Z
+  at: 2026-12-03T20:41:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -200,13 +200,9 @@ before, every deploy or restart emptied orders, agents and grants.
   interval. The shopper types the code at `/device`, then sees the same consent page. A client
   whose `client_id` is a URL must sign its device requests (`private_key_jwt`): with no callback on
   its host, a public one could be started by anyone and shown as that host.
-- **Agent in the shopper's browser (WebMCP):** when the browser exposes `document.modelContext`
-  (W3C draft; Chrome origin trial, or the `#enable-webmcp-testing` flag), every page but the shopper's own
-  registers at load, with no click, `search_catalog` and `view_cart` (read-only), `add_to_cart`, `update_cart_item` and
-  `start_checkout` (`src/lib/webmcp.ts`), each with an `inputSchema` and an `outputSchema`, and tells a
-  browser that waits for late tools when they are in (`waitForToolsUntil`, Chrome 160). They read the read-only `GET /api/catalog` and write the
-  same cart and `POST /api/checkouts` as the buttons; `start_checkout` invents no email, opens the checkout page and
-  keeps the cart ([storefront](agentic-storefront.md), Bag); the shopper pays there. `/mcp` is apart; it says to try these first on the site ([MCP Apps widgets](mcp-apps-widgets.md#outputs)).
+- **Agent in the shopper's browser (WebMCP):** when the browser exposes `document.modelContext`,
+  every page but the shopper's own registers six tools that act as the page's buttons do, one of
+  which opens the store's sign-in page: [WebMCP](webmcp.md). `/mcp` is apart.
 - **Shopper in an agent host's UI (MCP Apps):** taps in the carousel or the bag call the UCP
   tools through the host on the shopper's grant: [MCP Apps widgets](mcp-apps-widgets.md#inputs).
 - **Catalogue:** UCP's `filters.categories` (any of the listed ones) and `filters.price` (`min`,
@@ -468,10 +464,8 @@ before, every deploy or restart emptied orders, agents and grants.
    addresses (an IPv6 prefix, or any header on a run without Cloudflare), the store also holds at
    most 1,000 device requests (then `temporarily_unavailable`, 503), each deleted one lifetime
    after it expires, and the limiter tracks at most 10,000 addresses.
-9. WebMCP tools never pay, read orders or touch consent and grants: no tool takes a payment
-   instrument, and `/account`, `/consent`, `/device` and `/back-office` register none. The five
-   tools register under one signal, all or none, and leave when the page does. They hold no
-   secret and see only what the page itself shows; `start_checkout` sends no email the shopper did not give.
+9. WebMCP tools never pay, read orders, touch consent and grants or take a credential, and none
+   registers on `/account`, `/consent`, `/device` and `/back-office`: [WebMCP](webmcp.md#invariants).
 10. Every per-address limit (UCP, `/mcp`, starting a device sign-in, wrong user codes) counts one
     client address, `clientIp` in `src/server/protocol.ts`: `CF-Connecting-IP`, which Cloudflare
     in front of every public Render web service writes over any copy the caller sent; without it
@@ -594,12 +588,7 @@ is whatever LLM the shopper points at it.
   hand, not installed in the repository.
 - The device grant runs end to end in tests: code, wrong code, consent, pending, slow_down,
   tokens, an MCP call, then the code refused as used.
-- `src/lib/webmcp.test.ts`: tool names and descriptions within the draft's rules and Chrome's
-  budgets (name 30, description 500, parameter 150, output 1.5K characters), each tool's answer
-  matching the `outputSchema` it declares, all-or-none registration and its readiness hint,
-  none on the shopper's own pages, and the cart and checkout calls against the API (no invented email).
-  In a browser, a stand-in `document.modelContext` sees the five tools register on `/shop` and
-  leave on `/account`.
+- WebMCP: [its own checks](webmcp.md#acceptance-checks).
 - MCP Apps widgets: [their own checks](mcp-apps-widgets.md#acceptance-checks).
 - On TEST: a human Drop-in payment Authorised; a zero-value card save; an agent `complete_checkout`
   Authorised with ContAuth; the matching `AUTHORISATION` webhook accepted.

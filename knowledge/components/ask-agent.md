@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T16:55:00Z
+  at: 2026-12-03T20:12:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -175,7 +175,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   with "View bag", and the widget, the express wallets and the receipt block read as one card.
   A page's Ask button opens it and sends its question at once (owner, 2026-11-30).
   Escape minimises it; it reopens, open or minimised, after a reload in the same tab. It is absent on `/console`, `/back-office`, `/consent`,
-  `/device` and `/oauth`. Answers are light Markdown parsed to data and drawn by React (no HTML;
+  `/device`, `/oauth`, `/sign-in` and `/sign-up` (a password is typed there). Answers are light Markdown parsed to data and drawn by React (no HTML;
   a link opens in place only to a page `open_page` may open, the list of invariant 21; any other
   address, the owner's pages and a path whose dot segments collapse into `//` show as plain text). Each widget runs in a sandboxed
   `srcdoc` frame (`allow-scripts` only, so an opaque origin) as an MCP Apps host: `ui/initialize`

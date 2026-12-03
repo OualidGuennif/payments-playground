@@ -37,6 +37,17 @@ const refused = (httpStatus: number, code: string) =>
   status(httpStatus, { error: shopperWords(code), code });
 const refusedBy = (error: commerce.CommerceError) => refused(error.status, error.msg.code);
 
+// An account's checkout, at its link: that account alone changes it (ADR-031, decision 6). A
+// viewer with no session is asked to sign in, which the page acts on: an account's agent hands
+// its checkout to a browser that is often signed out (owner, 2026-12-03, ChatGPT's webview).
+// Another account never learns the checkout exists.
+const heldFrom = (checkout: commerce.Checkout, viewer?: Customer) =>
+  !checkout.customerId || checkout.customerId === viewer?.id
+    ? undefined
+    : viewer
+      ? refused(404, "not_found")
+      : refused(401, "sign_in_required");
+
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -365,8 +376,8 @@ const browserApi = new Elysia({ prefix: "/api" })
     const customer = customerOf(request);
     try {
       const checkout = commerce.loadCheckout(params.id, "browser");
-      if (checkout.customerId && checkout.customerId !== customer?.id)
-        return refused(404, "not_found");
+      const held = heldFrom(checkout, customer);
+      if (held) return held;
       // A signed-in viewer's page posts the account's email alone: the checkout becomes theirs at
       // the payment session. A guest sends a first name, a last name and a phone with it.
       let updated: commerce.Checkout;
@@ -401,8 +412,8 @@ const browserApi = new Elysia({ prefix: "/api" })
     if (!delivery) return refused(400, "invalid_delivery");
     try {
       const checkout = commerce.loadCheckout(params.id, "browser");
-      if (checkout.customerId && checkout.customerId !== customer?.id)
-        return refused(404, "not_found");
+      const held = heldFrom(checkout, customer);
+      if (held) return held;
       const updated = commerce.setDelivery(checkout, delivery);
       trace({
         channel: commerce.channelOf(updated),
@@ -427,11 +438,9 @@ const browserApi = new Elysia({ prefix: "/api" })
     const customer = customerOf(request);
     try {
       const checkout = commerce.loadCheckout(params.id, "browser");
-      if (
-        commerce.channelOf(checkout) !== "web" ||
-        (checkout.customerId && checkout.customerId !== customer?.id)
-      )
-        return refused(404, "not_found");
+      if (commerce.channelOf(checkout) !== "web") return refused(404, "not_found");
+      const held = heldFrom(checkout, customer);
+      if (held) return held;
       const lines = Array.isArray(input.lines)
         ? input.lines.map((l) => ({
             item: { id: isRecord(l) ? l.variantId : undefined },
@@ -590,6 +599,9 @@ export function checkoutView(checkout: commerce.Checkout, viewer?: Customer) {
     // The page offers the signed-in shopper their own address for a receipt instead of a blank
     // field, and offers sign-in instead when the session has ended.
     signedIn: Boolean(viewer),
+    // An account's open checkout read by a browser with no session: the page offers sign-in
+    // before anything else, since delivery, the contact and the saved cards wait behind it.
+    needsSignIn: checkout.phase === "open" && Boolean(checkout.customerId) && !viewer,
     accountEmail: viewer && ownsIt ? viewer.email : undefined,
     // A guest still owes a first name, a last name or a phone before the payment form opens.
     needsGuestDetails:

@@ -339,6 +339,17 @@ export function CheckoutPay({
           or close this page to decline.
         </p>
       ) : null}
+      {view.needsSignIn ? (
+        <div className="panel flex flex-wrap items-center justify-between gap-3 text-sm">
+          <p className="min-w-0 flex-1 basis-56">
+            This checkout is on an Atelier Velune account. Sign in to change the delivery, see your
+            details and use your saved cards.
+          </p>
+          <a href={`/sign-in?next=${encodeURIComponent(`/checkout/${view.id}`)}`} className="btn">
+            Sign in
+          </a>
+        </div>
+      ) : null}
       <div className="grid gap-6 lg:grid-cols-[1fr_24rem] lg:items-start lg:gap-10">
         <aside
           aria-label="Order summary"
@@ -481,7 +492,7 @@ export function CheckoutPay({
               <DeliveryPicker
                 value={view.delivery}
                 subtotal={view.subtotal}
-                disabled={savingDelivery}
+                disabled={savingDelivery || view.needsSignIn}
                 onChange={(next) => void chooseDelivery(next)}
                 quietLegend
               />

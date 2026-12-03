@@ -950,6 +950,31 @@ describe("one payment at a time per account", () => {
       false,
     );
   });
+
+  // The hand-off the owner hit in ChatGPT's webview (2026-12-03): the account's agent made the
+  // checkout, the browser at its link has no session. ADR-031, decision 6.
+  test("the agent's checkout at its link, signed out: sign in to change it, pay it as it is", async () => {
+    agent.ip = randomIp();
+    await agent.signIn();
+    const auth = authenticate(`Bearer ${agent.accessToken}`, "/mcp") as Auth;
+    const theirs = commerce.createCheckout({ line_items: items(SOCKS) }, auth);
+    const at = (path: string, body?: unknown) =>
+      handle(
+        new Request(`${ORIGIN}/api/checkouts/${theirs.id}${path}`, {
+          method: path ? "POST" : "GET",
+          headers: { "content-type": "application/json", "x-forwarded-for": randomIp() },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }),
+      );
+    const view = (await (await at("")).json()) as Record<string, unknown>;
+    expect(view).toMatchObject({ id: theirs.id, needsSignIn: true });
+    expect(view.buyer).toBeUndefined();
+    const change = await at("/delivery", { method: "express", placeId: "home" });
+    expect(change.status).toBe(401);
+    expect(await change.json()).toMatchObject({ code: "sign_in_required" });
+    expect(reload(theirs.id).delivery).toEqual(theirs.delivery);
+    expect((await at("/session")).status).toBe(200);
+  });
 });
 
 describe("POST /api/checkouts/:id/lines", () => {

@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T19:28:00Z
+  at: 2026-12-03T20:12:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -176,7 +176,12 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   request. The consent card shows the store's and the agent's marks joined, "Connect <agent>",
   the masked account, the permissions as one list with the tick on the right, the budget only
   when the agent asks to pay, the warning beside the decision, then Allow over Deny, each the
-  card's width. A sign-in from the store itself keeps the usual page.
+  card's width. A sign-in from the store itself keeps the usual page. The Personal Shopper is
+  not drawn on `/sign-in` or `/sign-up`, where a password is typed. An account's open checkout
+  read with no session (an agent's `continue_url` opened in an assistant's webview) says so above
+  the summary and offers Sign in, which returns to that checkout; its delivery choice waits for
+  the sign-in, and the link carries no token (`src/server/commerce/commerce.test.ts`, "an
+  account's checkout asks a signed-out viewer to sign in").
 - **Home:** follows the store's season (`src/lib/seasonal.ts`, owner 2026-11-30: no spring outfit
   in winter): the eyebrow "Winter edition · 42 pieces", the hero's materials line, its Ask question
   ("Help me pick an outfit for a winter evening") and its picture, one of the season's hero pieces

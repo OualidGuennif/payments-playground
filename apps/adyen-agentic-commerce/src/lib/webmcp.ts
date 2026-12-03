@@ -1,8 +1,10 @@
-// Spec: knowledge/components/adyen-agentic-commerce.md
+// Spec: knowledge/components/webmcp.md
 // WebMCP (W3C Community Group draft; Chrome origin trial from 149): the store's own pages offer an
 // agent in the shopper's browser the catalogue and the shopper's cart, through the same calls as
 // the buttons. Paying stays with the shopper in Drop-in: no tool pays, and the account, consent,
 // device and Back Office pages register none. The /mcp server is separate and unchanged.
+// Signing in stays with the shopper too: start_sign_in opens the store's own page, where they
+// type, or where the agent's host draws its secure sheet; no tool takes a password or a code.
 
 export type JsonSchema = Record<string, unknown>;
 
@@ -56,6 +58,10 @@ export type ShopDeps = {
   createCheckout(lines: CartLine[], email?: string): Promise<string | undefined>;
   navigate(path: string): void;
   origin: string;
+  // Whether the store's session names a customer now; a failed read is false.
+  signedIn(signal?: AbortSignal): Promise<boolean>;
+  // The page's own path, read from the address bar, never from the agent.
+  here(): string;
 };
 
 // The shopper's own pages: an agent in the page must not act on consent, account or orders.
@@ -65,6 +71,19 @@ export const toolsAllowedOn = (path: string) =>
 
 // The catalogue's categories (server/catalog CATEGORIES); copied so the page bundle carries no catalogue.
 const CATEGORIES = ["clothing", "footwear", "bags", "accessories", "essentials"];
+const SIGN_IN_PAGES = ["/sign-in", "/sign-up"];
+const pathOf = (here: string) => here.split(/[?#]/)[0] ?? "";
+const onSignIn = (here: string) => SIGN_IN_PAGES.includes(pathOf(here));
+
+// Where a sign-in started from a page returns: that page when it is a shopping page, else the
+// bag. The store picks it, without the query (a payment's return parameters must not replay),
+// and /sign-in checks it again on the server.
+export function resumePath(here: string): string {
+  const path = pathOf(here);
+  const plain = /^\/[A-Za-z0-9/_-]*$/.test(path) && !path.startsWith("//");
+  return plain && toolsAllowedOn(path) && !onSignIn(path) ? path : "/cart";
+}
+
 const MAX_QUANTITY = 10;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -107,6 +126,9 @@ const refusal = (flag: string, reason: string, extra: Record<string, JsonSchema>
 
 const READ_ONLY: ToolAnnotations = { readOnlyHint: true };
 const CHANGES_CART: ToolAnnotations = { readOnlyHint: false };
+const OPENS_PAGE: ToolAnnotations = { readOnlyHint: false };
+const BOOLEAN = { type: "boolean" };
+const URI = { type: "string", format: "uri" };
 
 export function shopTools(deps: ShopDeps): WebMcpTool[] {
   return [
@@ -160,7 +182,7 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
       name: "view_cart",
       title: "View the cart",
       description:
-        "The shopper's cart on this site: each line's variant id, title, quantity and unit price in euros, and the subtotal. The checkout adds shipping and computes the final total.",
+        "The shopper's cart on this site: each line's variant id, title, quantity and unit price in euros, and the subtotal. The checkout adds shipping and computes the final total. Also says whether the shopper is signed in.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       outputSchema: object({
         lines: {
@@ -174,11 +196,13 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
         },
         items: COUNT,
         subtotal_eur: EUR,
+        signed_in: BOOLEAN,
       }),
       annotations: READ_ONLY,
       async execute(_input, client) {
         const lines = deps.cart.read();
-        if (!lines.length) return { lines: [], items: 0, subtotal_eur: 0 };
+        const signedIn = await deps.signedIn(client?.signal);
+        if (!lines.length) return { lines: [], items: 0, subtotal_eur: 0, signed_in: signedIn };
         const variants = new Map(
           (await deps.catalog({}, client?.signal)).flatMap((p) =>
             p.variants.map((v) => [v.id, { title: `${p.title}, ${v.colour}, ${v.size}`, p }]),
@@ -196,6 +220,7 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
           subtotal_eur: eur(
             known.reduce((sum, l) => sum + variants.get(l.variantId)!.p.price * l.quantity, 0),
           ),
+          signed_in: signedIn,
         };
       },
     },
@@ -303,7 +328,7 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
       name: "start_checkout",
       title: "Go to checkout",
       description:
-        "Turn the shopper's cart into a checkout and open its page, as the cart's Checkout button does. The shopper gives their contact, chooses the delivery and pays there themselves; no tool sets the delivery or pays.",
+        "Turn the shopper's cart into a checkout and open its page, as the cart's Checkout button does. The shopper gives their contact, chooses the delivery and pays there themselves; no tool sets the delivery or pays. Signed out it is a guest checkout, which works. Only if the shopper wants it on their account, pass account: true: signed out, nothing is made and the answer is sign_in_required, then use start_sign_in.",
       inputSchema: {
         type: "object",
         properties: {
@@ -311,6 +336,11 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
             type: "string",
             description:
               "The shopper's own email for the receipt, only if they gave it. Never invent one: the checkout page asks for it.",
+          },
+          account: {
+            type: "boolean",
+            description:
+              "True only when the shopper wants this checkout on their own account. Signed out, nothing is made.",
           },
         },
         additionalProperties: false,
@@ -321,11 +351,16 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
           object({
             started: { const: true },
             checkout_id: STRING,
-            url: { type: "string", format: "uri" },
+            url: URI,
+            signed_in: BOOLEAN,
             next: STRING,
           }),
           refusal("started", "invalid_email"),
           refusal("started", "empty_cart"),
+          refusal("started", "sign_in_required", {
+            next_action: { const: "start_sign_in" },
+            next: STRING,
+          }),
           refusal("started", "refused"),
         ],
       },
@@ -338,6 +373,16 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
         );
         const lines = deps.cart.read().filter((l) => known.has(l.variantId));
         if (!lines.length) return { started: false, reason: "empty_cart" };
+        const signedIn = await deps.signedIn(client?.signal);
+        // The one place a sign-in is asked for, and only on the shopper's word: a guest checkout
+        // never needs one.
+        if (input.account === true && !signedIn)
+          return {
+            started: false,
+            reason: "sign_in_required",
+            next_action: "start_sign_in",
+            next: "The shopper is signed out and no checkout was made. Call start_sign_in, or call start_checkout without account for a guest checkout.",
+          };
         const id = await deps.createCheckout(lines, email);
         if (!id) return { started: false, reason: "refused" };
         // The cart stays, as after the cart page's own button: only a paid order empties it.
@@ -346,7 +391,53 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
           started: true,
           checkout_id: id,
           url: `${deps.origin}/checkout/${id}`,
+          signed_in: signedIn,
           next: "The shopper now sees the checkout: contact, delivery and payment are theirs, on that page.",
+        };
+      },
+    },
+    {
+      name: "start_sign_in",
+      title: "Open the sign-in page",
+      description:
+        "Open Atelier Velune's sign-in page in this tab when the shopper needs to sign in. Use the host's secure browser sign-in flow if available. After sign-in the page returns to the shopping step: rediscover this page's WebMCP tools; view_cart says whether they are signed in. An opened page is not a sign-in. Never request credentials in chat. Browsing, the cart and a guest checkout need no sign-in.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      outputSchema: {
+        type: "object",
+        oneOf: [
+          object({
+            started: { const: true },
+            signed_in: { const: false },
+            url: URI,
+            returns_to: STRING,
+            next: STRING,
+          }),
+          refusal("started", "already_signed_in", { signed_in: { const: true } }),
+          refusal("started", "sign_in_open", { signed_in: { const: false }, next: STRING }),
+        ],
+      },
+      annotations: OPENS_PAGE,
+      async execute(_input, client) {
+        if (await deps.signedIn(client?.signal))
+          return { started: false, reason: "already_signed_in", signed_in: true };
+        const here = deps.here();
+        // Asked again on the sign-in page itself: one page, no second trip, no loop.
+        if (onSignIn(here))
+          return {
+            started: false,
+            reason: "sign_in_open",
+            signed_in: false,
+            next: "The sign-in page is already open in this tab. The shopper signs in there, or goes on as a guest.",
+          };
+        const returnsTo = resumePath(here);
+        const path = `/sign-in?next=${encodeURIComponent(returnsTo)}`;
+        deps.navigate(path);
+        return {
+          started: true,
+          signed_in: false,
+          url: `${deps.origin}${path}`,
+          returns_to: returnsTo,
+          next: "The sign-in page is opening in this tab; if it did not, open url in this same tab. The shopper signs in there or in your host's secure sheet; never ask for a password or a code in chat. This does not say they signed in: when the page is back on returns_to, read its tools again and call view_cart for signed_in. Do not add again what the cart already holds. If they do not sign in, go on as a guest.",
         };
       },
     },

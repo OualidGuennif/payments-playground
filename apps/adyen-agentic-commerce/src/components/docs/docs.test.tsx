@@ -60,8 +60,12 @@ describe("Docs", () => {
       "add_to_cart",
       "update_cart_item",
       "start_checkout",
+      "start_sign_in",
     ])
       expect(text).toContain(tool);
+    // The signal an agent gets when an action needs the account, and that no tool takes a secret.
+    expect(text).toContain('next_action: "start_sign_in"');
+    expect(text).toContain("no tool takes a password, a code or a cookie");
     expect(text).toContain("The contact, the delivery and the payment are no tool's");
   });
 

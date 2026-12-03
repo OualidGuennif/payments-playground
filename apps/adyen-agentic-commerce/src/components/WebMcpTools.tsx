@@ -1,7 +1,7 @@
-// Spec: knowledge/components/adyen-agentic-commerce.md
+// Spec: knowledge/components/webmcp.md
 // Registers the store's WebMCP tools while a shopping page is open in a browser that has
 // document.modelContext; elsewhere it does nothing. Renders nothing. It sits in the root layout,
-// so every shopping page offers the five tools as soon as it hydrates, with no click and no visit
+// so every shopping page offers the six tools as soon as it hydrates, with no click and no visit
 // to the docs, once per document: moving between shopping pages registers nothing again.
 "use client";
 import { usePathname, useRouter } from "next/navigation";
@@ -37,6 +37,17 @@ async function catalog(
   return ((await response.json()) as { products: CatalogProduct[] }).products;
 }
 
+// The session cookie is httpOnly: the page asks the store, and an answer it cannot read is "no".
+async function signedIn(signal?: AbortSignal): Promise<boolean> {
+  try {
+    const response = await fetch("/api/session", { cache: "no-store", signal });
+    if (!response.ok) return false;
+    return Boolean(((await response.json()) as { customer?: unknown }).customer);
+  } catch {
+    return false;
+  }
+}
+
 export function WebMcpTools() {
   const allowed = toolsAllowedOn(usePathname());
   const router = useRouter();
@@ -53,6 +64,8 @@ export function WebMcpTools() {
         createCheckout: (lines, email) => openBagCheckout(lines, email),
         navigate: (path) => router.push(path),
         origin: window.location.origin,
+        signedIn,
+        here: () => window.location.pathname,
       }),
       controller,
     );

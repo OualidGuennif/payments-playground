@@ -5,6 +5,16 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.27.5] - 2026-12-03
+
+- An assistant that browses the site itself (WebMCP, no plugin) can now open the sign-in for you:
+  a sixth tool, `start_sign_in`, opens the store's own sign-in page in the same tab and returns to
+  the page you were on. You sign in on the page or in the secure sheet your assistant shows; no
+  tool takes a password or a code. `view_cart` and a started checkout say whether you are signed
+  in; `start_checkout` with `account: true` while signed out answers `sign_in_required` and makes
+  nothing. Browsing, the cart and a guest checkout never ask for a sign-in.
+- A sign-in sent back to a checkout that is unknown, cancelled or expired returns to the bag.
+
 ## [0.27.4] - 2026-12-03
 
 - A checkout your signed-in assistant made, opened on the site in a browser that is not signed

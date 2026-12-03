@@ -430,8 +430,8 @@ export const DOCS: Doc[] = [
       {
         from: "page",
         to: "agent",
-        label: "Register 5 tools",
-        text: "`search_catalog` and `view_cart` (read-only), `add_to_cart`, `update_cart_item` and `start_checkout`, each with an input and output schema, as soon as the page has loaded, with no click. Account, consent, device and Back Office pages register none.",
+        label: "Register 6 tools",
+        text: "`search_catalog` and `view_cart` (read-only), `add_to_cart`, `update_cart_item`, `start_checkout` and `start_sign_in`, each with an input and output schema, as soon as the page has loaded, with no click. Account, consent, device and Back Office pages register none.",
       },
       {
         from: "you",
@@ -484,15 +484,22 @@ export const DOCS: Doc[] = [
         ],
       },
       {
+        title: "Signing in",
+        body: [
+          "Browsing, the cart and a guest checkout never ask for it. When you want your account (your details, your saved cards), the agent calls `start_sign_in`: it takes no input and opens this store's own sign-in page in the same tab, with a return to the page you were on, chosen by the store. You sign in on that page, or in the secure sheet your assistant may show over it; no tool takes a password, a code or a cookie, and the tool never says you signed in.",
+          'Back on the page, the agent reads the tools again: `view_cart` says `signed_in` and shows the same cart. `start_checkout` with `account: true` while signed out makes no checkout and answers `{ started: false, reason: "sign_in_required", next_action: "start_sign_in" }`. Already signed in, `start_sign_in` answers `already_signed_in` and opens nothing. These names are this store\'s own, not part of WebMCP.',
+        ],
+      },
+      {
         title: "Where and when",
         body: [
-          "Every page registers the five tools once it has loaded its scripts, with no click and no visit to these docs first, except the account, consent, device and Back Office pages. Moving between shopping pages registers nothing twice, and going to one of those four removes the tools. `add_to_cart` takes a product id with a colour and a size and answers the variant it added; without a colour or size the product has several of, it adds nothing and lists the choices.",
+          "Every page registers the six tools once it has loaded its scripts, with no click and no visit to these docs first, except the account, consent, device and Back Office pages. Moving between shopping pages registers nothing twice, and going to one of those four removes the tools. `add_to_cart` takes a product id with a colour and a size and answers the variant it added; without a colour or size the product has several of, it adds nothing and lists the choices.",
         ],
       },
       {
         title: "Check it",
         body: [
-          "In a browser with `document.modelContext`, run `await document.modelContext.getTools()` in the console of any shop page: it lists `add_to_cart`, `search_catalog`, `start_checkout`, `update_cart_item` and `view_cart`. That shows the tools are exposed, not that an agent chose them. A browser without WebMCP shows the same pages and buttons, and nothing fails.",
+          "In a browser with `document.modelContext`, run `await document.modelContext.getTools()` in the console of any shop page: it lists `add_to_cart`, `search_catalog`, `start_checkout`, `start_sign_in`, `update_cart_item` and `view_cart`. That shows the tools are exposed, not that an agent chose them. A browser without WebMCP shows the same pages and buttons, and nothing fails.",
         ],
       },
       {

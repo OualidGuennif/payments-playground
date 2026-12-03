@@ -7,7 +7,7 @@ status: draft
 scope: component-chatgpt-app
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T19:45:00Z
+  at: 2026-12-03T20:41:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md
@@ -46,7 +46,13 @@ browses the website itself (its own browser, WebMCP), the door is the store's or
 `/sign-in`: the assistant may draw its own credential sheet over that form, which the store
 neither triggers nor styles, and the password then passes through the assistant, the shopper's
 choice. Seen in production on 2026-12-03: the first door, end to end, from ChatGPT (a guest
-`get_profile`, the challenge, the consent, a token, the profile). Not seen: the second.
+`get_profile`, the challenge, the consent, a token, the profile). The second, reported by the
+owner the same day and not seen by the agent: with the store's sign-in page open in the
+assistant's cloud browser, ChatGPT drew its own secure sheet in the chat, the owner signed in
+there, and the assistant then added a piece over WebMCP and opened a checkout that showed the
+account's saved cards, with the plugin unused. The WebMCP tool `start_sign_in` opens that page
+for an assistant and sets where it returns ([WebMCP](webmcp.md)); whether a sheet appears is
+the host's choice.
 
 ## Data sources
 

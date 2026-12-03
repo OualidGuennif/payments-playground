@@ -1,12 +1,13 @@
 // The page's WebMCP tools: the draft's naming rules and Chrome's size budgets, all-or-none
 // registration, none on the shopper's own pages, no payment, and the same cart and checkout calls
 // as the buttons, run against the real API.
-// Spec: knowledge/components/adyen-agentic-commerce.md
+// Spec: knowledge/components/webmcp.md
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { originTrialToken } from "../proxy";
 import { handle } from "../server/api";
 import { PRODUCTS } from "../server/catalog/catalog";
 import { loadCheckout } from "../server/commerce/commerce";
+import { list } from "../server/core/db";
 import { freshStore, ORIGIN } from "../server/testing/agent";
 import { addToCart, readCart, setCartQuantity } from "./client";
 import {
@@ -14,6 +15,7 @@ import {
   type JsonSchema,
   type ModelContext,
   registerAll,
+  resumePath,
   type ShopDeps,
   shopTools,
   toolsAllowedOn,
@@ -35,6 +37,9 @@ beforeAll(() => {
 afterAll(() => Object.assign(globalThis, saved));
 
 let navigated: string[];
+// The store's session and the page's address, as the page would read them.
+let signedIn: boolean;
+let here: string;
 let deps: ShopDeps;
 let tools: Record<string, WebMcpTool>;
 
@@ -42,6 +47,8 @@ beforeEach(() => {
   freshStore();
   storage.clear();
   navigated = [];
+  signedIn = false;
+  here = "/shop";
   deps = {
     async catalog(filters) {
       const params = new URLSearchParams();
@@ -65,6 +72,8 @@ beforeEach(() => {
     },
     navigate: (path) => void navigated.push(path),
     origin: ORIGIN,
+    signedIn: async () => signedIn,
+    here: () => here,
   };
   tools = Object.fromEntries(shopTools(deps).map((t) => [t.name, t]));
 });
@@ -148,6 +157,7 @@ describe("the tool list", () => {
       "add_to_cart",
       "update_cart_item",
       "start_checkout",
+      "start_sign_in",
     ]);
     for (const tool of list) {
       expect(tool.name).toMatch(/^[A-Za-z0-9_.-]{1,30}$/);
@@ -224,7 +234,7 @@ describe("registration", () => {
     const { ctx, signals } = context(() => Promise.resolve(undefined));
     const controller = new AbortController();
     expect(await registerAll(ctx, shopTools(deps), controller)).toBe(true);
-    expect(signals).toHaveLength(5);
+    expect(signals).toHaveLength(6);
     expect(new Set(signals).size).toBe(1);
     expect(signals[0]!.aborted).toBe(false);
   });
@@ -241,7 +251,7 @@ describe("registration", () => {
     };
     expect(await registerAll(ctx, shopTools(deps), new AbortController())).toBe(true);
     await waited;
-    expect(order).toHaveLength(6);
+    expect(order).toHaveLength(7);
     expect(order.at(-1)).toBe("ready");
   });
 
@@ -260,7 +270,7 @@ describe("registration", () => {
       throw new TypeError("not allowed");
     };
     expect(await registerAll(refusing.ctx, shopTools(deps), new AbortController())).toBe(true);
-    expect(refusing.signals).toHaveLength(5);
+    expect(refusing.signals).toHaveLength(6);
   });
 
   test("one refusal, even a thrown one, aborts the signal so none stays", async () => {
@@ -288,7 +298,7 @@ describe("registration", () => {
     await registerAll(ctx, shopTools(deps), controller);
     expect(gone).toEqual([]);
     controller.abort();
-    expect(gone).toHaveLength(5);
+    expect(gone).toHaveLength(6);
   });
 });
 
@@ -357,7 +367,12 @@ describe("the tools", () => {
   });
 
   test("view_cart and update_cart_item work on the same cart as the page", async () => {
-    expect(await run("view_cart")).toEqual({ lines: [], items: 0, subtotal_eur: 0 });
+    expect(await run("view_cart")).toEqual({
+      lines: [],
+      items: 0,
+      subtotal_eur: 0,
+      signed_in: false,
+    });
     addToCart("velune-trench-olive-m", 1);
     addToCart("velune-rib-socks-oat-one-size", 3);
     addToCart("velune-oxford-shirt-white-s", 1);
@@ -420,6 +435,127 @@ describe("the tools", () => {
     expect(await run("start_checkout")).toEqual({ started: false, reason: "refused" });
     expect(readCart()).toHaveLength(1);
     expect(navigated).toEqual([]);
+  });
+});
+
+describe("signing in", () => {
+  const SOCKS = "velune-rib-socks-oat-one-size";
+
+  test("start_sign_in opens the store's own sign-in, returning where the store chose, and claims no sign-in", async () => {
+    here = "/cart";
+    const started = await run("start_sign_in");
+    expect(started).toEqual({
+      started: true,
+      signed_in: false,
+      url: `${ORIGIN}/sign-in?next=%2Fcart`,
+      returns_to: "/cart",
+      next: expect.stringContaining("This does not say they signed in"),
+    });
+    expect(navigated).toEqual(["/sign-in?next=%2Fcart"]);
+    expect(size(started)).toBeLessThanOrEqual(1500);
+  });
+
+  test("start_sign_in takes nothing from the agent: no destination, no credential", () => {
+    const tool = tools.start_sign_in!;
+    expect(tool.inputSchema).toEqual({
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    });
+    expect(tool.annotations?.readOnlyHint).toBe(false);
+    for (const t of shopTools(deps))
+      expect(`${t.name} ${JSON.stringify(t.inputSchema)}`).not.toMatch(
+        /password|passcode|cookie|token|otp|secret/i,
+      );
+  });
+
+  test("the return is this page's path when it is a shopping page, else the bag", () => {
+    for (const [from, to] of [
+      ["/", "/"],
+      ["/shop", "/shop"],
+      ["/products/velune-trench", "/products/velune-trench"],
+      ["/checkout/chk_g_1", "/checkout/chk_g_1"],
+      // A payment's return parameters are not replayed after a sign-in.
+      ["/checkout/chk_g_1?sessionId=CS1&redirectResult=abc", "/checkout/chk_g_1"],
+      ["/shop?q=coat#top", "/shop"],
+      ["/account", "/cart"],
+      ["/back-office", "/cart"],
+      ["/consent/ar_1", "/cart"],
+      ["/sign-in", "/cart"],
+      ["/sign-up", "/cart"],
+      ["//evil.example", "/cart"],
+      ["/\\evil.example", "/cart"],
+      ["/a%2F%2Fevil.example", "/cart"],
+      ["https://evil.example/cart", "/cart"],
+      ["", "/cart"],
+    ] as const)
+      expect(`${from} -> ${resumePath(from)}`).toBe(`${from} -> ${to}`);
+  });
+
+  test("signed in already: nothing opens and nothing is asked", async () => {
+    signedIn = true;
+    expect(await run("start_sign_in")).toEqual({
+      started: false,
+      reason: "already_signed_in",
+      signed_in: true,
+    });
+    expect(navigated).toEqual([]);
+  });
+
+  test("asked again on the sign-in page, it opens nothing: no loop", async () => {
+    for (const page of ["/sign-in", "/sign-up"]) {
+      here = page;
+      const again = await run("start_sign_in");
+      expect([again.started, again.reason, again.signed_in]).toEqual([
+        false,
+        "sign_in_open",
+        false,
+      ]);
+    }
+    expect(navigated).toEqual([]);
+  });
+
+  test("a guest checkout never asks for a sign-in; only account: true does, and then makes none", async () => {
+    addToCart(SOCKS, 1);
+    const asked = await run("start_checkout", { account: true });
+    expect(asked).toEqual({
+      started: false,
+      reason: "sign_in_required",
+      next_action: "start_sign_in",
+      next: expect.stringContaining("no checkout was made"),
+    });
+    expect(list("checkouts")).toHaveLength(0);
+    expect(navigated).toEqual([]);
+    expect(readCart()).toEqual([{ variantId: SOCKS, quantity: 1 }]);
+    // account: false, or nothing, is the guest checkout, as before.
+    const guest = await run("start_checkout", { account: false });
+    expect([guest.started, guest.signed_in]).toEqual([true, false]);
+    expect(list("checkouts")).toHaveLength(1);
+  });
+
+  test("after the sign-in the same cart is there and the checkout is made once", async () => {
+    addToCart(SOCKS, 2);
+    here = "/cart";
+    await run("start_checkout", { account: true });
+    await run("start_sign_in");
+    expect((await run("view_cart")).signed_in).toBe(false);
+    // The shopper signed in on the page; the page came back to /cart.
+    signedIn = true;
+    const cart = await run("view_cart");
+    expect([cart.signed_in, cart.items]).toEqual([true, 2]);
+    expect(readCart()).toEqual([{ variantId: SOCKS, quantity: 2 }]);
+    const started = await run("start_checkout", { account: true });
+    expect([started.started, started.signed_in]).toEqual([true, true]);
+    expect(list("checkouts")).toHaveLength(1);
+    expect(navigated).toEqual(["/sign-in?next=%2Fcart", `/checkout/${started.checkout_id}`]);
+  });
+
+  test("a sign-in that never happens leaves the guest path open", async () => {
+    addToCart(SOCKS, 1);
+    await run("start_sign_in");
+    expect((await run("view_cart")).signed_in).toBe(false);
+    expect((await run("start_checkout", { account: true })).reason).toBe("sign_in_required");
+    expect((await run("start_checkout")).started).toBe(true);
   });
 });
 

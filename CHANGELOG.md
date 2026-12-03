@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-03
+
 - The agentic store's MCP server serves a guest (ADR-031): ChatGPT, or any MCP client, connects
   to `/mcp`, lists the tools, searches, fills a bag and gets a checkout with no sign-in. A cart
   made without a token is gone a day after its last change, and a guest's idempotency key is

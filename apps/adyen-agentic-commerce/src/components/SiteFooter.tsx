@@ -42,7 +42,7 @@ function Group({ title, links }: { title: string; links: readonly (readonly [str
 
 export function SiteFooter({ departments }: { departments: [string, string][] }) {
   return (
-    <footer className="mt-16 border-t border-line">
+    <footer className="site-footer mt-16 border-t border-line">
       <div className="page-frame grid grid-cols-2 gap-x-6 gap-y-10 py-12 sm:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))] sm:py-14">
         <div className="col-span-2 sm:col-span-1">
           <Link

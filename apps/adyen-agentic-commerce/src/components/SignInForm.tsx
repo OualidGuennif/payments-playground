@@ -7,7 +7,14 @@ import { api } from "@/lib/client";
 import { rememberAccount, useKnownAccount } from "@/lib/known";
 import { type SignIn, signInWithPasskey, signInWithPassword } from "@/lib/signIn";
 
-export function SignInForm({ mode: start, next }: { mode: "sign-in" | "sign-up"; next: string }) {
+type Props = {
+  mode: "sign-in" | "sign-up";
+  next: string;
+  // Set in the connect step: the page then says whom the sign-in is for.
+  agent?: string;
+};
+
+export function SignInForm({ mode: start, next, agent }: Props) {
   const [mode, setMode] = useState(start);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -60,18 +67,21 @@ export function SignInForm({ mode: start, next }: { mode: "sign-in" | "sign-up";
 
   const query = `?next=${encodeURIComponent(next)}`;
   return (
-    <div className="panel mx-auto max-w-md space-y-5">
+    <div className="panel mx-auto w-full max-w-md space-y-5">
       <div className="space-y-1">
         <h1 className="text-2xl">
           {signUp ? "Create your account" : known ? "Welcome back" : "Sign in"}
         </h1>
-        <p className="text-sm text-muted">
-          {signUp
-            ? "Your account keeps your saved cards, your orders and the agents you connect."
-            : known
-              ? "Sign in again to pick up where you left off: your bag stays as it is."
-              : "Sign in to see your account or to connect an agent."}
-        </p>
+        {/* In the connect step the title says it all (owner, 2026-12-03). */}
+        {agent ? null : (
+          <p className="text-sm text-muted">
+            {signUp
+              ? "Your account keeps your saved cards, your orders and the agents you connect."
+              : known
+                ? "Sign in again to pick up where you left off: your bag stays as it is."
+                : "Sign in to see your account or to connect an agent."}
+          </p>
+        )}
       </div>
       {signUp && known ? (
         <p role="status" className="rounded-xl border border-line px-3.5 py-2.5 text-sm">
@@ -137,6 +147,11 @@ export function SignInForm({ mode: start, next }: { mode: "sign-in" | "sign-up";
             className="field"
           />
           {signUp ? <span className="block text-xs text-muted">12 to 128 characters.</span> : null}
+          {agent ? (
+            <span className="block text-xs text-muted">
+              Your password stays on this page: {agent} never sees it.
+            </span>
+          ) : null}
         </label>
         <button type="submit" className="btn w-full" disabled={busy}>
           {signUp ? "Create account" : "Sign in"}

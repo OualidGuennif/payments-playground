@@ -1,5 +1,6 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import { notFound } from "next/navigation";
+import { ConnectShell } from "@/components/ConnectShell";
 import { ConsentForm } from "@/components/ConsentForm";
 import { asksToPay, consentRows } from "@/lib/consent";
 import { requireCustomer } from "@/lib/session";
@@ -24,15 +25,17 @@ export default async function Consent({ params }: { params: Promise<{ id: string
   const request = pendingRequest(id);
   if (!request) notFound();
   return (
-    <ConsentForm
-      requestId={request.id}
-      agentName={request.clientName}
-      email={customer.email}
-      clientHost={hostOf(request.clientId) ?? "registered MCP client"}
-      // A device request has no callback: the agent polls and gets access on its own.
-      returnHost={hostOf(request.redirectUri)}
-      rows={consentRows(request.scopes)}
-      asksToPay={asksToPay(request.scopes)}
-    />
+    <ConnectShell>
+      <ConsentForm
+        requestId={request.id}
+        agentName={request.clientName}
+        email={customer.email}
+        clientHost={hostOf(request.clientId) ?? "registered MCP client"}
+        // A device request has no callback: the agent polls and gets access on its own.
+        returnHost={hostOf(request.redirectUri)}
+        rows={consentRows(request.scopes)}
+        asksToPay={asksToPay(request.scopes)}
+      />
+    </ConnectShell>
   );
 }

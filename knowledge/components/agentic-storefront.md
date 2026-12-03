@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T16:55:00Z
+  at: 2026-12-03T19:28:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -69,6 +69,12 @@ sources:
   - id: checkout-refresh-tests
     resource: ../../apps/adyen-agentic-commerce/src/lib/checkoutRefresh.test.ts
     title: "refreshOf's tests: reload a moved unpaid bag, never a paid one, wait while the chat holds it"
+  - id: connect
+    resource: ../../apps/adyen-agentic-commerce/src/lib/connect.ts
+    title: "Whether a sign-in belongs to the connect step, and for which agent (connectStep)"
+  - id: connect-tests
+    resource: ../../apps/adyen-agentic-commerce/src/lib/connect.test.ts
+    title: "connectStep's tests: a consent request and the device page are the step, any other page is not"
   - id: test-cards
     resource: ../../apps/adyen-agentic-commerce/src/lib/testCards.ts
     title: "The Adyen TEST cards and the 3-D Secure TEST password shown above Drop-in on the checkout"
@@ -160,6 +166,17 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   one rhythm: the name on one line (two on a phone, where every card keeps room for two), a
   line about it, the price on its own line (a sale price beside the old one), then the swatches
   on a row of one height, so a grid's cards are all the same height.
+- **Connect step** (owner, 2026-12-03, after ChatGPT opened the store's sign-in from a chat): the
+  pages an assistant opens in its own sheet or popup, `/consent/:id`, `/device`, and `/sign-in`
+  or `/sign-up` when their `next` leads to one of those (`src/lib/connect.ts`), are one card under
+  the store's name and nothing else (`ConnectShell`, `data-connect`): no seasonal bar, header,
+  footer, ambience or Shopper, so no link leads out of a sign-in, and the card is centred on any
+  height. The sign-in there has its title and, under the password, one small line: "Your
+  password stays on this page: <agent> never sees it."; the agent's name comes from the pending
+  request. The consent card shows the store's and the agent's marks joined, "Connect <agent>",
+  the masked account, the permissions as one list with the tick on the right, the budget only
+  when the agent asks to pay, the warning beside the decision, then Allow over Deny, each the
+  card's width. A sign-in from the store itself keeps the usual page.
 - **Home:** follows the store's season (`src/lib/seasonal.ts`, owner 2026-11-30: no spring outfit
   in winter): the eyebrow "Winter edition · 42 pieces", the hero's materials line, its Ask question
   ("Help me pick an outfit for a winter evening") and its picture, one of the season's hero pieces
@@ -505,6 +522,10 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     or a guest's name and phone, opens the Pay email modal at that step with no tap, once; an
     account's, a complete guest's, a closed checkout and a payment's return open nothing.
     Tests: `src/components/CheckoutPay.test.tsx` "the contact modal opens by itself".
+19. A sign-in is the connect step only when its `next` is a consent request or the device page;
+    there it carries the password note naming the agent and no line about the account, and on
+    the store it is unchanged.
+    Tests: `src/lib/connect.test.ts`; `src/components/SignInForm.test.tsx`.
 
 ## Determinism
 

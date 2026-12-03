@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T15:50:00Z
+  at: 2026-12-03T19:30:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -186,7 +186,7 @@ before, every deploy or restart emptied orders, agents and grants.
 
   The consent page shows each line above in words: the label, a pill for the change ("Read only",
   "Can be undone", "Can't be undone") and a mark when the agent sees personal data, never the scope
-  name; `poppy.json` and the OpenAPI flows add, for agents,
+  name, on the connect step's one card ([storefront](agentic-storefront.md)); `poppy.json` and the OpenAPI flows add, for agents,
   whether the task works without the scope (PAP 1.0 §4.7): guest carts and checkouts need none,
   and a network token or the shopper at `continue_url` pays without `ucp:pay`.
   The earlier names stay accepted, never advertised: `ucp:checkout` stands for the cart and

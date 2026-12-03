@@ -61,10 +61,12 @@ describe("discovery", () => {
       personal_data: true,
     });
     // §4.7: a description says whether the task works without the scope.
-    expect(doc.auth.scopes["ucp:pay"]).toContain("network token");
+    expect(doc.auth.scopes["ucp:pay"]).toContain("the shopper pays without it");
     expect(doc.auth.scopes["dev.ucp.shopping.cart:manage"]).toContain("guest");
     const mcp = doc.apis.find((a: { type: string }) => a.type === "mcp");
-    expect(mcp.description).toContain("network token");
+    // ADR-032: no document offers the retired network token.
+    expect(JSON.stringify(doc)).not.toMatch(/network.?token/i);
+    expect(mcp.description).toContain("prepare_payment");
     expect(mcp.description).toContain("continue_url");
     // Legacy names are honoured at sign-in, never offered.
     expect(doc.auth.scopes["ucp:checkout"]).toBeUndefined();

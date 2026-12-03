@@ -489,13 +489,27 @@ export function CheckoutPay({
           </Step>
           <Step n={2} title="Delivery" locked={locked}>
             {deliveryOpen ? (
-              <DeliveryPicker
-                value={view.delivery}
-                subtotal={view.subtotal}
-                disabled={savingDelivery || view.needsSignIn}
-                onChange={(next) => void chooseDelivery(next)}
-                quietLegend
-              />
+              <div className="space-y-3">
+                {view.shipsTo ? (
+                  <p className="text-sm">
+                    Ships to {view.shipsTo}, the address you gave your assistant.{" "}
+                    <span className="text-muted">Another delivery chosen here replaces it.</span>
+                  </p>
+                ) : null}
+                <DeliveryPicker
+                  value={view.delivery}
+                  subtotal={view.subtotal}
+                  disabled={savingDelivery || view.needsSignIn}
+                  onChange={(next) => void chooseDelivery(next)}
+                  quietLegend
+                  ownAddress={Boolean(view.shipsTo)}
+                />
+              </div>
+            ) : view.shipsTo ? (
+              <p className="text-sm">
+                {method?.label ?? "Delivery"}
+                <span className="text-muted"> · {view.shipsTo}</span>
+              </p>
             ) : (
               <p className="text-sm">
                 {method?.label ?? "Delivery"}

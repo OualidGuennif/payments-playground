@@ -60,7 +60,7 @@ export {
   chosenInstrument,
   completeCheckout,
   type Instrument,
-  type NetworkToken,
+  NETWORK_TOKEN_RETIRED,
 } from "./payment";
 export {
   finishCardSave,

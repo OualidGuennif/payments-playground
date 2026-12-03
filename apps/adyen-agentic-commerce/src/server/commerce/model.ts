@@ -85,6 +85,14 @@ export type Checkout = {
   payerId?: string;
   // Granted by a signed-in claim, for an account with no order yet (checkouts.ts).
   welcomeOffer?: WelcomeOffer;
+  // The conversational checkout (conversation.ts): the shopper's own word on how they check out,
+  // asked once, and the address they gave for a delivery that ships. That address ships the
+  // order of a payment prepared in the conversation; the checkout page shows its own places.
+  intent?: "guest" | "account";
+  shipTo?: ShipTo;
+  // The contact email the address was typed under, if any. Anyone can put an email on a
+  // checkout no account holds, so the address follows only the email it came with (ownShipTo).
+  shipToEmail?: string;
   createdAt: string;
   updatedAt: string;
   expiresAt: string;
@@ -123,10 +131,10 @@ export type PaymentRecord = {
   channel?: Channel;
   // A card save belongs to the account that started it.
   customerId?: string;
+  // "network_token" stays for records made before its retirement (ADR-032); none is made now.
   instrument?: "saved_card" | "network_token";
   lastFour?: string;
-  // Which card an agent payment used: the saved card's alias, or a keyed fingerprint of the
-  // network token (core/fingerprint.ts), never the number itself. A resend must use the same one.
+  // Which card an agent payment used: the saved card's alias. A resend must use the same one.
   instrumentKey?: string;
   checkoutId?: string;
   reference: string;
@@ -151,6 +159,8 @@ export type PaymentRecord = {
   // Adyen answers a key it already answered (an "Error" result included) with the same answer.
   outcomeUnknown?: boolean;
   sessionId?: string;
+  // A session in Adyen's hosted mode (hosted.ts): the page the shopper opens and when it ends.
+  hosted?: { url: string; expiresAt: string };
   // An express session: the three wallets only, and the wallet shares the buyer's contact.
   express?: boolean;
   // The delivery address the wallet's sheet gave with its newest claim (lock.ts). It lives here,

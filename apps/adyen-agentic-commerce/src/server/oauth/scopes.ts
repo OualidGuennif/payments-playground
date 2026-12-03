@@ -47,7 +47,7 @@ export const SCOPES: Record<Scope, ScopeInfo> = {
     short: "Pay with your saved card, up to your budget",
     label: "Pay with your saved card, within the spend limit you set",
     withoutIt:
-      "Only the saved card needs it: an agent's own network token, or the shopper at continue_url, pays without it.",
+      "Only the saved card needs it: the shopper pays without it at continue_url or on the payment page an agent prepares.",
     changes: "irreversible",
     personalData: true,
   },

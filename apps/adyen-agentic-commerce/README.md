@@ -3,7 +3,8 @@
 A demo fashion store (fictional brand, original SVG art) that a shopper can use directly and that any
 MCP-capable AI agent can shop on their behalf: discovery and sign-in with PAP 1.0, catalogue, cart
 and checkout with UCP 2026-08-25 over REST and MCP, and a real **Adyen TEST** payment: on a card the
-shopper's account saved, on a network token the agent brings, or by the shopper at `continue_url`.
+shopper's account saved, by the shopper at `continue_url`, or on Adyen's hosted page that the
+conversational checkout prepares (remote MCP and WebMCP alike). An agent never brings card data.
 No language model runs here.
 
 One Next.js 16 app on the Bun runtime: pages under `src/app`, one Elysia instance in

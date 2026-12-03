@@ -3,6 +3,7 @@
 // for their paths, so the request URL each handler sees is the public path (PAP's htu needs it).
 import { Elysia, status } from "elysia";
 import { accountApi, customerOf, sessionLimit } from "./accounts/account-api";
+import { conversationApi } from "./commerce/conversation-api";
 import { askApi } from "./ask/api";
 import { askConfig } from "./ask/config";
 import { consoleSignedIn } from "./ask/console";
@@ -22,10 +23,10 @@ import { poppyDocument } from "./pap/pap";
 import { clientIp, handleCodeMcp, handleMcp, handleRest, rateLimited } from "./protocol";
 import { handleFeedback, handleTasks } from "./pap/tasks";
 import { trace } from "./core/trace";
-import { handlerSchema, networkTokenSchema, profile } from "./ucp/ucp";
+import { handlerSchema, networkTokenRetired, profile } from "./ucp/ucp";
 import { openApi } from "./ucp/openapi";
 import { isRecord, json, published, safeEqual } from "./core/util";
-import { DEFAULT_DELIVERY, parseDelivery } from "../lib/delivery";
+import { DEFAULT_DELIVERY, deliveredTo, parseDelivery } from "../lib/delivery";
 import { maskEmails } from "../lib/mask";
 import { seasonOfGift } from "../lib/seasons";
 import { shopperWords } from "../lib/shopper-words";
@@ -591,6 +592,12 @@ export function checkoutView(checkout: commerce.Checkout, viewer?: Customer) {
     fulfillment: priced.fulfillment,
     total: priced.total,
     delivery: checkout.delivery ?? DEFAULT_DELIVERY,
+    // An address given in the conversation replaces the demo's own places: whole for the account
+    // that owns the checkout, its town for anyone else holding the link.
+    shipsTo:
+      checkout.shipTo && (checkout.delivery ?? DEFAULT_DELIVERY).method !== "pickup"
+        ? deliveredTo(checkout, Boolean(viewer && checkout.customerId === viewer.id)).text
+        : undefined,
     buyer: !ownsIt
       ? undefined
       : checkout.customerId
@@ -870,8 +877,9 @@ const app = new Elysia()
   })
   .get("/ucp/v1/openapi.json", ({ request }) => published(request, openApi()))
   .get("/ucp/v1/handlers/saved_card.json", ({ request }) => published(request, handlerSchema()))
-  .get("/ucp/v1/handlers/network_token.json", ({ request }) =>
-    published(request, networkTokenSchema()),
+  // ADR-032: gone, with what replaced it.
+  .get("/ucp/v1/handlers/network_token.json", () =>
+    json(410, networkTokenRetired(), { "cache-control": "no-store" }),
   )
   .all("/ucp/v1/*", ({ request, params }) => handleRest(request, `/${params["*"]}`))
   .all("/mcp", ({ request }) => handleMcp(request))
@@ -879,6 +887,7 @@ const app = new Elysia()
   .get("/poppy/tasks", ({ request }) => handleTasks(request))
   .post("/poppy/feedback", ({ request }) => handleFeedback(request))
   .use(browserApi)
+  .use(conversationApi)
   .use(accountApi)
   .use(askApi)
   .use(voiceApi)

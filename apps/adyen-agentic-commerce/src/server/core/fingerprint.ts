@@ -1,5 +1,5 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
-// A credential (a network token's number and expiry) enters a stored record only through an HMAC
+// A value that must not be searchable (a contact, an address, a credential) enters a stored record only through an HMAC
 // whose key never reaches the database (derived from the Adyen API key, else random for this
 // process), so the stored value cannot be searched offline.
 import { createHmac, randomBytes } from "node:crypto";

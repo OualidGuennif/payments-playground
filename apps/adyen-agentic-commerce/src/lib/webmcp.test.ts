@@ -1,6 +1,6 @@
 // The page's WebMCP tools: the draft's naming rules and Chrome's size budgets, all-or-none
-// registration, none on the shopper's own pages, no payment, and the same cart and checkout calls
-// as the buttons, run against the real API.
+// registration, none on the shopper's own pages, no payment, the same cart and checkout calls as
+// the buttons, and the conversational checkout's steps, run against the real API.
 // Spec: knowledge/components/webmcp.md
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { originTrialToken } from "../proxy";
@@ -8,8 +8,9 @@ import { handle } from "../server/api";
 import { PRODUCTS } from "../server/catalog/catalog";
 import { loadCheckout } from "../server/commerce/commerce";
 import { list } from "../server/core/db";
-import { freshStore, ORIGIN } from "../server/testing/agent";
-import { addToCart, readCart, setCartQuantity } from "./client";
+import { freshStore, ORIGIN, signUpCustomer } from "../server/testing/agent";
+import { addToCart, bagCheckoutMemory, readCart, setCartQuantity } from "./client";
+import { STEP_NAMES } from "./conversation";
 import {
   type CatalogProduct,
   type JsonSchema,
@@ -21,6 +22,7 @@ import {
   toolsAllowedOn,
   type WebMcpTool,
 } from "./webmcp";
+import { readStepAnswer } from "./webmcp-checkout";
 
 // The browser globals the cart writes to, restored afterwards for the other test files.
 const saved = { window: globalThis.window, localStorage: globalThis.localStorage };
@@ -31,6 +33,7 @@ beforeAll(() => {
     localStorage: {
       getItem: (k: string) => storage.get(k) ?? null,
       setItem: (k: string, v: string) => void storage.set(k, v),
+      removeItem: (k: string) => void storage.delete(k),
     },
   });
 });
@@ -40,6 +43,8 @@ let navigated: string[];
 // The store's session and the page's address, as the page would read them.
 let signedIn: boolean;
 let here: string;
+// The page's session cookie, when a test signs the shopper in for real.
+let cookie: string | undefined;
 let deps: ShopDeps;
 let tools: Record<string, WebMcpTool>;
 
@@ -49,6 +54,7 @@ beforeEach(() => {
   navigated = [];
   signedIn = false;
   here = "/shop";
+  cookie = undefined;
   deps = {
     async catalog(filters) {
       const params = new URLSearchParams();
@@ -74,6 +80,18 @@ beforeEach(() => {
     origin: ORIGIN,
     signedIn: async () => signedIn,
     here: () => here,
+    async step(name, input) {
+      const response = await handle(
+        new Request(`${ORIGIN}/api/conversation/${name}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+          body: JSON.stringify(input),
+        }),
+      );
+      // Read as the page reads it, so a shape the page would drop fails here too.
+      return readStepAnswer(await response.json());
+    },
+    bagCheckout: bagCheckoutMemory,
   };
   tools = Object.fromEntries(shopTools(deps).map((t) => [t.name, t]));
 });
@@ -148,6 +166,9 @@ async function run(name: string, input: Record<string, unknown> = {}) {
 }
 const size = (value: unknown) => JSON.stringify(value).length;
 
+// Six shop tools, the create-account page, and the checkout's seven steps.
+const TOOLS = 14;
+
 describe("the tool list", () => {
   test("names, titles and descriptions keep to the draft and Chrome's budgets", () => {
     const list = shopTools(deps);
@@ -158,7 +179,10 @@ describe("the tool list", () => {
       "update_cart_item",
       "start_checkout",
       "start_sign_in",
+      "start_sign_up",
+      ...STEP_NAMES,
     ]);
+    expect(list).toHaveLength(TOOLS);
     for (const tool of list) {
       expect(tool.name).toMatch(/^[A-Za-z0-9_.-]{1,30}$/);
       expect(tool.title.length).toBeGreaterThan(0);
@@ -196,7 +220,7 @@ describe("the tool list", () => {
     expect(violations(schema("search_catalog"), { products: [{}], more: 0 })).not.toEqual([]);
   });
 
-  test("no tool pays or reads orders; only the two reads say they are read-only", () => {
+  test("no tool pays or reads orders; only the reads say they are read-only", () => {
     for (const tool of shopTools(deps)) {
       expect(`${tool.name} ${tool.description}`).not.toMatch(/\b(complete|order)/i);
       expect(JSON.stringify(tool.inputSchema)).not.toMatch(/payment|instrument|card/i);
@@ -205,7 +229,7 @@ describe("the tool list", () => {
       shopTools(deps)
         .filter((t) => t.annotations?.readOnlyHint)
         .map((t) => t.name),
-    ).toEqual(["search_catalog", "view_cart"]);
+    ).toEqual(["search_catalog", "view_cart", "list_delivery_options", "get_checkout_status"]);
   });
 
   test("no tools on the shopper's own pages", () => {
@@ -234,7 +258,7 @@ describe("registration", () => {
     const { ctx, signals } = context(() => Promise.resolve(undefined));
     const controller = new AbortController();
     expect(await registerAll(ctx, shopTools(deps), controller)).toBe(true);
-    expect(signals).toHaveLength(6);
+    expect(signals).toHaveLength(TOOLS);
     expect(new Set(signals).size).toBe(1);
     expect(signals[0]!.aborted).toBe(false);
   });
@@ -251,7 +275,7 @@ describe("registration", () => {
     };
     expect(await registerAll(ctx, shopTools(deps), new AbortController())).toBe(true);
     await waited;
-    expect(order).toHaveLength(7);
+    expect(order).toHaveLength(TOOLS + 1);
     expect(order.at(-1)).toBe("ready");
   });
 
@@ -270,7 +294,7 @@ describe("registration", () => {
       throw new TypeError("not allowed");
     };
     expect(await registerAll(refusing.ctx, shopTools(deps), new AbortController())).toBe(true);
-    expect(refusing.signals).toHaveLength(6);
+    expect(refusing.signals).toHaveLength(TOOLS);
   });
 
   test("one refusal, even a thrown one, aborts the signal so none stays", async () => {
@@ -298,7 +322,7 @@ describe("registration", () => {
     await registerAll(ctx, shopTools(deps), controller);
     expect(gone).toEqual([]);
     controller.abort();
-    expect(gone).toHaveLength(6);
+    expect(gone).toHaveLength(TOOLS);
   });
 });
 
@@ -556,6 +580,176 @@ describe("signing in", () => {
     expect((await run("view_cart")).signed_in).toBe(false);
     expect((await run("start_checkout", { account: true })).reason).toBe("sign_in_required");
     expect((await run("start_checkout")).started).toBe(true);
+  });
+});
+
+describe("creating an account", () => {
+  test("start_sign_up opens the store's own page, returning where the store chose, and claims no account", async () => {
+    here = "/products/velune-trench";
+    const started = await run("start_sign_up");
+    expect(started).toEqual({
+      started: true,
+      signed_in: false,
+      url: `${ORIGIN}/sign-up?next=%2Fproducts%2Fvelune-trench`,
+      returns_to: "/products/velune-trench",
+      next: expect.stringContaining("This does not say an account exists"),
+    });
+    expect(navigated).toEqual(["/sign-up?next=%2Fproducts%2Fvelune-trench"]);
+    expect(tools.start_sign_up!.inputSchema).toEqual({
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    });
+  });
+
+  test("signed in already, or asked again on the page itself, it opens nothing", async () => {
+    here = "/sign-up";
+    const again = await run("start_sign_up");
+    expect([again.started, again.reason, again.signed_in]).toEqual([false, "sign_up_open", false]);
+    here = "/shop";
+    signedIn = true;
+    expect(await run("start_sign_up")).toEqual({
+      started: false,
+      reason: "already_signed_in",
+      signed_in: true,
+    });
+    expect(navigated).toEqual([]);
+  });
+});
+
+describe("the checkout's steps on the page", () => {
+  const SOCKS = "velune-rib-socks-oat-one-size";
+  const CONTACT = {
+    first_name: "Ada",
+    last_name: "Lovelace",
+    email: "ada@example.com",
+    phone: "+33612345678",
+  };
+
+  test("begin_checkout asks the mode once and makes nothing until it is given", async () => {
+    addToCart(SOCKS, 2);
+    const asked = await run("begin_checkout");
+    expect(asked.error.code).toBe("checkout_mode_required");
+    expect(asked.error.choices).toEqual(["sign_in", "sign_up", "guest"]);
+    expect(list("checkouts")).toHaveLength(0);
+    expect(bagCheckoutMemory.remembered()).toBeUndefined();
+    expect(navigated).toEqual([]);
+  });
+
+  test("a guest goes from the bag to the payment page's link without leaving the page", async () => {
+    addToCart(SOCKS, 2);
+    addToCart("velune-retired-item", 1);
+    const begun = await run("begin_checkout", { mode: "guest" });
+    const id = begun.checkout.checkout_id as string;
+    expect(begun.checkout.items.map((i: { variant_id: string }) => i.variant_id)).toEqual([SOCKS]);
+    expect([begun.checkout.status, begun.checkout.mode, begun.checkout.signed_in]).toEqual([
+      "unpaid",
+      "guest",
+      false,
+    ]);
+    // The checkout is the bag's own, as the cart's Checkout button would have left it.
+    expect(bagCheckoutMemory.remembered()).toBe(id);
+
+    const contact = await run("set_checkout_contact", {
+      checkout_id: id,
+      revision: begun.checkout.revision,
+      ...CONTACT,
+    });
+    // What the shopper typed is not read back.
+    expect(JSON.stringify(contact)).not.toContain(CONTACT.email);
+    expect(JSON.stringify(contact)).not.toContain(CONTACT.phone);
+
+    const listed = await run("list_delivery_options", { checkout_id: id });
+    const pickup = listed.options.find((o: { requires_address: boolean }) => !o.requires_address);
+    const chosen = await run("select_delivery_option", {
+      checkout_id: id,
+      revision: listed.revision,
+      option_id: pickup.id,
+    });
+    expect(size(listed)).toBeLessThanOrEqual(1500);
+    expect(chosen.checkout.totals.total).toBe(chosen.checkout.totals.subtotal + pickup.amount);
+
+    const prepared = await run("prepare_payment", {
+      checkout_id: id,
+      revision: chosen.checkout.revision,
+      confirmed_total: chosen.checkout.totals.total,
+    });
+    expect(prepared.checkout.next_action.type).toBe("open_payment_page");
+    expect(prepared.checkout.next_action.url).toStartWith("https://");
+    expect(prepared.checkout.status).toBe("action_required");
+    // The tool hands the link over; opening it is the shopper's move, and nothing is paid.
+    expect(navigated).toEqual([]);
+    expect(list("orders")).toHaveLength(0);
+    expect((await run("get_checkout_status", { checkout_id: id })).checkout.status).toBe(
+      "action_required",
+    );
+    expect(readCart()).toHaveLength(2);
+  });
+
+  test("begin_checkout twice resumes the bag's checkout instead of making a second", async () => {
+    addToCart(SOCKS, 1);
+    const first = await run("begin_checkout", { mode: "guest" });
+    const again = await run("begin_checkout", { mode: "guest" });
+    expect(again.checkout.checkout_id).toBe(first.checkout.checkout_id);
+    expect(list("checkouts")).toHaveLength(1);
+  });
+
+  test("a remembered checkout that is gone is replaced; one the agent names is answered as it stands", async () => {
+    addToCart(SOCKS, 1);
+    bagCheckoutMemory.remember("chk_gone_1");
+    const begun = await run("begin_checkout", { mode: "guest" });
+    expect(begun.checkout.status).toBe("unpaid");
+    expect(bagCheckoutMemory.remembered()).toBe(begun.checkout.checkout_id);
+    const named = await run("begin_checkout", { mode: "guest", checkout_id: "chk_gone_2" });
+    expect(named.error.code).toBe("not_found");
+    expect(bagCheckoutMemory.remembered()).toBe(begun.checkout.checkout_id);
+    expect(list("checkouts")).toHaveLength(1);
+  });
+
+  test("account mode signed out makes nothing and names the sign-in; signed in, it is the account's", async () => {
+    addToCart(SOCKS, 1);
+    const asked = await run("begin_checkout", { mode: "account" });
+    expect(asked.error.code).toBe("sign_in_required");
+    expect(list("checkouts")).toHaveLength(0);
+    cookie = (await signUpCustomer()).cookie;
+    const begun = await run("begin_checkout", { mode: "account" });
+    expect([begun.checkout.mode, begun.checkout.signed_in]).toEqual(["account", true]);
+    // Without the session, the account's checkout answers no one.
+    cookie = undefined;
+    const other = await run("get_checkout_status", { checkout_id: begun.checkout.checkout_id });
+    expect(other.error.code).toBe("sign_in_required");
+    expect(other.checkout).toBeUndefined();
+  });
+
+  test("a store that does not answer is a refusal the agent can read", async () => {
+    deps.step = async () => ({
+      error: { code: "store_unavailable", message: "The store did not answer." },
+    });
+    tools = Object.fromEntries(shopTools(deps).map((t) => [t.name, t]));
+    addToCart(SOCKS, 1);
+    expect((await run("begin_checkout", { mode: "guest" })).error.code).toBe("store_unavailable");
+    expect(bagCheckoutMemory.remembered()).toBeUndefined();
+  });
+
+  // Seen in a browser, 2026-12-04: the page read the list of options as no answer at all.
+  test("the page reads each of the store's three answers, and anything else as no answer", () => {
+    const options = { checkout_id: "chk_1", revision: "rev_1", currency: "EUR", options: [] };
+    expect(readStepAnswer(options)).toBe(options as never);
+    const view = { checkout: { checkout_id: "chk_1" } };
+    expect(readStepAnswer(view)).toBe(view as never);
+    const refusal = { error: { code: "stale_revision", message: "Read the checkout again." } };
+    expect(readStepAnswer(refusal)).toBe(refusal as never);
+    for (const body of [undefined, null, "", "<html>", [], {}, { options: "none" }, { error: 1 }])
+      expect((readStepAnswer(body) as { error: { code: string } }).error.code).toBe(
+        "store_unavailable",
+      );
+  });
+
+  test("the step tools take no credential and no card data", () => {
+    for (const name of STEP_NAMES)
+      expect(`${name} ${JSON.stringify(tools[name]!.inputSchema)}`).not.toMatch(
+        /password|passcode|cookie|token|otp|secret|pan\b|cvc|cvv|expiry|iban/i,
+      );
   });
 });
 

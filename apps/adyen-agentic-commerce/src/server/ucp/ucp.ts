@@ -19,8 +19,6 @@ import { isRecord } from "../core/util";
 const SPEC = `https://ucp.dev/${UCP_VERSION}`;
 export const HANDLER_KEY = "com.payments-playground.saved_card";
 export const HANDLER_ID = "saved_card";
-export const NETWORK_TOKEN_KEY = "com.payments-playground.network_token";
-export const NETWORK_TOKEN_ID = "network_token";
 
 export function paymentHandler() {
   const origin = config().publicOrigin;
@@ -34,51 +32,18 @@ export function paymentHandler() {
   };
 }
 
-// ADR-015: an agent brings its own card as a network token's number and expiry, signed in or not;
-// the store reads the brand from Adyen, pays once and keeps none of it.
-export function networkTokenHandler() {
-  const origin = config().publicOrigin;
+// ADR-032: the network token handler is retired. Its schema address answers 410 with this body,
+// so a client that still reads it learns what replaced it.
+export function networkTokenRetired() {
   return {
-    id: NETWORK_TOKEN_ID,
-    version: UCP_VERSION,
-    spec: `${origin}/docs/ucp#network-token-handler`,
-    schema: `${origin}/ucp/v1/handlers/network_token.json`,
-    available_instruments: [{ type: "card" }],
-    config: { environment: "test", credential_type: "network_token", single_use: true },
-  };
-}
-
-export function networkTokenSchema() {
-  return {
-    $schema: "https://json-schema.org/draft/2020-12/schema",
-    $id: `${config().publicOrigin}/ucp/v1/handlers/network_token.json`,
-    title: "Network token instrument (Atelier Velune demo)",
-    description:
-      "A network token's number and expiry, nothing else: no cryptogram, no CVC, no brand (the store reads the brand from Adyen). It is paid as an unscheduled card-on-file payment (ContAuth) and used once: the store never stores, logs or returns it. Other credential fields are ignored.",
-    type: "object",
-    required: ["handler_id", "type", "credential"],
-    properties: {
-      id: { type: "string" },
-      handler_id: { const: NETWORK_TOKEN_ID },
-      type: { const: "card" },
-      credential: {
-        type: "object",
-        required: ["type", "number", "expiry_month", "expiry_year"],
-        properties: {
-          type: { const: "network_token" },
-          number: { type: "string", pattern: "^[0-9]{13,19}$" },
-          expiry_month: { type: "integer", minimum: 1, maximum: 12 },
-          expiry_year: { type: "integer", minimum: 2000, maximum: 9999 },
-          name: { type: "string", maxLength: 80 },
-        },
-      },
-    },
+    error: "network_token_retired",
+    message: commerce.NETWORK_TOKEN_RETIRED,
+    replaced_by: ["begin_checkout", "prepare_payment", "continue_url"],
   };
 }
 
 const paymentHandlers = () => ({
   [HANDLER_KEY]: [paymentHandler()],
-  [NETWORK_TOKEN_KEY]: [networkTokenHandler()],
 });
 
 export function handlerSchema() {
@@ -499,8 +464,8 @@ export async function renderCheckout(
   const cards = account ? await commerce.savedCards(account.id) : [];
   const assessment = commerce.assess(checkout, auth, cards);
   const order = checkout.orderId ? get<commerce.Order>("orders", checkout.orderId) : undefined;
-  // UCP's identity_optional: a guest may pay with its own network token or hand the shopper
-  // continue_url; signing in adds the account's saved cards.
+  // UCP's identity_optional: a guest hands the shopper continue_url or prepares the payment page;
+  // signing in adds the account's saved cards.
   const open = ["incomplete", "requires_escalation", "ready_for_complete"].includes(
     assessment.status,
   );
@@ -511,7 +476,7 @@ export async function renderCheckout(
             type: "info",
             code: "identity_optional",
             content:
-              "Complete with your own network token (number and expiry), sign in to pay with the shopper's saved card within a spend limit they set, or complete with no instrument to hand the shopper continue_url.",
+              "Complete with no instrument to hand the shopper continue_url, prepare the payment page with the checkout steps (prepare_payment), or sign in to pay with the shopper's saved card within a spend limit they set.",
           },
         ]
       : [];

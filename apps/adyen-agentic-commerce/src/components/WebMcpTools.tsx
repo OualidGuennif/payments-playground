@@ -1,12 +1,19 @@
 // Spec: knowledge/components/webmcp.md
 // Registers the store's WebMCP tools while a shopping page is open in a browser that has
 // document.modelContext; elsewhere it does nothing. Renders nothing. It sits in the root layout,
-// so every shopping page offers the six tools as soon as it hydrates, with no click and no visit
+// so every shopping page offers the tools as soon as it hydrates, with no click and no visit
 // to the docs, once per document: moving between shopping pages registers nothing again.
 "use client";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { addToCart, openBagCheckout, readCart, setCartQuantity } from "@/lib/client";
+import {
+  addToCart,
+  bagCheckoutMemory,
+  openBagCheckout,
+  readCart,
+  setCartQuantity,
+} from "@/lib/client";
+import type { StepAnswer } from "@/lib/conversation";
 import {
   type CatalogProduct,
   type ModelContext,
@@ -14,6 +21,7 @@ import {
   shopTools,
   toolsAllowedOn,
 } from "@/lib/webmcp";
+import { readStepAnswer } from "@/lib/webmcp-checkout";
 
 // document.modelContext is the draft's entry point; navigator.modelContext is its deprecated one,
 // still on earlier Chrome builds.
@@ -48,6 +56,27 @@ async function signedIn(signal?: AbortSignal): Promise<boolean> {
   }
 }
 
+// One step of the conversational checkout, run by the store for this page's session. An answer
+// that did not come is a refusal the agent can read, never a guess.
+async function step(
+  name: string,
+  input: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<StepAnswer> {
+  try {
+    const response = await fetch(`/api/conversation/${encodeURIComponent(name)}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+      cache: "no-store",
+      signal,
+    });
+    return readStepAnswer(await response.json());
+  } catch {
+    return readStepAnswer(undefined);
+  }
+}
+
 export function WebMcpTools() {
   const allowed = toolsAllowedOn(usePathname());
   const router = useRouter();
@@ -66,6 +95,8 @@ export function WebMcpTools() {
         origin: window.location.origin,
         signedIn,
         here: () => window.location.pathname,
+        step,
+        bagCheckout: bagCheckoutMemory,
       }),
       controller,
     );

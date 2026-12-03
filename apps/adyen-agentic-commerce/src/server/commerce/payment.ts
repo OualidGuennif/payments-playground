@@ -6,7 +6,6 @@ import { DEFAULT_DELIVERY, type Delivery, type ShipTo } from "../../lib/delivery
 import { CURRENCY } from "../core/config";
 import { customerById } from "../accounts/customers";
 import { findBy, get, put } from "../core/db";
-import { credentialFingerprint } from "../core/fingerprint";
 import { allows, type Auth, chargeGrant, liveAuth } from "../oauth/oauth";
 import { trace } from "../core/trace";
 import { isRecord, newId } from "../core/util";
@@ -32,6 +31,7 @@ import {
   confirmWelcomeOffer,
   loadCheckout,
   ownContact,
+  ownShipTo,
   saveCheckout,
 } from "./checkouts";
 
@@ -183,102 +183,41 @@ export function holdMismatch(checkout: Checkout, reason: string): void {
   });
 }
 
-export type NetworkToken = Omit<adyen.NetworkTokenPayment["token"], "brand">;
-export type Instrument =
-  | { handler: "saved_card"; alias: string }
-  | { handler: "network_token"; token: NetworkToken; lastFour: string };
+export type Instrument = { handler: "saved_card"; alias: string };
 
-const bad = (path: string, content: string) =>
-  err(400, "invalid_credential", content, `$.payment.instruments[0].credential.${path}`);
-
-// The agent's network token: its number and expiry, checked field by field (owner decision
-// 2026-11-17: no cryptogram, no CVC, no brand). Other fields are ignored; nothing is echoed back.
-function networkToken(credential: unknown): Instrument {
-  if (!isRecord(credential) || credential.type !== "network_token")
-    throw err(
-      400,
-      "invalid_credential",
-      "A network_token instrument needs a credential of type network_token",
-      "$.payment.instruments[0].credential",
-    );
-  const { number, expiry_month, expiry_year, name } = credential;
-  if (typeof number !== "string" || !/^\d{13,19}$/.test(number))
-    throw bad("number", "number must be the 13 to 19 digits of the network token");
-  if (
-    typeof expiry_month !== "number" ||
-    !Number.isInteger(expiry_month) ||
-    expiry_month < 1 ||
-    expiry_month > 12
-  )
-    throw bad("expiry_month", "expiry_month must be an integer from 1 to 12");
-  const today = new Date();
-  if (
-    typeof expiry_year !== "number" ||
-    !Number.isInteger(expiry_year) ||
-    expiry_year > 9999 ||
-    expiry_year < today.getUTCFullYear() ||
-    (expiry_year === today.getUTCFullYear() && expiry_month < today.getUTCMonth() + 1)
-  )
-    throw bad("expiry_year", "The token has expired or expiry_year is not a four-digit year");
-  return {
-    handler: "network_token",
-    lastFour: number.slice(-4),
-    token: {
-      number,
-      expiryMonth: String(expiry_month).padStart(2, "0"),
-      expiryYear: String(expiry_year),
-      holderName: typeof name === "string" && name.trim() ? name.trim().slice(0, 80) : undefined,
-    },
-  };
-}
-
-// The brand is Adyen's answer or nothing: an unknown number is the agent's to fix, and a failed
-// lookup pays nothing and leaves the checkout as it was.
-async function networkTokenBrand(number: string, ref: string): Promise<string> {
-  let brand: string | undefined;
-  try {
-    brand = await adyen.cardBrand(number);
-  } catch (error) {
-    trace({
-      channel: "adyen",
-      actor: "server",
-      method: "POST",
-      path: "/cardDetails",
-      status: 502,
-      ref,
-      // Any run of digits is masked: an error text must never carry the number back.
-      detail: { error: (error as Error).message.replace(/\d{6,}/g, "…").slice(0, 200) },
-    });
-    throw err(
-      502,
-      "payment_unavailable",
-      "The card brand could not be read; retry complete with the same body.",
-      undefined,
-      "recoverable",
-    );
-  }
-  if (!brand) throw bad("number", "Adyen recognises no card brand for this number");
-  return brand;
-}
+// ADR-032: the network token an agent could bring is retired. A client that still sends one is
+// told so before anything else happens: nothing is charged, no attempt is counted, and no other
+// card is used in its place. The credential is never read, kept or echoed.
+export const NETWORK_TOKEN_RETIRED =
+  "The network_token handler is retired: nothing was charged and the checkout is unchanged. Send no card data. Use the checkout steps (begin_checkout to prepare_payment) and give the shopper the payment page link, or complete with no instrument to hand the shopper continue_url.";
+const namesNetworkToken = (instrument: unknown): boolean =>
+  isRecord(instrument) &&
+  (instrument.handler_id === "network_token" ||
+    (isRecord(instrument.credential) && instrument.credential.type === "network_token"));
 
 const unknownInstrument = () =>
   err(
     400,
     "unknown_instrument",
-    "Pass one of the instruments listed in checkout.payment.instruments, a network token, or none",
+    "Pass one of the instruments listed in checkout.payment.instruments, or none",
     "$.payment.instruments",
   );
 
 // The instrument a complete names: the one marked selected, else the first.
-function sentInstrument(body: Record<string, unknown>): { sent: unknown } | undefined {
+function instrumentsOf(body: Record<string, unknown>): unknown[] {
   const payment = isRecord(body.payment) ? body.payment : undefined;
-  const instruments = Array.isArray(payment?.instruments) ? payment.instruments : [];
+  return Array.isArray(payment?.instruments) ? payment.instruments : [];
+}
+function sentInstrument(body: Record<string, unknown>): { sent: unknown } | undefined {
+  const instruments = instrumentsOf(body);
   if (!instruments.length) return undefined;
   return { sent: instruments.find((i) => isRecord(i) && i.selected === true) ?? instruments[0] };
 }
 
 // Whether a complete names the saved_card handler, with a card the caller may use or not.
 export function asksSavedCard(body: Record<string, unknown>): boolean {
+  // A body that still carries a network token is answered by its retirement, not by a sign-in.
+  if (instrumentsOf(body).some(namesNetworkToken)) return false;
   const sent = sentInstrument(body)?.sent;
   return isRecord(sent) && sent.handler_id === "saved_card";
 }
@@ -286,16 +225,25 @@ export function asksSavedCard(body: Record<string, unknown>): boolean {
 export function chosenInstrument(body: Record<string, unknown>): Instrument | undefined {
   // Only an empty list is "no instrument", which hands the checkout to the shopper; anything sent
   // that names no usable instrument is a 400 and changes nothing.
+  // Any instrument of the list, not only the selected one: a body that still carries a token is
+  // an old client's, and is never paid with whatever else it names.
+  if (instrumentsOf(body).some(namesNetworkToken))
+    throw err(
+      400,
+      "network_token_retired",
+      NETWORK_TOKEN_RETIRED,
+      "$.payment.instruments",
+      "requires_buyer_input",
+    );
   const named = sentInstrument(body);
   if (!named) return undefined;
   const chosen = named.sent;
   if (!isRecord(chosen)) throw unknownInstrument();
-  if (chosen.handler_id === "network_token") return networkToken(chosen.credential);
   if (chosen.handler_id !== undefined && chosen.handler_id !== "saved_card") {
     throw err(
       400,
       "unsupported_handler",
-      "Use the saved_card or the network_token handler",
+      "Use the saved_card handler",
       "$.payment.instruments[0].handler_id",
     );
   }
@@ -331,16 +279,7 @@ export async function completeCheckout(
   const reference = auth ? customerById(auth.grant.customerId)?.id : undefined;
   const canUseCards = auth !== undefined && allows(auth.token.scopes, "ucp:pay");
   const cards = canUseCards ? await savedCards(reference) : [];
-  // Adyen reads the token's brand, asked only when the checkout could be paid now: a checkout over
-  // the limit or not ready sends the number nowhere, nor does one carrying another account's
-  // welcome offer, which is refused below.
-  const brand =
-    instrument?.handler === "network_token" &&
-    !(loaded.welcomeOffer && auth?.grant.customerId !== loaded.customerId) &&
-    assess(loaded, auth, []).status === "ready_for_complete"
-      ? await networkTokenBrand(instrument.token.number, loaded.id)
-      : undefined;
-  // Re-read after the awaits: from here to the claim nothing yields, so a parallel complete that
+  // Re-read after the await: from here to the claim nothing yields, so a parallel complete that
   // claimed the checkout meanwhile is seen and no second payment is sent.
   const checkout = get<Checkout>("checkouts", loaded.id) ?? loaded;
   if (checkout.phase === "completed" || checkout.phase === "complete_in_progress") return checkout;
@@ -367,29 +306,18 @@ export async function completeCheckout(
       undefined,
       "requires_buyer_input",
     );
-  // Ready now but not when the brand was asked (an edit, or budget given back meanwhile): the
-  // checkout is answered as it stands and the same complete can be sent again.
-  if (instrument.handler === "network_token" && !brand) return checkout;
-  const card =
-    instrument.handler === "saved_card"
-      ? cards.find((c) => c.alias === instrument.alias)
-      : undefined;
-  if (instrument.handler === "saved_card" && (!card || !reference)) throw unknownInstrument();
+  // A saved card is an account's: without its grant, its scope and the card itself there is
+  // nothing to pay with.
+  const card = cards.find((c) => c.alias === instrument.alias);
+  if (!card || !reference || !live) throw unknownInstrument();
 
   // Claimed and the budget reserved synchronously before the network call, so a parallel complete
   // sees the checkout in progress and the grant already charged; a refusal or an error gives it back.
   // A retry after a network error resends the same payment under the same idempotency key, but
   // only while its outcome is unknown and for the same bag and card: a payment a webhook refused
   // since, or another bag or card, is a new attempt, and the earlier payment keeps its own record.
-  const lastFour = instrument.handler === "network_token" ? instrument.lastFour : card?.lastFour;
-  const instrumentKey =
-    instrument.handler === "saved_card"
-      ? `card:${instrument.alias}`
-      : `token:${credentialFingerprint({
-          number: instrument.token.number,
-          expiryMonth: instrument.token.expiryMonth,
-          expiryYear: instrument.token.expiryYear,
-        })}`;
+  const lastFour = card.lastFour;
+  const instrumentKey = `card:${instrument.alias}`;
   const resent = (p: PaymentRecord | undefined) =>
     p?.purpose === "agent" &&
     p.resultCode === "Error" &&
@@ -411,22 +339,19 @@ export async function completeCheckout(
     phase: "complete_in_progress",
     attempts: attempt,
     channel: checkout.channel ?? "agent",
-    ...(live
-      ? {
-          grantId: live.grant.id,
-          agentName: live.grant.clientName,
-          clientId: live.token.clientId,
-          customerId: live.grant.customerId,
-          // A checkout no account held comes without a contact that is not this account's.
-          buyer: checkout.customerId
-            ? checkout.buyer
-            : ownContact(checkout.buyer, customerById(live.grant.customerId)),
-        }
-      : { agentName: checkout.agentName ?? "Guest agent" }),
+    grantId: live.grant.id,
+    agentName: live.grant.clientName,
+    clientId: live.token.clientId,
+    customerId: live.grant.customerId,
+    // A checkout no account held comes without a contact that is not this account's.
+    buyer: checkout.customerId
+      ? checkout.buyer
+      : ownContact(checkout.buyer, customerById(live.grant.customerId)),
+    shipTo: ownShipTo(checkout, customerById(live.grant.customerId)),
   });
-  if (live) chargeGrant(live.grant.id, assessment.total);
-  const grantId = live?.grant.id;
-  const agentName = claimed.agentName ?? "Guest agent";
+  chargeGrant(live.grant.id, assessment.total);
+  const grantId = live.grant.id;
+  const agentName = live.grant.clientName;
   const paymentReference = `${checkout.id}-a${attempt}`;
   const record: PaymentRecord = {
     id: prior?.id ?? newId("pay"),
@@ -441,34 +366,25 @@ export async function completeCheckout(
     lines: checkout.lines,
     delivery: checkout.delivery,
     welcomeOffer: checkout.welcomeOffer,
-    reservation: live ? "held" : undefined,
-    reservedAt: live ? now() : undefined,
+    reservation: "held",
+    reservedAt: now(),
     grantId,
     agentName,
     createdAt: prior?.createdAt ?? now(),
     updatedAt: now(),
   };
   put("payments", record.id, record);
-  const common = {
-    amount: assessment.total,
-    reference: paymentReference,
-    idempotencyKey: `agent-pay-${paymentReference}`,
-    shopperEmail: buyerOf(claimed)?.email,
-    metadata: { checkoutId: checkout.id, channel: "agent", agent: agentName.slice(0, 80) },
-  };
   let result: Awaited<ReturnType<typeof adyen.payWithSavedCard>>;
   try {
-    result =
-      instrument.handler === "network_token"
-        ? await adyen.payWithNetworkToken({
-            ...common,
-            token: { ...instrument.token, brand: brand! },
-          })
-        : await adyen.payWithSavedCard({
-            ...common,
-            storedPaymentMethodId: card!.storedPaymentMethodId,
-            shopperReference: reference!,
-          });
+    result = await adyen.payWithSavedCard({
+      amount: assessment.total,
+      reference: paymentReference,
+      idempotencyKey: `agent-pay-${paymentReference}`,
+      shopperEmail: buyerOf(claimed)?.email,
+      metadata: { checkoutId: checkout.id, channel: "agent", agent: agentName.slice(0, 80) },
+      storedPaymentMethodId: card.storedPaymentMethodId,
+      shopperReference: reference,
+    });
   } catch (error) {
     // A success webhook can arrive while the call is in flight and then the call time out: the
     // payment is Authorised and the webhook settled it, so nothing here may undo that.
@@ -533,7 +449,6 @@ export async function completeCheckout(
       amount: assessment.total,
       instrument: instrument.handler,
       lastFour: record.lastFour,
-      ...(instrument.handler === "network_token" ? { paymentMethod: "networkToken", brand } : {}),
       shopperInteraction: "ContAuth",
       recurringProcessingModel: "UnscheduledCardOnFile",
       ...result,
@@ -556,10 +471,7 @@ export async function completeCheckout(
   if (code === "Pending" || code === "Received") return loadCheckout(checkout.id, "browser");
   // A refusal ends this attempt, not the order: the shopper can still pay at continue_url.
   releaseReservation(answered, grantId);
-  const retry =
-    instrument.handler === "network_token"
-      ? "Complete again with another network token, or with no instrument to hand the shopper continue_url."
-      : "The shopper can pay at continue_url.";
+  const retry = "The shopper can pay at continue_url.";
   const current = stillClaimed(checkout.id, attempt);
   if (!current) return loadCheckout(checkout.id, "browser");
   return saveCheckout({

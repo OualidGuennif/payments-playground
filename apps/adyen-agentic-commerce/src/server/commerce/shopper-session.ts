@@ -17,10 +17,11 @@ import {
   buyerOf,
   confirmWelcomeOffer,
   loadCheckout,
+  ownShipTo,
   saveCheckout,
 } from "./checkouts";
 import { expressMethod, hasContact, lacksOnlyEmail, requireGuestDetails } from "./guest";
-import { refusalReopens, releasePayment, sameLines, ships } from "./lock";
+import { holdAfter, refusalReopens, releasePayment, sameLines, ships } from "./lock";
 import { holdMismatch, placePaidOrder } from "./payment";
 
 // Saved cards show in Drop-in only for the checkout's own signed-in account; anyone else, guest or
@@ -35,7 +36,12 @@ export async function startShopperSession(
   // The account that takes it brings its own contact: a guest's is not theirs to read (accountBuyer).
   const checkout =
     owner && !loaded.customerId
-      ? { ...loaded, customerId: customer.id, buyer: accountBuyer(loaded, customer) }
+      ? {
+          ...loaded,
+          customerId: customer.id,
+          buyer: accountBuyer(loaded, customer),
+          shipTo: ownShipTo(loaded, customer),
+        }
       : loaded;
   confirmWelcomeOffer(checkout);
   const assessment = assess(checkout, undefined, []);
@@ -81,6 +87,9 @@ export async function startShopperSession(
     lines: checkout.lines,
     delivery: checkout.delivery,
     welcomeOffer: checkout.welcomeOffer,
+    // An address given in the conversation ships this payment's order too; a wallet's own
+    // address replaces it when the wallet claims the checkout.
+    shipTo: !express && ships(checkout.delivery) ? checkout.shipTo : undefined,
     sessionId: session.id,
     express: express || undefined,
     createdAt: now(),
@@ -368,7 +377,7 @@ export async function finishShopperSession(
     if (typeof placed === "string") holdMismatch(checkout, placed);
   } else if (result.status === "paymentPending" && !settled) {
     // This payment no longer holds the checkout; the form of another tab keeps its own hold.
-    const paying = checkout.paying?.reference === record.reference ? undefined : checkout.paying;
+    const paying = holdAfter(checkout, record);
     saveCheckout({ ...checkout, phase: "complete_in_progress", paying });
   } else if (FAILED.has(result.status) && refusalReopens(checkout, record.reference)) {
     // This attempt's pending payment failed after all: Adyen's answer reopens the checkout as its
@@ -390,7 +399,8 @@ export async function finishShopperSession(
   } else if (
     FAILED.has(result.status) ||
     result.status === "completed" ||
-    (result.status === "active" && result.payments.length)
+    // A hosted page still open after a refused card keeps its hold: the next card is tried there.
+    (result.status === "active" && result.payments.length && !record.hosted)
   ) {
     // The payment ended without paying (or an attempt was refused in a session still open for a
     // retry): it no longer holds the checkout. A session under way with no payment keeps it, and so

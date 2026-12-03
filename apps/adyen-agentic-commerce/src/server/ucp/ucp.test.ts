@@ -160,8 +160,8 @@ describe("REST binding", () => {
     expect(body.currency).toBe("EUR");
   });
 
-  // ADR-015: a guest agent may pay with its own network token, so its checkout is ready.
-  test("an anonymous agent with a buyer email is ready to pay with its own token", async () => {
+  // A guest agent's checkout is ready: to hand to the shopper, or for the payment page.
+  test("an anonymous agent with a buyer email is ready to hand over, with no instrument offered", async () => {
     const response = await rest(
       "POST",
       "/checkout-sessions",
@@ -351,7 +351,7 @@ describe("agent payment", () => {
   test("without ucp:pay the agent sees no saved card and cannot pay with one", async () => {
     await agent.signIn({ scopes: ["ucp:checkout", "ucp:orders"] });
     const created = await checkout();
-    // Ready for a network token of its own; the account's cards stay out of reach.
+    // Ready to hand to the shopper; the account's cards stay out of reach.
     expect(created.status).toBe("ready_for_complete");
     expect(created.payment).toBeUndefined();
     // Refused as a missing scope, so a host can ask the shopper for it (ADR-031, decision 2).

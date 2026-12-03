@@ -1,12 +1,11 @@
-// An agent brings its own card as a network token's number and expiry (ADR-015): the brand read
-// from Adyen, the exact /payments request, a credential used once and kept nowhere, guests and
-// signed-in agents, limits, refusals, and the hand-over to the shopper with no instrument.
+// The network token an agent could bring is retired (ADR-032): a client that still sends one gets
+// a migration error before anything happens, is never charged and never paid with another card;
+// the hand-over to the shopper with no instrument stays; and an agent's budget, on the saved card.
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { networkTokenRequest } from "./adyen";
 import { handle } from "../api";
-import type { Order, PaymentRecord } from "../commerce/commerce";
-import { database, get, list, put } from "../core/db";
+import { cardAlias, type PaymentRecord } from "../commerce/commerce";
+import { database, list, put } from "../core/db";
 import { authenticate, grants } from "../oauth/oauth";
 import { recentTrace } from "../core/trace";
 import { fake } from "../testing/fake-adyen";
@@ -25,33 +24,31 @@ import { OPERATIONS } from "../ucp/ucp";
 import { canonicalJson, sha256 } from "../core/util";
 
 const SOCKS = "velune-rib-socks-oat-one-size"; // 1200 + 495 shipping
-// Visa's TEST number, the owner's choice for a network token on TEST (2026-11-17).
+// What an old client still sends: Visa's TEST number as a network token.
 const NUMBER = "4111111111111111";
 const nextYear = new Date().getUTCFullYear() + 1;
-const credential = (change: Record<string, unknown> = {}) => ({
-  type: "network_token",
-  number: NUMBER,
-  expiry_month: 8,
-  expiry_year: nextYear,
-  name: "Ada Lovelace",
-  ...change,
-});
 const instrument = (change: Record<string, unknown> = {}) => ({
   id: "nt_1",
   handler_id: "network_token",
   type: "card",
   selected: true,
-  credential: credential(change),
+  credential: {
+    type: "network_token",
+    number: NUMBER,
+    expiry_month: 8,
+    expiry_year: nextYear,
+    name: "Ada Lovelace",
+    ...change,
+  },
 });
-const sentToken = {
-  number: NUMBER,
-  expiryMonth: "08",
-  expiryYear: String(nextYear),
-  holderName: "Ada Lovelace",
-  brand: "visa",
+// The account's saved card, as get_checkout lists it.
+const savedCard = {
+  id: cardAlias("TEST_STORED_VISA_1111"),
+  handler_id: "saved_card",
+  type: "card",
 };
 
-function rest(method: string, path: string, body?: unknown) {
+function rest(method: string, path: string, body?: unknown, key: string = crypto.randomUUID()) {
   return handle(
     new Request(`${ORIGIN}/ucp/v1${path}`, {
       method,
@@ -59,7 +56,7 @@ function rest(method: string, path: string, body?: unknown) {
         "content-type": "application/json",
         "ucp-agent": ucpAgent(),
         "request-id": crypto.randomUUID(),
-        "idempotency-key": crypto.randomUUID(),
+        "idempotency-key": key,
         "x-forwarded-for": randomIp(),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -75,8 +72,8 @@ async function guestCheckout() {
   return (await response.json()) as Record<string, any>;
 }
 
-async function guestComplete(id: string, body: unknown) {
-  const response = await rest("POST", `/checkout-sessions/${id}/complete`, body);
+async function guestComplete(id: string, body: unknown, key?: string) {
+  const response = await rest("POST", `/checkout-sessions/${id}/complete`, body, key);
   return { status: response.status, text: await response.text() };
 }
 
@@ -98,155 +95,71 @@ beforeEach(() => freshStore());
 const statusOf = async (id: string) =>
   ((await (await rest("GET", `/checkout-sessions/${id}`)).json()) as { status: string }).status;
 
-describe("the Adyen request", () => {
-  test("is a networkToken payment with the brand Adyen read, ContAuth, unscheduled card on file", () => {
-    const request = networkTokenRequest(
-      {
-        amount: 1695,
-        reference: "chk_1-a1",
-        token: sentToken,
-        idempotencyKey: "agent-pay-chk_1-a1",
-        shopperEmail: "ada@example.com",
-        metadata: { checkoutId: "chk_1", channel: "agent", agent: "Guest agent" },
-      },
-      "FakeMerchantECOM",
-    );
-    expect(JSON.parse(JSON.stringify(request))).toEqual({
-      merchantAccount: "FakeMerchantECOM",
-      amount: { currency: "EUR", value: 1695 },
-      reference: "chk_1-a1",
-      returnUrl: `${ORIGIN}/agents`,
-      paymentMethod: {
-        type: "networkToken",
-        brand: "visa",
-        number: NUMBER,
-        expiryMonth: "08",
-        expiryYear: String(nextYear),
-        holderName: "Ada Lovelace",
-      },
-      shopperInteraction: "ContAuth",
-      recurringProcessingModel: "UnscheduledCardOnFile",
-      shopperEmail: "ada@example.com",
-      metadata: { checkoutId: "chk_1", channel: "agent", agent: "Guest agent" },
-    });
-  });
-});
-
-describe("a guest agent", () => {
-  test("pays once with its token's number and expiry; the brand comes from Adyen", async () => {
+describe("a guest agent that still sends a network token", () => {
+  test("gets the migration error: nothing is charged and the checkout is as it was", async () => {
     const created = await guestCheckout();
     expect(created.status).toBe("ready_for_complete");
-    const paid = await guestComplete(created.id, { payment: { instruments: [instrument()] } });
-    expect(paid.status).toBe(200);
-    const body = JSON.parse(paid.text);
-    expect(body.status).toBe("completed");
-    expect(fake.brandLookups).toEqual([NUMBER]);
-    expect(fake.payments).toEqual([
-      {
-        amount: 1695,
-        reference: `${created.id}-a1`,
-        token: sentToken,
-        idempotencyKey: `agent-pay-${created.id}-a1`,
-        shopperEmail: "ada@example.com",
-        metadata: { checkoutId: created.id, channel: "agent", agent: "Guest agent" },
-      },
-    ]);
-    const order = get<Order>("orders", body.order.id)!;
-    expect([order.channel, order.paidBy, order.customerId]).toEqual(["agent", "agent", undefined]);
-    const [record] = list<PaymentRecord>("payments");
-    expect([record!.instrument, record!.lastFour, record!.reservation]).toEqual([
-      "network_token",
-      "1111",
-      undefined,
-    ]);
+    const answer = await guestComplete(created.id, { payment: { instruments: [instrument()] } });
+    expect(answer.status).toBe(400);
+    const [message] = JSON.parse(answer.text).messages;
+    expect(message.code).toBe("network_token_retired");
+    for (const word of ["nothing was charged", "begin_checkout", "prepare_payment", "continue_url"])
+      expect(message.content).toContain(word);
+    expect(fake.payments).toHaveLength(0);
+    expect(fake.sessions).toHaveLength(0);
+    expect(list<PaymentRecord>("payments")).toHaveLength(0);
+    expect(list("orders")).toHaveLength(0);
+    expect(await statusOf(created.id)).toBe("ready_for_complete");
   });
 
-  test("a cryptogram, a CVC or a brand from the agent is ignored, never sent", async () => {
-    fake.brand = "mc";
+  test("whatever the token holds, valid or not, the answer is the same and names no field of it", async () => {
     const created = await guestCheckout();
-    const paid = await guestComplete(created.id, {
-      payment: {
-        instruments: [
-          instrument({ cryptogram: "AgAAAAAABk4DWZ4C28yUQAAAAAA=", cvc: "737", brand: "amex" }),
-        ],
-      },
-    });
-    expect(JSON.parse(paid.text).status).toBe("completed");
-    expect(fake.payments[0]).toMatchObject({ token: { ...sentToken, brand: "mc" } });
-    expect(Object.keys((fake.payments[0] as { token: object }).token).sort()).toEqual(
-      Object.keys(sentToken).sort(),
-    );
+    for (const change of [{}, { expiry_month: 13 }, { number: "1" }, { expiry_year: 2020 }]) {
+      const answer = await guestComplete(created.id, {
+        payment: { instruments: [instrument(change)] },
+      });
+      const [message] = JSON.parse(answer.text).messages;
+      expect([answer.status, message.code, message.path]).toEqual([
+        400,
+        "network_token_retired",
+        "$.payment.instruments",
+      ]);
+    }
+    // A credential of that type under no handler, or under the saved card's, is the same client.
+    for (const sent of [
+      { credential: instrument().credential },
+      { ...instrument(), handler_id: "saved_card" },
+      { id: "nt_1", handler_id: "network_token" },
+    ]) {
+      const answer = await guestComplete(created.id, { payment: { instruments: [sent] } });
+      expect([answer.status, JSON.parse(answer.text).messages[0].code]).toEqual([
+        400,
+        "network_token_retired",
+      ]);
+    }
+    expect(fake.payments).toHaveLength(0);
   });
 
   test("leaves no credential in the database, the trace or any answer", async () => {
     const created = await guestCheckout();
-    const paid = await guestComplete(created.id, { payment: { instruments: [instrument()] } });
-    const refused = await guestComplete((await guestCheckout()).id, {
-      payment: { instruments: [instrument({ expiry_month: 13 })] },
-    });
-    fake.brand = new Error(`lookup failed for ${NUMBER}`);
-    const failed = await guestComplete((await guestCheckout()).id, {
-      payment: { instruments: [instrument()] },
-    });
+    const key = crypto.randomUUID();
+    const body = { payment: { instruments: [instrument()] } };
+    const first = await guestComplete(created.id, body, key);
+    // The same body under the same key is the same refusal, and its stored hash is not a plain
+    // hash of the body an old client sent.
+    const replay = await guestComplete(created.id, body, key);
+    expect([first.status, replay.status]).toEqual([400, 400]);
+    const hashes = database()
+      .query("select request_hash from idempotency")
+      .all()
+      .map((r) => (r as { request_hash: string }).request_hash);
+    expect(hashes).not.toContain(sha256(canonicalJson(body)));
     for (const secret of [NUMBER, NUMBER.slice(0, 12)]) {
       expect(everythingStored()).not.toContain(secret);
-      for (const answer of [paid, refused, failed]) expect(answer.text).not.toContain(secret);
+      for (const answer of [first, replay]) expect(answer.text).not.toContain(secret);
     }
   });
 
-  test("a bad field is invalid_credential at its path; Adyen is not asked and the checkout is kept", async () => {
-    const cases: [Record<string, unknown>, string][] = [
-      [{ number: "4111" }, "number"],
-      [{ number: 4111111111111111 }, "number"],
-      [{ expiry_month: 13 }, "expiry_month"],
-      [{ expiry_month: undefined }, "expiry_month"],
-      [{ expiry_year: 2020 }, "expiry_year"],
-      [{ expiry_year: "2099" }, "expiry_year"],
-    ];
-    const created = await guestCheckout();
-    for (const [change, field] of cases) {
-      const answer = await guestComplete(created.id, {
-        payment: { instruments: [instrument(change)] },
-      });
-      expect(answer.status).toBe(400);
-      const message = JSON.parse(answer.text).messages[0];
-      expect([message.code, message.path]).toEqual([
-        "invalid_credential",
-        `$.payment.instruments[0].credential.${field}`,
-      ]);
-    }
-    const wrongType = await guestComplete(created.id, {
-      payment: { instruments: [instrument({ type: "card" })] },
-    });
-    expect(JSON.parse(wrongType.text).messages[0].code).toBe("invalid_credential");
-    expect(fake.brandLookups).toHaveLength(0);
-    expect(fake.payments).toHaveLength(0);
-    expect(await statusOf(created.id)).toBe("ready_for_complete");
-  });
-
-  test("a number Adyen gives no brand is invalid_credential; a failed lookup is 502 and pays nothing", async () => {
-    const created = await guestCheckout();
-    fake.brand = undefined;
-    const unknown = await guestComplete(created.id, { payment: { instruments: [instrument()] } });
-    expect(unknown.status).toBe(400);
-    const message = JSON.parse(unknown.text).messages[0];
-    expect([message.code, message.path]).toEqual([
-      "invalid_credential",
-      "$.payment.instruments[0].credential.number",
-    ]);
-    fake.brand = new Error("connect ECONNREFUSED");
-    const failed = await guestComplete(created.id, { payment: { instruments: [instrument()] } });
-    expect(failed.status).toBe(502);
-    expect(JSON.parse(failed.text).messages[0].code).toBe("payment_unavailable");
-    expect(fake.payments).toHaveLength(0);
-    expect(await statusOf(created.id)).toBe("ready_for_complete");
-    fake.brand = "visa";
-    const paid = await guestComplete(created.id, { payment: { instruments: [instrument()] } });
-    expect(JSON.parse(paid.text).status).toBe("completed");
-    expect(fake.payments.map((p) => p.reference)).toEqual([`${created.id}-a1`]);
-  });
-
-  // A saved card asks an account and ucp:pay (ADR-031, decision 2): the guest is told to sign in.
   test("cannot pay with a saved card; an instrument naming nothing is refused, not a hand-over", async () => {
     const created = await guestCheckout();
     for (const [sent, status, code] of [
@@ -254,72 +167,13 @@ describe("a guest agent", () => {
       [{ handler_id: "saved_card", type: "card" }, 401, "identity_required"],
       [{ id: "card_0123456789abcdef0123" }, 400, "unknown_instrument"],
       ["card", 400, "unknown_instrument"],
+      [{ id: "x", handler_id: "apple_pay" }, 400, "unsupported_handler"],
     ] as const) {
       const answer = await guestComplete(created.id, { payment: { instruments: [sent] } });
       expect([answer.status, JSON.parse(answer.text).messages[0].code]).toEqual([status, code]);
     }
     expect(fake.payments).toHaveLength(0);
     expect(await statusOf(created.id)).toBe("ready_for_complete");
-  });
-
-  test("the stored idempotency hash is not a hash of the credential's body", async () => {
-    const created = await guestCheckout();
-    const body = { payment: { instruments: [instrument()] } };
-    const key = crypto.randomUUID();
-    const send = (sent: unknown) =>
-      handle(
-        new Request(`${ORIGIN}/ucp/v1/checkout-sessions/${created.id}/complete`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "ucp-agent": ucpAgent(),
-            "request-id": crypto.randomUUID(),
-            "idempotency-key": key,
-            "x-forwarded-for": randomIp(),
-          },
-          body: JSON.stringify(sent),
-        }),
-      );
-    expect((await send(body)).status).toBe(200);
-    const hashes = database()
-      .query("select request_hash from idempotency")
-      .all()
-      .map((r) => (r as { request_hash: string }).request_hash);
-    expect(hashes).not.toContain(sha256(canonicalJson(body)));
-    // The same body under the same key replays the one payment; another token is another body.
-    const replay = await send(body);
-    expect(JSON.parse(await replay.text()).status).toBe("completed");
-    const other = await send({
-      payment: { instruments: [instrument({ number: "5555555555554444" })] },
-    });
-    expect(other.status).toBe(409);
-    expect(JSON.parse(await other.text()).messages[0].code).toBe("idempotency_key_reused");
-    expect(fake.payments).toHaveLength(1);
-  });
-
-  test("a token refused as invalid is corrected under a new Idempotency-Key, not the old one", async () => {
-    const created = await guestCheckout();
-    const key = crypto.randomUUID();
-    const send = (change: Record<string, unknown>) =>
-      handle(
-        new Request(`${ORIGIN}/ucp/v1/checkout-sessions/${created.id}/complete`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "ucp-agent": ucpAgent(),
-            "request-id": crypto.randomUUID(),
-            "idempotency-key": key,
-            "x-forwarded-for": randomIp(),
-          },
-          body: JSON.stringify({ payment: { instruments: [instrument(change)] } }),
-        }),
-      );
-    expect((await send({ expiry_year: 2020 })).status).toBe(400);
-    const corrected = await send({});
-    expect(corrected.status).toBe(409);
-    expect(JSON.parse(await corrected.text()).messages[0].code).toBe("idempotency_key_reused");
-    const fresh = await guestComplete(created.id, { payment: { instruments: [instrument()] } });
-    expect(JSON.parse(fresh.text).status).toBe("completed");
   });
 
   test("with no instrument hands the checkout to the shopper, who pays at continue_url", async () => {
@@ -331,10 +185,9 @@ describe("a guest agent", () => {
     expect(body.continue_url).toBe(`${ORIGIN}/checkout/${created.id}`);
     expect(body.messages.map((m: { code: string }) => m.code)).toContain("shopper_pays");
     expect(await statusOf(created.id)).toBe("requires_escalation");
-    // The agent cannot take it back with a token; the shopper's Drop-in still opens.
-    const later = await guestComplete(created.id, { payment: { instruments: [instrument()] } });
+    // The agent cannot take it back; the shopper's Drop-in still opens.
+    const later = await guestComplete(created.id, { payment: { instruments: [] } });
     expect(JSON.parse(later.text).status).toBe("requires_escalation");
-    expect(fake.brandLookups).toHaveLength(0);
     expect(fake.payments).toHaveLength(0);
     const open = () =>
       handle(
@@ -357,27 +210,47 @@ describe("a guest agent", () => {
     expect(details.status).toBe(200);
     expect((await open()).status).toBe(200);
   });
+});
 
-  test("a refusal reopens the checkout and offers another token or the shopper; the retry is a new attempt", async () => {
-    fake.answers = [
-      { resultCode: "Refused", pspReference: "PSPREFUSED", refusalReason: "Refused" },
-    ];
-    const created = await guestCheckout();
-    const refused = JSON.parse(
-      (await guestComplete(created.id, { payment: { instruments: [instrument()] } })).text,
-    );
-    expect(refused.status).toBe("ready_for_complete");
-    const message = refused.messages.find((m: { code: string }) => m.code === "payment_refused");
-    expect(message.content).toContain("another network token");
-    expect(message.content).toContain("continue_url");
-    const retried = JSON.parse(
-      (await guestComplete(created.id, { payment: { instruments: [instrument()] } })).text,
-    );
-    expect(retried.status).toBe("completed");
-    expect(fake.payments.map((p) => p.idempotencyKey)).toEqual([
-      `agent-pay-${created.id}-a1`,
-      `agent-pay-${created.id}-a2`,
-    ]);
+describe("what the store publishes", () => {
+  const getJson = async (path: string) => {
+    const response = await handle(new Request(`${ORIGIN}${path}`));
+    return { status: response.status, text: await response.text() };
+  };
+
+  test("the handler's schema address answers 410 with what replaced it", async () => {
+    const gone = await getJson("/ucp/v1/handlers/network_token.json");
+    expect(gone.status).toBe(410);
+    const body = JSON.parse(gone.text);
+    expect(body.error).toBe("network_token_retired");
+    expect(body.replaced_by).toEqual(["begin_checkout", "prepare_payment", "continue_url"]);
+    expect((await getJson("/ucp/v1/handlers/saved_card.json")).status).toBe(200);
+  });
+
+  test("no contract names the network token any more", async () => {
+    const agent = await TestAgent.start("Reader");
+    try {
+      const { tools } = (
+        await agent.mcp(
+          "tools/list",
+          {},
+          { omitHeaders: ["poppy-session", "poppy-version"], token: null },
+        )
+      ).body.result;
+      const published = [
+        JSON.stringify(tools),
+        (await getJson("/.well-known/ucp")).text,
+        (await getJson("/ucp/v1/openapi.json")).text,
+        (await getJson("/.well-known/poppy.json")).text,
+        (await getJson("/poppy/tasks")).text,
+      ];
+      for (const text of published) {
+        expect(text.length).toBeGreaterThan(100);
+        expect(text).not.toMatch(/network.?token/i);
+      }
+    } finally {
+      agent.stop();
+    }
   });
 });
 
@@ -397,38 +270,48 @@ describe("a signed-in agent", () => {
         checkout: { line_items: [{ item: { id: SOCKS }, quantity: 1 }] },
       })
     ).content;
-  const complete = (id: string, instruments: unknown[] = [instrument()]) =>
+  const complete = (id: string, instruments: unknown[]) =>
     agent.tool("complete_checkout", {
       meta: { "idempotency-key": crypto.randomUUID() },
       id,
       checkout: { payment: { instruments } },
     });
 
-  test("pays with its token within its limit, and the total is charged to its grant", async () => {
+  test("that still sends a network token is never charged on the account's saved card instead", async () => {
     await agent.signIn({ spendLimitEur: 150 });
     const created = await checkout();
-    const paid = await complete(created.id);
+    // Alone, or beside the saved card it could have paid with, selected or not.
+    for (const instruments of [
+      [instrument()],
+      [savedCard, instrument()],
+      [
+        { ...savedCard, selected: true },
+        { ...instrument(), selected: false },
+      ],
+    ]) {
+      const answer = await complete(created.id, instruments);
+      expect(answer.isError).toBe(true);
+      expect(JSON.stringify(answer.content)).toContain("network_token_retired");
+      expect(JSON.stringify(answer.content)).not.toContain(NUMBER);
+    }
+    expect(fake.payments).toHaveLength(0);
+    expect(grants()[0]!.spent).toBe(0);
+    expect(list<PaymentRecord>("payments")).toHaveLength(0);
+    // The same checkout is still payable the supported way.
+    const paid = await complete(created.id, [savedCard]);
     expect(paid.content.status).toBe("completed");
+    expect(fake.payments).toHaveLength(1);
     expect(grants()[0]!.spent).toBe(1695);
     const [record] = list<PaymentRecord>("payments");
-    expect([record!.instrument, record!.reservation, record!.customerId]).toEqual([
-      "network_token",
-      "held",
-      undefined,
-    ]);
-    const order = get<Order>("orders", paid.content.order.id)!;
-    expect(order.customerId).toBeTruthy();
-    expect(order.channel).toBe("agent");
-    expect(fake.payments[0]).not.toHaveProperty("shopperReference");
+    expect([record!.instrument, record!.reservation]).toEqual(["saved_card", "held"]);
   });
 
-  test("over its remaining limit the number is sent nowhere; the shopper approves", async () => {
+  test("over its remaining limit nothing is sent; the shopper approves", async () => {
     await agent.signIn({ spendLimitEur: 10 });
     const created = await checkout();
     expect(created.status).toBe("requires_escalation");
-    const paid = await complete(created.id);
+    const paid = await complete(created.id, [savedCard]);
     expect(paid.content.status).toBe("requires_escalation");
-    expect(fake.brandLookups).toHaveLength(0);
     expect(fake.payments).toHaveLength(0);
     expect(grants()[0]!.spent).toBe(0);
   });
@@ -439,7 +322,7 @@ describe("a signed-in agent", () => {
     ];
     await agent.signIn({ spendLimitEur: 150 });
     const created = await checkout();
-    const refused = await complete(created.id);
+    const refused = await complete(created.id, [savedCard]);
     expect(refused.content.status).toBe("ready_for_complete");
     expect(grants()[0]!.spent).toBe(0);
   });
@@ -479,7 +362,7 @@ describe("agent budget", () => {
     agent.tool("complete_checkout", {
       meta: { "idempotency-key": crypto.randomUUID() },
       id,
-      checkout: { payment: { instruments: [instrument()] } },
+      checkout: { payment: { instruments: [savedCard] } },
     });
   const read = async (id: string) => (await agent.tool("get_checkout", { id })).content;
   const setLimit = (
@@ -718,7 +601,7 @@ describe("agent budget", () => {
     if (!stale || stale === "invalid") throw new Error("the agent's token should be valid");
     put("grants", grant!.id, { ...grant!, spendLimit: 5000 });
     const answer = await OPERATIONS.complete_checkout!(
-      { id: created.id, checkout: { payment: { instruments: [instrument()] } } },
+      { id: created.id, checkout: { payment: { instruments: [savedCard] } } },
       { auth: stale },
     );
     expect(answer.body).toMatchObject({

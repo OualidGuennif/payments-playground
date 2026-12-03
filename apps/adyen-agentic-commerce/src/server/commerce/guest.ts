@@ -21,7 +21,7 @@ const MAX_NAME = 60;
 // A printable name: no control character, and no angle bracket a page could read as markup.
 const NAME = /^[^\p{Cc}<>]+$/u;
 
-function nameOf(value: unknown): string | undefined {
+export function nameOf(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const name = value.trim().replace(/\s+/g, " ");
   return name && name.length <= MAX_NAME && NAME.test(name) ? name : undefined;
@@ -189,14 +189,14 @@ const MAX_STREET = 100;
 
 // A French postal code is five digits; another country's is 3 to 10 letters, digits, spaces or
 // hyphens ("N1C 4AG", "00-113"), which is as far as the store reads a foreign code.
-function postalOf(value: unknown, country: unknown): string | undefined {
+export function postalOf(value: unknown, country: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   if (country === "FR") return /^\d{5}$/.test(value) ? value : undefined;
   const code = value.trim().replace(/\s+/g, " ");
   return /^[A-Za-z0-9][A-Za-z0-9 -]{1,8}[A-Za-z0-9]$/.test(code) ? code : undefined;
 }
 
-function lineOf(value: unknown, max: number): string | undefined {
+export function lineOf(value: unknown, max: number): string | undefined {
   if (typeof value !== "string") return undefined;
   const line = value.trim().replace(/\s+/g, " ");
   return line && line.length <= max && NAME.test(line) ? line : undefined;

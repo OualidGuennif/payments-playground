@@ -48,7 +48,7 @@ export function poppyDocument() {
         type: "mcp",
         url: `${publicOrigin}/mcp`,
         description:
-          "UCP shopping tools: catalogue, carts, checkouts and orders. Pay with the account's saved card when signed in, with your own network token, or hand the checkout to the User at continue_url.",
+          "UCP shopping tools: catalogue, carts, checkouts and orders. Pay with the account's saved card when signed in, hand the checkout to the User at continue_url, or prepare the payment page the User opens (prepare_payment).",
       },
       {
         type: "openapi",

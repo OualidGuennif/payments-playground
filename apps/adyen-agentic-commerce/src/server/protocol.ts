@@ -27,6 +27,13 @@ import {
 } from "./ucp/ucp";
 import { canonicalJson, isRecord, isUuid, json, readJson, sha256 } from "./core/util";
 import { readProfile } from "./mcp/account-profile";
+import {
+  CHECKOUT_MUTATIONS,
+  CHECKOUT_TOOLS,
+  isCheckoutTool,
+  PERSONAL_TOOLS,
+  runCheckoutTool,
+} from "./mcp/checkout-tools";
 import { HOST_TOOLS, PROFILE_TOOL } from "./mcp/mcp-tools";
 import { type CallTool, codeTools, runCode, toolAnswerOf, toolResultOf } from "./mcp/codemode";
 import {
@@ -174,10 +181,10 @@ async function edge(request: Request, resourcePath: ResourcePath): Promise<Edge>
 
 // --- idempotency -------------------------------------------------------------------------------
 
-// A complete body is fixed but for a network token's number and expiry, so a plain hash of it
-// could be searched offline. Each credential enters the stored hash only through a keyed HMAC
-// (core/fingerprint.ts): a different credential under the same Idempotency-Key is still another
-// body (409).
+// A body may carry what must not be searchable offline from a stored hash: a credential an old
+// client still sends, a contact, an address. Each value under a `credential` key enters the
+// stored hash only through a keyed HMAC (core/fingerprint.ts): a different one under the same
+// Idempotency-Key is still another body (409).
 
 function withFingerprints(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withFingerprints);
@@ -243,6 +250,24 @@ function idempotent(
     }
     return result;
   });
+}
+
+// A conversational checkout call carries a contact or an address and may answer a payment page's
+// link: its trace keeps the names of the fields sent and the outcome, never a value.
+function quietTrace(params: Record<string, unknown>, body: unknown) {
+  const args = isRecord(params.arguments) ? params.arguments : {};
+  const result = isRecord(body) && isRecord(body.result) ? body.result : undefined;
+  const content = result && isRecord(result.structuredContent) ? result.structuredContent : {};
+  const view = isRecord(content.checkout) ? content.checkout : undefined;
+  const refusal = isRecord(content.error) ? content.error : undefined;
+  return {
+    params: { name: params.name, fields: Object.keys(args).filter((k) => k !== "meta") },
+    response: {
+      step: view?.step,
+      status: view?.status,
+      refused: refusal?.code ?? (result ? undefined : "not_answered"),
+    },
+  };
 }
 
 const runOp = (
@@ -619,6 +644,11 @@ export async function handleCodeMcp(request: Request): Promise<Response> {
   }
 }
 
+// Whose stored answers a key reaches: a token's client and account, a Session's client and user,
+// or no one in particular.
+const actorOf = (e: Edge): string =>
+  e.auth ? actorScope(e.auth) : e.session ? `pap:${e.session.clientId}:${e.session.sub}` : "guest";
+
 async function serveMcp(request: Request, e: Edge): Promise<Response> {
   const refused = (response: Response) => {
     trace({
@@ -660,13 +690,16 @@ async function serveMcp(request: Request, e: Edge): Promise<Response> {
           ? refOf(body.result.structuredContent)
           : null,
       // A widget document is the same for everyone and about 20 KB: the log keeps its size only.
-      detail: {
-        params,
-        response:
-          method === "resources/read" && isRecord(body) && isRecord(body.result)
-            ? { contents: "widget document", bytes: JSON.stringify(body.result).length }
-            : body,
-      },
+      detail:
+        method === "tools/call" && isCheckoutTool(String(params.name))
+          ? quietTrace(params, body)
+          : {
+              params,
+              response:
+                method === "resources/read" && isRecord(body) && isRecord(body.result)
+                  ? { contents: "widget document", bytes: JSON.stringify(body.result).length }
+                  : body,
+            },
     });
     return json(status, body, headers);
   };
@@ -687,14 +720,14 @@ async function serveMcp(request: Request, e: Edge): Promise<Response> {
             title: "Atelier Velune (UCP demo store)",
             version: "1.0.0",
           },
-          instructions: `Boutique demo fashion store Atelier Velune on Adyen TEST (fictional products, no real money moves, prices in EUR minor units). If a shopper asks vaguely for styling advice without a category, item or budget, ask at most two short questions (occasion and preferred colours). As soon as they name an item, category or budget, or ask to browse, call search_catalog right away so the interactive product carousel renders. When a tool returns a carousel or bag widget, keep chat text brief and do not repeat raw JSON or every option shown in the widget. Browsing, the bag and a checkout need no sign-in: never ask the shopper to sign in first, and when a tool answers that sign-in is needed (an order, a saved card), say why in a few words and let the sign-in step run. Add only items the shopper chose using real variant ids from the catalogue, and keep reusing their active cart or checkout id (including changes made by hand in the widget). Complete checkout only when asked, offering both ways to pay: on Atelier Velune at continue_url (any method, no sign-in in the chat), or with a saved card, naming the total and card brand and last digits first. For that, use a saved card from checkout.payment.instruments (sign-in with ucp:pay), your own network_token, or no instrument to give the shopper continue_url. If requires_escalation, share continue_url, and over budget also share agent_budget.manage_url (or /account#cards when no card is saved yet). Never ask for card numbers, CVC or passwords, and never pay twice for one checkout. ${WEBMCP_PREFERENCE}`,
+          instructions: `Boutique demo fashion store Atelier Velune on Adyen TEST (fictional products, no real money moves, prices in EUR minor units). If a shopper asks vaguely for styling advice without a category, item or budget, ask at most two short questions (occasion and preferred colours). As soon as they name an item, category or budget, or ask to browse, call search_catalog right away so the interactive product carousel renders. When a tool returns a carousel or bag widget, keep chat text brief and do not repeat raw JSON or every option shown in the widget. Browsing, the bag and a checkout need no sign-in: never ask the shopper to sign in first, and when a tool answers that sign-in is needed (an order, a saved card), say why in a few words and let the sign-in step run. Add only items the shopper chose using real variant ids from the catalogue, and keep reusing their active cart or checkout id (including changes made by hand in the widget). To check out in the conversation use the checkout steps: begin_checkout (the first time, ask the shopper once whether to sign in, create an account or continue as a guest, and pass mode), set_checkout_contact, list_delivery_options and select_delivery_option, set_checkout_destination when the option ships, then say the total and call prepare_payment with it: the answer holds a payment page link the shopper opens to pay by any method. An opened page is not a payment: get_checkout_status says when Adyen confirmed it. Keep the checkout_id and the latest revision. A shopper may instead pay on Atelier Velune at continue_url, or with a card saved on their account through complete_checkout (sign-in with ucp:pay), naming the total and the card brand and last digits first. If requires_escalation, share continue_url, and over budget also share agent_budget.manage_url (or /account#cards when no card is saved yet). Never ask for card numbers, CVC or passwords, and never pay twice for one checkout. ${WEBMCP_PREFERENCE}`,
         }),
       );
     }
     case "ping":
       return reply(rpc(id, {}));
     case "tools/list":
-      return reply(rpc(id, { tools: HOST_TOOLS }));
+      return reply(rpc(id, { tools: [...HOST_TOOLS, ...CHECKOUT_TOOLS] }));
     // MCP Apps: the UI resources the carousel and bag tools name (ADR-017).
     case "resources/list":
       return reply(rpc(id, { resources: listResources() }));
@@ -779,6 +812,29 @@ async function serveMcp(request: Request, e: Edge): Promise<Response> {
         );
       };
       if (name === PROFILE_TOOL.name) return answer(await guarded(() => readProfile(e.auth)));
+      // The conversational checkout's tools are no UCP operation: no negotiation, their own
+      // answers. A step that changes something is answered once per idempotency-key; a contact
+      // or an address enters the stored hash only through the keyed fingerprint.
+      if (isCheckoutTool(name)) {
+        const sent = isRecord(params.arguments) ? params.arguments : {};
+        const sentMeta = isRecord(sent.meta) ? sent.meta : {};
+        const sentKey = sentMeta["idempotency-key"];
+        const { meta: _sentMeta, ...sentPayload } = sent;
+        const who = actorOf(e);
+        const run = () => guarded(() => runCheckoutTool(name, sent, e.auth));
+        return answer(
+          CHECKOUT_MUTATIONS.has(name) &&
+            typeof sentKey === "string" &&
+            (who !== "guest" || isUuid(sentKey))
+            ? await idempotent(
+                `mcp:${who}:${name}:${String(sent.checkout_id ?? "")}`,
+                sentKey,
+                PERSONAL_TOOLS.has(name) ? { credential: sentPayload } : sentPayload,
+                run,
+              )
+            : await run(),
+        );
+      }
       if (!OPERATIONS[name]) return reply(rpcError(id, -32602, `Unknown tool ${name}`));
       const args = isRecord(params.arguments) ? params.arguments : {};
       const meta = isRecord(args.meta) ? args.meta : {};
@@ -815,11 +871,7 @@ async function serveMcp(request: Request, e: Edge): Promise<Response> {
       // A signed-out call belongs to its Session's client and User ID. A guest with neither is
       // no one in particular: its key is honoured only as a UUID, which no other caller sends by
       // chance, so one guest never gets the cart another guest's key made.
-      const actor = e.auth
-        ? actorScope(e.auth)
-        : e.session
-          ? `pap:${e.session.clientId}:${e.session.sub}`
-          : "guest";
+      const actor = actorOf(e);
       const scope = `mcp:${actor}:${name}:${String(args.id ?? "")}`;
       const { meta: _meta, ...payload } = args;
       const result =

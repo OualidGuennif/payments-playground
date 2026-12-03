@@ -17,12 +17,31 @@ app: the agent is whatever MCP client the shopper points at it, and `scripts/pap
 scripted one for local runs. **No output is presented as a response from OpenAI, Google or Adyen.**
 
 An agent pays with an ordinary Adyen Checkout TEST `/payments` call (`ContAuth`,
-`UnscheduledCardOnFile`): on a card the signed-in account saved (handler `saved_card`), or on a
-network token the agent brings (handler `network_token`: number and expiry only, no cryptogram, the
-brand read from `/cardDetails`). On TEST a test card number stands in for a real scheme token. An
-agent may also hand the checkout to the shopper, who pays in Drop-in at `continue_url`. Neither
-handler is Adyen's own agentic tokenizer or UCP payment handler, which needs an account role this
-repository does not have; both handler ids are the store's own, not Adyen ones.
+`UnscheduledCardOnFile`) on a card the signed-in account saved (handler `saved_card`). An agent
+may also hand the checkout to the shopper, who pays in Drop-in at `continue_url`, or prepare
+Adyen's hosted payment page through the conversational checkout (`prepare_payment`), which the
+shopper opens. An agent brings no card data: the `network_token` handler is retired (a client
+that still sends one gets `400 network_token_retired` and is not charged). The handler is not
+Adyen's own agentic tokenizer or UCP payment handler, which needs an account role this repository
+does not have; its id is the store's own, not an Adyen one.
+
+The conversational checkout's limits: a wallet inside an assistant (ChatGPT's) is not offered and
+was never tested, since the store calls no host payment API; the hosted page is Adyen Hosted
+Checkout, not Pay by Link; a payment page holds its checkout for 25 minutes, and a payment Adyen
+authorises on that page after the hold ended, when the shopper has since paid another way, may
+leave a second authorised payment on the same checkout for the owner to refund by hand; a
+shopper who creates an account from a remote assistant finds the checkout again through the
+sign-up link's return, on the same browser only; the earlier UCP tools (`create_checkout`,
+`update_checkout`) still record the buyer a client sends in the protocol trace, masked as
+before, while the conversational steps record field names only. Adyen's hosted page names
+itself "Pay by Link" in its browser title although the store makes it with `/sessions` and
+`mode: hosted`, never `/paymentLinks`. A guest's draft is reached by its id alone (an
+unguessable handle), and answers no contact whole and no street; an account's checkout needs
+that account's proof. The billing address sent with a hosted session is the address the
+order goes to (the shopper's, or the pickup point's), not one the shopper gave as their card's:
+an address check on it means nothing. The payment link of an account's checkout offers to save
+the card to that account and may show its saved cards, masked, to whoever opens the link.
+Adyen accepts no redirect method on a hosted session: only the store's own form asks for `GET`.
 
 Every UCP REST request must name a platform profile the store can fetch (`UCP-Agent:
 profile="<https url>"`); a `curl` with a made-up URL now gets `profile_unreachable` (424). An MCP

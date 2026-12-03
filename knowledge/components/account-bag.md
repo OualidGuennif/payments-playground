@@ -7,7 +7,7 @@ status: draft
 scope: component-account-bag
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T22:45:00Z
+  at: 2026-12-03T23:55:00Z
 sources:
   - id: storefront
     resource: ./agentic-storefront.md
@@ -118,7 +118,10 @@ either by surprise.
 - **Signing out** leaves the bag in the browser and forgets the mark; the account keeps its
   copy.
 - The page's WebMCP tools read the browser's bag, so they see what the page shows, before and
-  after the choice ([WebMCP](webmcp.md)).
+  after the choice ([WebMCP](webmcp.md)). A checkout begun by the page's conversational tools
+  is remembered as the bag's own (`bagCheckoutMemory` in `src/lib/client.ts`, the memory the
+  cart's Checkout button uses), so its paid order empties the bag, and the account's, the same
+  way.
 
 ## Invariants
 

@@ -115,7 +115,15 @@ export function setDelivery(checkout: Checkout, delivery: Delivery): Checkout {
   if (checkout.phase !== "open")
     throw err(409, "checkout_not_editable", `Checkout is ${checkout.phase}`);
   if (payingNow(checkout)) throw paymentInProgress();
-  return saveCheckout({ ...checkout, delivery, lastMessage: undefined });
+  // The page's choice is one of its own places: an address typed in a conversation goes with
+  // the choice it was typed for.
+  return saveCheckout({
+    ...checkout,
+    delivery,
+    shipTo: undefined,
+    shipToEmail: undefined,
+    lastMessage: undefined,
+  });
 }
 
 export function cancelCheckout(checkout: Checkout): Checkout {
@@ -154,6 +162,7 @@ export function claimCheckout(
     ...checkout,
     customerId: customer.id,
     buyer: accountBuyer(checkout, customer),
+    shipTo: ownShipTo(checkout, customer),
     welcomeOffer: offer,
     lastMessage: undefined,
   });
@@ -165,6 +174,20 @@ export function claimCheckout(
 export const ownContact = (buyer: Buyer | undefined, customer: Customer | undefined) =>
   buyer && customer && buyer.email?.trim().toLowerCase() === customer.email.trim().toLowerCase()
     ? buyer
+    : undefined;
+
+export const emailKey = (email: string | undefined): string | undefined =>
+  email?.trim().toLowerCase() || undefined;
+
+// An address typed in a conversation follows the email it was typed under, never the email the
+// checkout holds now: anyone can put an email on a checkout no account holds (setAccountEmail),
+// so a match made afterwards proves nothing. An account that takes the record keeps the address
+// only when it was typed under the account's own email; otherwise a guest's name and street are
+// dropped and the destination is asked again.
+export const ownShipTo = (checkout: Checkout, customer: Customer | undefined) =>
+  checkout.customerId ||
+  (checkout.shipToEmail !== undefined && checkout.shipToEmail === emailKey(customer?.email))
+    ? checkout.shipTo
     : undefined;
 
 // The buyer of a checkout an account takes on the site: its own contact, in place of a guest's.
@@ -293,7 +316,8 @@ export function assess(checkout: Checkout, auth: Auth | undefined, cards: CardAl
       "shopper_pays",
       "The agent handed this checkout to the shopper, who pays at continue_url.",
     );
-  // A guest agent can still pay with its own network token, and has no limit of the store's.
+  // A guest agent pays nothing itself: it hands the checkout to the shopper (no instrument) or
+  // prepares the payment page (conversation.ts), and has no limit of the store's.
   if (!auth) return { status: "ready_for_complete", messages, total };
   const remaining = auth.grant.spendLimit - auth.grant.spent;
   if (total > remaining) {
@@ -308,7 +332,7 @@ export function assess(checkout: Checkout, auth: Auth | undefined, cards: CardAl
       type: "info",
       code: "no_saved_card",
       content:
-        "The account has no saved card: complete with a network token, or complete with no instrument to hand the shopper continue_url.",
+        "The account has no saved card: complete with no instrument to hand the shopper continue_url, or prepare the payment page with prepare_payment.",
     });
   return { status: "ready_for_complete", messages, card, total };
 }

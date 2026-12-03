@@ -1,13 +1,13 @@
 ---
 type: Component
 title: "adyen-agentic-commerce: a store any AI agent can buy from, paid on Adyen TEST"
-description: "Bun app (Next.js 16, Elysia, Eden): a fashion store over UCP 2026-08-25 (REST and MCP) behind PAP 1.0 sign-in, with customer accounts, Drop-in checkout, and agent payments on a saved card or a one-time network token, on Adyen TEST."
+description: "Bun app (Next.js 16, Elysia, Eden): a fashion store over UCP 2026-08-25 (REST and MCP) behind PAP 1.0 sign-in, with accounts, Drop-in, agent payments on a saved card and a conversational checkout on Adyen's hosted page, on Adyen TEST."
 tags: [component, agentic, pap, ucp, mcp, checkout, bun]
 status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T21:22:00Z
+  at: 2026-12-03T23:55:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -54,8 +54,13 @@ Owner decision 2026-11-17 ([ADR-015](../decisions/ADR-015-customer-accounts-and-
 a person opens a **customer account** (email and password, passkeys) and the agents they approve
 act for that account, with its saved cards and within the limit they set. The two channels stay
 apart and labelled: `web` (the pages and `/api`, paid in Drop-in) and `agent` (UCP REST and MCP).
-An agent may also **bring its own card as a network token** (number and expiry), signed in or as
-a guest, or hand the checkout to the shopper, who pays at `continue_url`.
+An agent may hand the checkout to the shopper, who pays at `continue_url`. It brings no card of
+its own: the network token of ADR-015 is retired ([ADR-032](../decisions/ADR-032-conversational-checkout-and-no-agent-card-data.md)).
+
+Owner decision 2026-12-03 (ADR-032; on develop, not released): one **conversational checkout**
+for the remote MCP and the page's WebMCP tools, behind two adapters (`/mcp` by its token, `POST
+/api/conversation/:tool` by the session cookie), paid by the shopper on Adyen's hosted page. Its
+steps, answers, refusals and invariants are in [its own spec](conversational-checkout.md).
 
 ## Data sources
 
@@ -67,8 +72,8 @@ a guest, or hand the checkout to the shopper, who pays at `continue_url`.
 |                                           | customers, customer sessions, account bags ([spec](account-bag.md)), passkeys, WebAuthn challenges, |       |                     |
 |                                           | the Ask agent's records ([ask-agent](ask-agent.md))            |       |                     |
 | Adyen Checkout API v72 TEST               | `/sessions` and the one update that makes an express session   | Adyen | Per call            |
-|                                           | payable, `/paypal/updateOrder`, `/payments` (stored card or    |       |                     |
-|                                           | network token), stored payment methods, `/cardDetails` brands  |       |                     |
+|                                           | payable or hosted (`mode: hosted`), `/paypal/updateOrder`,     |       |                     |
+|                                           | `/payments` (stored card), stored payment methods              |       |                     |
 | Adyen standard webhooks (HMAC)            | `AUTHORISATION` and other event codes                          | Adyen | Asynchronous        |
 | Agent client metadata document + jwks_uri | `client_id`, `redirect_uris`, `jwks_uri`, public keys          | Agent | Cached 5 min        |
 | Platform profile named by `UCP-Agent`     | `ucp.version`, `ucp.capabilities`                              | Agent | Cached per URL      |
@@ -100,13 +105,11 @@ before, every deploy or restart emptied orders, agents and grants.
   `PUBLIC_ORIGIN` (`src/proxy.ts`). Passkeys use the public origin's host as RP ID; WebAuthn takes no IP
   address, so a loopback run uses `localhost` and passkeys work there only at `http://localhost:<port>`.
   The browser API reads no bearer token: an agent's token there binds nothing to an account.
-- **Agent's network token:** `complete_checkout` may carry an instrument with `handler_id`
-  `network_token`, `type` `card` and a credential of `type` `network_token`: `number` (13 to 19
-  digits), `expiry_month` (1 to 12), `expiry_year` (four digits, not past), optional `name`. No
-  cryptogram, CVC or brand (owner decision 2026-11-17); any other field is ignored. A guest agent
-  may send one; a signed-in agent needs the checkout scope and stays within its grant's remaining
-  limit. An agent may instead complete with an empty `payment.instruments` (or no `payment`), which
-  hands the checkout to the shopper; an instrument that names nothing usable is a 400.
+- **Agent's instrument:** `complete_checkout` may carry a `saved_card` instrument (below), or an
+  empty `payment.instruments` (or no `payment`), which hands the checkout to the shopper; an
+  instrument that names nothing usable is a 400. **Retired (ADR-032):** any instrument in the
+  list with `handler_id` `network_token` or a credential of `type` `network_token` is refused
+  whole, before anything else, with 400 `network_token_retired`; its credential is never read.
 - **Agent (HTTP):** UCP REST under `/ucp/v1` with `UCP-Agent: profile="<url>"`, `Request-Id`, and
   `Idempotency-Key` (UUID) on every mutation; MCP JSON-RPC 2.0 at `POST /mcp` with
   `meta["ucp-agent"].profile` and `meta["idempotency-key"]` (optional in MCP, honoured when sent);
@@ -188,7 +191,7 @@ before, every deploy or restart emptied orders, agents and grants.
   "Can be undone", "Can't be undone") and a mark when the agent sees personal data, never the scope
   name, on the connect step's one card ([storefront](agentic-storefront.md)); `poppy.json` and the OpenAPI flows add, for agents,
   whether the task works without the scope (PAP 1.0 §4.7): guest carts and checkouts need none,
-  and a network token or the shopper at `continue_url` pays without `ucp:pay`.
+  and the shopper pays without `ucp:pay` at `continue_url` or on a prepared payment page.
   The earlier names stay accepted, never advertised: `ucp:checkout` stands for the cart and
   checkout scopes, `ucp:orders` for `dev.ucp.shopping.order:read`. A token keeps the names it was
   issued with. A PAP agent (a URL `client_id` with `private_key_jwt`) must send `scope` in each
@@ -225,7 +228,7 @@ before, every deploy or restart emptied orders, agents and grants.
   `/.well-known/ucp`. `poppy.json` gives `auth.scopes` as a map of scope to description and
   `auth.scope_hints` keyed by scope with both `changes` and `personal_data` (PAP 1.0 §3.1, §4.7),
   `tasks.endpoint`, and an MCP description that names the three ways to pay (saved card, the
-  agent's network token, the shopper at `continue_url`). The UCP profile lists `dev.ucp.common.identity_linking` with `config.scopes` holding only
+  shopper at `continue_url`, the payment page `prepare_payment` gives). The UCP profile lists `dev.ucp.common.identity_linking` with `config.scopes` holding only
   `dev.ucp.shopping.order:read`, the one hard gate (an order placed through a linked agent); the
   other scopes are the optional layer in `scopes_supported`. `/ucp/v1/openapi.json` names every
   operation by its UCP `operationId`, refers to the UCP 2026-08-25 schemas, declares per operation
@@ -249,17 +252,12 @@ before, every deploy or restart emptied orders, agents and grants.
   `ready_for_complete`, `complete_in_progress`, `completed` (with `order {id, permalink_url}`),
   `canceled`; `totals` with exactly one `subtotal` and one `total` (and one negative `discount` and a
   free tote line under a welcome offer); `messages` with `type/code/content/severity`.
-- **Payment handlers:** the profile and every UCP answer list two, `saved_card`
-  (`com.payments-playground.saved_card`) and `network_token` (`com.payments-playground.network_token`,
-  schema `/ucp/v1/handlers/network_token.json`, a published artifact like the others).
+- **Payment handlers:** the profile and every UCP answer list one, `saved_card`
+  (`com.payments-playground.saved_card`). `/ucp/v1/handlers/network_token.json` answers 410
+  `network_token_retired` with what replaced it (`replaced_by`), `no-store`.
 - **Payment:** a signed-in agent with `ucp:pay` within the spend limit pays with one of its
   account's saved cards: `/payments` with `storedPaymentMethodId`, `shopperInteraction: ContAuth`,
-  `recurringProcessingModel: UnscheduledCardOnFile`, the account's `shopperReference`. For an
-  agent's network token the store first asks Adyen `POST /cardDetails` (the number only) and takes
-  the first brand Adyen supports, only for a checkout that could be paid at that moment; then
-  `/payments` with `paymentMethod {type: networkToken, brand, number, expiryMonth, expiryYear,
-  holderName}`, `shopperInteraction: ContAuth`, `recurringProcessingModel:
-  UnscheduledCardOnFile`, no `shopperReference` and no stored-payment field. Either way the
+  `recurringProcessingModel: UnscheduledCardOnFile`, the account's `shopperReference`. The
   idempotency key is bound to the checkout attempt and the metadata carries `channel: agent`. A
   signed-in agent over its limit gets `requires_escalation`, and the shopper pays or approves at
   `continue_url`; the `spend_limit_exceeded` message also names `manage_url`. A signed-in agent's
@@ -300,7 +298,7 @@ before, every deploy or restart emptied orders, agents and grants.
   (`src/lib/shopper-words.ts`), never the agents' text. The view adds `signedIn`, `delivery` and, on a
   guest's checkout or the viewer's own, `accountEmail`.
 - **Checkout status for an agent:** with lines, a buyer email and payments configured, a guest's
-  checkout is `ready_for_complete` (it may pay with a network token) and a signed-in agent's is
+  checkout is `ready_for_complete` (to hand over, or for the payment page) and a signed-in agent's is
   too while the total fits its remaining limit, unless it was handed to the shopper; `payment.instruments` lists the account's saved
   cards when the token has `ucp:pay`.
 - **Channels:** every checkout, payment and order records `channel` (`web` or `agent`), the
@@ -330,8 +328,8 @@ before, every deploy or restart emptied orders, agents and grants.
   documents of this origin (`/.well-known/poppy.json`, `/.well-known/ucp`,
   `/.well-known/oauth-authorization-server`, MCP `tools/list`); nothing it sends pays, signs in or changes
   state (MCP `tools/list` is a `POST`, sent without cookies, so it shows the `401` an agent first meets). Each page links to the Back Office log filtered
-  on its channels. The UCP profile's `saved_card` and `network_token` handlers point their `spec`
-  at `/docs/ucp#saved-card-handler` and `#network-token-handler`. `/agents` is a short "Connect
+  on its channels. The UCP profile's `saved_card` handler points its `spec`
+  at `/docs/ucp#saved-card-handler`; `#network-token-handler` there says it is retired. `/agents` is a short "Connect
   your AI agent" page for shoppers: the MCP address with a copy button, three steps, ChatGPT (the
   one client tested end to end), other MCP hosts, the device code and WebMCP, linking to the Docs.
 - **MCP Apps UI and plugin package:** the carousel and bag UI resources, the `personal-stylist`
@@ -350,8 +348,8 @@ before, every deploy or restart emptied orders, agents and grants.
   (`/poppy/feedback`), no `skill_index`. The excluded tasks: creating an account, saving a card
   and changing an agent's spend limit, which only the shopper does on the website (a `web`
   reference to `/sign-up` or `/account`); paying with a plain card number, whose alternative is a
-  network token or the shopper at `continue_url` (`mcp` and `openapi` references to the complete
-  operation); returns and refunds, with no alternative. `POST /poppy/feedback` takes `task` (1 to
+  saved card, the shopper at `continue_url` or the payment page (`mcp` and `openapi` references
+  to the complete operation); returns and refunds, with no alternative. `POST /poppy/feedback` takes `task` (1 to
   200 characters) and `description` (1 to 2,000), answers 202 with no body and records the
   report in the trace (channel `pap`), attributed to the client of a verified Session, else to
   "unverified agent"; the text is shown, never acted on. Both check `Poppy-Version` and a
@@ -361,8 +359,8 @@ before, every deploy or restart emptied orders, agents and grants.
   every token of that sign-in stops and the account shows the agent disconnected; revoking an
   access token, or a refresh token already replaced, stops that token only.
 - **Signals:** an anonymous open checkout carries an `identity_optional` info message naming the
-  agent's three choices: its own network token, signing in for the account's saved card, or no
-  instrument to hand the shopper `continue_url`.
+  agent's three choices: no instrument to hand the shopper `continue_url`, the payment page
+  (`prepare_payment`), or signing in for the account's saved card.
 - **Refusals:** `invalid_session` 400 (an expired or invalid delegation included; the store
   remembers no ended Session, so it never answers `session_ended`): PAP's JSON body at
   `/poppy/*`, a UCP error body (`unrecoverable`) on UCP REST, and a JSON-RPC error `-32000` with
@@ -389,10 +387,10 @@ before, every deploy or restart emptied orders, agents and grants.
   operation did not run, so the same key with a better token runs it. Stored answers belong to
   the agent client and the account together: one client acting for two accounts never gets one
   account's answer replayed to the other (`src/server/accounts/customers.test.ts`).
-  Payment instruments: `unsupported_handler` 400 for a handler other than the two,
-  `unknown_instrument` 400 for a saved card that is not the account's or an instrument with no id (the `saved_card` handler asked with no token is `identity_required` 401, without `ucp:pay` `insufficient_scope` 403, both naming `dev.ucp.shopping.checkout:manage ucp:pay`), `invalid_credential` 400 with
-  the path of the bad network-token field (`number` when Adyen gives the number no brand),
-  `payment_unavailable` 502 when the brand lookup fails (nothing paid, the checkout unchanged).
+  Payment instruments: `unsupported_handler` 400 for a handler other than `saved_card`,
+  `unknown_instrument` 400 for a saved card that is not the account's or an instrument with no id (the `saved_card` handler asked with no token is `identity_required` 401, without `ucp:pay` `insufficient_scope` 403, both naming `dev.ucp.shopping.checkout:manage ucp:pay`), `network_token_retired` 400 at
+  `$.payment.instruments` for a body that still carries a network token (nothing paid, no
+  attempt counted, the checkout unchanged, no sign-in asked first).
   Accounts: `invalid_login` 401 (one answer for an unknown email and a wrong password),
   `email_taken` 409, `weak_password` 400, `sign_in_required` 401 on `/api/account/*` and passkey
   registration, `too_many_attempts` 429 after ten failed sign-ins (per address and per account),
@@ -421,8 +419,8 @@ before, every deploy or restart emptied orders, agents and grants.
 3. An agent pays with a saved card only with a valid access token carrying the checkout and pay
    scopes (a token without the checkout scope cannot complete at all: 403), a grant that is not
    revoked, a card of the grant's account, and a total at or under the grant's remaining limit;
-   with its own network token, a signed-in agent needs the same token, grant and limit, a guest
-   none of them; otherwise `requires_escalation`. The grant is re-read after the card lookup and the total is reserved on it
+   no agent pays without them, and a guest agent never pays itself; otherwise
+   `requires_escalation`. The grant is re-read after the card lookup and the total is reserved on it
    when the checkout is claimed, with nothing awaited in between, so completes on several checkouts
    at once cannot together pass the limit. Each reservation is settled once, on its own grant: the
    first of the synchronous refusal, a network error or a refusal webhook (even after another
@@ -500,16 +498,15 @@ before, every deploy or restart emptied orders, agents and grants.
     one live grant per account ([chatgpt-app](chatgpt-app.md), invariant 6). The account page lists every grant of the account, looked up
     by account rather than among the newest grants of the store, so each stays revocable
     (`src/server/accounts/customers.test.ts`, "agents act for an account").
-16. A network-token credential serves one `/cardDetails` and one `/payments` call: it is never
-    stored, traced, logged or returned (digits in an error text are masked; the idempotency
-    record's hash and an agent payment's record keep it only as an HMAC whose key never reaches
-    the database, so another token is another body (409) or a new payment), and Adyen gets
-    `networkToken` with the brand it read, `ContAuth` and `UnscheduledCardOnFile`, with no
-    stored-payment field. A bad field, or a checkout not ready to pay, sends the number nowhere;
-    a checkout handed to the shopper takes no instrument from agents (`src/server/payments/network-token.test.ts`).
-17. A signed-in agent's payment, by saved card or network token, is reserved on its grant's limit
-    before Adyen is called, as invariant 3 describes; a guest's network-token payment has no limit
-    of the store's (`src/server/payments/network-token.test.ts`).
+16. No agent brings card data (ADR-032). A body that still carries a network token, alone or
+    beside a saved card, selected or not, is refused 400 `network_token_retired` before anything:
+    no payment, no attempt, no reservation, never the saved card in its place, and its credential
+    is never stored, traced, logged or returned (the idempotency record keeps it only as an HMAC
+    whose key never reaches the database). No published contract names it, and its schema
+    address answers 410. A checkout handed to the shopper takes no instrument from agents
+    (`src/server/payments/network-token.test.ts`).
+17. A signed-in agent's saved-card payment is reserved on its grant's limit before Adyen is
+    called, as invariant 3 describes (`src/server/payments/network-token.test.ts`).
 18. Drop-in shows saved cards, and the checkout shows its buyer whole, only to the checkout's own
     signed-in customer; a checkout no account holds gives whoever holds its link a masked buyer (UCP and MCP: none, but to the request that set it), an account that takes one (on the site, or its agent from a cart or by paying it) brings its own contact unless the guest's email is its own (a signed-in viewer's email set on such a checkout is set alone, the name and phone left there dropped), and a guest pays without
     stored-card fields. The browser API ignores bearer tokens (`src/server/accounts/customers.test.ts`, "web channel").
@@ -594,11 +591,9 @@ is whatever LLM the shopper points at it.
   Authorised with ContAuth; the matching `AUTHORISATION` webhook accepted.
 - Accounts: sign-up, sign-in, sign-out and a passkey registered then used to sign in, in a
   browser on `localhost` (passkeys need a secure context) and on Render.
-- Network token: `src/server/payments/network-token.test.ts` checks the brand lookup, the exact `/payments`
-  body against the Adyen double and that no credential field reaches the database, the trace or an
-  answer. On TEST (2026-11-17, local run) a guest agent's payment with `4111111111111111` and an
-  expiry was Authorised, brand `visa`; another merchant account may need Adyen Support to enable
-  network-token payments first (ADR-015).
+- Network token, retired: `src/server/payments/network-token.test.ts` checks the migration error
+  on REST and MCP, that nothing is charged (never the saved card instead), that no credential
+  field reaches the database, the trace or an answer, the 410, and that no contract names it.
 
 ## Out of scope
 
@@ -609,8 +604,8 @@ is whatever LLM the shopper points at it.
 - Email verification, password reset and account deletion (no mail is sent; ADR-015). The former
   demo shopper `ogaccountnew` is not inherited by any account.
 - Clear card numbers from agents (UCP's PAN credential) and Adyen's own UCP tokenizer or ACP
-  delegated payments, which need roles Adyen grants. The `network_token` handler takes a token
-  number; on TEST a test card number stands in for one.
+  delegated payments, which need roles Adyen grants; a network token an agent brings (retired,
+  ADR-032); a wallet inside an assistant (no host payment API is called).
 - Sign-in, consent, account and Back Office are also behind the playground's basic auth when it
   is set (the proxy strips the quotes
   `docker run --env-file` keeps, like the config reader; `src/server/security.test.ts`, and

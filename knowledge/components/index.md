@@ -5,7 +5,7 @@ description: "What each app and shared package owns."
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T17:40:00Z
+  at: 2026-12-03T22:58:00Z
 ---
 
 # Components
@@ -19,7 +19,8 @@ generated:
 | [MCP Apps widgets](mcp-apps-widgets.md)             | draft  | The store's carousel and bag inside agent hosts     |
 | [ChatGPT app](chatgpt-app.md)                       | draft  | Guest /mcp, sign-in by tool, two ways to pay (v0.27) |
 | [Code Mode](code-mode.md)                           | draft  | The store's MCP tools as sandboxed agent code       |
-| [WebMCP](webmcp.md)                                 | draft  | Six page tools for an agent in the shopper's browser |
+| [WebMCP](webmcp.md)                                 | draft  | Fourteen page tools for an agent in the shopper's browser |
+| [Conversational checkout](conversational-checkout.md) | draft | One set of checkout steps for /mcp and WebMCP, paid on Adyen's hosted page |
 | [Account bag](account-bag.md)                       | draft  | The account keeps its bag; a sign-in joins a guest's |
 | [landing](landing.md)                               | stable | Static front door linking to the three apps         |
 | [packages/platform](platform-package.md)            | stable | Server library, module by module                    |

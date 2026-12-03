@@ -5,12 +5,14 @@ import { Elysia } from "elysia";
 import * as adyen from "../payments/adyen";
 import * as commerce from "../commerce/commerce";
 import { config, paymentsConfigured } from "../core/config";
+import * as bag from "./bag";
 import * as customers from "./customers";
 import { findBy } from "../core/db";
 import * as oauth from "../oauth/oauth";
 import { clientIp, rateLimited } from "../protocol";
 import { trace } from "../core/trace";
 import { isRecord, json } from "../core/util";
+import type { BagLine } from "../../lib/bagMerge";
 import { maskEmail } from "../../lib/mask";
 
 // Drop-in, card-save and passkey sign-in sessions each open a form or store a challenge; a script
@@ -85,6 +87,10 @@ export const customerOf = (request: Request) =>
 
 const signInRequired = () =>
   json(401, { error: "sign_in_required", message: "Sign in to your account first" });
+
+// The account's bag and the tag its browser keeps beside it (knowledge/components/account-bag.md).
+const bagView = (customerId: string, lines: BagLine[]) =>
+  json(200, { lines, owner: bag.ownerTag(customerId) }, { "cache-control": "no-store" });
 
 function customerError(error: unknown): Response {
   if (!(error instanceof customers.CustomerError)) throw error;
@@ -237,6 +243,23 @@ export const accountApi = new Elysia({ prefix: "/api" })
   .get("/account", async ({ request }) => {
     const customer = customerOf(request);
     return customer ? await accountView(customer) : signInRequired();
+  })
+  // Every page asks this on load, a guest's too: no account is an answer (no bag, no owner), like
+  // `GET /session`, so a guest's console stays free of a 401 per page.
+  .get("/account/bag", ({ request }) => {
+    const customer = customerOf(request);
+    return customer
+      ? bagView(customer.id, bag.accountBag(customer.id))
+      : json(200, { lines: [], owner: null }, { "cache-control": "no-store" });
+  })
+  .put("/account/bag", ({ request, body }) => {
+    const customer = customerOf(request);
+    if (!customer) return signInRequired();
+    if (bag.ownerMoved(customer.id, body))
+      return json(409, { error: "bag_owner_changed", message: "Another account is signed in" });
+    const lines = bag.parseBag(body);
+    if (!lines) return json(400, { error: "invalid_bag", message: "This bag cannot be saved" });
+    return bagView(customer.id, bag.saveAccountBag(customer.id, lines));
   })
   .post("/account/card-session", async ({ request }) => {
     const customer = customerOf(request);

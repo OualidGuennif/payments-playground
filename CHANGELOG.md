@@ -5,6 +5,13 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Your bag now follows your account. Sign in and the bag you made as a guest stays; if your
+  account already kept pieces from an earlier visit, the store asks once whether to keep both or
+  only the new bag ("You already have a bag": **Keep both** or **Keep only this bag**; closing
+  keeps both). Afterwards every change is saved to the account, so another browser signed in to
+  it opens on the same bag, and a paid order empties it. Signing out leaves the bag in the
+  browser. The question never interrupts a payment or a sign-in: it waits for the next page.
+
 ## [0.27.5] - 2026-12-03
 
 - An assistant that browses the site itself (WebMCP, no plugin) can now open the sign-in for you:

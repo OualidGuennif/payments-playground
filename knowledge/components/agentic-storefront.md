@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T20:12:00Z
+  at: 2026-12-03T21:22:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -228,7 +228,9 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   Back). The browser remembers the bag's open checkout (`velune-bag-checkout`), and a second
   Checkout sends the bag's lines to that one (`POST /api/checkouts/:id/lines`) instead of making
   another; a checkout that is paid, closed, expired or not this shopper's gets a new one
-  (`src/lib/bagCheckout.ts`).
+  (`src/lib/bagCheckout.ts`). A signed-in shopper's bag is also kept with the account, and a
+  sign-in joins it to the guest's, asking in a modal when both hold pieces ([account
+  bag](account-bag.md)).
 - **Checkout:** the title, then two columns from 1024 px: the steps Contact, Delivery and Payment,
   and a sticky order summary (above the steps on a phone). A signed-in shopper's receipt goes to
   their account email, labelled "Your account", and they are never asked for one; an account with

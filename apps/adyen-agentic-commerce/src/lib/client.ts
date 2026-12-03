@@ -62,6 +62,33 @@ export function setCartQuantity(variantId: string, quantity: number): CartLine[]
 
 export const clearCart = (): CartLine[] => writeCart([]);
 
+/** The account's bag takes the browser's place (knowledge/components/account-bag.md). */
+export const replaceCart = (lines: CartLine[]): CartLine[] =>
+  writeCart(lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })));
+
+// What the account-bag sync remembers beside the bag: `owner`, the opaque tag of the account this
+// bag belongs to (never an email or an id), and `unsaved`, set while a change has not reached it.
+export type BagNote = "owner" | "unsaved";
+const notes = new Map<BagNote, string>();
+export function bagNote(note: BagNote): string | undefined {
+  try {
+    return localStorage.getItem(`velune-bag-${note}`) ?? undefined;
+  } catch {
+    return notes.get(note);
+  }
+}
+export function setBagNote(note: BagNote, value: string | undefined): void {
+  if (value) notes.set(note, value);
+  else notes.delete(note);
+  try {
+    if (value) localStorage.setItem(`velune-bag-${note}`, value);
+    else localStorage.removeItem(`velune-bag-${note}`);
+  } catch {
+    /* private mode: memory holds it */
+  }
+}
+export const CART_EVENT = EVENT;
+
 // The bag's open checkout, remembered beside the bag (src/lib/bagCheckout.ts).
 const CHECKOUT_KEY = "velune-bag-checkout";
 let memoryCheckout: string | undefined;

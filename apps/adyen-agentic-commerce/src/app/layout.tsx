@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AccountMenu } from "@/components/AccountMenu";
 import { Icon } from "@/components/ask/AskIcon";
 import { AskLauncher, AskPanel } from "@/components/ask/AskPanel";
+import { BagSync } from "@/components/BagSync";
 import { CartLink } from "@/components/CartLink";
 import { DevelopersMenu } from "@/components/DevelopersMenu";
 import { MobileMenu } from "@/components/MobileMenu";
@@ -136,6 +137,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {children}
         </main>
         <WebMcpTools />
+        <BagSync />
         <AskPanel />
         <SiteFooter departments={NAV} />
       </body>

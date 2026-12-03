@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-03
+
 - The agentic store's Back Office sits behind the console's password: its page shows the
   console's sign-in form and its API answers nothing without that sign-in, and one sign-in
   opens both the console and the Back Office. Without a console password it does not exist.

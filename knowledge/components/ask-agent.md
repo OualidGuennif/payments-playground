@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T10:40:00Z
+  at: 2026-12-03T15:10:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -95,7 +95,7 @@ voice mode (GPT-Live) talks to the same agent through the same gate.
 - **Receipt email** `POST /api/ask/checkout-email` `{ checkoutId, email, firstName, lastName,
   phone }` (a guest: the store's own rule, [storefront](agentic-storefront.md) invariant 16; 400
   `invalid_buyer_details` without the three) or `{ checkoutId, account: true }` (signed in: the
-  account's email, read on the server), for a checkout this conversation's widgets showed; no
+  account's email, read on the server, set alone on a checkout no account holds), for a checkout this conversation's widgets showed; no
   page calls it since the chat's payment sheet went (2026-12-02). No model or widget holds them, and the answer carries no buyer.
 - **Checkout claim** `POST /api/ask/checkout-claim` `{ checkoutId, applyWelcomeOffer? }` (signed
   in, else 401 `not_signed_in`; a checkout this conversation showed, else 404 `checkout_unknown`):

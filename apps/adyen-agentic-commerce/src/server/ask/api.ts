@@ -639,7 +639,7 @@ export const askApi = new Elysia({ prefix: "/api/ask" })
             lastName: body.lastName,
             phone: body.phone,
           })
-        : commerce.updateCheckout(checkout, { buyer: { ...checkout.buyer, email } });
+        : commerce.setAccountEmail(checkout, email);
       trace({
         channel: commerce.channelOf(updated),
         actor: "shopper",

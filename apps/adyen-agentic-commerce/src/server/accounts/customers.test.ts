@@ -746,6 +746,34 @@ describe("web channel", () => {
     );
   });
 
+  test("a signed-in viewer's email brings none of a guest's name or phone under their account", async () => {
+    // An agent left a name and a phone and no email. A matching email reads as "the same person"
+    // when an account takes the checkout, so the viewer's own email must not join a guest's rest.
+    for (const take of ["session", "express-session", "claim"]) {
+      const made = await rest("POST", "/checkout-sessions", {
+        line_items: [{ item: { id: SOCKS }, quantity: 1 }],
+        buyer: { first_name: "Ada", last_name: "Lovelace", phone_number: "+33612345678" },
+      });
+      expect(get<Checkout>("checkouts", made.body.id)?.buyer?.last_name).toBe("Lovelace");
+      const path = `/api/checkouts/${made.body.id}`;
+      const mallory = await signUpCustomer();
+      const set = await call("POST", `${path}/email`, {
+        cookie: mallory.cookie,
+        body: { email: mallory.email },
+      });
+      expect([take, set.status]).toEqual([take, 200]);
+      const taken = await call("POST", `${path}/${take}`, { cookie: mallory.cookie, body: {} });
+      expect([take, taken.status]).toEqual([take, 200]);
+      const read = await call("GET", path, { cookie: mallory.cookie });
+      const stored = get<Checkout>("checkouts", made.body.id)!;
+      expect(stored.customerId).toBe(customerFromCookies(mallory.cookie)!.id);
+      expect(stored.buyer?.email).toBe(mallory.email);
+      expect(JSON.stringify([set.body, taken.body, read.body, stored.buyer])).not.toMatch(
+        /Ada|Lovelace|612345678/,
+      );
+    }
+  });
+
   test("an agent's checkout made without a token gives its buyer to the request that set it, and to no reader", async () => {
     const buyer = { email: "ada@example.com", first_name: "Ada", last_name: "Lovelace" };
     const line_items = [{ item: { id: SOCKS }, quantity: 1 }];

@@ -337,7 +337,7 @@ const browserApi = new Elysia({ prefix: "/api" })
         if (commerce.buyerOf(checkout)?.email) return refused(409, "email_set");
         const email = typeof input.email === "string" ? input.email.trim() : "";
         if (!email) return refused(400, "invalid_email");
-        updated = commerce.updateCheckout(checkout, { buyer: { ...checkout.buyer, email } });
+        updated = commerce.setAccountEmail(checkout, email);
       } else updated = commerce.setGuestContact(checkout, input);
       trace({
         channel: commerce.channelOf(updated),

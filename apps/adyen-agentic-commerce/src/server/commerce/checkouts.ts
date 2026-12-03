@@ -93,6 +93,14 @@ export function updateCheckout(checkout: Checkout, body: Record<string, unknown>
   });
 }
 
+// A signed-in viewer's email on a checkout that lacks one. On a checkout no account holds, the
+// rest of the contact is a guest's and does not stay under that email: ownContact reads a matching
+// email as the same person, so a name and a phone left there would become the account's to read.
+export const setAccountEmail = (checkout: Checkout, email: string): Checkout =>
+  updateCheckout(checkout, {
+    buyer: checkout.customerId ? { ...checkout.buyer, email } : { email },
+  });
+
 // The shopper's delivery choice, from the checkout page or the Ask panel: the total moves with it,
 // so it waits like the lines while a payment holds the checkout.
 export function setDelivery(checkout: Checkout, delivery: Delivery): Checkout {

@@ -7,7 +7,7 @@ status: draft
 scope: component-chatgpt-app
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T15:40:00Z
+  at: 2026-12-03T18:40:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md
@@ -129,7 +129,8 @@ the same guest access and the same tools.
    contact (v0.26.0's rule), and one client has one live grant per account: a later consent adds
    its scopes to it. The budget approved in a consent that lets the agent pay is what it may
    spend from then on: the limit is the figure approved, the count starts again, and a payment
-   started before that consent no longer moves it, refused or authorised late. A consent that
+   that took its reservation before that consent no longer moves it, refused or authorised late
+   (a payment resent since took a new one, which counts). A consent that
    does not let it pay leaves the budget alone. The tokens of a consent carry that consent's scopes, never the earlier ones. A
    disconnected agent, another account and another client each get a grant of their own.
    (Slice 4: `src/server/oauth/oauth.test.ts`, "one grant per client and account";

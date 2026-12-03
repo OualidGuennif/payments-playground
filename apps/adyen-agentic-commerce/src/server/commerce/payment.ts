@@ -101,7 +101,7 @@ export function releaseReservation(
   const fresh = get<PaymentRecord>("payments", record.id) ?? record;
   const grant = fresh.grantId ?? grantId;
   if (fresh.reservation !== "held" || !grant) return fresh;
-  chargeGrant(grant, -fresh.amount, fresh.createdAt);
+  chargeGrant(grant, -fresh.amount, fresh.reservedAt ?? fresh.createdAt);
   return put("payments", fresh.id, { ...fresh, reservation: "released", updatedAt: now() });
 }
 
@@ -113,7 +113,7 @@ export function holdReservation(record: PaymentRecord, grantId: string | undefin
   const fresh = get<PaymentRecord>("payments", record.id) ?? record;
   const grant = fresh.grantId ?? grantId;
   if (fresh.reservation !== "released" || !grant) return;
-  chargeGrant(grant, fresh.amount, fresh.createdAt);
+  chargeGrant(grant, fresh.amount, fresh.reservedAt ?? fresh.createdAt);
   put("payments", fresh.id, { ...fresh, reservation: "held", updatedAt: now() });
 }
 
@@ -442,6 +442,7 @@ export async function completeCheckout(
     delivery: checkout.delivery,
     welcomeOffer: checkout.welcomeOffer,
     reservation: live ? "held" : undefined,
+    reservedAt: live ? now() : undefined,
     grantId,
     agentName,
     createdAt: prior?.createdAt ?? now(),

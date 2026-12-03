@@ -191,7 +191,7 @@ export function AccountView({
                 </div>
                 <p className="text-xs text-muted">{agentStory(a)}</p>
                 <AgentLimit agent={a} hasPasskey={view.passkeys.length > 0} onChange={setView} />
-                <details className="text-xs">
+                <details className="fold text-xs">
                   <summary className="cursor-pointer text-muted select-none">
                     What it can do
                   </summary>

@@ -13,7 +13,7 @@ export function MobileMenu({ children }: { children: ReactNode }) {
     if (menu.current && pathname) menu.current.open = false;
   }, [pathname]);
   return (
-    <details ref={menu} className="header-menu relative shrink-0 xl:hidden">
+    <details ref={menu} className="relative shrink-0 xl:hidden">
       {children}
     </details>
   );

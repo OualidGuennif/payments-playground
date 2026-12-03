@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T15:50:00Z
+  at: 2026-12-03T18:40:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -139,13 +139,15 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   `{ "items": [...] }`; JSONL one row per line. Both are public and cacheable for 300 s.
 - **Header:** a slim seasonal sandbox bar ("Winter Edition · Agentic Commerce Sandbox · 5% off &
   free Winter Tote on your first order"; its first two parts under 640 px); the wordmark (ATELIER
-  VELUNE, VELUNE under 640 px); New and the five departments from 1280 px; on the right the
-  Personal Shopper, a Developers menu from 1024 px (Connect an agent, Technical docs, Back Office,
-  OpenAI product feed, Agent console), the theme switch (system, light, dark, kept in
-  `localStorage` and applied by a head script before the first paint), the bag with its count,
-  and Sign in or the account's initial on every width (it follows `velune:auth-changed` at once).
-  Below 1280 px the Menu holds the departments, the Developers links and the theme, never the
-  account. Header items never wrap onto a second line. Page width (UI policy): every page and the
+  VELUNE, VELUNE under 640 px); from 1280 px, in the window's centre, New and the five departments
+  then, after a hairline and in the muted colour, the Developers menu (Connect an agent, Technical
+  docs, Back Office, OpenAI product feed, Agent console); on the right what a shopper does: Ask
+  Lune, the only framed pill, then quiet controls without a frame (`.icon-btn`, 44 px): the theme
+  switch (system, light, dark, kept in `localStorage` and applied by a head script before the
+  first paint), Sign in or the account's initial on every width (it follows `velune:auth-changed`
+  at once) and the bag, an icon whose count is a small badge from one item (owner, 2026-12-03:
+  five framed pills of the same weight read as a mess). Below 1280 px a menu icon holds the
+  departments, the Developers links and the theme, never the account. Header items never wrap onto a second line. Page width (UI policy): every page and the
   footer sit on one centred column of at most 1140 px (`.page-frame`, side margins
   `clamp(16px, 4vw, 48px)`); the header's row takes the wide column, 1240 px with its 12 and 24 px
   edges, because beside the departments its items need about 1220 px. The Adyen TEST notice stays on
@@ -346,7 +348,15 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
 - **Transitions:** each page enters with a short fade and an 8 px rise (`app/template.tsx`,
   CSS keyframes, about 240 ms, filled backwards so no transform stays on the page), and a
   product's picture fades in when its colour changes; neither runs under reduced motion, and the Personal Shopper, outside the template,
-  keeps its conversation across pages.
+  keeps its conversation across pages. Nothing else snaps either (owner, 2026-12-03): a content
+  fold (`.fold`: the product page's sections and its feed data, the test cards, an agent's
+  permissions, the consent's details, a trace's row) opens and closes over its own height in
+  260 ms where the browser animates to `auto` (`interpolate-size`) and fades in elsewhere; a
+  header menu drops in (`.menu-pop`); the docked Shopper slides in while the page makes room at
+  the same pace; Drop-in and the express wallets hold their place with a pulsing block
+  (`.skeleton`, named for a screen reader) instead of a line of text; and a link whose page takes
+  more than 150 ms runs a thin accent bar under the header (`NavProgress`) until the page
+  arrives, 8 s at most. All of it is still under reduced motion.
 - **Glass** (`.velune-glass`, `.velune-glass-pill`, ADR-021): the sticky header, the Personal
   Shopper's rail, sheet and minimised bar, the overlays and the header menus (Menu, Developers,
   account) are translucent and

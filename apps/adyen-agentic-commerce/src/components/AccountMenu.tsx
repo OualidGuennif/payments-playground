@@ -113,7 +113,7 @@ export function AccountMenu() {
     return (
       <Link
         href={signInHref(pathname)}
-        className="btn-ghost shrink-0 whitespace-nowrap px-2.5 py-1.5 text-[13px] sm:px-3.5 sm:text-sm"
+        className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-[13px] font-medium transition hover:bg-line/60 sm:px-3 sm:text-sm"
       >
         Sign in
       </Link>
@@ -123,11 +123,13 @@ export function AccountMenu() {
     <details ref={menu} className="relative shrink-0">
       <summary
         aria-label={`Account menu, signed in as ${who.name}`}
-        className="grid size-11 cursor-pointer list-none place-items-center rounded-full bg-ink text-base font-semibold text-paper hover:opacity-85 [&::-webkit-details-marker]:hidden"
+        className="icon-btn list-none [&::-webkit-details-marker]:hidden"
       >
-        {initialOf(who)}
+        <span className="grid size-8 place-items-center rounded-full bg-ink text-sm font-semibold text-paper">
+          {initialOf(who)}
+        </span>
       </summary>
-      <div className="absolute right-0 top-[calc(100%+8px)] z-30 velune-glass-card w-64 rounded-2xl border border-line p-2 shadow-lg">
+      <div className="menu-pop absolute right-0 top-[calc(100%+8px)] z-30 velune-glass-card w-64 rounded-2xl border border-line p-2 shadow-lg">
         <p className="px-3.5 py-2 text-sm">
           <span className="block truncate font-medium">{who.name}</span>
           <span className="block truncate text-xs text-muted">{maskEmail(who.email)}</span>

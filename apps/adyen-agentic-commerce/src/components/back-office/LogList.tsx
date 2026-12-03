@@ -38,7 +38,7 @@ export function LogList({
         const json = JSON.stringify(t.detail, null, 2);
         return (
           <li key={t.id}>
-            <details className="group">
+            <details className="fold group">
               <summary className="grid cursor-pointer list-none grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 px-4 py-3 hover:bg-line/30 md:grid-cols-[7.5rem_5.5rem_1fr_3rem_9rem] [&::-webkit-details-marker]:hidden">
                 <span className="text-xs text-muted tabular-nums md:order-none">{stamp(t.at)}</span>
                 <span className="justify-self-start md:order-none">

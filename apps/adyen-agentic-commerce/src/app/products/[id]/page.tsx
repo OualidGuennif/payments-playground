@@ -50,7 +50,7 @@ function Fold({
   open?: boolean;
 }) {
   return (
-    <details open={open} className="group border-b border-line">
+    <details open={open} className="fold group border-b border-line">
       <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between text-base font-medium [&::-webkit-details-marker]:hidden">
         {title}
         <span

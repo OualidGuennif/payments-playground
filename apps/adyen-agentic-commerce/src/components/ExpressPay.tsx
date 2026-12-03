@@ -451,7 +451,9 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
 
   return (
     <div className="express-pay space-y-3" aria-busy={state === "loading" || undefined}>
-      {state === "loading" ? <p className="text-sm text-muted">Loading express payment…</p> : null}
+      {state === "loading" ? (
+        <div role="status" aria-label="Loading express payment" className="skeleton h-12" />
+      ) : null}
       {/* Google Pay at the left and Apple Pay at the right, as Adyen's Drop-in sets its wallets,
           PayPal under them (owner, 2026-12-03). A host stays empty until its wallet is mounted:
           it then takes no room, and a wallet alone on its row takes the whole of it. */}

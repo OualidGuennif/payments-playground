@@ -2,10 +2,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AccountMenu } from "@/components/AccountMenu";
+import { Icon } from "@/components/ask/AskIcon";
 import { AskLauncher, AskPanel } from "@/components/ask/AskPanel";
 import { CartLink } from "@/components/CartLink";
 import { DevelopersMenu } from "@/components/DevelopersMenu";
 import { MobileMenu } from "@/components/MobileMenu";
+import { NavProgress } from "@/components/NavProgress";
 import { SeasonalAmbience } from "@/components/motion/SeasonalAmbience";
 import { SiteFooter } from "@/components/SiteFooter";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
@@ -43,7 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-dvh">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-paper"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-paper"
         >
           Skip to content
         </a>
@@ -55,46 +57,48 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Layers (storefront spec): ambience 10, minimised Shopper 30, header and its menus 40,
             open Shopper 50, Pay email modal 60. One line on every width: nothing wraps. */}
         <header className="site-header velune-glass sticky top-0 z-40 border-b border-line">
-          <div className="header-frame flex flex-nowrap items-center gap-2 px-3 py-2.5 sm:px-6">
+          <div className="header-frame flex flex-nowrap items-center gap-2 px-3 py-2 sm:px-6 xl:grid xl:grid-cols-[1fr_auto_1fr]">
             <Link
               href="/"
-              className="shrink-0 whitespace-nowrap font-serif text-base uppercase tracking-[0.22em] sm:text-xl"
+              className="shrink-0 justify-self-start whitespace-nowrap font-serif text-base uppercase tracking-[0.22em] sm:text-xl"
               aria-label="Atelier Velune, home"
             >
               <span className="header-wordmark-long hidden sm:inline">Atelier </span>Velune
             </Link>
-            <nav
-              aria-label="Departments"
-              className="header-departments mx-auto hidden items-center gap-0.5 text-sm xl:flex"
-            >
-              {NAV.map(([href, label]) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className="inline-flex min-h-10 items-center rounded-full px-3 py-1.5 hover:bg-line/60"
-                >
-                  {label}
-                </Link>
-              ))}
-            </nav>
-            <div className="header-actions ml-auto flex shrink-0 flex-nowrap items-center gap-1 sm:gap-2 xl:ml-0">
-              <AskLauncher />
+            {/* Where to go sits in the centre, the store's technical side last and apart; what
+                to do sits on the right, and only the Shopper's door is a filled pill. */}
+            <div className="hidden items-center text-sm xl:flex">
+              <nav aria-label="Departments" className="flex items-center gap-0.5">
+                {NAV.map(([href, label]) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    className="inline-flex min-h-10 items-center rounded-full px-3 py-1.5 hover:bg-line/60"
+                  >
+                    {label}
+                  </Link>
+                ))}
+              </nav>
+              <span aria-hidden="true" className="mx-2 h-4 w-px bg-line" />
               <DevelopersMenu />
+            </div>
+            <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-0.5 sm:gap-1 xl:ml-0 xl:justify-self-end">
+              <AskLauncher />
               <div className="hidden sm:block">
                 <ThemeSwitch />
               </div>
-              <CartLink />
               <AccountMenu />
+              <CartLink />
               <MobileMenu>
                 <summary
-                  className="btn-ghost min-h-11 list-none whitespace-nowrap px-2.5 py-1.5 text-[13px] sm:px-3.5 sm:text-sm [&::-webkit-details-marker]:hidden"
+                  className="icon-btn list-none [&::-webkit-details-marker]:hidden"
                   aria-label="Open menu"
                 >
-                  Menu
+                  <Icon d="M4 7h16 M4 12h16 M4 17h16" />
                 </summary>
                 <nav
                   aria-label="Mobile navigation"
-                  className="absolute right-0 top-[calc(100%+8px)] z-30 velune-glass-card grid max-h-[80dvh] w-72 gap-0.5 overflow-y-auto rounded-2xl border border-line p-2 shadow-lg"
+                  className="menu-pop absolute right-0 top-[calc(100%+8px)] z-30 velune-glass-card grid max-h-[80dvh] w-72 gap-0.5 overflow-y-auto rounded-2xl border border-line p-2 shadow-lg"
                 >
                   <p className="eyebrow px-3.5 pt-2 pb-1">Shop</p>
                   {NAV.map(([href, label]) => (
@@ -125,6 +129,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </MobileMenu>
             </div>
           </div>
+          <NavProgress />
         </header>
         <main id="main-content" className="page-frame py-8 sm:py-10">
           {children}

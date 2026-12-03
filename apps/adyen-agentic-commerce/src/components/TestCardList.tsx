@@ -17,7 +17,7 @@ export function TestCardList() {
     }
   };
   return (
-    <details className="group rounded-xl border border-line">
+    <details className="fold group rounded-xl border border-line">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 text-sm font-medium">
         Test cards
         <span className="text-xs text-muted group-open:hidden">Show</span>

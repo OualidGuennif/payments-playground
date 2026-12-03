@@ -33,7 +33,7 @@ export function ThemeSwitch() {
   return (
     <button
       type="button"
-      className="btn-ghost size-11 shrink-0 px-0"
+      className="icon-btn"
       aria-label={`${LABEL[theme]}. Switch to ${LABEL[NEXT[theme]].toLowerCase()}`}
       title={LABEL[theme]}
       onClick={() => {

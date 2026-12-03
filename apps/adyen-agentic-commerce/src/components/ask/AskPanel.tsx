@@ -98,7 +98,7 @@ export function AskLauncher() {
     <button
       type="button"
       id="ask-launcher"
-      className="btn-ghost w-11 shrink-0 gap-1.5 px-0 py-1.5 sm:w-auto sm:px-3"
+      className="btn-ghost mr-1 w-11 shrink-0 gap-1.5 px-0 py-1.5 sm:w-auto sm:px-3.5"
       aria-expanded={state === "open"}
       aria-controls="ask-panel"
       aria-keyshortcuts="Meta+K Control+K"
@@ -735,7 +735,7 @@ export function AskPanel() {
             ? "inset-x-0 bottom-0 h-[96dvh] rounded-t-3xl border-t border-line lg:inset-0 lg:h-auto lg:rounded-none lg:border-0"
             : minimised
               ? "inset-x-3 bottom-3 max-h-[60dvh] rounded-3xl border border-line lg:inset-x-auto lg:right-4 lg:bottom-4 lg:w-[380px]"
-              : "inset-x-0 bottom-0 h-[88dvh] rounded-t-3xl border-t border-line lg:inset-x-auto lg:top-[var(--rail-top)] lg:right-0 lg:h-[calc(100dvh-var(--rail-top))] lg:w-[440px] xl:w-[520px] lg:border-l"
+              : "rail-in inset-x-0 bottom-0 h-[88dvh] rounded-t-3xl border-t border-line lg:inset-x-auto lg:top-[var(--rail-top)] lg:right-0 lg:h-[calc(100dvh-var(--rail-top))] lg:w-[440px] xl:w-[520px] lg:border-l"
         }`}
       >
         <header className={`border-b border-line px-4 ${minimised ? "py-2" : "py-3"}`}>

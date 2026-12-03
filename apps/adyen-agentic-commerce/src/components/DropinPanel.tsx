@@ -221,7 +221,11 @@ export function DropinPanel({
     <div className="space-y-3">
       {label ? <p className="eyebrow">{label}</p> : null}
       {state === "loading" ? (
-        <p className="text-sm text-muted">Loading the secure payment form…</p>
+        <div role="status" aria-label="Loading the secure payment form" className="space-y-2">
+          <div className="skeleton h-14" />
+          <div className="skeleton h-14" />
+          <div className="skeleton h-12" />
+        </div>
       ) : null}
       {state === "done" ? <p className="text-sm text-muted">Confirming with Adyen…</p> : null}
       {error ? (

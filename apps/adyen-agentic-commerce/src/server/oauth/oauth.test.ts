@@ -870,6 +870,17 @@ describe("one grant per client and account", () => {
     expect(budget()).toEqual([SPEND_LIMIT_MAX, 1500]);
     releaseReservation({ ...later, reservation: "held" }, undefined);
     expect(budget()).toEqual([SPEND_LIMIT_MAX, 0]);
+    // A payment resent since keeps its first date: its new reservation is what counts.
+    const resent = put("payments", "pay_resent", {
+      ...earlier,
+      id: "pay_resent",
+      reference: "pay_resent",
+      reservation: "held",
+      reservedAt: new Date(Date.now() + 1000).toISOString(),
+    } satisfies PaymentRecord);
+    put("grants", grant.id, { ...grants()[0]!, spent: 1500 });
+    releaseReservation(resent, undefined);
+    expect(budget()).toEqual([SPEND_LIMIT_MAX, 0]);
   });
 
   test("a disconnected agent, another account and another client each get their own grant", async () => {

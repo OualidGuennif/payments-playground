@@ -5,6 +5,18 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- The agentic store's header is in three parts: the wordmark, the departments and the Developers
+  menu in the window's centre, and on the right Ask Lune as the only framed button, then the
+  theme, Sign in and the bag as quiet controls (the bag is an icon with its count as a badge, the
+  menu an icon below 1280 px).
+- Nothing snaps on the agentic store: folds open and close over their height, header menus drop
+  in, the docked Personal Shopper slides in while the page makes room, the payment form and the
+  express wallets hold their place with a pulsing block while they load, and a page slow to come
+  runs a thin bar under the header. Still under reduced motion.
+- An agent's payment resent after its budget was approved again gives its reservation back when
+  refused: the count follows the time the reservation was taken, not the first attempt's.
+- The skip link shows above the docked seasonal bar.
+
 ## [0.27.0] - 2026-12-03
 
 - The agentic store's MCP server serves a guest (ADR-031): ChatGPT, or any MCP client, connects

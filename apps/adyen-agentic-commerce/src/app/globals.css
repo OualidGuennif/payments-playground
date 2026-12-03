@@ -612,6 +612,43 @@ html[data-ask="minimised"] body {
   padding-bottom: 12rem;
 }
 
+/* The connect step (sign-in for an agent, its consent, a device code) opens inside an assistant's
+   own sheet or popup: the store's bar, header, footer, ambience and Shopper would be a second site
+   around one question, and links out of a sign-in. The page that carries `data-connect` drops
+   them and centres its one card, on any height (owner, 2026-12-03). */
+html:has([data-connect])
+  :is(.site-banner, .site-header, .site-footer, .seasonal-ambience, #ask-panel) {
+  display: none;
+}
+html:has([data-connect]) body {
+  padding: 0;
+}
+html:has([data-connect]) #main-content {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding-block: 1rem;
+}
+.connect-shell {
+  width: 100%;
+  max-width: 26rem;
+}
+/* Two marks and what joins them: the store, the agent. */
+.connect-mark {
+  display: grid;
+  width: 3rem;
+  height: 3rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 0.875rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.connect-join {
+  width: 2rem;
+  border-top: 2px dotted var(--color-line);
+}
+
 /* The Docs diagrams draw the current message, then fade in an answer. */
 @keyframes seq-draw {
   from {

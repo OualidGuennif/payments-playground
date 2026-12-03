@@ -1,6 +1,8 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import { redirect } from "next/navigation";
+import { ConnectShell } from "@/components/ConnectShell";
 import { SignInForm } from "@/components/SignInForm";
+import { connectStep } from "@/lib/connect";
 import { currentCustomer, safeNext } from "@/lib/session";
 
 export const metadata = { title: "Create an account" };
@@ -13,5 +15,11 @@ export default async function SignUp({
 }) {
   const next = safeNext((await searchParams).next);
   if (await currentCustomer()) redirect(next);
-  return <SignInForm mode="sign-up" next={next} />;
+  const connect = connectStep(next);
+  if (!connect) return <SignInForm mode="sign-up" next={next} />;
+  return (
+    <ConnectShell>
+      <SignInForm mode="sign-up" next={next} agent={connect.agent ?? "your agent"} />
+    </ConnectShell>
+  );
 }

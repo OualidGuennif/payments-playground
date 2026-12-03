@@ -5,13 +5,13 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
-## Agentic: bag kept on Back, guest details, chat express, WebMCP hint — ACTIVE
+## Agentic: express payment layout and Apple Pay's delivery address (after v0.25.0) — ACTIVE
 
-- Owner decision: 2026-12-02, in chat: five slices; "an express checkout should stay an express checkout"; no payment sheet in the middle of the chat.
-- State: five slices plus the review fixes (`8caa616`, `c857d76`: a wallet claims only once authorised) and the owner's two local reports fixed (one shared express session per checkout; the chat's Bag tab shows the site's bag) on develop; seen in the browser (wallets drawn, the site's bag opened in the chat), no wallet payment made by the agent; no returning-guest prefill.
-- Next: owner said "push to main", "do it until prod and then check in prod" without asking (2026-12-02): independent review OK on the final HEAD, push develop, release v0.25.0 by pull request to main, read-only checks in prod (who: agent); Apple Pay, Google Pay and PayPal express in prod with a guest, WebMCP in Chrome with the flag (who: owner).
-- Blocker: none; a wallet payment and a real WebMCP browser need the owner.
-- Evidence: work/handovers/9375a988-c978-49ba-bef5-00c36780c280.md; the five commits' messages.
+- Owner decision: 2026-12-03, in chat: Google Pay left, Apple Pay right, PayPal under; Checkout first, OR, "Express payment"; Apple Pay's sheet must ask the address, "focus on Adyen's Apple Pay express doc".
+- State: v0.25.0 live (PR #43, `main` `3233c2e`). On develop, not released: the layout and order (`45a5539`, seen on local `/cart`) and Apple Pay's delivery address (France only, kept on the payment and its order as `shipTo`; tests only, the sheet itself never run).
+- Next: owner said "push prod" (2026-12-03) after two fixes (guest contact masked, Back Office behind the console's password): on develop in `9ba27e6`, `703648b`, `ac752e8`, pushed with Review OK; release v0.26.0, then check prod (who: agent); pay with Apple Pay on https, and a yes or no to the v0.27 ChatGPT app plan proposed in chat (who: owner).
+- Blocker: none; Apple Pay's sheet runs only on https, so only the owner can try it.
+- Evidence: knowledge/components/agentic-storefront.md invariant 17; `src/server/commerce/express.test.ts`; knowledge/current/digital-status.md (v0.25.0 row).
 
 ## Agentic v0.24.0: chat carousel tidy and one-sheet chat checkout in black — WAITING-OWNER
 

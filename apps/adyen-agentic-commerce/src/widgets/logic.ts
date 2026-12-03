@@ -527,8 +527,8 @@ export function payStep(bag: BagView, v: Velune): PayStep {
   return bag.instruments.length > 0 ? "pay" : "refresh";
 }
 
-// The steps with no card to pay by in the chat: the bag shows "Express checkout", OR, "Continue
-// to checkout" (owner, 2026-12-02). No payment sheet opens over the chat any more: the three
+// The steps with no card to pay by in the chat: the bag shows "Checkout", OR, "Express payment"
+// (owner, 2026-12-02; Checkout first, 2026-12-03). No payment sheet opens over the chat: the three
 // wallets are drawn in the chat itself, every other method is on the checkout page.
 export function offersExpress(step: PayStep): boolean {
   return step === "email" || step === "dropin";

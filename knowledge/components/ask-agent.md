@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-02T23:50:00Z
+  at: 2026-12-03T15:10:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -95,8 +95,8 @@ voice mode (GPT-Live) talks to the same agent through the same gate.
 - **Receipt email** `POST /api/ask/checkout-email` `{ checkoutId, email, firstName, lastName,
   phone }` (a guest: the store's own rule, [storefront](agentic-storefront.md) invariant 16; 400
   `invalid_buyer_details` without the three) or `{ checkoutId, account: true }` (signed in: the
-  account's email, read on the server), for a checkout this conversation's widgets showed; no
-  page calls it since the chat's payment sheet went (2026-12-02). No model or widget holds them.
+  account's email, read on the server, set alone on a checkout no account holds), for a checkout this conversation's widgets showed; no
+  page calls it since the chat's payment sheet went (2026-12-02). No model or widget holds them, and the answer carries no buyer.
 - **Checkout claim** `POST /api/ask/checkout-claim` `{ checkoutId, applyWelcomeOffer? }` (signed
   in, else 401 `not_signed_in`; a checkout this conversation showed, else 404 `checkout_unknown`):
   the store's claim ([storefront spec](agentic-storefront.md), Welcome offer), for the checkout
@@ -204,11 +204,13 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   Pay in chat (`complete_checkout` with the chosen card); over the budget, Raise budget & pay in
   chat (`#velune-budget?mode=raise`); not connected with a card, Allow & pay in chat
   (`#velune-budget?mode=connect`). A guest, with or without an email, and an account with no
-  saved card see two options at once (`offersExpress`): **Express checkout**, a line "OR", and
-  **Continue to checkout**. Express checkout sends `#velune-express?checkoutId=`: the panel
+  saved card see two options at once (`offersExpress`), Checkout first (owner, 2026-12-03):
+  **Checkout**, a line "OR", and **Express payment**, a quieter button so the two are never
+  taken for one another. Express payment sends `#velune-express?checkoutId=`: the panel
   (a signed-in shopper's checkout is claimed first, `/checkout-claim`) draws `ExpressPay` in the
-  conversation, under the messages: Apple Pay, Google Pay, PayPal in that order, each only where
-  the browser and the session offer it, and a Back button. It is Adyen's standalone Components
+  conversation, under the messages: Google Pay at the left and Apple Pay at the right, PayPal
+  under them, each only where the browser and the session offer it (one alone takes the row),
+  and a Back button. It is Adyen's standalone Components
   on one Sessions session that lists the three alone (`POST /api/checkouts/:id/express-session`,
   which may start without the buyer's email); the wallet shares the email, name and phone in
   `onAuthorized`, the panel posts them with the claim of the checkout (`/express-contact`) before
@@ -218,8 +220,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   or total change in the chat (`expressPrice`), and a new conversation closes them. While shown, the checkout is held (`holdInChat` in
   `src/lib/client.ts`), so its own page does not reload under it. Once the store's answer names
   an order the wallets close and the panel reads the checkout again: the bag leads with "Payment
-  confirmed", the amount paid and the order's short reference (`paidHeader`). Continue to
-  checkout opens `/checkout/<id>` beside the chat like any store page: its Contact modal, then
+  confirmed", the amount paid and the order's short reference (`paidHeader`). Checkout
+  opens `/checkout/<id>` beside the chat like any store page: its Contact modal, then
   Delivery, then Payment with every method. In another host a missing email shows one calm line,
   "Add your email to continue to payment", and a Pay button that opens `continue_url` (never
   "Checkout ready." beside a missing email). The other `#velune-…?checkoutId=` links open their
@@ -424,7 +426,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     provider receives, through Pi's faux provider).
 13. **Console:** `CONSOLE_PASSWORD` under 16 characters disables it (404); constant-time compare;
     5 failures per 15 minutes per address; session cookie `av_console` (random, stored hashed, 8 h,
-    httpOnly, `SameSite=Strict`, `Secure` on https, path `/api/console`); POSTs also need the
+    httpOnly, `SameSite=Strict`, `Secure` on https, path `/`: the same sign-in opens the Back
+    Office page and `GET /api/back-office`, owner 2026-12-03, and any live `av_console` cookie
+    sent counts, since one set on the earlier path `/api/console` may sit beside it); POSTs also need the
     store's origin and `X-Console: 1`; pages and answers `noindex`. A settings change writes an
     audit line; a new model applies to sessions started after it. The playground runs the five
     stages on a test session; the red-team list runs stages 1 to 3 on fixed attacks, each passing

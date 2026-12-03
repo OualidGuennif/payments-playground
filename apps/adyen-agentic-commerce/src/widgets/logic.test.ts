@@ -468,7 +468,7 @@ describe("the checkout card in the store's own panel (ADR-021)", () => {
     ).toBe("fix");
   });
 
-  test("Express checkout is offered where no saved card pays in the chat, nowhere else", () => {
+  test("Express payment is offered where no saved card pays in the chat, nowhere else", () => {
     expect(offersExpress("email")).toBe(true);
     expect(offersExpress("dropin")).toBe(true);
     for (const step of ["pay", "raise", "connect", "refresh", "fix"] as const)

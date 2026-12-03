@@ -608,6 +608,17 @@ html[data-ask="minimised"] body {
 }
 .express-pay apple-pay-button {
   --apple-pay-button-border-radius: 24px;
+  --apple-pay-button-height: 40px;
+}
+/* The wallets stand a step under the 44 px Checkout button, so the two are never taken for equals
+   (owner, 2026-12-03). Apple's height is the variable above, Google's its host's, PayPal's an
+   option of its own (ExpressPay); PayPal's host also drops the margin Adyen sets under it for
+   Drop-in's list. */
+.express-pay .adyen-checkout__paywithgoogle {
+  height: 40px;
+}
+.express-pay .adyen-checkout__paypal__button {
+  margin-bottom: 0;
 }
 /* "All fields are required unless marked otherwise" goes with the rest of the page's clutter (owner,
    2026-11-27): Adyen marks no field optional here, and the one optional field, the name, may simply

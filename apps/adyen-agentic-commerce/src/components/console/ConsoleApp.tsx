@@ -1,10 +1,11 @@
 "use client";
 // Spec: knowledge/components/ask-agent.md
 // The console's shell: sign-in, then five tabs. Signed out is what the API says, never a guess.
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ConsoleLab } from "./ConsoleLab";
 import { ConsoleSessions } from "./ConsoleSessions";
 import { ConsoleSettings } from "./ConsoleSettings";
+import { ConsoleSignIn } from "./ConsoleSignIn";
 import { consoleCall, type Overview, usd } from "./consoleApi";
 
 const TABS = [
@@ -14,48 +15,6 @@ const TABS = [
   ["lab", "Test the agents"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
-
-function SignIn({ onDone }: { onDone: () => void }) {
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setBusy(true);
-    const answer = await consoleCall("/login", { password });
-    setBusy(false);
-    setPassword("");
-    if (answer.status === 200) onDone();
-    else setError(answer.status === 429 ? "Too many tries. Wait 15 minutes." : answer.error);
-  };
-  return (
-    <form onSubmit={submit} className="panel mx-auto max-w-sm space-y-4">
-      <div className="space-y-1">
-        <p className="eyebrow">Owner only</p>
-        <h1 className="text-2xl">Atelier Velune console</h1>
-      </div>
-      <label className="block space-y-1.5 text-sm">
-        <span className="font-medium">Console password</span>
-        <input
-          type="password"
-          autoComplete="current-password"
-          className="field min-h-11"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-      </label>
-      {error && (
-        <p role="alert" className="text-sm text-bad">
-          {error}
-        </p>
-      )}
-      <button type="submit" className="btn w-full" disabled={busy || !password}>
-        {busy ? "Signing in…" : "Sign in"}
-      </button>
-    </form>
-  );
-}
 
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
@@ -167,7 +126,7 @@ export function ConsoleApp() {
     );
   }, []);
   if (signedIn === undefined) return <p className="text-sm text-muted">Loading…</p>;
-  if (!signedIn) return <SignIn onDone={() => setSignedIn(true)} />;
+  if (!signedIn) return <ConsoleSignIn onDone={() => setSignedIn(true)} />;
   const signOut = async () => {
     await consoleCall("/logout", {});
     setSignedIn(false);

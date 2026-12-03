@@ -19,7 +19,7 @@ import {
 } from "./model";
 import { price } from "./pricing";
 import { assess, confirmWelcomeOffer, saveCheckout } from "./checkouts";
-import { expressBuyer, lacksOnlyEmail } from "./guest";
+import { expressAddress, expressBuyer, lacksOnlyEmail } from "./guest";
 
 // Adyen's answers after which a payment has paid, or may still pay (a Drop-in session reports
 // `paymentPending`, a /payments answer `Pending` or `Received`).
@@ -33,6 +33,10 @@ export const sameLines = (a: Line[] | undefined, b: Line[]) =>
   a.every((l, i) => l.variantId === b[i]?.variantId && l.quantity === b[i]?.quantity);
 
 const sameDelivery = (a: Delivery, b: Delivery) => a.method === b.method && a.placeId === b.placeId;
+
+/** Whether an order with this delivery goes to an address, not to a pickup point. */
+export const ships = (delivery: Delivery | undefined): boolean =>
+  (delivery ?? DEFAULT_DELIVERY).method !== "pickup";
 
 /**
  * Whether the account is paying another checkout now: a Drop-in hold, or an agent's payment sent
@@ -132,7 +136,8 @@ export function claimWebPayment(
  * synchronous step, so a wallet that stops earlier (no contact, a closed sheet: PayPal opens its
  * sheet before this) never holds the checkout, and a payment that cannot go on leaves no contact
  * behind. The contact is saved past the edit lock on purpose: the buyer is no part of what the
- * payment was priced with.
+ * payment was priced with. Apple Pay's sheet also gives the delivery address: it is checked with
+ * the contact and kept on the payment's record, on the same terms.
  */
 export function claimExpressPayment(
   id: string,
@@ -152,7 +157,26 @@ export function claimExpressPayment(
   if (checkout.phase !== "open")
     throw err(409, "checkout_not_payable", "This checkout cannot be paid now");
   const buyer = expressBuyer(checkout, input);
+  const shipTo = expressAddress(input.address);
+  // The wallets were drawn for the session's delivery: a sheet that asked no address cannot pay
+  // an order that ships, nor one that asked pay a pickup. A change between the two at the same
+  // price (free standard delivery, a pickup point) is a changed checkout: the page draws its
+  // wallets again on a new session.
+  if (ships(record.delivery) !== ships(checkout.delivery))
+    throw err(
+      409,
+      "checkout_changed",
+      "This checkout changed since the payment form opened",
+      undefined,
+      "requires_buyer_review",
+    );
   const claimed = claimWebPayment(id, record.sessionId, at, viewerId);
+  // The address of this claim alone: a wallet that gives none (Google Pay, PayPal) after one that
+  // did leaves none, and a pickup point is never replaced by one. Read again: the claim may have
+  // just written the record's delivery.
+  const fresh = get<PaymentRecord>("payments", record.id) ?? record;
+  const kept = ships(fresh.delivery) ? shipTo : undefined;
+  if (kept || fresh.shipTo) put("payments", fresh.id, { ...fresh, shipTo: kept, updatedAt: now() });
   return buyer ? saveCheckout({ ...claimed, buyer }) : claimed;
 }
 

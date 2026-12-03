@@ -9,9 +9,16 @@ import { newId } from "../core/util";
 import * as adyen from "../payments/adyen";
 import { type Checkout, err, now, type PaymentRecord, paymentInProgress } from "./model";
 import { forgetCardCache } from "./saved-cards";
-import { assess, buyerOf, confirmWelcomeOffer, loadCheckout, saveCheckout } from "./checkouts";
+import {
+  accountBuyer,
+  assess,
+  buyerOf,
+  confirmWelcomeOffer,
+  loadCheckout,
+  saveCheckout,
+} from "./checkouts";
 import { hasContact, lacksOnlyEmail, requireGuestDetails } from "./guest";
-import { refusalReopens, releasePayment } from "./lock";
+import { refusalReopens, releasePayment, ships } from "./lock";
 import { holdMismatch, placePaidOrder } from "./payment";
 
 // Saved cards show in Drop-in only for the checkout's own signed-in account; anyone else, guest or
@@ -23,7 +30,11 @@ export async function startShopperSession(
 ) {
   const express = options.express === true;
   const owner = customer && (!loaded.customerId || loaded.customerId === customer.id);
-  const checkout = owner && !loaded.customerId ? { ...loaded, customerId: customer.id } : loaded;
+  // The account that takes it brings its own contact: a guest's is not theirs to read (accountBuyer).
+  const checkout =
+    owner && !loaded.customerId
+      ? { ...loaded, customerId: customer.id, buyer: accountBuyer(loaded, customer) }
+      : loaded;
   confirmWelcomeOffer(checkout);
   const assessment = assess(checkout, undefined, []);
   // An express session may lack the email: the wallet shares it with the payment.
@@ -90,6 +101,8 @@ export async function startShopperSession(
     storedCards: Boolean(owner),
     // Whether the wallet must share an email, a name and a phone before the payment goes on.
     needsContact: !hasContact(checkout),
+    // Whether a wallet whose sheet can ask a delivery address should: a pickup point needs none.
+    needsAddress: ships(checkout.delivery),
   };
 }
 

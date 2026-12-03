@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import {
   ADDRESSES,
   arrivesBy,
+  deliveredTo,
   DEFAULT_DELIVERY,
   dayText,
   deliveryFee,
@@ -100,5 +101,31 @@ describe("arrival", () => {
 
   test("reads as a day and a month, the same in every browser", () => {
     expect(dayText(on("2026-12-07T00:00:00Z"))).toBe("Monday 7 December");
+  });
+});
+
+describe("an order's delivery line", () => {
+  const shipTo = {
+    name: "Ada Lovelace",
+    street: "12 rue de la Roquette",
+    postalCode: "75011",
+    city: "Paris",
+    country: "FR",
+  };
+  test("a wallet's address shows whole to its account, as its town to anyone else", () => {
+    expect(deliveredTo({ shipTo }, true)).toEqual({
+      label: "Delivered to",
+      text: "Ada Lovelace, 12 rue de la Roquette, 75011 Paris",
+    });
+    expect(deliveredTo({ shipTo }, false)).toEqual({ label: "Delivered to", text: "75011 Paris" });
+  });
+
+  test("without one it names the delivery's own place, and a pickup point always", () => {
+    expect(deliveredTo({}, false).text).toBe("Home, 7 avenue Daumesnil, 75012 Paris");
+    const pickup = { method: "pickup", placeId: "relay-roquette" } as const;
+    expect(deliveredTo({ delivery: pickup, shipTo }, true)).toEqual({
+      label: "Pickup at",
+      text: "Relais Roquette (tobacconist), 2 rue de la Roquette, 75011 Paris",
+    });
   });
 });

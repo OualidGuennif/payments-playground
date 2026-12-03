@@ -20,12 +20,6 @@ const DELIVERY_NAME: Record<DeliveryMethod, string> = {
   express: "Express delivery",
   pickup: "Pickup point",
 };
-// What the express wallets pay for, after "Pays now with".
-const DELIVERY_PAID: Record<DeliveryMethod, string> = {
-  standard: "standard delivery",
-  express: "the express delivery you chose",
-  pickup: "the pickup point you chose",
-};
 
 // The store's own price of the bag's checkout, or nothing when it could not be read. The route's
 // answer is typed as its refusal alone, so the view's four fields are checked here.
@@ -85,6 +79,12 @@ export function CartView({ variants }: { variants: Info }) {
     };
   }, [bagKey]);
   const ready = express?.bagKey === bagKey ? express : undefined;
+  // The store refused a wallet because its price changed (the bag elsewhere, a withdrawn welcome
+  // offer): the summary reads the store's price again, so it shows what the wallets now charge.
+  async function reprice(id: string) {
+    const priced = await priceOf(id);
+    setExpress((now) => (now?.id === id ? { ...now, priced } : now));
+  }
   const summary = bagSummary(subtotal, ready?.priced, express?.priced?.method);
   // One set of wallets per checkout on a page: while the chat shows its own, the bag's wait.
   const inChat = useChatHold();
@@ -210,30 +210,6 @@ export function CartView({ variants }: { variants: Info }) {
             <dd className="tabular-nums">{money(summary.total)}</dd>
           </div>
         </dl>
-        <section aria-label="Express checkout" className="space-y-2">
-          <h2 className="eyebrow">Express checkout</h2>
-          {ready && inChat === ready.id ? (
-            <p className="text-sm text-muted">Express checkout is open in the chat.</p>
-          ) : ready ? (
-            <ExpressPay
-              key={ready.bagKey}
-              checkoutId={ready.id}
-              page="cart"
-              onPaid={(orderId) => router.push(`/orders/${orderId}`)}
-            />
-          ) : (
-            <p className="text-sm text-muted" aria-busy="true">
-              Loading express checkout…
-            </p>
-          )}
-          <p className="text-xs text-muted">
-            Pays now with {DELIVERY_PAID[summary.method]}; your wallet shares your email, name and
-            phone.
-          </p>
-        </section>
-        <p className="flex items-center gap-3 text-xs tracking-widest text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
-          OR
-        </p>
         {error ? (
           <p role="alert" className="text-sm text-bad">
             {error}
@@ -242,10 +218,33 @@ export function CartView({ variants }: { variants: Info }) {
         <button type="button" className="btn w-full" disabled={busy} onClick={checkout}>
           {busy ? "Opening checkout…" : "Checkout"}
         </button>
-        <p className="text-xs text-muted">
-          Contact, delivery (express or a pickup point too) and every other payment method come on
-          the next page.
+        <p className="flex items-center gap-3 text-xs tracking-widest text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+          OR
         </p>
+        {/* A box of its own, its title centred and its wallets a step under Checkout, with no
+            note under either action (owner, 2026-12-03): the wallet's own sheet says what it
+            shares and asks. */}
+        <section
+          aria-label="Express payment"
+          className="space-y-3 rounded-2xl border border-line p-4 text-center"
+        >
+          <h2 className="eyebrow">Express payment</h2>
+          {ready && inChat === ready.id ? (
+            <p className="text-sm text-muted">Express payment is open in the chat.</p>
+          ) : ready ? (
+            <ExpressPay
+              key={ready.bagKey}
+              checkoutId={ready.id}
+              page="cart"
+              onRepriced={() => void reprice(ready.id)}
+              onPaid={(orderId) => router.push(`/orders/${orderId}`)}
+            />
+          ) : (
+            <p className="text-sm text-muted" aria-busy="true">
+              Loading express payment…
+            </p>
+          )}
+        </section>
       </aside>
     </div>
   );

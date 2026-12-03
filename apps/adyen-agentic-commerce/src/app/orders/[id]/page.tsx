@@ -2,7 +2,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { StatusPill } from "@/components/StatusPill";
+import { deliveredTo } from "@/lib/delivery";
 import { money } from "@/lib/money";
+import { currentCustomer } from "@/lib/session";
 import type { Order } from "@/server/commerce/commerce";
 import { get } from "@/server/core/db";
 
@@ -12,6 +14,10 @@ export const dynamic = "force-dynamic";
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const order = get<Order>("orders", (await params).id);
   if (!order) notFound();
+  // The order's link is enough to read it, so a wallet's address shows whole to its own signed-in
+  // account only; anyone else reads the postal code and the city.
+  const viewer = order.shipTo ? await currentCustomer() : undefined;
+  const delivery = deliveredTo(order, Boolean(viewer && viewer.id === order.customerId));
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex flex-wrap items-center gap-3">
@@ -22,6 +28,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         <p>
           {order.paidBy === "agent" ? `Paid by ${order.agentName ?? "your agent"}` : "Paid by you"}{" "}
           on {new Date(order.createdAt).toLocaleString("en-GB")}.
+        </p>
+        <p>
+          {delivery.label} {delivery.text}.
         </p>
         <p className="text-xs">
           Adyen reference <span className="code">{order.pspReference ?? "pending"}</span>.{" "}

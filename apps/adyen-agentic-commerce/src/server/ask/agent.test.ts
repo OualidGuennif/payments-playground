@@ -154,9 +154,9 @@ describe("delivery and the checkout page: the shopper's words act on this chat's
     expect(outcome.prices).toContain(total);
     expect(outcome.prices).toContain(995);
     expect(toolResults.join(" ")).toContain("Delivery set: Express");
-    // The agent is told what opens: the checkout page, and the chat's own Express checkout.
+    // The agent is told what opens: the checkout page, and the chat's own Express payment.
     expect(toolResults.join(" ")).toContain("the checkout page opens");
-    expect(toolResults.join(" ")).toContain("Express checkout");
+    expect(toolResults.join(" ")).toContain("Express payment");
     // The bag in the chat is the store's own read, with the new total.
     const bag = outcome.widgets.find((w) => w.resourceUri === BAG);
     expect(JSON.stringify(bag?.structuredContent)).toContain(checkout.id);

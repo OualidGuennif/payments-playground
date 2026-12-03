@@ -281,7 +281,7 @@ export function joinSiteBag(site: BagLine[], lineItems: unknown): Json[] | undef
 }
 
 // The checkout card's actions in the store's own panel (ADR-020, ADR-021): each `#velune-…` link
-// acts in the chat, never on another page. Any other path is a page. Express checkout draws the
+// acts in the chat, never on another page. Any other path is a page. Express payment draws the
 // three wallets in the chat itself (owner, 2026-12-02); no payment sheet opens over the chat.
 export type ChatAction =
   | { kind: "express" | "save-card"; checkoutId: string }

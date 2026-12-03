@@ -40,6 +40,7 @@ export {
   createCheckout,
   isFirstOrderEligible,
   loadCheckout,
+  setAccountEmail,
   setDelivery,
   updateCheckout,
 } from "./checkouts";

@@ -109,7 +109,7 @@ describe("checkout email gate", () => {
   });
 });
 
-// "Continue to checkout" lands here: the contact is asked in the middle of the page at once,
+// The chat bag's "Checkout" lands here: the contact is asked in the middle of the page at once,
 // with no tap on step 1 (owner, 2026-12-02; storefront invariant 18).
 describe("the contact modal opens by itself", () => {
   const html = (v: View, redirect?: { sessionId: string; redirectResult: string }) =>

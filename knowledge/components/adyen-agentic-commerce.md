@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-02T21:00:00Z
+  at: 2026-12-03T15:10:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -310,7 +310,7 @@ before, every deploy or restart emptied orders, agents and grants.
 - **Channels:** every checkout, payment and order records `channel` (`web` or `agent`), the
   account (`customerId`) when there is one, and for an agent the client; records made before
   v0.4.0 read as `agent` when an agent made them, else `web`. UCP and MCP never reach a `web`
-  checkout (404), one made by the shopper's browser before v0.4.0 included, and an agent reads a cart, checkout or order only for its own client and account.
+  checkout (404), one made by the shopper's browser before v0.4.0 included, and an agent reads a cart, checkout or order only for its own client and account. A cart or checkout made without a token is read by whoever holds its id, so its `buyer` answers only the request that set it, never a later read, and once an account took it on the site another account's agent no longer reaches it (owner, 2026-12-03).
 - **Back Office:** `/back-office` with tabs in the URL (`?tab=`): Overview (counts of orders,
   payments Authorised and refused, connected agents, webhooks, the last server error (5xx), the
   latest ten events), Orders, Payments, Agents (every grant: agent, account, permissions in words, limit,
@@ -318,8 +318,8 @@ before, every deploy or restart emptied orders, agents and grants.
   50 or 100 with `?per=`) with a pager; a page past the last shows the last, anything not a
   positive integer reads as 1. Log filters: channel, actor, status class (`2xx`, `4xx`, `5xx`),
   path text and reference; each entry opens its redacted detail. An order opens its timeline: the
-  trace entries that name it, its checkout or its payments, oldest first. Because the Back Office is public when
-  the playground's basic auth is unset (as on Render), every email in it is masked (first letter,
+  trace entries that name it, its checkout or its payments, oldest first. Page and API sit behind the console's password sign-in (owner, 2026-12-03; [Ask](ask-agent.md) invariant 13): 404 without a console password, signed out the password form or 401;
+  screens are shared in demos, so every email in it stays masked (first letter,
   `•••`, domain). `GET /api/back-office` keeps its fields and takes `page`, `per`, the same filters
   and `channel`; its `trace` is the requested page, with `trace_total` and `trace_pages`.
 - **Docs:** `/docs` explains, with diagrams drawn in SVG from the theme's tokens, how an agent finds and
@@ -516,9 +516,9 @@ before, every deploy or restart emptied orders, agents and grants.
 17. A signed-in agent's payment, by saved card or network token, is reserved on its grant's limit
     before Adyen is called, as invariant 3 describes; a guest's network-token payment has no limit
     of the store's (`src/server/payments/network-token.test.ts`).
-18. Drop-in shows saved cards, and the checkout page shows the buyer, only to the checkout's own
-    signed-in customer; a guest pays without stored-card fields. The browser API ignores bearer
-    tokens (`src/server/accounts/customers.test.ts`, "web channel").
+18. Drop-in shows saved cards, and the checkout shows its buyer whole, only to the checkout's own
+    signed-in customer; a checkout no account holds gives whoever holds its link a masked buyer (UCP and MCP: none, but to the request that set it), an account that takes one (on the site, or its agent from a cart or by paying it) brings its own contact unless the guest's email is its own (a signed-in viewer's email set on such a checkout is set alone, the name and phone left there dropped), and a guest pays without
+    stored-card fields. The browser API ignores bearer tokens (`src/server/accounts/customers.test.ts`, "web channel").
 19. The store connects to an agent-given URL only after its host resolved to public addresses
     alone (loopback too on a loopback store), and a failure there is `invalid_client` or a profile
     refusal, never a 500 (`src/server/core/outbound.test.ts`; `src/server/pap/conformance.test.ts` "§3";
@@ -553,8 +553,8 @@ before, every deploy or restart emptied orders, agents and grants.
     positive integer, else 1, past the last page the last) and `per` (25, 50 or 100, else 25);
     filters narrow the count and the page together; no email appears unmasked in its HTML or in
     `GET /api/back-office`, whatever shape the store accepts (any `x@y.z` without spaces, so a
-    non-ASCII name or a numeric top-level domain too), an agent's own name included
-    (`src/server/back-office/back-office.test.ts`).
+    non-ASCII name or a numeric top-level domain too), an agent's own name included; signed out of the console, the page
+    is the password form and the API a 401, both a 404 without a console password (`src/server/back-office/back-office.test.ts`).
 26. The consent page names each requested permission in words with its change pill and personal
     data mark, never a scope name, keeps the one-sentence warning, sends `spend_limit_eur` 0
     when `ucp:pay` is not asked, and has Allow as its first submit button, the one Enter in the

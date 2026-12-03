@@ -1,7 +1,7 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 // The Back Office's lists, paged and filtered in SQL: a page reads what it shows and no more. Every
-// answer leaves through maskEmails, because the Back Office is public when the playground's basic
-// auth is unset (as on Render).
+// answer leaves through maskEmails: the console's password opens it, and its screens are shared in
+// demos.
 import { agentState } from "../../lib/agent-status";
 import { maskEmail, maskEmails } from "../../lib/mask";
 import type { Order, PaymentRecord } from "../commerce/commerce";

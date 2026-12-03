@@ -1,6 +1,6 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
-// The Back Office is public when the playground's basic auth is unset, so it shows an email as its
-// first letter and domain only; screens shared in a demo show the same.
+// Screens are shared in a demo, and a guest's checkout is read by whoever holds its link, so the
+// Back Office and that view show an email as its first letter and domain only.
 export function maskEmail(email: string | undefined | null): string {
   if (!email) return "unknown";
   const at = email.lastIndexOf("@");
@@ -30,9 +30,19 @@ export function maskEmails<T>(value: T, depth = 0): T {
         ? maskName(v)
         : typeof v === "string" && PHONES.has(key)
           ? maskPhone(v)
-          : maskEmails(v, depth + 1);
+          : key === "shipTo" && v && typeof v === "object" && !Array.isArray(v)
+            ? maskShipTo(v as Record<string, unknown>, depth)
+            : maskEmails(v, depth + 1);
   return out as T;
 }
+
+// A wallet's delivery address, on an order or its payment: the recipient as an initial and no
+// street at all; the postal code and the city stay, as on the order's own page.
+const maskShipTo = (shipTo: Record<string, unknown>, depth: number) => ({
+  ...maskEmails(shipTo, depth + 1),
+  name: typeof shipTo.name === "string" ? maskName(shipTo.name) : undefined,
+  street: "•••",
+});
 
 const NAMES = new Set(["first_name", "last_name", "firstName", "lastName"]);
 const PHONES = new Set(["phone_number", "phone", "telephoneNumber"]);

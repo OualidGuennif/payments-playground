@@ -601,7 +601,7 @@ describe("receipt email", () => {
   const setEmail = (browser: Browser, body: Record<string, unknown>) =>
     browser.call("POST", "/api/ask/checkout-email", body);
 
-  test("a guest's typed email is set once, masked back, and never kept in the conversation", async () => {
+  test("a guest's typed email is set once, never shown back, and never kept in the conversation", async () => {
     const browser = new Browser();
     await browser.call("POST", "/api/ask/session");
     const checkoutId = await shownCheckout(browser);
@@ -631,7 +631,8 @@ describe("receipt email", () => {
     const shown = ((await set.json()) as Shown).result.structuredContent;
     expect(JSON.stringify(shown.messages ?? [])).not.toContain("missing_buyer_email");
     expect(JSON.stringify(shown)).not.toContain("anna.guest");
-    expect(shown.buyer?.email).toBe("a•••@example.com");
+    // A checkout made without a token answers its buyer to no reader, the chat included.
+    expect(shown.buyer).toBeUndefined();
     expect(JSON.stringify(shown)).not.toMatch(/Lovelace|612345678/);
     const again = await setEmail(browser, {
       checkoutId,

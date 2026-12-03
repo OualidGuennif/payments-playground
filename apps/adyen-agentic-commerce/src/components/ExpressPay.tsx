@@ -1,18 +1,24 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 "use client";
-// Express checkout (owner, 2026-12-02): Apple Pay, Google Pay and PayPal, in that order, on one
-// Adyen session that lists them alone. One tap pays: the wallet shares the buyer's email, name
+// Express payment (owner, 2026-12-02): Google Pay and Apple Pay side by side, PayPal under them,
+// on one Adyen session that lists them alone. One tap pays: the wallet shares the buyer's email, name
 // and phone, which go to the store with the claim of the checkout before the payment goes on,
-// and the store places no order without them. Every other way of paying stays on the checkout
-// page.
+// and the store places no order without them. Apple Pay's sheet also asks where the order goes
+// (owner, 2026-12-03), as Adyen's Apple Pay express guide sets it: the address in the shipping
+// contact, the country checked while the sheet is open. Every other way of paying stays on the
+// checkout page.
 import { useEffect, useRef, useState } from "react";
 import "@adyen/adyen-web/styles/adyen.css";
 import { api, bagPaid } from "@/lib/client";
+import type { ShipTo } from "@/lib/delivery";
 import {
+  applePayAddress,
   applePayContact,
+  deliversTo,
   type ExpressContact,
   googlePayContact,
   payPalContact,
+  repricedRefusal,
 } from "@/lib/expressContact";
 import { sharedStart } from "@/lib/sharedStart";
 import { shopperWords } from "@/lib/shopper-words";
@@ -25,14 +31,19 @@ type ExpressSession = {
   amount: number;
   currency: string;
   needsContact: boolean;
+  needsAddress: boolean;
 };
 type Authorized = { authorizedEvent: unknown };
 type Decide = { resolve: () => void; reject: () => void };
 
-// "The checkout" reads right beside both buttons: Checkout on the bag page, Continue to checkout
-// in the chat.
+// "The checkout" reads right beside the Checkout button, on the bag page and in the chat.
 const NO_CONTACT =
   "This wallet did not share an email, a name and a phone number, so nothing was paid. Use the checkout instead.";
+const NO_ADDRESS =
+  "This wallet did not share a full delivery address, so nothing was paid. Use the checkout instead.";
+const FRANCE_ONLY = "Atelier Velune delivers in France only.";
+// The name on Apple Pay's total line, given again with each update of its sheet.
+const STORE = "Atelier Velune";
 const NO_WALLET = "No express wallet is available in this browser. Use the checkout instead.";
 
 function wordsOf(error: { value: unknown } | null | undefined, fallback: string): string {
@@ -48,9 +59,13 @@ type Props = {
   page: "cart" | "minicart";
   onPaid: (orderId: string) => void;
   onBack?: () => void;
+  /** What the page priced the checkout with: the wallets are drawn again when it changes. */
+  priced?: string;
+  /** The store refused a claim because the price changed: the page reads its own total again. */
+  onRepriced?: () => void;
 };
 
-export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
+export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onRepriced }: Props) {
   const apple = useRef<HTMLDivElement>(null);
   const google = useRef<HTMLDivElement>(null);
   const paypal = useRef<HTMLDivElement>(null);
@@ -61,11 +76,17 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
   // Read through a ref: a new function on each render of the page must not start a new session.
   const paid = useRef(onPaid);
   paid.current = onPaid;
+  const repriced = useRef(onRepriced);
+  repriced.current = onRepriced;
+  // The reason of a repriced refusal stays through the redraws it causes, until the next tap on
+  // a wallet; any other message goes when the wallets are drawn again for a new price.
+  const explained = useRef(false);
 
   useEffect(() => {
     let active = true;
     const mounted: { unmount: () => unknown }[] = [];
     setState("loading");
+    if (!explained.current) setError(undefined);
     (async () => {
       try {
         const { AdyenCheckout, ApplePay, GooglePay, PayPal } = await import(
@@ -139,19 +160,33 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
         // refuses, stops the payment here; nothing was claimed before this (PayPal opens its
         // sheet first), so a wallet that stops never keeps the checkout from its own page.
         const share =
-          (read: (event: unknown) => ExpressContact | undefined) =>
+          (
+            read: (event: unknown) => ExpressContact | undefined,
+            readAddress?: (event: unknown) => ShipTo | undefined,
+          ) =>
           async (data: Authorized, actions: Decide) => {
+            explained.current = false;
             const contact = session.needsContact ? read(data.authorizedEvent) : undefined;
             if (session.needsContact && !contact) return stop(NO_CONTACT, actions);
+            // Only a wallet whose sheet asked for the address owes one.
+            const asked = readAddress !== undefined && session.needsAddress;
+            const address = asked ? readAddress(data.authorizedEvent) : undefined;
+            if (asked && !address) return stop(NO_ADDRESS, actions);
             const claim = await checkouts()["express-contact"].post({
               sessionId: session.id,
               ...contact,
+              ...(address ? { address } : {}),
             });
             if (!active) return actions.reject();
             if (claim.error || !claim.data || "error" in claim.data) {
               // The bag or its price is no longer this session's: the reason shows, nothing is
-              // paid, and the wallets are drawn again on a session at the new price.
-              if (codeOf(claim.error) === "checkout_changed") setRound((n) => n + 1);
+              // paid, the wallets are drawn again on a session at the new price, and the page
+              // reads that price again, so the total above them is the one they charge.
+              if (repricedRefusal(codeOf(claim.error))) {
+                explained.current = true;
+                setRound((n) => n + 1);
+                repriced.current?.();
+              }
               return stop(wordsOf(claim.error, shopperWords("payment_unavailable")), actions);
             }
             setError(undefined);
@@ -159,6 +194,16 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
           };
         const ink: "white" | "black" = resolvedTheme() === "dark" ? "white" : "black";
         const express = { isExpress: true, expressPage: page } as const;
+        // Apple Pay's sheet: the address when the order ships, the name with it, and the email
+        // and phone a checkout without contact still owes.
+        const appleFields: ApplePayJS.ApplePayContactField[] = [
+          ...(session.needsAddress ? (["postalAddress"] as const) : []),
+          ...(session.needsAddress || session.needsContact ? (["name"] as const) : []),
+          ...(session.needsContact ? (["email", "phone"] as const) : []),
+        ];
+        // The sheet's total never moves with the address: the fee follows the method and the
+        // subtotal alone, so each update repeats the session's amount.
+        const total = { label: STORE, amount: (session.amount / 100).toFixed(2) };
         const wallets = [
           {
             host: apple.current,
@@ -167,10 +212,28 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
                 ...express,
                 buttonType: "buy",
                 buttonColor: ink,
-                requiredShippingContactFields: session.needsContact
-                  ? ["name", "email", "phone"]
-                  : [],
-                onAuthorized: share(applePayContact),
+                totalPriceLabel: STORE,
+                requiredShippingContactFields: appleFields,
+                // Before the payment, Apple shares the town and the country alone: enough to
+                // say in the sheet that the store delivers in France only. The store checks the
+                // whole address again with the claim.
+                ...(session.needsAddress
+                  ? {
+                      onShippingContactSelected: (resolve, _reject, event) => {
+                        if (deliversTo(event.shippingContact?.countryCode))
+                          return resolve({ newTotal: total });
+                        const Problem = (window as { ApplePayError?: typeof ApplePayError })
+                          .ApplePayError;
+                        resolve({
+                          newTotal: total,
+                          errors: Problem
+                            ? [new Problem("shippingContactInvalid", "countryCode", FRANCE_ONLY)]
+                            : [],
+                        });
+                      },
+                    }
+                  : {}),
+                onAuthorized: share(applePayContact, applePayAddress),
               }),
           },
           {
@@ -195,7 +258,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
             make: () =>
               new PayPal(checkout, {
                 ...express,
-                style: { color: ink, shape: "pill" },
+                style: { color: ink, shape: "pill", height: 40 },
                 blockPayPalCreditButton: true,
                 blockPayPalPayLaterButton: true,
                 blockPayPalVenmoButton: true,
@@ -234,14 +297,19 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack }: Props) {
         }
       }
     };
-  }, [checkoutId, page, round]);
+  }, [checkoutId, page, round, priced]);
 
   return (
     <div className="express-pay space-y-3" aria-busy={state === "loading" || undefined}>
-      {state === "loading" ? <p className="text-sm text-muted">Loading express checkout…</p> : null}
+      {state === "loading" ? <p className="text-sm text-muted">Loading express payment…</p> : null}
+      {/* Google Pay at the left and Apple Pay at the right, as Adyen's Drop-in sets its wallets,
+          PayPal under them (owner, 2026-12-03). A host stays empty until its wallet is mounted:
+          it then takes no room, and a wallet alone on its row takes the whole of it. */}
       <div className="space-y-2">
-        <div ref={apple} />
-        <div ref={google} />
+        <div className="flex gap-2 [&>div]:min-w-0 [&>div]:flex-1 [&>div:empty]:hidden">
+          <div ref={google} />
+          <div ref={apple} />
+        </div>
         <div ref={paypal} />
       </div>
       {state === "none" ? <p className="text-sm text-muted">{NO_WALLET}</p> : null}

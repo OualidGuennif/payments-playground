@@ -94,13 +94,14 @@ describe("signing in", () => {
     expect((await owner.signIn()).status).toBe(429);
   });
 
-  test("the cookie is httpOnly, SameSite=Strict, scoped to the console's API", async () => {
+  test("the cookie is httpOnly, SameSite=Strict, and reaches the Back Office page too", async () => {
     const owner = new Owner();
     const response = await owner.signIn();
     const cookie = response.headers.get("set-cookie") ?? "";
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("SameSite=Strict");
-    expect(cookie).toContain("Path=/api/console");
+    // The Back Office page is drawn on the server behind the same sign-in.
+    expect(cookie).toMatch(/Path=\/(;|$)/);
     expect(response.headers.get("x-robots-tag")).toContain("noindex");
   });
 

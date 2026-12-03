@@ -5,6 +5,36 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-03
+
+- The agentic store's Back Office sits behind the console's password: its page shows the
+  console's sign-in form and its API answers nothing without that sign-in, and one sign-in
+  opens both the console and the Back Office. Without a console password it does not exist.
+
+- A guest checkout no longer gives its contact back in full: whoever holds its link reads the
+  email, name and phone masked (`a•••@example.com`, `A•••`, `•••78`); the store keeps them whole
+  for the order and the receipt. An account that takes a guest's cart or checkout, on the site
+  or through its agent, brings its own contact (the guest's stays only when its email is that
+  account's, and a signed-in viewer who sets their email on a checkout no account holds sets it
+  alone, without the name or phone left there); over UCP and MCP a cart or checkout made without
+  a token answers its buyer only to the request that set it, and one an account took is out of
+  another account's agent's reach.
+
+- Apple Pay on the agentic store's express payment asks the delivery address in its sheet
+  (France only, said in the sheet and checked again by the store), unless the order goes to a
+  pickup point. The order page shows "Delivered to"; the whole address shows to the order's
+  own signed-in account only, and the Back Office never shows its street.
+
+- The agentic store's bag, on its page and in the chat, leads with Checkout, then "OR" and
+  "Express payment": Google Pay at the left and Apple Pay at the right, PayPal under them. On
+  the bag page the wallets sit in a rounded box of their own under a centred title, a step
+  smaller than Checkout, and the notes under the two actions are gone.
+
+- Express checkout on the agentic store: a wallet refused because the welcome offer no longer
+  applies is drawn again at the new total at once, as it already was after a changed bag, and
+  in both cases the total shown beside the wallets (the bag page's summary, the chat's bag) is
+  read again from the store.
+
 ## [0.25.0] - 2026-12-02
 
 - The agentic store's Personal Shopper shows the bag filled on the site: its Bag tab counts the

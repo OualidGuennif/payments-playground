@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-02T23:50:00Z
+  at: 2026-12-03T15:25:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -181,11 +181,16 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   from free standard delivery (`FREE_SHIPPING_FROM`, the server's own threshold), the subtotal and
   the total: an estimate with standard delivery at first, then the store's own price of the
   bag's checkout once read (`bagSummary`: a delivery or a welcome offer chosen on its page
-  earlier still stands, is named, and is what the wallets charge), then "Express checkout"
-  (`ExpressPay`: Apple Pay, Google Pay and PayPal on the bag's own checkout, made or reused
-  500 ms after the bag settles and drawn again for each new bag; the contact from the wallet;
-  while the chat shows its own wallets for that checkout the page's wait, `useChatHold`), a line
-  "OR" and Checkout (owner, 2026-12-02). It asks for no email and sends none. Checkout opens
+  earlier still stands, is named, and is what the wallets charge), then Checkout, a line "OR"
+  and "Express payment", in that order (owner, 2026-12-03); the express wallets sit in a
+  rounded, bordered box under that title, centred, 40 px high under the 44 px Checkout, and no
+  note stands under either action (owner, 2026-12-03, same day)
+  (`ExpressPay`: Google Pay at the left and Apple Pay at the right as Adyen's Drop-in sets its
+  wallets, PayPal under them, a wallet alone taking its row, on the bag's own checkout, made or reused
+  500 ms after the bag settles and drawn again for each new bag; the contact from the wallet,
+  and from Apple Pay's sheet the delivery address too, invariant 17;
+  while the chat shows its own wallets for that checkout the page's wait, `useChatHold`; owner,
+  2026-12-02). It asks for no email and sends none. Checkout opens
   the bag's checkout and keeps the bag: the bag empties only once the store's answer names an
   order, so Back from the checkout shows it again (owner, 2026-12-02: a guest lost the bag on
   Back). The browser remembers the bag's open checkout (`velune-bag-checkout`), and a second
@@ -413,9 +418,29 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     contact from the wallet. Each express session is a new payment attempt and only the newest
     may claim, so the browser starts one per checkout at a time: wallets drawn at once (React
     mounts twice in development) share one request (`sharedStart`), and a claim refused because
-    the bag or its session changed draws the wallets again on a new session, its reason left on
-    screen (owner, 2026-12-02: Google Pay answered "Payment failed", its wallet on a replaced
-    attempt). Tests: `src/server/commerce/express.test.ts`; `src/lib/sharedStart.test.ts`;
+    the bag, its session or its welcome offer changed (`checkout_changed`,
+    `welcome_offer_ineligible`; `repricedRefusal`) draws the wallets again on a new session, its
+    reason left on screen until the next tap, while the page reads the store's price again (the
+    bag page's summary, the chat's bag), so the total shown is the one the wallets charge (owner, 2026-12-02: Google Pay answered "Payment failed", its wallet on a replaced
+    attempt). Apple Pay's sheet also asks where the order goes (owner, 2026-12-03: "nowhere to
+    enter the address"; Adyen's Apple Pay express guide: `requiredShippingContactFields` with
+    `postalAddress`, `onShippingContactSelected`), unless the checkout goes to a pickup point
+    (`needsAddress`); a delivery that moves between an address and a pickup point after the
+    wallets were drawn, even at the same price, refuses the claim (`checkout_changed`), so the
+    wallets are drawn again and ask what the new delivery needs. The store delivers in France only: the sheet says so on another country
+    (`shippingContactInvalid` on `countryCode`) and the store checks the address again with the
+    claim (`expressAddress`: a name and a city of 1 to 60 characters, a street of 1 to 100, a
+    five-digit postal code, country `FR`; else 400 `invalid_delivery_address`, nothing claimed).
+    The sheet's total never moves: the fee follows the method and the subtotal, never the
+    address, so the session's amount stands and no session is updated. The address is kept on
+    that payment's record once its claim passed and on the order it pays (`shipTo`), never on
+    the checkout: another payment of the same checkout ships to the place its page shows. The
+    order page shows "Delivered to": the whole address to the order's own signed-in account,
+    the postal code and city to anyone else; the Back Office shows the name as an initial and
+    no street; no agent, UCP answer or trace carries it. Google Pay and PayPal ask no address:
+    their orders go to the checkout's chosen place.
+    Tests: `src/server/commerce/express.test.ts`; `src/lib/sharedStart.test.ts`;
+    `src/lib/delivery.test.ts` "an order's delivery line";
     `src/lib/bagCheckout.test.ts` "the bag's summary"; `src/lib/expressContact.test.ts`;
     `src/server/payments/adyen.test.ts` "an express session lists Apple Pay, Google Pay and
     PayPal alone, guest or account".

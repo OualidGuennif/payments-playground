@@ -1,11 +1,16 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+import { BackOfficeSignIn } from "@/components/back-office/BackOfficeSignIn";
 import { LogList, stamp, statusTone } from "@/components/back-office/LogList";
 import { Pager } from "@/components/back-office/Pager";
 import { StatusPill } from "@/components/StatusPill";
 import { money } from "@/lib/money";
+import { askConfig } from "@/server/ask/config";
+import { consoleSignedIn } from "@/server/ask/console";
 import * as bo from "@/server/back-office/back-office";
 
-export const metadata = { title: "Back Office" };
+export const metadata = { title: "Back Office", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 type Query = Record<string, string | string[] | undefined>;
@@ -29,6 +34,11 @@ const link = (params: Record<string, string | number | undefined>) => {
 const first = (raw: string | string[] | undefined) => (Array.isArray(raw) ? raw[0] : raw);
 
 export default async function BackOffice({ searchParams }: { searchParams: Promise<Query> }) {
+  // Behind the console's password sign-in (owner, 2026-12-03): without a console password the
+  // page does not exist, and signed out it shows the password form and nothing of the store.
+  if (!askConfig().consolePassword) notFound();
+  // The raw header, as the API reads it: Next's cookie jar keeps one value per name.
+  if (!consoleSignedIn((await headers()).get("cookie"))) return <BackOfficeSignIn />;
   const query = await searchParams;
   const tab: Tab = TABS.find(([id]) => id === first(query.tab))?.[0] ?? "overview";
   const page = bo.pageParam(query.page);

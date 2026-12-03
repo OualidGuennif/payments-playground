@@ -459,7 +459,7 @@ export function AskPanel() {
     },
     [fedBag, load],
   );
-  // Express checkout in the chat: the checkout whose three wallets are shown under the messages.
+  // Express payment in the chat: the checkout whose three wallets are shown under the messages.
   const [express, setExpress] = useState<string>();
   const expressPriced = useRef("");
   useEffect(() => {
@@ -916,12 +916,14 @@ export function AskPanel() {
               </p>
             )}
             {express ? (
-              <section aria-label="Express checkout" className="panel space-y-3">
-                <h3 className="text-base font-medium">Express checkout</h3>
+              <section aria-label="Express payment" className="panel space-y-3">
+                <h3 className="text-base font-medium">Express payment</h3>
                 <ExpressPay
-                  key={`${express}|${expressPriced.current}`}
+                  key={express}
                   checkoutId={express}
                   page="minicart"
+                  priced={expressPriced.current}
+                  onRepriced={() => void refreshCheckout(express)}
                   onBack={() => setExpress(undefined)}
                   onPaid={() => {
                     const paid = express;

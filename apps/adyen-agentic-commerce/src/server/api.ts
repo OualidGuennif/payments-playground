@@ -4,6 +4,8 @@
 import { Elysia, status } from "elysia";
 import { accountApi, customerOf, sessionLimit } from "./accounts/account-api";
 import { askApi } from "./ask/api";
+import { askConfig } from "./ask/config";
+import { consoleSignedIn } from "./ask/console";
 import { consoleApi } from "./ask/console-api";
 import { voiceApi } from "./ask/voice-api";
 import { productSvg, welcomeToteSvg } from "./catalog/art";
@@ -335,7 +337,7 @@ const browserApi = new Elysia({ prefix: "/api" })
         if (commerce.buyerOf(checkout)?.email) return refused(409, "email_set");
         const email = typeof input.email === "string" ? input.email.trim() : "";
         if (!email) return refused(400, "invalid_email");
-        updated = commerce.updateCheckout(checkout, { buyer: { ...checkout.buyer, email } });
+        updated = commerce.setAccountEmail(checkout, email);
       } else updated = commerce.setGuestContact(checkout, input);
       trace({
         channel: commerce.channelOf(updated),
@@ -449,8 +451,16 @@ const browserApi = new Elysia({ prefix: "/api" })
       return refused(502, "result_unconfirmed");
     }
   })
-  .get("/back-office", ({ request, query }) => {
-    if (!backOfficeAllowed(request.headers.get("authorization")))
+  // The Back Office sits behind the console's password sign-in (owner, 2026-12-03): without a
+  // console password it does not exist, and without that sign-in it answers nothing.
+  .get("/back-office", ({ request, query, set }) => {
+    set.headers["cache-control"] = "no-store";
+    set.headers["x-robots-tag"] = "noindex, nofollow";
+    if (!askConfig().consolePassword) return status(404, { error: "Not found" });
+    if (
+      !consoleSignedIn(request.headers.get("cookie")) ||
+      !backOfficeAllowed(request.headers.get("authorization"))
+    )
       return status(401, { error: "Back Office sign-in required" });
     return backOfficeView(
       query.channel === "web" || query.channel === "agent" ? query.channel : undefined,
@@ -493,8 +503,18 @@ const browserApi = new Elysia({ prefix: "/api" })
     return new Response("[accepted]", { headers: { "content-type": "text/plain" } });
   });
 
-// The buyer's details show to the checkout's own signed-in customer, or to anyone holding the link
-// of a checkout no account holds (a guest's).
+// The buyer's details show whole to the checkout's own signed-in customer alone. A checkout no
+// account holds is read by whoever holds its link, so its buyer shows masked (owner, 2026-12-03):
+// enough for the page to say where the receipt goes, never a guest's email, name or phone.
+const guestBuyer = (checkout: commerce.Checkout, viewer?: Customer) => {
+  const masked = maskEmails(checkout.buyer);
+  // A signed-in viewer's own address, which the page just posted for the receipt, is no secret
+  // to them: it reads whole so the page can say it is their account's.
+  const own =
+    viewer && checkout.buyer?.email?.trim().toLowerCase() === viewer.email.trim().toLowerCase();
+  return masked && own ? { ...masked, email: viewer.email } : masked;
+};
+
 export function checkoutView(checkout: commerce.Checkout, viewer?: Customer) {
   const ownsIt = !checkout.customerId || checkout.customerId === viewer?.id;
   const assessment = commerce.assess(checkout, undefined, []);
@@ -525,7 +545,11 @@ export function checkoutView(checkout: commerce.Checkout, viewer?: Customer) {
     fulfillment: priced.fulfillment,
     total: priced.total,
     delivery: checkout.delivery ?? DEFAULT_DELIVERY,
-    buyer: ownsIt ? checkout.buyer : undefined,
+    buyer: !ownsIt
+      ? undefined
+      : checkout.customerId
+        ? checkout.buyer
+        : guestBuyer(checkout, viewer),
     // The page offers the signed-in shopper their own address for a receipt instead of a blank
     // field, and offers sign-in instead when the session has ended.
     signedIn: Boolean(viewer),

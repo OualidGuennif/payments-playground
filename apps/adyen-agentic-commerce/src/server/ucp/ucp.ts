@@ -459,13 +459,27 @@ function links() {
   ];
 }
 
-export function renderCart(cart: commerce.Cart) {
+// A record made without a token is read by whoever holds its id, so its buyer goes back only in
+// the answer to the request that set it (owner, 2026-12-03): that caller sent every field of it,
+// a later reader did not. `sent` is that request's own cart or checkout part.
+const BUYER_FIELDS = ["first_name", "last_name", "email", "phone_number"] as const;
+function echoedBuyer(stored: commerce.Checkout["buyer"], sent?: Record<string, unknown>) {
+  const from = sent && isRecord(sent.buyer) ? sent.buyer : undefined;
+  if (!stored || !from) return undefined;
+  const same = BUYER_FIELDS.every((k) => {
+    const v = from[k];
+    return (stored[k] ?? undefined) === (typeof v === "string" ? v.trim() : undefined);
+  });
+  return same ? stored : undefined;
+}
+
+export function renderCart(cart: commerce.Cart, sent?: Record<string, unknown>) {
   return {
     ucp: envelope("dev.ucp.shopping.cart"),
     id: cart.id,
     status: cart.status,
     line_items: renderLines(cart.lines),
-    buyer: cart.buyer,
+    buyer: cart.clientId ? cart.buyer : echoedBuyer(cart.buyer, sent),
     currency: CURRENCY,
     totals: commerce.totals(cart.lines),
     links: links(),
@@ -473,7 +487,11 @@ export function renderCart(cart: commerce.Cart) {
   };
 }
 
-export async function renderCheckout(checkout: commerce.Checkout, auth?: Auth) {
+export async function renderCheckout(
+  checkout: commerce.Checkout,
+  auth?: Auth,
+  sent?: Record<string, unknown>,
+) {
   const origin = config().publicOrigin;
   const canSeeCards = auth !== undefined && allows(auth.token.scopes, "ucp:pay");
   // The grant's own account, if it still exists: an agent sees no one else's cards.
@@ -502,17 +520,21 @@ export async function renderCheckout(checkout: commerce.Checkout, auth?: Auth) {
     id: checkout.id,
     status: assessment.status,
     line_items: [...renderLines(checkout.lines), ...giftLine(checkout.welcomeOffer)],
-    // A guest checkout's buyer is what its agent sent. Once an account owns it (a claim on the
-    // site, ADR-020), the buyer is that account's email and name: its own grant with profile only.
+    // A guest checkout's buyer is what its agent sent, or what the shopper typed at its link: it
+    // goes back to the request that sent it and to no later reader (echoedBuyer). Once an account
+    // owns it (a claim on the site, ADR-020), the buyer is that account's email and name: its own
+    // grant with profile only.
     buyer: checkout.customerId
       ? auth &&
         allows(auth.token.scopes, "profile") &&
         auth.grant.customerId === checkout.customerId
         ? checkout.buyer
         : undefined
-      : (auth && allows(auth.token.scopes, "profile")) || !checkout.clientId
-        ? checkout.buyer
-        : undefined,
+      : checkout.clientId
+        ? auth && allows(auth.token.scopes, "profile")
+          ? checkout.buyer
+          : undefined
+        : echoedBuyer(checkout.buyer, sent),
     currency: CURRENCY,
     totals: commerce.totals(checkout.lines, checkout.delivery, checkout.welcomeOffer),
     messages: [...assessment.messages, ...signals],
@@ -807,7 +829,7 @@ const HANDLERS: Record<string, Operation> = {
   create_cart: (args, ctx) => {
     return {
       status: 201,
-      body: renderCart(commerce.createCart(part(args, "cart"), ctx.auth)),
+      body: renderCart(commerce.createCart(part(args, "cart"), ctx.auth), part(args, "cart")),
     };
   },
   get_cart: (args, ctx) => ({
@@ -816,7 +838,8 @@ const HANDLERS: Record<string, Operation> = {
   }),
   update_cart: (args, ctx) => {
     const cart = commerce.loadCart(idOf(args), ctx.auth);
-    return { status: 200, body: renderCart(commerce.updateCart(cart, part(args, "cart"))) };
+    const sent = part(args, "cart");
+    return { status: 200, body: renderCart(commerce.updateCart(cart, sent), sent) };
   },
   cancel_cart: (args, ctx) => {
     return {
@@ -830,6 +853,7 @@ const HANDLERS: Record<string, Operation> = {
       body: await renderCheckout(
         commerce.createCheckout(part(args, "checkout"), ctx.auth),
         ctx.auth,
+        part(args, "checkout"),
       ),
     };
   },
@@ -844,6 +868,7 @@ const HANDLERS: Record<string, Operation> = {
       body: await renderCheckout(
         commerce.updateCheckout(checkout, part(args, "checkout")),
         ctx.auth,
+        part(args, "checkout"),
       ),
     };
   },

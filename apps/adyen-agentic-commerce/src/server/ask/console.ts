@@ -26,7 +26,9 @@ import {
 import { effectiveSettings } from "./settings";
 
 export const CONSOLE_COOKIE = "av_console";
-export const CONSOLE_COOKIE_PATH = "/api/console";
+// The whole site: the Back Office page is drawn on the server and reads the same sign-in (owner,
+// 2026-12-03), so the cookie must reach `/back-office` as well as the console's API.
+export const CONSOLE_COOKIE_PATH = "/";
 const CONSOLE_HOURS = 8;
 
 type ConsoleSession = { id: string; createdAt: number; expiresAt: number };
@@ -59,27 +61,27 @@ export function consoleCookie(token: string, maxAge: number): string {
   return parts.join("; ");
 }
 
-function consoleToken(header: string | null): string | undefined {
+// Every console cookie the browser sent: one set before the path widened may sit beside the new
+// one, and the browser sends the older, narrower one first.
+function consoleTokens(header: string | null): string[] {
+  const tokens: string[] = [];
   for (const part of (header ?? "").split(";")) {
     const [key, ...rest] = part.trim().split("=");
-    if (key === CONSOLE_COOKIE) {
-      const value = rest.join("=");
-      return /^[A-Za-z0-9_-]{40,64}$/.test(value) ? value : undefined;
-    }
+    const value = rest.join("=");
+    if (key === CONSOLE_COOKIE && /^[A-Za-z0-9_-]{40,64}$/.test(value)) tokens.push(value);
   }
-  return undefined;
+  return tokens.slice(0, 4);
 }
 
 export function consoleSignedIn(cookieHeader: string | null, now = Date.now()): boolean {
-  const token = consoleToken(cookieHeader);
-  if (!token) return false;
-  const session = get<ConsoleSession>("console_sessions", sha256(token));
-  return Boolean(session && session.expiresAt > now);
+  return consoleTokens(cookieHeader).some((token) => {
+    const session = get<ConsoleSession>("console_sessions", sha256(token));
+    return Boolean(session && session.expiresAt > now);
+  });
 }
 
 export function closeConsoleSession(cookieHeader: string | null): void {
-  const token = consoleToken(cookieHeader);
-  if (token) remove("console_sessions", sha256(token));
+  for (const token of consoleTokens(cookieHeader)) remove("console_sessions", sha256(token));
 }
 
 const startOfDayUtc = (now: number) => {

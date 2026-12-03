@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T17:20:00Z
+  at: 2026-12-03T15:50:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -324,8 +324,10 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
    Test: `ask/config.test.ts` "keys never serialized"; `ask/api.test.ts` "session view fields";
    `ask/console.test.ts` "no browser module imports the Ask server code".
 2. **No privilege.** The agent's only store tools are the store's 13 MCP tools, called in-process
-   (`handleHouseMcp`) as a signed-out PAP guest or with the token of the shopper's own grant
-   (connected). A payment uses that grant's scopes, budget and step-up exactly as for an outside
+   (`handleHouseMcp`) as a guest or with the token of the shopper's own grant (connected). As a
+   guest it names its shopper's site account to the handler (`site`), so a checkout that
+   account took stays the shopper's to change in the chat while any other caller with no token
+   only reads it ([ADR-031](../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md), decision 6). A payment uses that grant's scopes, budget and step-up exactly as for an outside
    agent. The tool list is the same for every session (the cached prefix); the in-process door
    decides at each call: no tool runs outside a shopper message, `complete_checkout` with a saved
    card needs a connected account and normal mode, card data (a network token) is always refused,

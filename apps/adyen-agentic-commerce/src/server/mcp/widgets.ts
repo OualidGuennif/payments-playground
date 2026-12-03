@@ -159,7 +159,8 @@ export function stylistPromptText(): string {
 
 export const PLUGIN_ZIP_PATH = "/downloads/atelier-velune-plugin.zip";
 
-// mcp.json names this deployment's own /mcp and declares OpenAI OAuth CIMD metadata.
+// mcp.json names this deployment's own /mcp. `mixed`: its tools serve a guest and ask OAuth (with
+// CIMD) only where one needs an account; `oauth` would make a host sign its shopper in at connect.
 export function pluginFiles(): Record<string, string> {
   const files = { ...PLUGIN_FILES };
   files["mcp.json"] = `${JSON.stringify(
@@ -172,7 +173,7 @@ export function pluginFiles(): Record<string, string> {
           extensions: {
             "com.openai": {
               auth: {
-                type: "oauth",
+                type: "mixed",
                 client: { mode: "cimd" },
               },
             },

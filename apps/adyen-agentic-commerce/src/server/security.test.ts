@@ -488,8 +488,9 @@ describe("client address", () => {
     const forged = { "cf-connecting-ip": sender, "x-forwarded-for": `${victim}, ${sender}` };
     for (let i = 0; i < 240; i += 1) await mcp(forged);
     expect((await mcp(forged)).status).toBe(429);
+    // Not limited: the victim's own call is answered (a guest's, since ADR-031).
     const own = await mcp({ "cf-connecting-ip": victim, "x-forwarded-for": victim });
-    expect(own.status).toBe(401);
+    expect(own.status).toBe(200);
   });
 });
 

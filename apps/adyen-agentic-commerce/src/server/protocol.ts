@@ -26,7 +26,8 @@ import {
   STORE_CAPABILITIES,
 } from "./ucp/ucp";
 import { canonicalJson, isRecord, isUuid, json, readJson, sha256 } from "./core/util";
-import { MCP_TOOLS } from "./mcp/mcp-tools";
+import { readProfile } from "./mcp/account-profile";
+import { HOST_TOOLS, PROFILE_TOOL } from "./mcp/mcp-tools";
 import { type CallTool, codeTools, runCode, toolAnswerOf, toolResultOf } from "./mcp/codemode";
 import {
   handoffHint,
@@ -109,7 +110,14 @@ function ucpError(code: string, content: string, severity = "requires_buyer_revi
 const mcpError = (id: unknown, code: string, content: string, extra: object = {}) =>
   rpcError(id, -32000, content, { code, content, ...extra });
 
-type Edge = { auth?: Auth; session?: PapSession; actor: string; response?: Response };
+// `site`: the site account of the shopper the store's own agent serves, set in-process only.
+type Edge = {
+  auth?: Auth;
+  session?: PapSession;
+  site?: string;
+  actor: string;
+  response?: Response;
+};
 
 async function edge(request: Request, resourcePath: ResourcePath): Promise<Edge> {
   const mcp = resourcePath !== "";
@@ -237,13 +245,17 @@ function idempotent(
   });
 }
 
-async function runOp(
+const runOp = (
   op: string,
   args: Record<string, unknown>,
   auth: Auth | undefined,
-): Promise<OpResult> {
+  site?: string,
+): Promise<OpResult> => guarded(() => OPERATIONS[op]!(args, { auth, site }));
+
+// An operation's refusals as UCP answers; anything else is a fault and goes up.
+async function guarded(run: () => Promise<OpResult> | OpResult): Promise<OpResult> {
   try {
-    return await OPERATIONS[op]!(args, { auth });
+    return await run();
   } catch (error) {
     if (error instanceof InvalidParams) {
       return {
@@ -259,9 +271,17 @@ async function runOp(
       };
     }
     if (error instanceof ScopeError)
-      return { status: 403, body: ucpError("insufficient_scope", error.message) };
+      return {
+        status: 403,
+        body: ucpError("insufficient_scope", error.message),
+        scope: error.scope,
+      };
     if (error instanceof IdentityRequired)
-      return { status: 401, body: ucpError("identity_required", error.message) };
+      return {
+        status: 401,
+        body: ucpError("identity_required", error.message),
+        scope: error.scope,
+      };
     throw error;
   }
 }
@@ -427,7 +447,7 @@ export async function handleRest(request: Request, path: string): Promise<Respon
     headers["www-authenticate"] = wwwAuthenticate(
       "",
       "insufficient_scope",
-      REQUIRED_SCOPE[route.op],
+      result.scope ?? REQUIRED_SCOPE[route.op],
     );
   if (result.status === 401) headers["www-authenticate"] = wwwAuthenticate("");
   return finish(result.status, result.body, headers, route.op);
@@ -457,8 +477,15 @@ export async function handleMcp(request: Request): Promise<Response> {
 // The store's own Ask agent (knowledge/components/ask-agent.md) reaches the same handler
 // in-process, never through a route. Without a token it is a guest exactly as a signed-out PAP
 // agent is; with its shopper's grant token, that token is checked like any other, so the house
-// agent holds no privilege of its own. Its per-address limits are the Ask agent's.
-export async function handleHouseMcp(request: Request, guest: PapSession): Promise<Response> {
+// agent holds no privilege of its own. Its per-address limits are the Ask agent's. `site` is the
+// account its shopper is signed in to on the site, if any: the one thing a guest call brings
+// here that a request from outside cannot, so the shopper's chat still changes a checkout their
+// account took (ADR-031, decision 6).
+export async function handleHouseMcp(
+  request: Request,
+  guest: PapSession,
+  site?: string,
+): Promise<Response> {
   if (request.method !== "POST")
     return json(405, rpcError(null, -32000, "Use POST"), { allow: "POST" });
   const auth = authenticate(request.headers.get("authorization"), "/mcp");
@@ -472,7 +499,7 @@ export async function handleHouseMcp(request: Request, guest: PapSession): Promi
     });
   return auth
     ? serveMcp(request, { auth, actor: auth.grant.clientName })
-    : serveMcp(request, { session: guest, actor: guest.clientName });
+    : serveMcp(request, { session: guest, site, actor: guest.clientName });
 }
 
 // Code Mode (knowledge/components/code-mode.md): the same identity as /mcp, a second resource.
@@ -606,16 +633,9 @@ async function serveMcp(request: Request, e: Edge): Promise<Response> {
     return response;
   };
   if (e.response) return refused(e.response);
-  // Signing in is what lets an agent pay, and MCP clients start OAuth on this 401. A PAP agent
-  // signed out is known by its verified Session, so it shops as a guest does on REST (PAP's UCP
-  // extension §8); a generic MCP client has no Session and gets the challenge.
-  if (!e.auth && !e.session) {
-    return refused(
-      json(401, mcpError(null, "identity_required", "Sign in to use the store's tools"), {
-        "www-authenticate": wwwAuthenticate("/mcp"),
-      }),
-    );
-  }
+  // A caller with no token is a guest, whatever the client (ADR-031): it shops as a guest does on
+  // REST, and the operation that needs an account says so itself. A 401 here would make an MCP
+  // host start OAuth before its shopper has seen a single piece.
   const message = await readJson(request);
   if (!isRecord(message) || message.jsonrpc !== "2.0" || typeof message.method !== "string") {
     return json(400, rpcError(null, -32600, "Invalid JSON-RPC request"));
@@ -667,14 +687,14 @@ async function serveMcp(request: Request, e: Edge): Promise<Response> {
             title: "Atelier Velune (UCP demo store)",
             version: "1.0.0",
           },
-          instructions: `Boutique demo fashion store Atelier Velune on Adyen TEST (fictional products, no real money moves, prices in EUR minor units). If a shopper asks vaguely for styling advice without a category, item or budget, ask at most two short questions (occasion and preferred colours). As soon as they name an item, category or budget, or ask to browse, call search_catalog right away so the interactive product carousel renders. When a tool returns a carousel or bag widget, keep chat text brief and do not repeat raw JSON or every option shown in the widget. Add only items the shopper chose using real variant ids from the catalogue, and keep reusing their active cart or checkout id (including changes made by hand in the widget). Complete checkout only when asked, naming the total and card brand and last digits first: use a saved card from checkout.payment.instruments (with ucp:pay), your own network_token, or no instrument to give the shopper continue_url. If requires_escalation, share continue_url, and over budget also share agent_budget.manage_url (or /account#cards when no card is saved yet). Never ask for card numbers, CVC or passwords, and never pay twice for one checkout. ${WEBMCP_PREFERENCE}`,
+          instructions: `Boutique demo fashion store Atelier Velune on Adyen TEST (fictional products, no real money moves, prices in EUR minor units). If a shopper asks vaguely for styling advice without a category, item or budget, ask at most two short questions (occasion and preferred colours). As soon as they name an item, category or budget, or ask to browse, call search_catalog right away so the interactive product carousel renders. When a tool returns a carousel or bag widget, keep chat text brief and do not repeat raw JSON or every option shown in the widget. Browsing, the bag and a checkout need no sign-in: never ask the shopper to sign in first, and when a tool answers that sign-in is needed (an order, a saved card), say why in a few words and let the sign-in step run. Add only items the shopper chose using real variant ids from the catalogue, and keep reusing their active cart or checkout id (including changes made by hand in the widget). Complete checkout only when asked, offering both ways to pay: on Atelier Velune at continue_url (any method, no sign-in in the chat), or with a saved card, naming the total and card brand and last digits first. For that, use a saved card from checkout.payment.instruments (sign-in with ucp:pay), your own network_token, or no instrument to give the shopper continue_url. If requires_escalation, share continue_url, and over budget also share agent_budget.manage_url (or /account#cards when no card is saved yet). Never ask for card numbers, CVC or passwords, and never pay twice for one checkout. ${WEBMCP_PREFERENCE}`,
         }),
       );
     }
     case "ping":
       return reply(rpc(id, {}));
     case "tools/list":
-      return reply(rpc(id, { tools: MCP_TOOLS }));
+      return reply(rpc(id, { tools: HOST_TOOLS }));
     // MCP Apps: the UI resources the carousel and bag tools name (ADR-017).
     case "resources/list":
       return reply(rpc(id, { resources: listResources() }));
@@ -711,6 +731,54 @@ async function serveMcp(request: Request, e: Edge): Promise<Response> {
     }
     case "tools/call": {
       const name = String(params.name ?? "");
+      const answer = (result: OpResult) => {
+        if (result.rpcCode !== undefined)
+          return reply(rpcError(id, result.rpcCode, "Invalid params", result.body));
+        if (result.status === 401 || result.status === 403) {
+          const [msg] = (result.body as { messages: { code: string; content: string }[] }).messages;
+          const scope = result.scope ?? REQUIRED_SCOPE[name];
+          // A host that speaks ChatGPT's contract turns a tool error carrying the challenge into
+          // its sign-in step; an HTTP 401 would make it drop the whole connection's guest access
+          // (ADR-031, decision 4). Its keys choose this shape and nothing else.
+          const hosted =
+            isRecord(params._meta) &&
+            Object.keys(params._meta).some((k) => k.startsWith("openai/"));
+          if (hosted) {
+            const challenge = wwwAuthenticate("/mcp", "insufficient_scope", scope);
+            const sentence = msg!.content.replaceAll('"', "'");
+            return reply(
+              rpc(id, {
+                content: [{ type: "text", text: msg!.content }],
+                isError: true,
+                _meta: {
+                  "mcp/www_authenticate": [`${challenge}, error_description="${sentence}"`],
+                },
+              }),
+            );
+          }
+          // UCP identity linking over MCP: the same status and challenge as REST.
+          const challenge =
+            result.status === 403
+              ? wwwAuthenticate("/mcp", "insufficient_scope", scope)
+              : wwwAuthenticate("/mcp");
+          return reply(mcpError(id, msg!.code, msg!.content), result.status, {
+            "www-authenticate": challenge,
+          });
+        }
+        // A hand-over to the site carries the WebMCP hint beside the body, never inside it.
+        const hint = handoffHint(result.body);
+        return reply(
+          rpc(id, {
+            content: [
+              { type: "text", text: JSON.stringify(result.body) },
+              ...(hint ? [{ type: "text", text: hint }] : []),
+            ],
+            structuredContent: result.body,
+            isError: result.status >= 400,
+          }),
+        );
+      };
+      if (name === PROFILE_TOOL.name) return answer(await guarded(() => readProfile(e.auth)));
       if (!OPERATIONS[name]) return reply(rpcError(id, -32602, `Unknown tool ${name}`));
       const args = isRecord(params.arguments) ? params.arguments : {};
       const meta = isRecord(args.meta) ? args.meta : {};
@@ -744,40 +812,21 @@ async function serveMcp(request: Request, e: Edge): Promise<Response> {
           }),
         );
       const key = typeof meta["idempotency-key"] === "string" ? meta["idempotency-key"] : undefined;
-      // A signed-out call belongs to its Session's client and User ID.
-      const actor = e.auth ? actorScope(e.auth) : `pap:${e.session!.clientId}:${e.session!.sub}`;
+      // A signed-out call belongs to its Session's client and User ID. A guest with neither is
+      // no one in particular: its key is honoured only as a UUID, which no other caller sends by
+      // chance, so one guest never gets the cart another guest's key made.
+      const actor = e.auth
+        ? actorScope(e.auth)
+        : e.session
+          ? `pap:${e.session.clientId}:${e.session.sub}`
+          : "guest";
       const scope = `mcp:${actor}:${name}:${String(args.id ?? "")}`;
       const { meta: _meta, ...payload } = args;
       const result =
-        MUTATIONS.has(name) && key
-          ? await idempotent(scope, key, payload, () => runOp(name, args, e.auth))
-          : await runOp(name, args, e.auth);
-      if (result.rpcCode !== undefined)
-        return reply(rpcError(id, result.rpcCode, "Invalid params", result.body));
-      // UCP identity linking over MCP: the same status and challenge as REST.
-      if (result.status === 401 || result.status === 403) {
-        const [msg] = (result.body as { messages: { code: string; content: string }[] }).messages;
-        const challenge =
-          result.status === 403
-            ? wwwAuthenticate("/mcp", "insufficient_scope", REQUIRED_SCOPE[name])
-            : wwwAuthenticate("/mcp");
-        return reply(mcpError(id, msg!.code, msg!.content), result.status, {
-          "www-authenticate": challenge,
-        });
-      }
-      const isError = result.status >= 400;
-      // A hand-over to the site carries the WebMCP hint beside the body, never inside it.
-      const hint = handoffHint(result.body);
-      return reply(
-        rpc(id, {
-          content: [
-            { type: "text", text: JSON.stringify(result.body) },
-            ...(hint ? [{ type: "text", text: hint }] : []),
-          ],
-          structuredContent: result.body,
-          isError,
-        }),
-      );
+        MUTATIONS.has(name) && key !== undefined && (actor !== "guest" || isUuid(key))
+          ? await idempotent(scope, key, payload, () => runOp(name, args, e.auth, e.site))
+          : await runOp(name, args, e.auth, e.site);
+      return answer(result);
     }
     default:
       return reply(rpcError(id, -32601, `Method ${method} not found`));

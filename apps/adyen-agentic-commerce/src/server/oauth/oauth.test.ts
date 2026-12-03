@@ -5,7 +5,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import { SignJWT, UnsecuredJWT } from "jose";
 import { handle } from "../api";
 import { DEVICE_GRANT, grants, pendingRequest, updateGrant } from "./oauth";
-import { freshStore, MCP, ORIGIN, randomIp, TestAgent } from "../testing/agent";
+import { put } from "../core/db";
+import { freshStore, MCP, ORIGIN, randomIp, signUpCustomer, TestAgent } from "../testing/agent";
 import { ucpAgent } from "../testing/platform";
 import { recentTrace } from "../core/trace";
 import { sha256b64url } from "../core/util";
@@ -777,5 +778,87 @@ describe("assertion audience", () => {
     expect(shown).toMatch(/^[\x20\x21\x23-\x5b\x5d-\x7e]+$/);
     expect(shown.length).toBeLessThanOrEqual(200);
     expect(shown).toStartWith("https://x.example/????");
+  });
+});
+
+// ADR-031, decision 5: a consent for a client that already acts for the account widens that
+// grant; the shopper sees one agent, with one budget.
+describe("one grant per client and account", () => {
+  const CART = "dev.ucp.shopping.cart:manage";
+  const CHECKOUT = "dev.ucp.shopping.checkout:manage";
+  const ORDERS = "dev.ucp.shopping.order:read";
+
+  test("a second consent widens the grant, and its token carries only what it approved", async () => {
+    await agent.signIn({ ask: `${CART} ${CHECKOUT}`, scopes: [CART, CHECKOUT], spendLimitEur: 0 });
+    const [first, ...none] = grants();
+    expect(none).toEqual([]);
+    await agent.signIn({
+      ask: `${CHECKOUT} ucp:pay`,
+      scopes: [CHECKOUT, "ucp:pay"],
+      spendLimitEur: 50,
+    });
+    const [widened, ...others] = grants();
+    expect(others).toEqual([]);
+    expect(widened).toMatchObject({
+      id: first?.id,
+      createdAt: first?.createdAt,
+      scopes: [CART, CHECKOUT, "ucp:pay"],
+      spendLimit: 5000,
+      spent: 0,
+    });
+    expect(agent.scope.split(" ").sort()).toEqual([CHECKOUT, "ucp:pay"].sort());
+    // The newer token was not given the cart scope the first consent approved.
+    const cart = await agent.mcp("tools/call", {
+      name: "create_cart",
+      arguments: { cart: { line_items: [{ item: { id: "velune-rib-socks-oat-one-size" } }] } },
+    });
+    expect([cart.status, cart.body.error.data.code]).toEqual([403, "insufficient_scope"]);
+    expect(recentTrace().find((t) => t.method === "CONSENT")?.detail).toMatchObject({
+      widened: true,
+    });
+  });
+
+  test("the budget approved now counts from now; a consent that does not pay leaves it alone", async () => {
+    await agent.signIn({ spendLimitEur: 50 });
+    const [grant] = grants();
+    if (!grant) throw new Error("no grant");
+    put("grants", grant.id, { ...grant, spent: 1200 });
+    await agent.signIn({ ask: ORDERS, scopes: [ORDERS], spendLimitEur: 900 });
+    expect(grants()).toMatchObject([{ id: grant.id, spendLimit: 5000, spent: 1200 }]);
+    await agent.signIn({ ask: "ucp:pay", scopes: ["ucp:pay"], spendLimitEur: 30 });
+    // What was spent stays counted, and 30 EUR are left.
+    expect(grants()).toMatchObject([{ id: grant.id, spendLimit: 4200, spent: 1200 }]);
+  });
+
+  test("a disconnected agent, another account and another client each get their own grant", async () => {
+    await agent.signIn({ ask: CART, scopes: [CART] });
+    const [first] = grants();
+    if (!first) throw new Error("no grant");
+    updateGrant(first.id, { revoked: true });
+    await agent.signIn({ ask: CHECKOUT, scopes: [CHECKOUT] });
+    const second = grants().find((g) => g.id !== first.id);
+    expect(second).toMatchObject({ scopes: [CHECKOUT], revoked: false, spent: 0 });
+    expect(grants().find((g) => g.id === first.id)).toMatchObject({
+      scopes: [CART],
+      revoked: true,
+    });
+
+    const other = await signUpCustomer();
+    await code({ scope: ORDERS }, { cookie: other.cookie, scopes: [ORDERS] });
+    const theirs = grants().filter((g) => g.customerId !== first.customerId);
+    expect(theirs).toMatchObject([{ scopes: [ORDERS], revoked: false }]);
+    expect(second?.scopes).toEqual(grants().find((g) => g.id === second?.id)?.scopes);
+
+    const another = await TestAgent.start("Another agent");
+    try {
+      another.ip = randomIp();
+      another.customerCookie = agent.customerCookie;
+      await another.signIn({ ask: CART, scopes: [CART] });
+      const live = grants().filter((g) => g.customerId === first.customerId && !g.revoked);
+      expect(live.map((g) => g.scopes)).toEqual(expect.arrayContaining([[CHECKOUT], [CART]]));
+      expect(live).toHaveLength(2);
+    } finally {
+      another.stop();
+    }
   });
 });

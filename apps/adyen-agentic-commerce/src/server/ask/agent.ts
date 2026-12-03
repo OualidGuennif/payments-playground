@@ -189,6 +189,13 @@ const houseGuest = (sessionId: string) => ({
   sub: `ask-${sessionId}`,
 });
 
+// The account the session's shopper is signed in to on the site, while the session is live: what
+// lets their chat go on with a checkout that account took (ADR-031, decision 6).
+function siteAccount(sessionId: string): string | undefined {
+  const session = sessionById(sessionId);
+  return session?.state === "active" ? session.customerId : undefined;
+}
+
 const rpcError = (id: unknown, message: string) =>
   Response.json({ jsonrpc: "2.0", id: id ?? null, error: { code: -32000, message } });
 
@@ -240,6 +247,7 @@ export function houseFetch(sessionId: string): typeof fetch {
     const response = await handleHouseMcp(
       new Request(request.url, { method: request.method, headers, body }),
       houseGuest(sessionId),
+      siteAccount(sessionId),
     );
     let text = await response.text();
     if (tool !== undefined && collector) {
@@ -304,6 +312,7 @@ export async function callStoreTool(
   const response = await handleHouseMcp(
     new Request(storeMcpUrl(), { method: "POST", headers, body }),
     houseGuest(sessionId),
+    siteAccount(sessionId),
   );
   const parsed: unknown = await response.json().catch(() => undefined);
   if (isRecord(parsed) && isRecord(parsed.result))

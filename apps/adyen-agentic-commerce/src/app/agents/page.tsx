@@ -36,14 +36,17 @@ export default function Agents() {
 
       <ol className="grid gap-3 md:grid-cols-3">
         {[
-          ["Add it", "Paste the address as a remote MCP connector in your assistant."],
           [
-            "Allow it",
-            "The assistant opens this store's sign-in. You see what it asks for and set its budget.",
+            "Add it",
+            "Paste the address as a remote MCP connector in your assistant. No sign-in is needed.",
           ],
           [
             "Ask it to shop",
-            "It searches, builds a checkout and pays with your saved card. Above the budget, it sends you a link to pay yourself.",
+            "It searches, fills a bag and builds a checkout, with a link where you pay yourself on this store.",
+          ],
+          [
+            "Allow it to pay",
+            "Ask to pay with your saved card: it opens this store's sign-in, where you see what it asks for and set its budget. Above the budget, it sends you the link to pay yourself.",
           ],
         ].map(([title, text], i) => (
           <li key={title} className="panel space-y-2">
@@ -60,15 +63,16 @@ export default function Agents() {
         <div className="panel space-y-2">
           <h2 className="text-lg">ChatGPT</h2>
           <p className="text-sm text-muted">
-            Add a custom connector with the address above. ChatGPT opens this store's sign-in the
-            first time it uses it. Tested on 2026-11-18: it signed in and bought an item.
+            Add a custom connector with the address above. It shops without sign-in, and ChatGPT
+            opens this store's sign-in when you ask to pay with your saved card or to see an order.
+            Tested on 2026-11-18, when sign-in came first: it signed in and bought an item.
           </p>
         </div>
         <div className="panel space-y-2">
           <h2 className="text-lg">Other assistants</h2>
           <p className="text-sm text-muted">
-            Any host that connects to remote MCP servers over Streamable HTTP and signs in with
-            OAuth works the same way.{" "}
+            Any host that connects to remote MCP servers over Streamable HTTP shops the same way,
+            and signs in with OAuth when a tool needs your account.{" "}
             <Link href="/docs/mcp" className="underline">
               What it needs
             </Link>

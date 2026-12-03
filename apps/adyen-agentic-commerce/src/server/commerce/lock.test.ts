@@ -6,7 +6,7 @@ import * as commerce from "./commerce";
 import { customerById } from "../accounts/customers";
 import { handle } from "../api";
 import { get, list } from "../core/db";
-import { type Auth, authenticate, grants } from "../oauth/oauth";
+import { type Auth, authenticate, grants, updateGrant } from "../oauth/oauth";
 import { freshStore, GUEST, ORIGIN, randomIp, signUpCustomer, TestAgent } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
 
@@ -848,7 +848,9 @@ describe("one payment at a time per account", () => {
     const theirs = commerce.createCheckout({ line_items: items(SOCKS) }, first);
     fake.answers.push(new Error("timeout"));
     await commerce.completeCheckout(commerce.loadCheckout(theirs.id, first), savedCard, first);
-    // The shopper approves the agent again; its next payment, with its own token, is a new one.
+    // The shopper disconnects the agent and approves it again, which makes a second grant (a
+    // consent while the first is live would widen it, ADR-031); its next payment is a new one.
+    updateGrant(first.grant.id, { revoked: true });
     await agent.signIn();
     const second = authenticate(`Bearer ${agent.accessToken}`, "/mcp") as Auth;
     expect(second.grant.id).not.toBe(first.grant.id);

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { customerFromCookies } from "../accounts/customers";
 import { handle } from "../api";
 import { authenticate } from "../oauth/oauth";
+import { put } from "../core/db";
 import { grants } from "../oauth/tokens";
 import { freshStore, ORIGIN, randomIp, signUpCustomer } from "../testing/agent";
 import {
@@ -165,13 +166,19 @@ describe("a durable house grant", () => {
   test("one active grant: connect reuses it at its limit, a resume revokes older ones", async () => {
     const owner = await shopper();
     const t = Date.now();
-    // Two grants from the device flow, as restarts before ADR-021 left them.
-    for (const id of ["ask_session_b1", "ask_session_b2"]) {
-      const started = await startConnect(id, t);
-      await decide(started.userCode, owner.cookie);
-      expect(await pollConnect(id, owner.id, t + LATER)).toBe("connected");
-    }
+    // Two live grants, as restarts before ADR-021 left them: a consent makes one, and the other
+    // is put back as stored then (a second consent now widens the first, ADR-031).
+    const started = await startConnect("ask_session_b1", t);
+    await decide(started.userCode, owner.cookie);
+    expect(await pollConnect("ask_session_b1", owner.id, t + LATER)).toBe("connected");
     const house = () => grants(owner.id).filter((g) => g.clientId === houseClientId());
+    const [made] = house();
+    if (!made) throw new Error("no house grant");
+    put("grants", "gr_before_adr021", {
+      ...made,
+      id: "gr_before_adr021",
+      createdAt: new Date(Date.parse(made.createdAt) - 60_000).toISOString(),
+    });
     expect(house().filter((g) => !g.revoked)).toHaveLength(2);
     forgetHouseConnections();
     expect(await connectInline("ask_session_b3", owner.id, 90_000)).toBe("connected");

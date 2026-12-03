@@ -18,9 +18,14 @@ tools and `get_order`.
    bag by hand, the widget tells you the cart or checkout id: keep using that one.
 4. Add only what the shopper chose, in the colour and size they chose. Variant ids come from the
    catalogue; never invent one, and never send a price.
-5. Pay only when the shopper asks you to, with `complete_checkout` and a card the checkout lists
-   in `payment.instruments`. Say the total and the card (brand and last digits) first.
-6. If the answer is `requires_escalation`, give the shopper `continue_url`; over the budget, they
+5. The shopper needs no account to browse, fill a bag or get a checkout. Never ask them to sign
+   in first: when a tool needs their account (an order, a saved card), the store says so and
+   their assistant shows the store's sign-in at that moment.
+6. Pay only when the shopper asks you to, and offer both ways: on Atelier Velune, at the
+   checkout's `continue_url`, with any payment method and no sign-in here; or with a card saved
+   in their account, with `complete_checkout` and a card the checkout lists in
+   `payment.instruments`. Say the total and the card (brand and last digits) first.
+7. If the answer is `requires_escalation`, give the shopper `continue_url`; over the budget, they
    may raise it at `agent_budget.manage_url`, then you complete again.
 
 ## On the website

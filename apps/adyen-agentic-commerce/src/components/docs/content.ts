@@ -217,7 +217,7 @@ export const DOCS: Doc[] = [
     title: "MCP",
     short: "The tool server a chat assistant such as ChatGPT connects to.",
     intro:
-      "MCP is how chat assistants call tools on a remote server. This store's server is `/mcp`, over Streamable HTTP. Every tool needs your permission, so the assistant's first call is refused with a pointer to the sign-in.",
+      "MCP is how chat assistants call tools on a remote server. This store's server is `/mcp`, over Streamable HTTP. An assistant connects and shops as a guest, with no sign-in; the store asks for your account only when a tool needs it: an order, or paying with your saved card.",
     actors: [
       { id: "you", label: "You" },
       { id: "host", label: "Assistant" },
@@ -229,13 +229,37 @@ export const DOCS: Doc[] = [
         from: "host",
         to: "store",
         label: "POST /mcp initialize",
-        text: "The assistant connects with no token yet.",
+        text: "The assistant connects with no token. It is a guest, and the store answers at once.",
+      },
+      {
+        from: "host",
+        to: "store",
+        label: "tools/list",
+        text: "Each tool says who may call it in `securitySchemes`. Open to a guest: `search_catalog`, `lookup_catalog`, `get_product`, `create_cart`, `update_cart`, `create_checkout`, `get_checkout`, `update_checkout`, `complete_checkout` and `cancel_checkout`. `get_order` and `get_profile` need your sign-in.",
+      },
+      {
+        from: "host",
+        to: "store",
+        label: "tools/call search_catalog",
+        text: "Products with their colours, sizes and variant ids.",
+      },
+      {
+        from: "host",
+        to: "store",
+        label: "tools/call create_checkout",
+        text: "With line items. The answer names `continue_url`, where you can pay on Atelier Velune yourself, with any method and no sign-in in the chat.",
+      },
+      {
+        from: "host",
+        to: "store",
+        label: "tools/call complete_checkout",
+        text: "You ask to pay with your saved card instead. The guest has none: this step needs your account.",
       },
       {
         from: "store",
         to: "host",
-        label: "401 + WWW-Authenticate",
-        text: "The answer names `resource_metadata`: the document that says who protects `/mcp`.",
+        label: "Sign-in needed",
+        text: 'The answer names `resource_metadata`, the document that says who protects `/mcp`, and the scopes to ask: HTTP `401` with `WWW-Authenticate` for most clients, a tool error with `_meta["mcp/www_authenticate"]` for a host such as ChatGPT. `get_order` answers the same way.',
         reply: true,
       },
       {
@@ -248,31 +272,13 @@ export const DOCS: Doc[] = [
         from: "host",
         to: "you",
         label: "Sign in and allow",
-        text: "OAuth with PKCE S256, as on the Poppy page. You choose what it may do and its budget.",
+        text: "OAuth with PKCE S256, as on the Poppy page. You choose what it may do, and a budget because it asks to pay. Your bag follows you into your account.",
       },
       {
         from: "host",
         to: "store",
-        label: "tools/list (Bearer)",
-        text: "Now with its token: `search_catalog`, `lookup_catalog`, `get_product`, `create_cart`, `update_cart`, `create_checkout`, `get_checkout`, `update_checkout`, `complete_checkout`, `cancel_checkout` and `get_order`.",
-      },
-      {
-        from: "host",
-        to: "store",
-        label: "tools/call search_catalog",
-        text: "Products with their colours, sizes and variant ids.",
-      },
-      {
-        from: "host",
-        to: "store",
-        label: "tools/call create_checkout",
-        text: "With line items. The answer lists your saved cards as instruments and `agent_budget`: limit, spent, remaining and `manage_url`.",
-      },
-      {
-        from: "host",
-        to: "store",
-        label: "tools/call complete_checkout",
-        text: "Names a saved card. The store checks the total against what is left of the budget.",
+        label: "tools/call complete_checkout (Bearer)",
+        text: "Now with its token. The checkout lists your saved cards as instruments and `agent_budget`: limit, spent, remaining and `manage_url`. The store checks the total against what is left of the budget.",
       },
       {
         from: "store",
@@ -305,7 +311,7 @@ export const DOCS: Doc[] = [
       {
         title: "What your assistant needs",
         body: [
-          "Remote MCP over Streamable HTTP, OAuth sign-in from the `401` challenge, and a sign-in callback your browser can reach. A host without one uses the device code at `/device`.",
+          "Remote MCP over Streamable HTTP is enough to shop as a guest. To act for your account: OAuth sign-in from the store's challenge, and a sign-in callback your browser can reach. A host without one uses the device code at `/device`.",
           "Any MCP client may register itself at `/oauth/register` (RFC 7591) and get a public `client_id` with no secret; PKCE proves its sign-in. A PAP agent uses its metadata URL as `client_id` instead and signs its token requests.",
         ],
       },
@@ -400,7 +406,7 @@ export const DOCS: Doc[] = [
       {
         title: "Connect an assistant",
         body: [
-          "Add `/mcp/code` on this store's address as a remote MCP server. It signs in like `/mcp`: the first call answers `401` and points to `/.well-known/oauth-protected-resource/mcp/code`. A token asked for both resources works at both doors.",
+          "Add `/mcp/code` on this store's address as a remote MCP server. Unlike `/mcp`, it always needs your sign-in: the first call answers `401` and points to `/.well-known/oauth-protected-resource/mcp/code`. A token asked for both resources works at both doors.",
           "To watch it run locally: `bun scripts/pap-agent.ts --auto-consent --code-mode` signs in a test PAP agent, builds a checkout in one `execute`, then hands the payment to you on `/mcp`.",
         ],
       },
@@ -664,7 +670,7 @@ export const DOCS: Doc[] = [
     short:
       "The store's carousel and bag inside the conversation: tap to shop, or ask the assistant.",
     intro:
-      "Hosts that show MCP Apps, ChatGPT among them, draw this store's own carousel and bag in the chat. You shop in them with a tap, or ask the assistant in the chat to shop for you. Either way the assistant's sign-in and budget decide what can happen, and the widget never sees your card.",
+      "Hosts that show MCP Apps, ChatGPT among them, draw this store's own carousel and bag in the chat. You shop in them with a tap, or ask the assistant in the chat to shop for you. Browsing and the bag need no sign-in; paying in the chat needs yours and stays within your budget, and the widget never sees your card.",
     actors: [
       { id: "you", label: "You" },
       { id: "host", label: "ChatGPT" },
@@ -683,7 +689,7 @@ export const DOCS: Doc[] = [
         from: "host",
         to: "store",
         label: "tools/call search_catalog",
-        text: "With your sign-in token. The tool's `_meta.ui.resourceUri` names `ui://widget/product-carousel-v2.html`.",
+        text: "As a guest, or with your token once you signed in. The tool's `_meta.ui.resourceUri` names `ui://widget/product-carousel-v2.html`.",
       },
       {
         from: "store",
@@ -761,8 +767,8 @@ export const DOCS: Doc[] = [
         id: "connect",
         title: "Connect ChatGPT",
         body: [
-          "To get the carousel, bag and built-in stylist instructions in ChatGPT right away, add a custom MCP server with this store's `/mcp` address (on the Agents page) and OAuth. In `chatgpt.com/plugins`, click `+` and choose Add custom MCP server (or look in Settings, Apps & Connectors, Advanced and Developer mode). Use Refresh on that connector after store updates.",
-          "When the store asks, sign in, keep Pay with your saved card, and set a budget above what you will buy. Saving a test card in your account under Payment methods lets the bag pay directly in chat.",
+          "To get the carousel, bag and built-in stylist instructions in ChatGPT right away, add a custom MCP server with this store's `/mcp` address (on the Agents page). Connecting and shopping need no sign-in. In `chatgpt.com/plugins`, click `+` and choose Add custom MCP server (or look in Settings, Apps & Connectors, Advanced and Developer mode). Use Refresh on that connector after store updates.",
+          "To pay, either open the checkout link and pay on Atelier Velune, or ask to pay with your saved card: ChatGPT then shows the store's sign-in, where you keep Pay with your saved card and set a budget above what you will buy. Saving a test card in your account under Payment methods lets the bag pay directly in chat.",
         ],
       },
       {
@@ -775,7 +781,7 @@ export const DOCS: Doc[] = [
         id: "plugin",
         title: "The plugin package",
         body: [
-          "`atelier-velune-plugin.zip` holds `plugin.json`, `mcp.json` (with the Agent Plugins `$schema`, this store's `/mcp` address and OpenAI OAuth CIMD settings), the personal-stylist skill and icons. Use it on `platform.openai.com/plugins` (With MCP, then MCPs -> Connect) or install it in Codex; importing a ZIP directly in `chatgpt.com/plugins` loads only the skill without connecting MCP.",
+          "`atelier-velune-plugin.zip` holds `plugin.json`, `mcp.json` (with the Agent Plugins `$schema`, this store's `/mcp` address and OpenAI `mixed` access: public tools, and OAuth with CIMD where one needs your account), the personal-stylist skill and icons. Use it on `platform.openai.com/plugins` (With MCP, then MCPs -> Connect) or install it in Codex; importing a ZIP directly in `chatgpt.com/plugins` loads only the skill without connecting MCP.",
         ],
       },
     ],

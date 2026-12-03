@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "atelier-velune",
   "version": "1.0.0",
-  "description": "Shop Atelier Velune, a demo fashion store on Adyen TEST: browse the collection by hand or let your assistant shop, then pay with a card saved in your store account.",
+  "description": "Shop Atelier Velune, a demo fashion store on Adyen TEST: browse the collection by hand or let your assistant shop with no sign-in, then pay on the store or with a card saved in your store account.",
   "author": {
     "name": "Payments Playground",
     "url": "https://agentic.payments-playground.com"
@@ -14,7 +14,7 @@
       "interface": {
         "displayName": "Atelier Velune",
         "shortDescription": "Adyen TEST demo fashion store",
-        "longDescription": "Browse the Atelier Velune collection in a carousel, choose colour and size, fill your bag and pay with a card saved in your store account, within the budget you set when you connect. Payments run on Adyen TEST: no real money moves.",
+        "longDescription": "Browse the Atelier Velune collection in a carousel, choose colour and size and fill your bag without signing in. Pay on the store's own page, or sign in when asked and pay with a card saved in your store account, within the budget you set. Payments run on Adyen TEST: no real money moves.",
         "developerName": "Payments Playground",
         "category": "Other",
         "capabilities": ["Browse catalogue", "Manage bag", "Pay with saved card (TEST)"],

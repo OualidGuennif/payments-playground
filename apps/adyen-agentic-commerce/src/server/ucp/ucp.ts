@@ -628,9 +628,12 @@ export function renderOrder(order: commerce.Order, withBuyer: boolean) {
 
 // --- operations --------------------------------------------------------------------------------
 
-export type OpContext = { auth?: Auth };
-// rpcCode: a request MCP must refuse as a JSON-RPC error rather than a tool result.
-export type OpResult = { status: number; body: unknown; rpcCode?: number };
+// `site`: the site account of the shopper the store's own agent talks to, set in-process only
+// (never read from a request), so a signed-in shopper's chat still reaches its own checkout.
+export type OpContext = { auth?: Auth; site?: string };
+// rpcCode: a request MCP must refuse as a JSON-RPC error rather than a tool result. scope: on a
+// 401 or 403, what the refusal asks for when it is more than the operation's own scope.
+export type OpResult = { status: number; body: unknown; rpcCode?: number; scope?: string };
 
 // UCP answers a malformed or oversized catalogue request with 400 on REST and -32602 on MCP.
 export class InvalidParams extends commerce.CommerceError {}
@@ -654,18 +657,46 @@ export const REQUIRED_SCOPE: Readonly<Record<string, Scope>> = {
 // layer, checked only on a token that is present, so guest carts and checkouts keep working.
 export const HARD_GATES: readonly Scope[] = ["dev.ucp.shopping.order:read"];
 
-// A token that lacks the operation's scope: 403 insufficient_scope.
+// A token that lacks the operation's scope: 403 insufficient_scope. `scope` may name several,
+// space-separated, as a challenge does.
 export class ScopeError extends Error {
-  constructor(readonly scope: Scope) {
+  constructor(readonly scope: string) {
     super(`This operation requires scopes: ${scope}`);
   }
 }
 
-// No token on a hard-gated operation: 401 identity_required.
+// No token where an account is needed: 401 identity_required.
 export class IdentityRequired extends Error {
-  constructor(readonly scope: Scope) {
-    super("Sign in to read the orders your agent placed");
+  constructor(
+    readonly scope: string,
+    message = "Sign in to read the orders your agent placed",
+  ) {
+    super(message);
   }
+}
+
+// Paying with a saved card is the one step of a checkout that needs an account and ucp:pay. It is
+// refused as a missing account or scope is, not as an unknown instrument, so a host asks its
+// shopper for exactly this, with a budget, when they choose the card and not before (ADR-031,
+// decision 2). The check that protects the card stays in completeCheckout.
+const PAY_SCOPES = `${"dev.ucp.shopping.checkout:manage" satisfies Scope} ${"ucp:pay" satisfies Scope}`;
+function savedCardNeedsPay(body: Record<string, unknown>, ctx: OpContext) {
+  if (!commerce.asksSavedCard(body)) return;
+  if (!ctx.auth) throw new IdentityRequired(PAY_SCOPES, "Sign in to pay with a saved card");
+  if (!allows(ctx.auth.token.scopes, "ucp:pay")) throw new ScopeError(PAY_SCOPES);
+}
+
+// A checkout for a change, a cancel or a payment: after an account took one made without a token,
+// a caller that is not that account is asked to sign in (ADR-031, decision 6). Another account's
+// token never got this far: loadCheckout answers it not_found.
+function checkoutToChange(args: Record<string, unknown>, ctx: OpContext) {
+  const checkout = commerce.loadCheckout(idOf(args), ctx.auth);
+  if (!commerce.changeableBy(checkout, ctx.auth?.grant.customerId ?? ctx.site))
+    throw new IdentityRequired(
+      "dev.ucp.shopping.checkout:manage",
+      "This checkout now belongs to a signed-in account: sign in to change or pay it",
+    );
+  return checkout;
 }
 
 function need(ctx: OpContext, op: string) {
@@ -862,7 +893,7 @@ const HANDLERS: Record<string, Operation> = {
     body: await renderCheckout(commerce.loadCheckout(idOf(args), ctx.auth), ctx.auth),
   }),
   update_checkout: async (args, ctx) => {
-    const checkout = commerce.loadCheckout(idOf(args), ctx.auth);
+    const checkout = checkoutToChange(args, ctx);
     return {
       status: 200,
       body: await renderCheckout(
@@ -873,7 +904,8 @@ const HANDLERS: Record<string, Operation> = {
     };
   },
   complete_checkout: async (args, ctx) => {
-    const checkout = commerce.loadCheckout(idOf(args), ctx.auth);
+    const checkout = checkoutToChange(args, ctx);
+    savedCardNeedsPay(part(args, "checkout"), ctx);
     const done = await commerce.completeCheckout(checkout, part(args, "checkout"), ctx.auth);
     // Rendered from the grant the completion judged by, so the status and agent_budget agree when
     // the shopper changed the limit during the request.
@@ -882,10 +914,7 @@ const HANDLERS: Record<string, Operation> = {
   cancel_checkout: async (args, ctx) => {
     return {
       status: 200,
-      body: await renderCheckout(
-        commerce.cancelCheckout(commerce.loadCheckout(idOf(args), ctx.auth)),
-        ctx.auth,
-      ),
+      body: await renderCheckout(commerce.cancelCheckout(checkoutToChange(args, ctx)), ctx.auth),
     };
   },
   // Behind its hard gate: an agent reads only the orders it placed for the account it acts for;

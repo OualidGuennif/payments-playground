@@ -5,6 +5,27 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- The agentic store's MCP server serves a guest (ADR-031): ChatGPT, or any MCP client, connects
+  to `/mcp`, lists the tools, searches, fills a bag and gets a checkout with no sign-in. A cart
+  made without a token is gone a day after its last change, and a guest's idempotency key is
+  honoured only as a UUID. `/mcp/code` keeps its sign-in.
+- Each MCP tool says who may call it (`securitySchemes`, at the top level and in `_meta`), and a
+  call that needs an account or a scope is refused in the shape its caller can act on: a tool
+  error carrying `_meta["mcp/www_authenticate"]` for a host that speaks ChatGPT's contract, HTTP
+  401 or 403 for any other. An invalid token stays HTTP 401 for everyone.
+- Paying with a saved card asks for the account at that step: `complete_checkout` naming the
+  `saved_card` handler with no token answers `identity_required` (401), and with a token without
+  `ucp:pay` `insufficient_scope` (403), where both answered `unknown_instrument` (400).
+- New MCP tool `get_profile`: the signed-in account's opaque id, name and email, for a host that
+  links several accounts.
+- One agent per account: a consent for a client that already acts for the account adds its
+  scopes to the same grant instead of making a second one, and the budget approved then is what
+  the agent may spend from then on.
+- Once an account took a checkout made without a token, a caller with no token only reads it.
+- The plugin declares `mixed` access, and its texts, the stylist skill and `/docs/mcp` and
+  `/docs/chatgpt` say the same: shop first, sign in when a tool asks, pay on the store or with
+  a saved card.
+
 ## [0.26.3] - 2026-12-03
 
 - PayPal's express lightbox now shows the shopper's PayPal address and, for an order that ships,

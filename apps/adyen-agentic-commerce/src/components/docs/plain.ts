@@ -48,11 +48,11 @@ export const PLAIN: Record<string, Plain> = {
   },
   mcp: {
     plain: [
-      "MCP is a plug standard. Any assistant that speaks it, ChatGPT or Claude for example, can connect to any server that offers tools, the way any USB device fits any USB port. This store offers 13 tools: search the catalogue, build a cart, check out, pay, read an order.",
-      'The first time the assistant connects, the store answers "sign in first" and points to its sign-in page. Once you allow it, the assistant comes back with a pass and can use the tools within what you allowed.',
+      "MCP is a plug standard. Any assistant that speaks it, ChatGPT or Claude for example, can connect to any server that offers tools, the way any USB device fits any USB port. This store offers 14 tools: search the catalogue, build a cart, check out, pay, read an order, say who is signed in.",
+      "The assistant connects and shops as a guest: it searches, fills a bag and gets a checkout link with no sign-in. Only when you ask for something that is yours, an order or paying with your saved card, does the store point to its sign-in page. Once you allow it, the assistant comes back with a pass and can use those tools within what you allowed.",
     ],
     remember: [
-      "The store checks every tool call against the pass: what you allowed, and the budget left.",
+      "A guest never sees an order or a saved card. With a pass, the store checks every tool call against it: what you allowed, and the budget left.",
       "Paying is a separate tool marked as one to confirm, so a careful assistant asks you before using it.",
       "Over budget, the assistant gets a link for you to pay yourself or to raise its budget.",
     ],
@@ -101,8 +101,8 @@ export const PLAIN: Record<string, Plain> = {
   },
   chatgpt: {
     plain: [
-      "In ChatGPT the store draws a small shop inside the conversation: a row of products and a bag you can tap. You connect the store once; after that the carousel and the bag appear whenever you shop.",
-      "You can tap to pick a colour and size, or just ask the assistant. Either way the rules are those of any connected assistant: your permission, your budget, and no card details in the chat.",
+      "In ChatGPT the store draws a small shop inside the conversation: a row of products and a bag you can tap. You connect the store once, with no sign-in; after that the carousel and the bag appear whenever you shop.",
+      "You can tap to pick a colour and size, or just ask the assistant. Either way the rules are those of any connected assistant: paying in the chat needs your sign-in and stays within your budget, and no card details go in the chat.",
     ],
     remember: [
       "The widget is a window on the store; it holds no pass and no card.",
@@ -140,7 +140,7 @@ export const DEMO: DemoStop[] = [
   {
     minutes: 2,
     title: "Connect an outside assistant",
-    act: "Add this store's MCP address to ChatGPT or Claude, sign in on the store's page, set a budget and press Allow. Then ask it for a linen shirt.",
+    act: "Add this store's MCP address to ChatGPT or Claude and ask it for a linen shirt: no sign-in is needed to shop. Ask to pay with your saved card, and it sends you to the store's page to sign in, set a budget and press Allow.",
     see: "The assistant searches and builds a checkout. It never asks for your password or card.",
     href: "/agents",
   },

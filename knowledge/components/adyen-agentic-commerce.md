@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T13:35:00Z
+  at: 2026-12-03T19:30:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -128,12 +128,12 @@ before, every deploy or restart emptied orders, agents and grants.
   server, and an MCP client known by its client metadata document (ChatGPT's, 2026-11-18) signs
   with none of PAP's two. Never `none` or an HMAC: the store holds only public keys. A Session's
   delegation keeps PAP's ES256 or PS384.
-  REST catalogue, carts and checkouts work anonymously. `/mcp` answers 401 with the resource
-  metadata URL until the agent signs in, unless the request carries a verified `Poppy-Session`:
-  a PAP agent signed out gets the same guest access as on REST (PAP's UCP extension §8), and a
-  generic MCP client, which sends no Session, keeps the 401. The store's own Ask agent reaches the
-  same handler in-process (`handleHouseMcp`, on no route): without a token it is a guest like a
-  signed-out PAP agent; with its shopper's grant token, that token is checked like any other
+  REST catalogue, carts and checkouts work anonymously, and so does `/mcp` for any client
+  ([ADR-031](../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md)): a call with no token is
+  a guest's, with the guest access of REST, and only an operation that needs an account answers
+  401 with the resource metadata URL; `/mcp/code` keeps its sign-in. The store's own Ask agent
+  reaches the same handler in-process (`handleHouseMcp`, on no route): without a token it is a
+  guest, passing its shopper's site account; with its shopper's grant token, checked like any other
   ([ask-agent](ask-agent.md)). Client metadata documents must be
   https, except loopback ones while `PUBLIC_ORIGIN` is itself loopback (local runs and
   `scripts/pap-agent.ts`).
@@ -382,9 +382,9 @@ before, every deploy or restart emptied orders, agents and grants.
   a UCP error body (`ucp` and `messages` only) with `identity_required` 401 or
   `insufficient_scope` 403, whose `WWW-Authenticate: Bearer` carries `realm` (the issuer),
   `resource_metadata`, `error` when a token was sent, and on 403 the operation's full `scope`; on
-  MCP the same 401 (no token and no Session, or a bad token) and 403, with the same challenge,
-  carry a JSON-RPC error `-32000` with `data {code, content}`, never a tool result (UCP: the HTTP
-  status first), and 429 carries `data.retry_after` with `Retry-After`;
+  MCP the same 401 (a bad token, or no token where an account is needed) and 403, same challenge,
+  carry a JSON-RPC error `-32000` with `data {code, content}`, a tool result only for a host that asks
+  it ([chatgpt-app](chatgpt-app.md), Outputs), and 429 carries `data.retry_after` with `Retry-After`;
   `invalid_scope`/`invalid_client`/`invalid_grant`/`unauthorized_client`, and for the device
   grant `authorization_pending`, `slow_down`, `access_denied`, `expired_token` (OAuth);
   `rate_limited` 429 on `/oauth/token` and `/oauth/revoke` past the agents' limit per address;
@@ -394,7 +394,7 @@ before, every deploy or restart emptied orders, agents and grants.
   the agent client and the account together: one client acting for two accounts never gets one
   account's answer replayed to the other (`src/server/accounts/customers.test.ts`).
   Payment instruments: `unsupported_handler` 400 for a handler other than the two,
-  `unknown_instrument` 400 for a saved card the token may not use or an instrument with no id, `invalid_credential` 400 with
+  `unknown_instrument` 400 for a saved card that is not the account's or an instrument with no id (the `saved_card` handler asked with no token is `identity_required` 401, without `ucp:pay` `insufficient_scope` 403, both naming `dev.ucp.shopping.checkout:manage ucp:pay`), `invalid_credential` 400 with
   the path of the bad network-token field (`number` when Adyen gives the number no brand),
   `payment_unavailable` 502 when the brand lookup fails (nothing paid, the checkout unchanged).
   Accounts: `invalid_login` 401 (one answer for an unknown email and a wrong password),
@@ -502,8 +502,8 @@ before, every deploy or restart emptied orders, agents and grants.
     refuse that address or account for 15 minutes (`src/server/accounts/customers.test.ts`,
     "session freshness" too).
 15. A grant belongs to the customer who approved it, and consent or device approval without a
-    signed-in customer grants nothing; a grant without a customer authenticates nothing, so grants
-    made before accounts stop working. The account page lists every grant of the account, looked up
+    signed-in customer grants nothing; a grant without a customer authenticates nothing. A client has
+    one live grant per account ([chatgpt-app](chatgpt-app.md), invariant 6). The account page lists every grant of the account, looked up
     by account rather than among the newest grants of the store, so each stays revocable
     (`src/server/accounts/customers.test.ts`, "agents act for an account").
 16. A network-token credential serves one `/cardDetails` and one `/payments` call: it is never
@@ -524,9 +524,9 @@ before, every deploy or restart emptied orders, agents and grants.
     refusal, never a 500 (`src/server/core/outbound.test.ts`; `src/server/pap/conformance.test.ts` "§3";
     `src/server/ucp/profile.test.ts`, "fetching the profile").
 20. On MCP an authorization failure is never a successful answer: HTTP 401 or 403 with the REST
-    challenge, never stored under an idempotency key. A call without a token runs only with a
-    verified Session, with a guest's access and no saved card or order
-    (`src/server/ucp/identity.test.ts`, "MCP").
+    challenge, never stored under an idempotency key. A call without a token is a guest's, with
+    or without a Session ([ADR-031](../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md)):
+    a guest's access, no saved card or order (`src/server/ucp/identity.test.ts`, "MCP").
 21. Revoking a live refresh token revokes its grant: no token of that sign-in authenticates again
     (`src/server/oauth/oauth.test.ts`, "sign-out").
 22. A client assertion is verified only with a key the client publishes and one of the six

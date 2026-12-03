@@ -4,8 +4,8 @@ title: Decisions index
 description: "One architecture decision record per durable choice."
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-11-29T01:03:00Z
+  by: claude-code/fable-5.2
+  at: 2026-12-03T17:40:00Z
 ---
 
 # Decisions
@@ -44,3 +44,4 @@ Each ADR states its context, the decision and its consequences. Supersede an ADR
 | [ADR-027: The digital wiki is a guide and ten implementation tips](ADR-027-digital-wiki-ten-implementation-tips.md) | stable | 2026-11-29               |
 | [ADR-028: The digital front page hands out the wiki's boarding pass](ADR-028-digital-home-wiki-boarding-pass.md) | stable | 2026-11-29               |
 | [ADR-029: adyen-digital shows the season, on the store's calendar](ADR-029-digital-seasonal-ambience.md) | stable | 2026-11-29               |
+| [ADR-031: /mcp serves a guest, sign-in asked by the tool that needs it](ADR-031-guest-mcp-and-tool-level-sign-in.md) | stable | 2026-12-03               |

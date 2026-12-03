@@ -354,10 +354,25 @@ describe("agent payment", () => {
     // Ready for a network token of its own; the account's cards stay out of reach.
     expect(created.status).toBe("ready_for_complete");
     expect(created.payment).toBeUndefined();
-    const paid = await complete(created.id);
-    expect(paid.isError).toBe(true);
-    expect(paid.content.messages[0].code).toBe("unknown_instrument");
+    // Refused as a missing scope, so a host can ask the shopper for it (ADR-031, decision 2).
+    const paid = await agent.mcp("tools/call", {
+      name: "complete_checkout",
+      arguments: {
+        meta: { "idempotency-key": crypto.randomUUID() },
+        id: created.id,
+        checkout: {
+          payment: { instruments: [{ id: ALIAS, handler_id: "saved_card", type: "card" }] },
+        },
+      },
+    });
+    expect([paid.status, paid.body.error.data.code]).toEqual([403, "insufficient_scope"]);
+    expect(paid.headers.get("www-authenticate")).toContain(
+      'scope="dev.ucp.shopping.checkout:manage ucp:pay"',
+    );
     expect(fake.payments).toHaveLength(0);
+    expect((await agent.tool("get_checkout", { id: created.id })).content.status).toBe(
+      "ready_for_complete",
+    );
   });
 
   test("without a card saved for unscheduled use the shopper must pay", async () => {

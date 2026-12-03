@@ -88,14 +88,18 @@ describe("discovery", () => {
 });
 
 describe("the resource", () => {
-  test("an unsigned-in MCP call gets 401 with the resource metadata URL", async () => {
-    const response = await handle(
-      new Request(MCP, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-forwarded-for": randomIp() },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
-      }),
-    );
+  test("an unsigned-in MCP call that needs an account gets 401 with the resource metadata URL", async () => {
+    // Connecting needs no account (ADR-031); the tool that needs one sends the challenge.
+    const call = (method: string, params: object) =>
+      handle(
+        new Request(MCP, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-forwarded-for": randomIp() },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        }),
+      );
+    expect((await call("initialize", {})).status).toBe(200);
+    const response = await call("tools/call", { name: "get_order", arguments: { id: "ord_x" } });
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toContain(
       `resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/mcp"`,

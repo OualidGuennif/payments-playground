@@ -806,6 +806,44 @@ describe("web channel", () => {
     expect((await rest("GET", `/carts/${cart.body.id}`)).body.buyer).toBeUndefined();
   });
 
+  test("once an account took a checkout made without a token, a caller with no token only reads it", async () => {
+    // ADR-031, decision 6: the id alone no longer changes, cancels or pays what an account holds.
+    const line_items = [{ item: { id: SOCKS }, quantity: 1 }];
+    const made = await rest("POST", "/checkout-sessions", {
+      line_items,
+      buyer: { email: "ada@example.com" },
+    });
+    const id = made.body.id as string;
+    const ada = await signUpCustomer();
+    const taken = await call("POST", `/api/checkouts/${id}/claim`, {
+      cookie: ada.cookie,
+      body: {},
+    });
+    expect(taken.status).toBe(200);
+    const before = get<Checkout>("checkouts", id)!;
+    const read = await rest("GET", `/checkout-sessions/${id}`);
+    expect([read.status, read.body.buyer]).toEqual([200, undefined]);
+    const attempts: [string, string, unknown][] = [
+      ["PUT", `/checkout-sessions/${id}`, { line_items: [{ item: { id: SOCKS }, quantity: 3 }] }],
+      ["POST", `/checkout-sessions/${id}/complete`, {}],
+      ["POST", `/checkout-sessions/${id}/cancel`, {}],
+    ];
+    for (const [method, path, body] of attempts) {
+      const refused = await rest(method, path, body);
+      expect([path, refused.status, refused.body.messages[0].code]).toEqual([
+        path,
+        401,
+        "identity_required",
+      ]);
+    }
+    const after = get<Checkout>("checkouts", id)!;
+    expect([after.phase, after.lines, after.customerId]).toEqual([
+      before.phase,
+      before.lines,
+      before.customerId,
+    ]);
+  });
+
   test("a checkout handed over without an email takes one at its link, once", async () => {
     const { body } = await call("POST", "/api/checkouts", {
       body: { lines: checkoutBody.lines },

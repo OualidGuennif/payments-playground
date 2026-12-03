@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.26.2] - 2026-12-03
+
 - Google Pay's sheet now asks where the order goes and lets the shopper choose standard or
   express delivery, each at the store's own fee and total (Adyen's Google Pay express guide):
   the express session starts not payable and the store makes it payable once, at its own final

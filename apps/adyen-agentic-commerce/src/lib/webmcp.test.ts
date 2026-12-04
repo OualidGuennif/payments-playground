@@ -748,6 +748,22 @@ describe("the checkout's steps on the page", () => {
     expect(list("checkouts")).toHaveLength(1);
   });
 
+  test("a bag emptied since begins nothing: the remembered checkout does not come back with the removed piece", async () => {
+    addToCart(SOCKS, 1);
+    const first = await run("begin_checkout", { mode: "guest" });
+    expect(first.checkout.status).toBe("unpaid");
+    await run("update_cart_item", { variant_id: SOCKS, quantity: 0 });
+    const again = await run("begin_checkout", { mode: "guest" });
+    expect(again.error.code).toBe("empty_checkout");
+    expect(again.checkout).toBeUndefined();
+    // Named by the agent, it is still answered as it stands: that is a resume, asked for.
+    const named = await run("begin_checkout", {
+      mode: "guest",
+      checkout_id: first.checkout.checkout_id,
+    });
+    expect(named.checkout.checkout_id).toBe(first.checkout.checkout_id);
+  });
+
   test("account mode signed out makes nothing and names the sign-in; signed in, it is the account's", async () => {
     addToCart(SOCKS, 1);
     const asked = await run("begin_checkout", { mode: "account" });

@@ -353,6 +353,31 @@ describe("changes that cross a save or a read", () => {
     expect(state.browser).toEqual([line("a"), line("b")]);
   });
 
+  test("a bag that joins an account and moves during that save loses nothing to its earlier orders", async () => {
+    // The account bought a shirt before; this guest's shirt is a new one.
+    const { state, deps } = world({
+      browser: [line("shirt")],
+      settlements: [{ id: "chk_old", lines: [line("shirt")] }],
+    });
+    let open = () => {};
+    slowly(
+      deps,
+      new Promise<void>((done) => {
+        open = done;
+      }),
+    );
+    const sync = syncer(deps);
+    const met = sync.meet();
+    await underWay();
+    state.browser = [line("shirt"), line("cap")];
+    await sync.changed();
+    open();
+    await met;
+    expect(state.account).toEqual([line("shirt"), line("cap")]);
+    expect(state.browser).toEqual([line("shirt"), line("cap")]);
+    expect(state.settled).toEqual(["chk_old"]);
+  });
+
   test("a meeting never takes the account's older copy over a change being saved", async () => {
     const { state, deps } = world({ browser: [line("a")], account: [line("a")], marker: ADA });
     let open = () => {};

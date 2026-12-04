@@ -69,6 +69,9 @@ async function push(
   const result = typeof saved === "string" ? saved : saved.result;
   if (result === "ok") {
     deps.mark(owner);
+    // A bag that joined was taken whole: it holds every settlement the store names, also for the
+    // save that follows a change made meanwhile, which must lose nothing to those orders either.
+    if (joins && typeof saved !== "string") deps.setSettled(saved.settled);
     const current = deps.browser();
     const moved = !sameBag(lines, current);
     deps.setUnsaved(moved);

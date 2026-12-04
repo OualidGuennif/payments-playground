@@ -7,7 +7,7 @@ status: draft
 scope: component-webmcp
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-04T11:05:00Z
+  at: 2026-12-04T12:00:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -98,7 +98,9 @@ adds three things (`src/lib/webmcp-checkout.ts`, ADR-033):
   that is paid, ended, another account's, or refused in any way is left aside and the start is
   made again from the bag, so the three choices (`checkout_mode_required`) come back as they
   should. When that remembered checkout has an order, its lines leave the bag first, and the
-  new start reads the bag without them. The live checkout is then remembered as the bag's own, as the cart's Checkout button
+  new start reads the bag without them. An empty bag reuses nothing by itself: the start
+  answers `empty_checkout`, never the remembered checkout with the pieces the shopper took
+  out. The live checkout is then remembered as the bag's own, as the cart's Checkout button
   does. A checkout the agent names itself is answered as it stands.
 - **The bag's ledger.** The live checkout holds the bag lines it took, so its confirmed order
   takes those out of the bag and nothing added since ([account bag](account-bag.md)). An
@@ -200,7 +202,8 @@ the path when a tool is missing or when the shopper takes over (a sign-in, a pay
    `src/lib/resume.test.ts`; the store's `safeNext` tests.
 8. A confirmed order's lines are out of the cart with no call from the agent, and nothing
    added since leaves; a start never brings an earlier checkout back. Tests: the groups "after
-   the order, the bag" and "a start never brings an earlier checkout back".
+   the order, the bag" and "a start never brings an earlier checkout back"; "a bag emptied
+   since begins nothing: the remembered checkout does not come back with the removed piece".
 9. The two-bag question is answered by the shopper's word only: the tools show both bags and
    nothing personal, no checkout begins and no payment is prepared while it waits, an answer
    applies once, and a guessed or stale decision answers nothing. Tests: the group "two bags

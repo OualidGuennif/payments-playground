@@ -7,7 +7,7 @@ status: draft
 scope: component-account-bag
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-04T11:00:00Z
+  at: 2026-12-04T12:00:00Z
 sources:
   - id: storefront
     resource: ./agentic-storefront.md
@@ -223,7 +223,8 @@ either by surprise.
    Tests: `bagSync.test.ts` "an account's bag: the store took the pieces, and this browser takes
    the account's copy", "an account's bag with a change of its own: the paid piece leaves, the
    change is saved", "a second browser's unsaved copy does not bring the paid piece back", "a
-   guest's bag joining an account loses nothing to that account's earlier orders".
+   guest's bag joining an account loses nothing to that account's earlier orders", "a bag that
+   joins an account and moves during that save loses nothing to its earlier orders".
 10. The account's copy settles on the server, with no browser, once, and an id opens nothing.
     Tests: `bag-settle.test.ts` "paid on another device, with no browser of the store's: the
     bought lines are gone", "a webhook, its replay and the shopper's return settle once", "an

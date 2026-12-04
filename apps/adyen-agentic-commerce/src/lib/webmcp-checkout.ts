@@ -108,7 +108,9 @@ export function checkoutTools(deps: CheckoutDeps): WebMcpTool[] {
         if (await deps.sync.meet().catch(() => undefined)) return RESOLVE_FIRST;
         let lines = await deps.bag(client?.signal);
         const asked = typeof input.checkout_id === "string" ? input.checkout_id : undefined;
-        const remembered = asked ? undefined : deps.checkout.remembered();
+        // An empty bag resumes nothing by itself: the remembered checkout still holds the pieces
+        // the shopper took out, and the store reads no lines as "keep the checkout's own".
+        const remembered = asked || !lines.length ? undefined : deps.checkout.remembered();
         const begin = (id: string | undefined) =>
           deps.step(
             "begin_checkout",

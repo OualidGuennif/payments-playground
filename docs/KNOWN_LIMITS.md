@@ -110,7 +110,7 @@ a separate process or worker. One run can hold the store for at most half a seco
 time; an address gets 10 runs a minute and all runs together 10 seconds a minute. Many addresses
 at once could still slow the store within that budget.
 
-After a confirmed order (on develop since 2026-12-04, not released), its lines leave the bag or
+After a confirmed order (since v0.29.0), its lines leave the bag or
 the agent's cart its checkout was made from, and nothing added since. Known limits of that rule:
 a browser that forgot its checkout before that release cannot settle a bag it paid earlier, so
 pieces left over from an older order are removed by hand; a guest's bag settles when one of the

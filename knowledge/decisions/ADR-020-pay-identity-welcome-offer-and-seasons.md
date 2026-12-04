@@ -6,7 +6,7 @@ tags: [decision, agentic, checkout, accounts, pricing, seasons, security]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-04T11:10:00Z
+  at: 2026-12-04T13:00:00Z
 sources:
   - id: storefront
     resource: ../components/agentic-storefront.md
@@ -74,7 +74,7 @@ on a first order, and nothing on the page showed the time of year.
 - Checkouts and UCP answers without the offer keep their three totals and exact prices.
 
 **Amended 2026-12-04 ([ADR-033](ADR-033-paid-lines-leave-the-bag-and-the-conversation-resolves-it.md),
-on develop, not released).** The rule is unchanged: an account with no order yet, on its own
+released in v0.29.0).** The rule is unchanged: an account with no order yet, on its own
 word, checked again before the payment. What changes is where the word can be given: the
 conversational checkout's steps show where the offer stands (`welcome_offer.status`) and take
 the request (`apply_welcome_offer`), on the page's tools and on the remote MCP for a signed-in

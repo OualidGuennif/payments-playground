@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-04
+
 - **What you paid for leaves your bag, and nothing else does.** After an order is confirmed,
   its own pieces leave the bag, on the site, in your account and in the cart an assistant
   holds, whichever page took the payment (Adyen's hosted page included) and even if you never

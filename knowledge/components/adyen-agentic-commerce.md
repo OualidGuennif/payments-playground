@@ -562,7 +562,8 @@ before, every deploy or restart emptied orders, agents and grants.
     budget field presses (`src/components/ConsentForm.test.tsx`).
 27. The Docs are the five journey pages and no other: each renders on the server with its
     diagram's steps as text, an introduction before the diagram and a summary of two or three
-    lines after it, titles of at most four words, and no dash a reader would trip on; the only
+    lines after it, titles of at most four words, no dash a reader would trip on and no mention
+    of the store's owner; the pages say "Adyen Sandbox" for Adyen's TEST environment; the only
     picture is the capture on the WebMCP page, with a text alternative and a caption; an earlier
     page's address redirects; no page offers the plugin ZIP; their Try it panels send only a `GET` of this origin's public documents or a
     `POST` of MCP `tools/list` to this origin's `/mcp` (`src/components/docs/docs.test.tsx`).

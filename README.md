@@ -2,15 +2,15 @@
 
 ### [payments-playground.com](https://payments-playground.com)
 
-Three Adyen TEST playgrounds.
+Three Adyen Sandbox playgrounds.
 
 [![CI](https://github.com/OualidGuennif/payments-playground/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/OualidGuennif/payments-playground/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/OualidGuennif/payments-playground)](https://github.com/OualidGuennif/payments-playground/releases)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](./LICENSE)
-![Adyen: TEST only](https://img.shields.io/badge/Adyen-TEST%20only-0abf53.svg)
+![Adyen: Sandbox only](https://img.shields.io/badge/Adyen-Sandbox%20only-0abf53.svg)
 
 > [!WARNING]
-> TEST environment only. Never enter production credentials. These are proofs of concept: none is
+> Adyen Sandbox (TEST environment) only. Never enter production credentials. These are proofs of concept: none is
 > a reference or certified integration, and none is meant for production. Read the
 > [disclaimer](#disclaimer) before you reuse any of it.
 
@@ -27,7 +27,7 @@ Three Adyen TEST playgrounds.
 
 ## The 5 journeys
 
-The agentic store, Atelier Velune, has 5 journeys into one checkout paid on Adyen TEST. No agent
+The agentic store, Atelier Velune, has 5 journeys into one checkout paid on Adyen Sandbox. No agent
 handles a card number, a password or a code.
 
 | Journey  | Driver                           | Payment                                                |

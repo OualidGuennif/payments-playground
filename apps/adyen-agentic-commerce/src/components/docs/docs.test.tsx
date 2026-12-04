@@ -107,7 +107,7 @@ describe("Docs", () => {
     expect(text).toContain("complete_checkout is refused inside it");
   });
 
-  test("the WebMCP page tells a browser agent's use case with the owner's capture, described", async () => {
+  test("the WebMCP page tells a browser agent's use case with one capture, described", async () => {
     const html = await page("webmcp");
     expect(html).toContain('id="use-case"');
     expect(html.match(/<img /g)?.length).toBe(1);
@@ -199,6 +199,12 @@ describe("Docs", () => {
       ]),
     ];
     for (const line of all) expect(line).not.toMatch(/[\u2013\u2014]| -- /);
+  });
+
+  // The Docs describe the store; the person who runs it is never their subject.
+  test("no page names the store's owner", async () => {
+    expect(renderToStaticMarkup(Docs())).not.toMatch(/\bowner\b/i);
+    for (const doc of DOCS) expect(await page(doc.slug)).not.toMatch(/\bowner\b/i);
   });
 
   test("every step joins two different actors of its diagram", () => {

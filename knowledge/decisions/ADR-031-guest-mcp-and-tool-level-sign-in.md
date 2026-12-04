@@ -6,7 +6,7 @@ tags: [decision, agentic, mcp, oauth, chatgpt, guest]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-04T13:00:00Z
+  at: 2026-12-04T20:45:00Z
 sources:
   - id: store
     resource: ../components/adyen-agentic-commerce.md
@@ -111,7 +111,7 @@ checkout beta (`checkout_session`) waits for the owner's merchant approval. Veri
 cloud browser (Web Bot Auth, RFC 9421) is a later slice and gives a label and a bucket, never a
 right.
 
-**Amended 2026-12-03 (on develop, not released).** `/mcp` also lists the conversational
+**Amended 2026-12-03 (released in v0.28.0).** `/mcp` also lists the conversational
 checkout's tools (`server/mcp/checkout-tools.ts`: seven steps, `start_sign_in`, `start_sign_up`),
 which keep to this decision: each lists `noauth` and `oauth2`, a guest is served, and a step
 that needs an account answers through the same challenge (`start_sign_in` signed out is that

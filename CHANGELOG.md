@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-04
+
 - **The agentic store's Docs: the 5 journeys.** One short page each for the classic store, Ask
   Lune, WebMCP (with a capture of ChatGPT's sign-in sheet over the store), the MCP app (Code
   Mode and the widgets in ChatGPT included) and Poppy (with who uses it today). Each page is an
@@ -15,6 +17,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   at `/docs/mcp#saved-card-handler`.
 - **A new README.** The live address first, the three playgrounds with their links, the agentic
   store's 5 journeys in one table, then how to run, check and deploy the code.
+- **"Adyen Sandbox" on the pages.** The agentic store's Docs, legal page, account page and the
+  README's front lines say Adyen Sandbox for Adyen's TEST environment. Nothing else changed: the
+  same TEST endpoints and keys.
 
 ## [0.29.0] - 2026-12-04
 

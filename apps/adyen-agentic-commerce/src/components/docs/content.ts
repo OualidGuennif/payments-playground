@@ -61,7 +61,7 @@ export type Doc = {
 };
 
 export const OVERVIEW_INTRO =
-  "Atelier Velune is a demo store. Its 5 journeys end in the same checkout, paid on Adyen TEST. No agent handles a card number, a password or a code.";
+  "Atelier Velune is a demo store. Its 5 journeys end in the same checkout, paid on Adyen Sandbox. No agent handles a card number, a password or a code.";
 
 export const HOW_TO_READ =
   "One column per party, one arrow per message, top to bottom. A dashed arrow is an answer.";
@@ -93,7 +93,7 @@ export const DOCS: Doc[] = [
     actors: [
       { id: "you", label: "You" },
       { id: "store", label: "Atelier Velune" },
-      { id: "adyen", label: "Adyen TEST" },
+      { id: "adyen", label: "Adyen Sandbox" },
     ],
     steps: [
       {
@@ -166,9 +166,9 @@ export const DOCS: Doc[] = [
         ],
       },
       {
-        title: "TEST only",
+        title: "Sandbox only",
         body: [
-          "Adyen TEST, Checkout API v72: no real money moves. Test cards are listed above the payment form.",
+          "Adyen Sandbox, Checkout API v72: no real money moves. Test cards are listed above the payment form.",
         ],
       },
     ],
@@ -191,7 +191,7 @@ export const DOCS: Doc[] = [
       { id: "gate", label: "The gate" },
       { id: "lune", label: "Lune" },
       { id: "store", label: "Store tools" },
-      { id: "adyen", label: "Adyen TEST" },
+      { id: "adyen", label: "Adyen Sandbox" },
     ],
     steps: [
       {
@@ -364,7 +364,7 @@ export const DOCS: Doc[] = [
         id: "use-case",
         title: "Use case",
         body: [
-          "On 4 December 2026 the store's owner had an assistant's browser agent shop here on Adyen TEST. It found the tools with no click, filled the bag, ran the checkout in the conversation and handed over Adyen's link, once as a guest and once signed in. Both payments were confirmed.",
+          "Example: an assistant's browser agent found the store's tools with no click, filled the bag, ran the checkout in the conversation and handed over Adyen's link. The payment was confirmed on Adyen Sandbox, as a guest and signed in.",
         ],
         figure: {
           src: pictureSrc(signInSheet),
@@ -427,7 +427,7 @@ export const DOCS: Doc[] = [
       { id: "you", label: "You" },
       { id: "host", label: "Assistant" },
       { id: "store", label: "Atelier Velune" },
-      { id: "adyen", label: "Adyen TEST" },
+      { id: "adyen", label: "Adyen Sandbox" },
     ],
     steps: [
       {

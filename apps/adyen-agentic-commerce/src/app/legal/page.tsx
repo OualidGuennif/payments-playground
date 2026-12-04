@@ -17,12 +17,12 @@ export default function Legal() {
         <h2 className="text-xl">Terms of service</h2>
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            Every payment runs on the Adyen TEST environment. No real money moves, no goods ship and
-            no order is a contract.
+            Every payment runs on Adyen Sandbox, Adyen's test environment. No real money moves, no
+            goods ship and no order is a contract.
           </li>
           <li>
-            Use only Adyen test cards. Adyen TEST refuses a real card number, and you should never
-            type one here.
+            Use only Adyen test cards. Adyen Sandbox refuses a real card number, and you should
+            never type one here.
           </li>
           <li>
             An AI agent can do only what you allowed on the consent screen and spend only up to the

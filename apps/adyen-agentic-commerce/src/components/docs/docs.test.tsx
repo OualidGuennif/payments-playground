@@ -8,8 +8,7 @@ import Docs from "../../app/docs/page";
 import { logFilters } from "../../server/back-office/back-office";
 import { PLUGIN_ZIP_PATH, WEBMCP_PREFERENCE } from "../../server/mcp/widgets";
 import { paymentHandler } from "../../server/ucp/ucp";
-import { COMPARED, DOCS, MOVED, PUBLIC_DOCUMENTS, type Step } from "./content";
-import { OVERVIEW_PLAIN, PLAIN } from "./plain";
+import { COMPARED, DOCS, MOVED, OVERVIEW_INTRO, PUBLIC_DOCUMENTS, type Step } from "./content";
 import { send } from "./TryIt";
 
 // What a reader sees: no tags, entities decoded, backticks gone the way Rich renders them.
@@ -41,20 +40,33 @@ describe("Docs", () => {
     expect(DOCS.map((d) => d.slug)).toEqual(["store", "lune", "webmcp", "mcp", "poppy"]);
   });
 
-  test("the overview compares the five flows: who drives, where the sign-in is, where the payment is", () => {
+  test("the overview is its title, one sentence, the comparison and the endpoints", () => {
     const html = renderToStaticMarkup(Docs());
     const text = visible(html);
-    for (const [, label] of COMPARED) expect(text).toContain(label);
+    expect(text).toContain("The 5 journeys");
+    expect(text).toContain(OVERVIEW_INTRO);
+    expect(COMPARED.map(([, label]) => label)).toEqual(["Driver", "Sign-in", "Payment"]);
     for (const doc of DOCS) {
       expect(html).toContain(`href="/docs/${doc.slug}"`);
       expect(text).toContain(doc.title);
       expect(text).toContain(plain(doc.short));
       for (const [key] of COMPARED) expect(text).toContain(plain(doc.compare[key]));
     }
-    // The comparison stands in for the earlier whole-purchase diagram, glossary and demo tour.
+    expect(text).toContain("Endpoints");
+    // Nothing else: no diagram, glossary, demo tour, second list of the pages or boxed prose.
     expect(html).not.toContain("<svg");
-    expect(text).not.toContain("Words you will meet");
-    expect(text).not.toContain("ten-minute demo");
+    expect(html.match(/<h2/g)?.length).toBe(DOCS.length + 1);
+    for (const gone of ["Words you will meet", "ten-minute demo", "In plain words", "side by side"])
+      expect(text).not.toContain(gone);
+  });
+
+  test("a title is a name of at most four words", () => {
+    const words = (title: string) => title.trim().split(/\s+/).length;
+    for (const doc of DOCS) {
+      expect(words(doc.title)).toBeLessThanOrEqual(4);
+      for (const note of doc.notes) expect(words(note.title)).toBeLessThanOrEqual(4);
+      for (const [, label] of COMPARED) expect(words(label)).toBeLessThanOrEqual(4);
+    }
   });
 
   test("an earlier page's address goes to the page that took its subject", async () => {
@@ -95,10 +107,15 @@ describe("Docs", () => {
     expect(text).toContain("complete_checkout is refused inside it");
   });
 
-  test("the WebMCP page tells a browser agent's use case and shows no made-up picture", async () => {
+  test("the WebMCP page tells a browser agent's use case with the owner's capture, described", async () => {
     const html = await page("webmcp");
     expect(html).toContain('id="use-case"');
-    expect(html).not.toContain("<img");
+    expect(html.match(/<img /g)?.length).toBe(1);
+    expect(html).toMatch(/<img [^>]*alt="[^"]{40,}"/);
+    expect(html).toContain("<figcaption");
+    // No other page shows a picture.
+    for (const doc of DOCS)
+      if (doc.slug !== "webmcp") expect(await page(doc.slug)).not.toContain("<img");
   });
 
   test("the Poppy page says who uses it here today", async () => {
@@ -152,36 +169,34 @@ describe("Docs", () => {
     expect(text).toContain("none of them pays, and none takes a password or a card");
   });
 
-  test("every diagram has plain words before it and what to remember after it", async () => {
+  test("every page says its introduction before the diagram and its summary after, once", async () => {
     for (const doc of DOCS) {
-      const words = PLAIN[doc.slug];
-      if (!words) throw new Error(`no plain words for ${doc.slug}`);
-      expect(words.plain.length).toBeGreaterThan(0);
-      expect(words.remember.length).toBeGreaterThan(1);
-      const html = renderToStaticMarkup(
-        await DocPage({ params: Promise.resolve({ topic: doc.slug }) }),
-      );
-      const before = html.indexOf("In plain words");
+      const html = await page(doc.slug);
+      const text = visible(html);
+      expect(text).toContain(plain(doc.intro));
+      expect(doc.summary.length).toBeGreaterThan(1);
+      expect(doc.summary.length).toBeLessThan(4);
+      for (const line of doc.summary) expect(text).toContain(plain(line));
       const diagram = html.indexOf("<svg");
-      const after = html.indexOf("What to remember");
-      expect(before).toBeGreaterThan(-1);
-      expect(before).toBeLessThan(diagram);
-      expect(after).toBeGreaterThan(diagram);
-      for (const line of [...words.plain, ...words.remember])
-        expect(visible(html)).toContain(plain(line));
+      expect(html.indexOf(">Summary<")).toBeGreaterThan(diagram);
+      expect(html.indexOf("<h1")).toBeLessThan(diagram);
+      // One statement of each thing: no second box that says the page again.
+      expect(text).not.toContain("In plain words");
+      expect(text).not.toContain("What to remember");
     }
-    const overview = visible(renderToStaticMarkup(Docs()));
-    for (const line of [...OVERVIEW_PLAIN.plain, ...OVERVIEW_PLAIN.remember])
-      expect(overview).toContain(plain(line));
-    expect(Object.keys(PLAIN).sort()).toEqual(DOCS.map((d) => d.slug).sort());
   });
 
-  test("the plain words use no dashes as punctuation", () => {
+  test("the pages use no dashes as punctuation", () => {
     const all = [
-      ...OVERVIEW_PLAIN.plain,
-      ...OVERVIEW_PLAIN.remember,
-      ...Object.values(PLAIN).flatMap((p) => [...p.plain, ...p.remember]),
-      ...DOCS.flatMap((d) => [d.short, ...Object.values(d.compare)]),
+      OVERVIEW_INTRO,
+      ...DOCS.flatMap((d) => [
+        d.short,
+        d.intro,
+        ...d.summary,
+        ...Object.values(d.compare),
+        ...d.steps.map((s) => s.text),
+        ...d.notes.flatMap((n) => [n.title, ...n.body]),
+      ]),
     ];
     for (const line of all) expect(line).not.toMatch(/[\u2013\u2014]| -- /);
   });

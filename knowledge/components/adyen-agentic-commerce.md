@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-04T14:00:00Z
+  at: 2026-12-04T20:30:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -321,16 +321,18 @@ before, every deploy or restart emptied orders, agents and grants.
   `•••`, domain). `GET /api/back-office` keeps its fields and takes `page`, `per`, the same filters
   and `channel`; its `trace` is the requested page, with `trace_total` and `trace_pages`.
 - **Docs** (owner, 2026-12-04: "simplifie et rend la doc lisible et abordable ... qui explique
-  exactement les différents flow"): `/docs` explains the store's five flows, one page each, and
-  nothing else: the classic store (`/docs/store`), Ask Lune (`/docs/lune`), WebMCP
-  (`/docs/webmcp`, with a browser agent's use case; its screenshot is added when the owner
-  sends one, and no picture is made up meanwhile), the MCP app with Code
-  Mode (`/docs/mcp`) and Poppy (`/docs/poppy`: what it is, who uses it today). The overview is
-  one comparison: for each flow, who drives, where the shopper signs in and where the payment
-  happens; then the five cards and the endpoints. Each page keeps one shape: "In plain words",
-  one sequence diagram drawn in SVG from the theme's tokens with the same steps as text (Next
-  and Back), "What to remember", a few notes, a "Try it" panel and the Back Office log links
-  (`src/components/docs/content.ts`, `plain.ts`). Try it reads, from the visitor's browser,
+  exactement les différents flow"; then "enleve tout texte inutile ... The 5 Journey, reste
+  concis"): `/docs` explains the store's five journeys, one page each, and nothing else: the
+  classic store (`/docs/store`), Ask Lune (`/docs/lune`), WebMCP (`/docs/webmcp`, with a
+  browser agent's use case and the owner's capture of ChatGPT's sign-in sheet), the MCP app
+  with Code Mode (`/docs/mcp`) and Poppy (`/docs/poppy`: what it is, who uses it today). The
+  overview is titled "The 5 journeys": one sentence, then per journey its driver, its sign-in
+  and its payment, then the endpoints. Each page keeps one shape: a short introduction, one
+  sequence diagram drawn in SVG from the theme's tokens with the same steps as text (Next and
+  Back), a "Summary" of two or three lines, a few notes, a "Try it" panel and the Back Office
+  log links (`src/components/docs/content.ts`). A title, a note's title or a label is a name
+  of at most four words. The capture is a static import, bundled with the build, because the
+  image copies no `public/` folder. Try it reads, from the visitor's browser,
   only public documents of this origin (`/.well-known/poppy.json`, `/.well-known/ucp`,
   `/.well-known/oauth-authorization-server`, MCP `tools/list` as a `POST` without cookies);
   nothing it sends pays, signs in or changes state. The earlier pages redirect: `/docs/ucp`,
@@ -558,10 +560,11 @@ before, every deploy or restart emptied orders, agents and grants.
     data mark, never a scope name, keeps the one-sentence warning, sends `spend_limit_eur` 0
     when `ucp:pay` is not asked, and has Allow as its first submit button, the one Enter in the
     budget field presses (`src/components/ConsentForm.test.tsx`).
-27. The Docs are the five flow pages and no other: each renders on the server with its
-    diagram's steps as text, plain words before the diagram and what to remember after it, and
-    no dash a reader would trip on; an earlier page's address redirects; no page offers the
-    plugin ZIP; their Try it panels send only a `GET` of this origin's public documents or a
+27. The Docs are the five journey pages and no other: each renders on the server with its
+    diagram's steps as text, an introduction before the diagram and a summary of two or three
+    lines after it, titles of at most four words, and no dash a reader would trip on; the only
+    picture is the capture on the WebMCP page, with a text alternative and a caption; an earlier
+    page's address redirects; no page offers the plugin ZIP; their Try it panels send only a `GET` of this origin's public documents or a
     `POST` of MCP `tools/list` to this origin's `/mcp` (`src/components/docs/docs.test.tsx`).
 28. to 30. The MCP Apps widgets and the plugin ZIP: invariants 1 to 3 of
     [MCP Apps widgets](mcp-apps-widgets.md).

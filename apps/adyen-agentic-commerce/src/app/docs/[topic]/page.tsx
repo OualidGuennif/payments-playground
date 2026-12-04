@@ -1,9 +1,7 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { DOCS, docBySlug, MOVED } from "@/components/docs/content";
-import { PLAIN } from "@/components/docs/plain";
-import { PlainWords, Remember } from "@/components/docs/PlainWords";
+import { DOCS, docBySlug, HOW_TO_READ, MOVED } from "@/components/docs/content";
 import { Rich } from "@/components/docs/Rich";
 import { SequenceDiagram } from "@/components/docs/SequenceDiagram";
 import { TryIt } from "@/components/docs/TryIt";
@@ -30,7 +28,6 @@ export default async function DocPage({ params }: { params: Params }) {
   const at = DOCS.indexOf(doc);
   const before = DOCS[at - 1];
   const after = DOCS[at + 1];
-  const plain = PLAIN[doc.slug];
   return (
     <article className="space-y-8">
       <header className="max-w-[68ch] space-y-2">
@@ -39,13 +36,21 @@ export default async function DocPage({ params }: { params: Params }) {
         <p className="text-muted">
           <Rich text={doc.intro} />
         </p>
+        <p className="text-xs text-muted">{HOW_TO_READ}</p>
       </header>
-
-      {plain ? <PlainWords paragraphs={plain.plain} /> : null}
 
       <SequenceDiagram title={`${doc.title}: ${doc.short}`} actors={doc.actors} steps={doc.steps} />
 
-      {plain ? <Remember items={plain.remember} /> : null}
+      <section className="panel space-y-2">
+        <h2 className="text-lg">Summary</h2>
+        <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed">
+          {doc.summary.map((item) => (
+            <li key={item.slice(0, 40)}>
+              <Rich text={item} />
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {doc.notes.length ? (
         <div className="grid gap-4 md:grid-cols-2">
@@ -57,6 +62,19 @@ export default async function DocPage({ params }: { params: Params }) {
                   <Rich text={p} />
                 </p>
               ))}
+              {note.figure ? (
+                <figure className="space-y-2 pt-1">
+                  <img
+                    src={note.figure.src}
+                    width={note.figure.width}
+                    height={note.figure.height}
+                    alt={note.figure.alt}
+                    loading="lazy"
+                    className="h-auto w-full max-w-[15rem] rounded-2xl border border-line"
+                  />
+                  <figcaption className="text-xs text-muted">{note.figure.caption}</figcaption>
+                </figure>
+              ) : null}
             </section>
           ))}
         </div>
@@ -66,7 +84,7 @@ export default async function DocPage({ params }: { params: Params }) {
       {doc.tries.length ? <TryIt requests={doc.tries} /> : null}
 
       <section className="panel flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm">See these messages as they happen on this store.</p>
+        <p className="text-sm">Back Office log</p>
         <div className="flex flex-wrap gap-2">
           {doc.channels.map((channel) => (
             <a
@@ -89,7 +107,7 @@ export default async function DocPage({ params }: { params: Params }) {
         ) : (
           <Link href="/docs" className="panel block hover:border-ink">
             <span className="block text-xs text-muted">Back to</span>
-            <span className="block font-medium">The five flows</span>
+            <span className="block font-medium">The 5 journeys</span>
           </Link>
         )}
         {after ? (

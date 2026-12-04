@@ -5,15 +5,16 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
-- **The agentic store's Docs start again from five flows.** One page each for the classic
-  store, Ask Lune, WebMCP (with a browser agent's use case), the MCP app (Code Mode and the
-  store's widgets in ChatGPT included) and Poppy (with who uses it today). The overview compares
-  them: who drives, where you sign in, where the payment happens. The glossary, the ten-minute
-  demo and the plugin ZIP download are gone from the Docs. `/docs/ucp`, `/docs/code-mode` and
-  `/docs/chatgpt` now open `/docs/mcp`, and `/docs/adyen` opens `/docs/store`. The UCP profile's
-  `saved_card` handler points its `spec` at `/docs/mcp#saved-card-handler`.
+- **The agentic store's Docs: the 5 journeys.** One short page each for the classic store, Ask
+  Lune, WebMCP (with a capture of ChatGPT's sign-in sheet over the store), the MCP app (Code
+  Mode and the widgets in ChatGPT included) and Poppy (with who uses it today). Each page is an
+  introduction, a diagram, a summary and a few notes. The overview lists each journey's driver,
+  sign-in and payment. The glossary, the ten-minute demo and the plugin ZIP download are gone
+  from the Docs. `/docs/ucp`, `/docs/code-mode` and `/docs/chatgpt` now open `/docs/mcp`, and
+  `/docs/adyen` opens `/docs/store`. The UCP profile's `saved_card` handler points its `spec`
+  at `/docs/mcp#saved-card-handler`.
 - **A new README.** The live address first, the three playgrounds with their links, the agentic
-  store's five flows in one diagram, then how to run, check and deploy the code.
+  store's 5 journeys in one table, then how to run, check and deploy the code.
 
 ## [0.29.0] - 2026-12-04
 

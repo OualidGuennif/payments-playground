@@ -1,8 +1,6 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import Link from "next/link";
-import { COMPARED, DOCS } from "@/components/docs/content";
-import { OVERVIEW_PLAIN } from "@/components/docs/plain";
-import { PlainWords, Remember } from "@/components/docs/PlainWords";
+import { COMPARED, DOCS, OVERVIEW_INTRO } from "@/components/docs/content";
 import { Rich } from "@/components/docs/Rich";
 import { config } from "@/server/core/config";
 
@@ -26,71 +24,37 @@ export default function Docs() {
     ["Device sign-in", `${o}/device`],
   ];
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       <header className="max-w-[68ch] space-y-2">
         <p className="eyebrow">Docs</p>
-        <h1 className="text-3xl">Five ways to buy here</h1>
-        <p className="text-muted">
-          The classic store, the store's own chat, an agent in your browser, a chat assistant such
-          as ChatGPT, and an agent with its own identity. Each has one page, with its messages in
-          order.
-        </p>
+        <h1 className="text-3xl">The 5 journeys</h1>
+        <p className="text-muted">{OVERVIEW_INTRO}</p>
       </header>
 
-      <PlainWords paragraphs={OVERVIEW_PLAIN.plain} diagram={false} />
-
-      <section className="space-y-3" aria-labelledby="compare">
-        <h2 id="compare" className="text-xl">
-          The five flows side by side
-        </h2>
-        <ul className="grid gap-3">
-          {DOCS.map((d) => (
-            <li key={d.slug} className="panel grid gap-3 lg:grid-cols-[13rem_minmax(0,1fr)]">
-              <div className="space-y-1">
-                <h3 className="font-medium">
-                  <Link className="underline" href={`/docs/${d.slug}`}>
-                    {d.title}
-                  </Link>
-                </h3>
-                <p className="text-sm text-muted">
-                  <Rich text={d.short} />
-                </p>
-              </div>
-              <dl className="grid gap-3 text-sm sm:grid-cols-3">
-                {COMPARED.map(([key, label]) => (
-                  <div key={key} className="space-y-0.5">
-                    <dt className="text-xs text-muted">{label}</dt>
-                    <dd>
-                      <Rich text={d.compare[key]} />
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <Remember items={OVERVIEW_PLAIN.remember} />
-
-      <section className="space-y-3">
-        <h2 className="text-xl">Each flow, message by message</h2>
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {DOCS.map((d) => (
-            <li key={d.slug}>
-              <Link
-                href={`/docs/${d.slug}`}
-                className="panel block h-full space-y-1 hover:border-ink"
-              >
-                <span className="block font-medium">{d.title}</span>
-                <span className="block text-xs text-muted">
-                  {d.steps.length} steps{d.tries.length ? " · Try it" : ""}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <ul className="grid gap-3">
+        {DOCS.map((d) => (
+          <li key={d.slug} className="panel grid gap-3 lg:grid-cols-[13rem_minmax(0,1fr)]">
+            <div className="space-y-1">
+              <h2 className="text-lg">
+                <Link className="underline" href={`/docs/${d.slug}`}>
+                  {d.title}
+                </Link>
+              </h2>
+              <p className="text-sm text-muted">{d.short}</p>
+            </div>
+            <dl className="grid gap-3 text-sm sm:grid-cols-3">
+              {COMPARED.map(([key, label]) => (
+                <div key={key} className="space-y-0.5">
+                  <dt className="text-xs text-muted">{label}</dt>
+                  <dd>
+                    <Rich text={d.compare[key]} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </li>
+        ))}
+      </ul>
 
       <section className="panel space-y-3">
         <h2 className="text-xl">Endpoints</h2>

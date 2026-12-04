@@ -484,20 +484,8 @@ const browserApi = new Elysia({ prefix: "/api" })
       throw error;
     }
   })
-  .post("/checkouts/:id/session-result", async ({ request, params, body }) => {
-    const input = isRecord(body) ? body : {};
-    try {
-      const checkout = await commerce.finishShopperSession(
-        commerce.loadCheckout(params.id, "browser"),
-        String(input.sessionId ?? ""),
-        String(input.sessionResult ?? ""),
-      );
-      return checkoutView(checkout, customerOf(request));
-    } catch (error) {
-      if (error instanceof commerce.CommerceError) return refusedBy(error);
-      return refused(502, "result_unconfirmed");
-    }
-  })
+  // No route takes a payment's result from the browser: the form shows Adyen Web's own callback
+  // and the page reads the checkout again; the webhook alone settles the payment (ADR-034).
   // The Back Office sits behind the console's password sign-in (owner, 2026-12-03): without a
   // console password it does not exist, and without that sign-in it answers nothing.
   .get("/back-office", ({ request, query, set }) => {

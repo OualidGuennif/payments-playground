@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { checkoutView } from "@/server/api";
 import { DeliveryPicker } from "@/components/DeliveryPicker";
-import { DropinPanel, type SessionInfo } from "@/components/DropinPanel";
+import { DropinPanel, type Outcome, type SessionInfo } from "@/components/DropinPanel";
 import { FreeShippingGauge } from "@/components/FreeShippingGauge";
 import { PayIdentityModal, type PayResolved } from "@/components/PayIdentityModal";
 import { StatusPill } from "@/components/StatusPill";
 import { TestCardList } from "@/components/TestCardList";
+import { ACCEPTED_WAIT_MS, afterAccepted, UNCONFIRMED } from "@/lib/acceptedWait";
 import { linesKey, refreshOf } from "@/lib/checkoutRefresh";
 import { api, BAG_EVENT, type BagChange, bagPaid, chatHolds } from "@/lib/client";
 import { type Delivery, METHODS, placesFor, placeText } from "@/lib/delivery";
@@ -78,6 +79,10 @@ export function CheckoutPay({
   }, []);
   // Set once this page's own payment is under way: nothing may remount the form until it ends.
   const [payingHere, setPayingHere] = useState(false);
+  // What Adyen Web told this page's form (ADR-034): the result code of a payment it accepted, or
+  // a refusal whose retry stays on the same form and session. Neither is sent to the store.
+  const [accepted, setAccepted] = useState<string>();
+  const [retryHere, setRetryHere] = useState(false);
   const shown = useRef(view);
   // When a fresh read reloads the page, waits or shows: `refreshOf` (src/lib/checkoutRefresh.ts).
   const show = useCallback((next: View, why?: string) => {
@@ -99,15 +104,19 @@ export function CheckoutPay({
   );
 
   // The page follows the checkout while it can still change or is being paid elsewhere: every 4 s
-  // while visible, and at once when the Ask panel says the bag changed.
+  // while visible, and at once when the Ask panel says the bag changed. After a payment Adyen
+  // accepted here it reads faster: the order is the webhook's and arrives within seconds.
   const live = view.phase === "open" || view.phase === "complete_in_progress";
   useEffect(() => {
     if (!live || payingHere || pendingRedirect) return;
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void refresh(UPDATED);
-    }, 4_000);
+    const timer = setInterval(
+      () => {
+        if (document.visibilityState === "visible") void refresh(UPDATED);
+      },
+      accepted ? 1_500 : 4_000,
+    );
     return () => clearInterval(timer);
-  }, [live, payingHere, pendingRedirect, refresh]);
+  }, [live, payingHere, pendingRedirect, accepted, refresh]);
 
   useEffect(() => {
     const onBag = (event: Event) => {
@@ -163,32 +172,25 @@ export function CheckoutPay({
     [view.id],
   );
 
+  // The page shows what Adyen Web answered and tells the store nothing: the order is placed by
+  // Adyen's webhook, and the poll above reads it (ADR-034).
   const onFinished = useCallback(
-    async (sessionId: string, sessionResult: string) => {
+    async (_sessionId: string, outcome: Outcome) => {
       if (window.location.search) window.history.replaceState(null, "", `/checkout/${view.id}`);
-      const { data, error } = await api()
-        .checkouts({ id: view.id })
-        ["session-result"].post({ sessionId, sessionResult });
-      setPendingRedirect(undefined);
       setPayingHere(false);
-      if (error || !data || "error" in data) {
-        setError("Adyen has not confirmed the payment yet. Refresh in a moment.");
+      if (!outcome.completed) {
+        // The form stays, on its session: the redirect it came back from is kept so it is not
+        // mounted again, and the checkout may still be held for it.
+        setRetryHere(true);
         return;
       }
-      // An order leaves the checkout for its own page, opened at the top: staying here kept the
-      // payment form's scroll on a page that had just become much shorter (iOS Safari).
-      const next = data as View;
-      if (next.order) {
-        bagPaid(next.id);
-        shown.current = next;
-        setView(next);
-        window.scrollTo({ top: 0 });
-        router.replace(`/orders/${next.order.id}`);
-        return;
-      }
-      show(next);
+      setRetryHere(false);
+      setPendingRedirect(undefined);
+      setError(undefined);
+      setAccepted(outcome.resultCode ?? "Authorised");
+      await refresh();
     },
-    [view.id, show, router],
+    [view.id, refresh],
   );
 
   // The bag empties only here, once the store's answer names an order: a webhook's order, read
@@ -197,6 +199,36 @@ export function CheckoutPay({
   useEffect(() => {
     if (paid) bagPaid(view.id);
   }, [paid, view.id]);
+  // An order paid from this page leaves the checkout for its own page, opened at the top: staying
+  // here kept the payment form's scroll on a page that had just become much shorter (iOS Safari).
+  const orderId = view.order?.id;
+  useEffect(() => {
+    if (!accepted || !orderId) return;
+    window.scrollTo({ top: 0 });
+    router.replace(`/orders/${orderId}`);
+  }, [accepted, orderId, router]);
+  // The wait for that order ends when none can come (src/lib/acceptedWait.ts): the store let go
+  // of the payment it held, or the hold's own time passed. The page then loads again and says so.
+  // A checkout not yet seen held is the read from before the payment, so it proves nothing.
+  const seenHeld = useRef(false);
+  useEffect(() => {
+    if (!accepted) return;
+    const timer = setTimeout(() => reloadWith(UNCONFIRMED), ACCEPTED_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [accepted]);
+  useEffect(() => {
+    if (!accepted) {
+      seenHeld.current = false;
+      return;
+    }
+    if (view.status === "complete_in_progress") {
+      seenHeld.current = true;
+      return;
+    }
+    const { step } = afterAccepted(view, undefined, 0);
+    if (step === "stop") setAccepted(undefined);
+    else if (step === "reopened" && seenHeld.current) reloadWith(UNCONFIRMED);
+  }, [accepted, view]);
 
   const [savingEmail, setSavingEmail] = useState(false);
   const paymentRef = useRef<HTMLDivElement>(null);
@@ -309,10 +341,13 @@ export function CheckoutPay({
     view.status !== "canceled" &&
     view.status !== "complete_in_progress" &&
     view.paymentsReady;
-  // Back from a 3-D Secure redirect, the form finishes its own payment even though it holds the
-  // checkout.
+  // Back from a 3-D Secure redirect, or after a refusal, the form finishes its own payment even
+  // though it holds the checkout. Once Adyen accepted a payment the form is gone for good.
   const showForm =
-    view.phase === "open" && view.paymentsReady && (payable || pendingRedirect || payingHere);
+    view.phase === "open" &&
+    view.paymentsReady &&
+    !accepted &&
+    (payable || pendingRedirect || payingHere || retryHere);
   // The card form that opened after the email was saved comes into view.
   useEffect(() => {
     if (!openForm || !showForm) return;
@@ -323,8 +358,12 @@ export function CheckoutPay({
 
   const method = METHODS.find((m) => m.id === view.delivery.method);
   const place = placesFor(view.delivery.method).find((p) => p.id === view.delivery.placeId);
+  // After a refusal the hold is still this form's own until Adyen's webhook frees it: the store's
+  // "a payment is in progress" would contradict the form that waits for another card.
   const messages = view.messages.filter(
-    (m) => m.code !== "missing_buyer_email" || (!receiptTo && !askEmail),
+    (m) =>
+      (m.code !== "missing_buyer_email" || (!receiptTo && !askEmail)) &&
+      !(m.code === "payment_in_progress" && (retryHere || accepted)),
   );
 
   return (
@@ -530,6 +569,11 @@ export function CheckoutPay({
                     View the order
                   </Link>
                 </div>
+              ) : accepted ? (
+                <p role="status" className="text-sm">
+                  Adyen accepted the payment ({accepted}). Your order appears here as soon as Adyen
+                  confirms it to the store.
+                </p>
               ) : view.phase === "complete_in_progress" ? (
                 <p className="text-sm">
                   Adyen is still processing this payment. The order appears as soon as Adyen

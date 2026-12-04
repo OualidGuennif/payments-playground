@@ -56,12 +56,6 @@ mock.module("../payments/adyen", () => ({
     if (fake.payableFails) throw new Error("Adyen refused the update");
     return `paypal-${fake.paypalOrders.length}`;
   },
-  sessionResult: async () => {
-    const settle = fake.settle;
-    fake.settle = undefined;
-    await settle?.();
-    return fake.session;
-  },
   forgetCard: async (id: string) => {
     fake.cards = fake.cards.filter((c) => c.storedPaymentMethodId !== id);
   },

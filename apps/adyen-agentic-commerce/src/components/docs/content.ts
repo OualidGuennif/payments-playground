@@ -133,16 +133,17 @@ export const DOCS: Doc[] = [
         text: "Drop-in sends the card straight to Adyen. The bag page also offers Apple Pay, Google Pay and PayPal.",
       },
       {
-        from: "store",
-        to: "adyen",
-        label: "GET /sessions/{id}",
-        text: "The store asks Adyen for the result. A refusal ends the attempt; the checkout stays open.",
+        from: "adyen",
+        to: "you",
+        label: "onPaymentCompleted",
+        text: "Adyen Web tells the page the result. A refusal ends the attempt; the form stays for another card.",
+        reply: true,
       },
       {
         from: "adyen",
         to: "store",
         label: "Webhook AUTHORISATION",
-        text: "Counted only with a valid HMAC signature. It settles a payment that was still pending.",
+        text: "Counted only with a valid HMAC signature. It alone places the order.",
         reply: true,
       },
       {
@@ -156,7 +157,7 @@ export const DOCS: Doc[] = [
     summary: [
       "A guest can buy. An account adds a kept bag, orders and saved cards.",
       "The card number goes to Adyen, never to the store.",
-      "An order's state comes from Adyen's answer or a signed webhook, never from the browser.",
+      "An order comes from Adyen's signed webhook, never from the browser.",
     ],
     notes: [
       {
@@ -248,7 +249,7 @@ export const DOCS: Doc[] = [
         from: "adyen",
         to: "store",
         label: "Authorised",
-        text: "The order comes from Adyen's answer or its signed webhook. The bag then reads Payment confirmed.",
+        text: "The order comes from Adyen's signed webhook. The bag then reads Payment confirmed.",
         reply: true,
       },
     ],
@@ -495,7 +496,7 @@ export const DOCS: Doc[] = [
         from: "adyen",
         to: "store",
         label: "Authorised",
-        text: "Read from Adyen on your return, and from the HMAC-checked webhook.",
+        text: "Adyen's HMAC-checked webhook tells the store. Your return to the store proves no payment.",
         reply: true,
       },
       {

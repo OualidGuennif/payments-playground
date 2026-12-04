@@ -82,17 +82,14 @@ async function toPayment(lines: Line[], cookie?: string) {
   return { id, total };
 }
 
-// Adyen's answer for the hosted page, read when the shopper comes back: from any browser, with no
-// session of the store's.
-async function payByReturn(id: string, total: number) {
-  fake.session = {
-    status: "completed",
-    payments: [{ resultCode: "Authorised", pspReference: "PSPHOSTED", amount: total }],
-  };
+// The shopper pays on Adyen's page and comes back, from any browser, with no session of the
+// store's: the return only redirects, and Adyen's webhook places the order (ADR-034).
+async function payAndReturn(id: string, total: number) {
   expect(
     (await request("GET", `/api/checkouts/${id}/paid?sessionId=CS_${id}-s1&sessionResult=r`))
       .status,
   ).toBe(303);
+  webhook(id, total);
 }
 const webhook = (id: string, total: number) =>
   commerce.applyNotification({
@@ -116,7 +113,7 @@ describe("an account's order takes its own lines out of the account's bag", () =
     const { id, total } = await toPayment(lines, ada.cookie);
     // Nothing leaves for a link made, or a payment page that only waits.
     expect((await bag(ada.cookie)).body.lines).toEqual(lines);
-    await payByReturn(id, total);
+    await payAndReturn(id, total);
     const after = await bag(ada.cookie);
     expect(after.body.lines).toEqual([]);
     expect(after.body.settled).toEqual([id]);
@@ -141,7 +138,7 @@ describe("an account's order takes its own lines out of the account's bag", () =
       ],
       [],
     );
-    await payByReturn(id, total);
+    await payAndReturn(id, total);
     expect((await bag(ada.cookie)).body.lines).toEqual([
       { variantId: SOCKS, quantity: 2 },
       { variantId: TRENCH, quantity: 1 },
@@ -161,7 +158,7 @@ describe("an account's order takes its own lines out of the account's bag", () =
     await save(ada.cookie, lines, []);
     // The ledger never rises: the socks put back are not the checkout's.
     expect(stored(id).bagUnits).toEqual([{ variantId: TRENCH, quantity: 1 }]);
-    await payByReturn(id, total);
+    await payAndReturn(id, total);
     expect((await bag(ada.cookie)).body.lines).toEqual([{ variantId: SOCKS, quantity: 1 }]);
   });
 
@@ -190,7 +187,7 @@ describe("an account's order takes its own lines out of the account's bag", () =
     await save(ada.cookie, [{ variantId: SOCKS, quantity: 3 }], []);
     expect(webhook(id, total)).toBe("order placed from webhook");
     expect(webhook(id, total)).toBe("order confirmed");
-    await payByReturn(id, total);
+    await payAndReturn(id, total);
     await step("get_checkout_status", { checkout_id: id }, ada.cookie);
     expect(list<Order>("orders")).toHaveLength(1);
     const after = await bag(ada.cookie);
@@ -203,7 +200,7 @@ describe("an account's order takes its own lines out of the account's bag", () =
     const lines = [{ variantId: SOCKS, quantity: 1 }];
     await save(ada.cookie, lines, []);
     const { id, total } = await toPayment(lines, ada.cookie);
-    await payByReturn(id, total);
+    await payAndReturn(id, total);
     // As a crash between the two writes would leave it: the order there, the bag untouched.
     const customer = customerOf(new Request(ORIGIN, { headers: { cookie: ada.cookie } }))!;
     const order = get<Order>("orders", stored(id).orderId!)!;
@@ -219,7 +216,7 @@ describe("an account's order takes its own lines out of the account's bag", () =
     const lines = [{ variantId: SOCKS, quantity: 1 }];
     await save(ada.cookie, lines, []);
     const { id, total } = await toPayment(lines, ada.cookie);
-    await payByReturn(id, total);
+    await payAndReturn(id, total);
     // A second browser, signed in to the account, never saw the order: its copy still has them.
     const stale = await save(ada.cookie, [...lines, { variantId: TRENCH, quantity: 1 }], []);
     expect(stale.body.lines).toEqual([{ variantId: TRENCH, quantity: 1 }]);
@@ -237,7 +234,7 @@ describe("an account's order takes its own lines out of the account's bag", () =
     const lines = [{ variantId: SOCKS, quantity: 1 }];
     await save(ada.cookie, lines, []);
     const guest = await toPayment(lines);
-    await payByReturn(guest.id, guest.total);
+    await payAndReturn(guest.id, guest.total);
     expect(get<Order>("orders", stored(guest.id).orderId!)!.bagSettled).toBeUndefined();
     // The account's agent pays lines it named itself, through its own channel.
     const customer = customerOf(new Request(ORIGIN, { headers: { cookie: ada.cookie } }))!;
@@ -252,7 +249,7 @@ describe("an account's order takes its own lines out of the account's bag", () =
     const lines = [{ variantId: SOCKS, quantity: 2 }];
     await save(ada.cookie, lines, []);
     const { id, total } = await toPayment(lines, ada.cookie);
-    await payByReturn(id, total);
+    await payAndReturn(id, total);
     const rows = database()
       .query("select path, detail from trace where method = 'SETTLE'")
       .all() as { path: string; detail: string }[];
@@ -267,7 +264,7 @@ describe("what a bag may learn of its checkout", () => {
     const lines = [{ variantId: SOCKS, quantity: 2 }];
     const { id, total } = await toPayment(lines);
     expect((await outcome(id)).body).toEqual({ state: "open" });
-    await payByReturn(id, total);
+    await payAndReturn(id, total);
     const paid = await outcome(id);
     expect(paid.body).toEqual({ state: "paid", lines });
     // Nothing of the buyer rides along.
@@ -295,7 +292,7 @@ describe("what a bag may learn of its checkout", () => {
     const grace = await signUpCustomer();
     const lines = [{ variantId: SOCKS, quantity: 1 }];
     const { id, total } = await toPayment(lines, ada.cookie);
-    await payByReturn(id, total);
+    await payAndReturn(id, total);
     expect((await outcome(id, ada.cookie)).body).toEqual({ state: "paid", lines });
     // Signed out: unknown, so the bag's ledger waits for the sign-in and nothing leaves.
     const signedOut = await outcome(id);
@@ -361,7 +358,7 @@ describe("an agent's cart after its order", () => {
     // A page that only waits takes nothing.
     expect(held(await mcp("get_cart", { id: cartId }))).toEqual([[SOCKS, 2]]);
     await mcp("update_cart", { id: cartId, cart: { line_items: items([SOCKS, 3], [TRENCH, 1]) } });
-    await payByReturn(id, total);
+    await payAndReturn(id, total);
     expect(held(await mcp("get_cart", { id: cartId }))).toEqual([
       [SOCKS, 1],
       [TRENCH, 1],
@@ -375,7 +372,7 @@ describe("an agent's cart after its order", () => {
     const { cartId, id, total } = await cartToPayment([SOCKS, 1], [TRENCH, 1]);
     await mcp("update_cart", { id: cartId, cart: { line_items: items([TRENCH, 1]) } });
     await mcp("update_cart", { id: cartId, cart: { line_items: items([TRENCH, 1], [SOCKS, 1]) } });
-    await payByReturn(id, total);
+    await payAndReturn(id, total);
     expect(held(await mcp("get_cart", { id: cartId }))).toEqual([[SOCKS, 1]]);
   });
 
@@ -384,7 +381,7 @@ describe("an agent's cart after its order", () => {
     await mcp("update_cart", { id: cartId, cart: { line_items: items([SOCKS, 3]) } });
     expect(webhook(id, total)).toBe("order placed from webhook");
     expect(webhook(id, total)).toBe("order confirmed");
-    await payByReturn(id, total);
+    await payAndReturn(id, total);
     expect(held(await mcp("get_cart", { id: cartId }))).toEqual([[SOCKS, 2]]);
     expect(get<Cart>("carts", cartId)!.settled).toEqual([id]);
     expect(list<Order>("orders")).toHaveLength(1);
@@ -412,7 +409,7 @@ describe("an agent's cart after its order", () => {
   test("a checkout made from lines the agent named has no cart, and settles none", async () => {
     const cart = await mcp("create_cart", { cart: { line_items: items([SOCKS, 1]) } });
     const { id, total } = await toPayment([{ variantId: SOCKS, quantity: 1 }]);
-    await payByReturn(id, total);
+    await payAndReturn(id, total);
     expect(held(await mcp("get_cart", { id: cart.id }))).toEqual([[SOCKS, 1]]);
   });
 });

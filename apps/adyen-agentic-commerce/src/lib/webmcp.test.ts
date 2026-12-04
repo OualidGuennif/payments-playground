@@ -10,6 +10,7 @@ import { loadCheckout } from "../server/commerce/commerce";
 import { list } from "../server/core/db";
 import { freshStore, ORIGIN, randomIp, signUpCustomer } from "../server/testing/agent";
 import { fake } from "../server/testing/fake-adyen";
+import { sessionWebhook } from "../server/testing/session-webhook";
 import { bagDeps, bagSync } from "./bagLive";
 import { addToCart, bagCheckoutMemory, bagPaid, readCart, setCartQuantity } from "./client";
 import { STEP_NAMES } from "./conversation";
@@ -860,18 +861,16 @@ describe("after the order, the bag", () => {
     expect(prepared.checkout.status).toBe("action_required");
     return { id, total };
   }
-  // The shopper pays on Adyen's page, on any device: the return carries no session of the store's.
+  // The shopper pays on Adyen's page, on any device: the return carries no session of the store's
+  // and only redirects; Adyen's webhook places the order (ADR-034).
   async function payElsewhere(id: string, total: number) {
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPHOSTED", amount: total }],
-    };
     const back = await handle(
       new Request(`${ORIGIN}/api/checkouts/${id}/paid?sessionId=CS_${id}-s1&sessionResult=r`, {
         headers: { "x-forwarded-for": randomIp() },
       }),
     );
     expect(back.status).toBe(303);
+    sessionWebhook(`CS_${id}-s1`, "PSPHOSTED", { amount: total });
   }
   const accountBag = async () =>
     (await (
@@ -938,7 +937,6 @@ describe("after the order, the bag", () => {
   test("a payment that failed, was abandoned or only waits takes nothing", async () => {
     addToCart(SOCKS, 1);
     const { id } = await toLink("guest");
-    fake.session = { status: "active", payments: [] };
     await handle(
       new Request(`${ORIGIN}/api/checkouts/${id}/paid?sessionId=CS_${id}-s1&sessionResult=r`, {
         headers: { "x-forwarded-for": randomIp() },

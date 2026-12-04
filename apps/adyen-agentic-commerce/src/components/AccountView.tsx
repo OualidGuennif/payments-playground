@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { accountView } from "@/server/api";
 import { AgentLimit } from "@/components/AgentLimit";
-import { DropinPanel, type SessionInfo } from "@/components/DropinPanel";
+import { DropinPanel, type Outcome, type SessionInfo } from "@/components/DropinPanel";
 import { PasskeysPanel } from "@/components/PasskeysPanel";
 import { StatusPill } from "@/components/StatusPill";
 import { agentState, agentStory, when } from "@/lib/agent-status";
@@ -61,22 +61,20 @@ export function AccountView({
     return data as SessionInfo;
   }, []);
 
-  const onFinished = useCallback(async (sessionId: string, sessionResult: string) => {
+  // The form's result is Adyen Web's (ADR-034): a card it accepted has the account read again,
+  // its cards from Adyen; a refusal leaves the form open on its session and asks the store nothing.
+  const onFinished = useCallback(async (sessionId: string, outcome: Outcome) => {
     if (window.location.search) window.history.replaceState(null, "", "/account#cards");
-    const { data, error } = await api().account["card-result"].post({ sessionId, sessionResult });
-    if (error || !data || !("account" in data)) {
-      setNote("Adyen did not confirm the card yet. Refresh in a moment.");
-      window.setTimeout(() => {
-        setPendingRedirect(undefined);
-        setSaving(false);
-      }, 0);
+    if (!outcome.completed) {
+      setNote(outcome.resultCode ? `Adyen answered: ${outcome.resultCode}.` : undefined);
       return;
     }
-    setView(data.account as View);
+    const { data, error } = await api().account["card-result"].post({ sessionId });
+    if (data && !error && "account" in data) setView(data.account as View);
     setNote(
-      data.result === "completed"
+      data && !error && "account" in data
         ? "Card saved on Adyen Sandbox."
-        : `Adyen answered: ${data.result}.`,
+        : "Adyen accepted the card. Refresh in a moment to see it here.",
     );
     window.setTimeout(() => {
       setPendingRedirect(undefined);

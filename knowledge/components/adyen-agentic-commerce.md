@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-04T20:30:00Z
+  at: 2026-12-04T22:10:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -77,8 +77,9 @@ own copy from `GET /api/checkouts/:id/outcome` ([account bag](account-bag.md)).
 |                                           | the Ask agent's records ([ask-agent](ask-agent.md))            |       |                     |
 | Adyen Checkout API v72 TEST               | `/sessions` and the one update that makes an express session   | Adyen | Per call            |
 |                                           | payable or hosted (`mode: hosted`), `/paypal/updateOrder`,     |       |                     |
-|                                           | `/payments` (stored card), stored payment methods              |       |                     |
-| Adyen standard webhooks (HMAC)            | `AUTHORISATION` and other event codes                          | Adyen | Asynchronous        |
+|                                           | `/payments` (stored card), stored payment methods; never       |       |                     |
+|                                           | `GET /sessions/{id}` ([ADR-034](../decisions/ADR-034-agentic-sessions-settled-by-webhook.md)) |       |                     |
+| Adyen standard webhooks (HMAC)            | `AUTHORISATION`: the only thing that settles a session payment | Adyen | Asynchronous        |
 | Agent client metadata document + jwks_uri | `client_id`, `redirect_uris`, `jwks_uri`, public keys          | Agent | Cached 5 min        |
 | Platform profile named by `UCP-Agent`     | `ucp.version`, `ucp.capabilities`                              | Agent | Cached per URL      |
 | `.env` (never read by tooling or agents)  | `ADYEN_API_KEY`, `ADYEN_MERCHANT_ACCOUNT`, `ADYEN_CLIENT_KEY`, | Owner | Boot                |
@@ -294,7 +295,7 @@ before, every deploy or restart emptied orders, agents and grants.
   delivery they priced, and another place at the same price chosen before Pay is taken at the claim
   (`commerce.test.ts` "delivery", `src/lib/delivery.test.ts`). The chat's "Arrives by" counts from the order's
   `createdAt` (`arrivesBy`). Drop-in's `beforeSubmit` first claims it (`POST /api/checkouts/:id/pay-intent` `{
-  sessionId }`); 409 `payment_in_progress` or `checkout_changed` (the page reloads) stops the payment. The page
+  sessionId }`); 409 `payment_in_progress` or `checkout_changed` (the page reloads) stops the payment. The form's result is Adyen Web's `onPaymentCompleted` or `onPaymentFailed`, sent to no route: accepted, the page says so and reads the checkout every 1.5 s until the webhook's order opens the order page; refused, the same form takes another card on its session (ADR-034). The page
   follows the shopper's one bag (Ask spec): it refreshes when its checkout changes, and a `web`
   checkout takes the bag's lines through `POST /api/checkouts/:id/lines` `{ lines }` (open, not
   held, the viewer's or no account's; else 409 or 404). A person reads every refusal in plain words:
@@ -441,7 +442,7 @@ before, every deploy or restart emptied orders, agents and grants.
    is claimed before the call with nothing awaited in between, so two completes at once send one
    payment; the idempotency key is `agent-pay-<checkout id>-a<attempt>`; a refusal opens a new
    attempt, a network error retries its key and record for the same bag and card until refused; a
-   completed checkout is immutable; a repeated result or webhook places one order, none on a mismatch.
+   completed checkout is immutable; a repeated webhook places one order, none on a mismatch.
    One payment at a time across channels: a pay-intent holds the checkout 15 min; meanwhile an
    agent's complete sends nothing (`payment_in_progress`), edits and cancels refuse, a new Drop-in
    session (another tab) refuses so the held attempt stays current, and an agent's claim refuses
@@ -450,10 +451,11 @@ before, every deploy or restart emptied orders, agents and grants.
    progress, for 15 min at most; a hold its signed-in browser claimed on a guest's or another
    account's checkout counts too, until that payment is released or refused or an agent pays the
    checkout); a failed payment reopens the checkout only with no order or held mismatch and no
-   other payment on it that may still pay (an agent's call in flight, a payment Adyen left pending),
-   whichever fails last; a session answer never undoes what a webhook or the session's end settled,
-   but for a retry it names; a session priced before an edit gets `checkout_changed`; a result or
-   refusal webhook ends only its own hold (`commerce/lock.test.ts`; `docs/KNOWN_LIMITS.md`).
+   other payment on it that may still pay (an agent's call in flight or left pending), whichever fails last; a
+   form's payment is settled by its `AUTHORISATION` webhook alone, no route takes a result from the browser and
+   `GET /sessions/{id}` is never called ([ADR-034](../decisions/ADR-034-agentic-sessions-settled-by-webhook.md));
+   a session priced before an edit gets `checkout_changed`; a refusal webhook ends only its own hold
+   (`commerce/lock.test.ts`; `docs/KNOWN_LIMITS.md`).
 5. Every PAP MUST that applies to the merchant side maps to a test (matrix in the app's
    `src/server/pap/conformance.test.ts`).
 6. No secret, token, client assertion or stored payment method id appears in the trace, logs or

@@ -7,7 +7,7 @@ status: draft
 scope: component-account-bag
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-04T12:00:00Z
+  at: 2026-12-04T23:30:00Z
 sources:
   - id: storefront
     resource: ./agentic-storefront.md
@@ -133,7 +133,9 @@ either by surprise.
   `/back-office`, `/console`) and comes on the next page (`canAsk`).
 - **A confirmed order takes its own pieces out, and nothing else** (owner, 2026-12-04,
   ADR-033; until then only the store's own checkout page emptied the bag, whole, so a payment
-  made on Adyen's hosted page left the paid pieces in it). A checkout made from the bag holds a
+  made on Adyen's hosted page left the paid pieces in it). The order is the one Adyen's
+  `AUTHORISATION` webhook places; the shopper's return places none
+  ([ADR-034](../decisions/ADR-034-agentic-sessions-settled-by-webhook.md)). A checkout made from the bag holds a
   ledger: a count of bag units per piece, the lines it took. Every later change of the bag
   lowers a count to what the bag still holds and never raises it (`lower`), so a piece removed
   and added again, or units added since, are new intentions that stay. When the store has an

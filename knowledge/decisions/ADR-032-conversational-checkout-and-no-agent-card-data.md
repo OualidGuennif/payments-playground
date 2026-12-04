@@ -65,10 +65,11 @@ as a network token (ADR-015).
    (amended 2026-12-04, owner). The checkout stays held until that page can no longer pay (its end plus five
    minutes), so one checkout never has two pages that may both be paid; asking again meanwhile
    returns the same page.
-6. **"Payment confirmed" means authorised by Adyen**, learned from Adyen's session result or its
-   HMAC-checked webhook, as for every other order of the store. Capture is Adyen's (the TEST
-   account captures automatically) and is not a status here. The return from the hosted page
-   proves nothing by itself: the store asks Adyen.
+6. **"Payment confirmed" means authorised by Adyen**, learned from its HMAC-checked webhook, as
+   for every other session payment of the store. Capture is Adyen's (the TEST account captures
+   automatically) and is not a status here. The return from the hosted page proves nothing: the
+   store reads neither of its parameters and waits for the webhook (amended 2026-12-04, owner,
+   [ADR-034](ADR-034-agentic-sessions-settled-by-webhook.md): a session's result is never read).
 7. **`network_token` is retired.** No agent contract names it any more (MCP tools, WebMCP, UCP
    profile, OpenAPI, PAP documents, the docs page). A client that still sends it gets 400
    `network_token_retired` with what to use instead, before anything else happens: no payment is

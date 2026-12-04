@@ -195,19 +195,8 @@ export async function updatePayPalOrder(input: PayPalOrderUpdate) {
   return response.paymentData;
 }
 
-export async function sessionResult(sessionId: string, result: string) {
-  const { checkout } = api();
-  const response = await checkout.PaymentsApi.getResultOfPaymentSession(sessionId, result);
-  return {
-    status: response.status ? String(response.status) : "unknown",
-    reference: response.reference,
-    payments: (response.payments ?? []).map((p) => ({
-      pspReference: p.pspReference,
-      resultCode: p.resultCode ? String(p.resultCode) : undefined,
-      amount: p.amount?.value,
-    })),
-  };
-}
+// No `GET /sessions/{id}` here (ADR-034): Adyen does not update the status it returns, so a
+// session's payment is settled by its HMAC-valid AUTHORISATION webhook and by nothing else.
 
 export type StoredCard = {
   storedPaymentMethodId: string;

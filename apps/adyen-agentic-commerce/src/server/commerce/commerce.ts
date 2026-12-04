@@ -64,7 +64,6 @@ export {
 } from "./payment";
 export {
   finishCardSave,
-  finishShopperSession,
   makeExpressPayable,
   sessionIdForReference,
   startCardSave,

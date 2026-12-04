@@ -289,27 +289,23 @@ export const accountApi = new Elysia({ prefix: "/api" })
       return json(502, { error: "The card session could not be created" });
     }
   })
+  // The card form finished in the browser: the account is read again, its cards from Adyen's
+  // stored payment methods. Nothing is asked about the session, and the answer says nothing of
+  // the payment: the page showed what Adyen Web told it (ADR-034).
   .post("/account/card-result", async ({ request, body }) => {
     const customer = customerOf(request);
     if (!customer) return signInRequired();
     const input = isRecord(body) ? body : {};
     try {
       const before = (await commerce.savedCards(customer.id)).length;
-      const result = await commerce.finishCardSave(
-        customer,
-        String(input.sessionId ?? ""),
-        String(input.sessionResult ?? ""),
-      );
+      commerce.finishCardSave(customer, String(input.sessionId ?? ""));
       let account = await accountView(customer, true);
-      if (
-        result === "completed" &&
-        account.cards.length <= before &&
-        process.env.NODE_ENV === "production"
-      ) {
+      // Adyen lists a card a moment after it accepted it.
+      if (account.cards.length <= before && process.env.NODE_ENV === "production") {
         await new Promise((r) => setTimeout(r, 700));
         account = await accountView(customer, true);
       }
-      return { result, account };
+      return { account };
     } catch {
       return json(502, { error: "Adyen could not confirm the card" });
     }

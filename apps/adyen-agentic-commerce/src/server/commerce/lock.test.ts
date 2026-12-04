@@ -1,5 +1,6 @@
 // One payment at a time per checkout across the shopper's Drop-in and an agent's complete: claims
-// race, edits and cancels wait, a changed bag reloads the form, and a result or refusal frees it.
+// race, edits and cancels wait, a changed bag reloads the form, and Adyen's webhook alone settles a
+// form's payment (ADR-034): its refusal frees the checkout, its authorisation places the order.
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import * as commerce from "./commerce";
@@ -8,6 +9,7 @@ import { handle } from "../api";
 import { get, list } from "../core/db";
 import { type Auth, authenticate, grants, updateGrant } from "../oauth/oauth";
 import { freshStore, GUEST, ORIGIN, randomIp, signUpCustomer, TestAgent } from "../testing/agent";
+import * as adyen from "../payments/adyen";
 import { fake } from "../testing/fake-adyen";
 
 const SOCKS = "velune-rib-socks-oat-one-size"; // 1200 + 495 shipping
@@ -56,6 +58,14 @@ const refusal = (merchantReference: string, pspReference = "PSPREFUSED") =>
   ({
     eventCode: "AUTHORISATION",
     success: "false",
+    merchantReference,
+    pspReference,
+  }) as never;
+// Adyen's webhook for a payment it authorised: the only thing that places a form's order.
+const authorised = (merchantReference: string, pspReference = "PSPWEB") =>
+  ({
+    eventCode: "AUTHORISATION",
+    success: "true",
     merchantReference,
     pspReference,
   }) as never;
@@ -150,11 +160,10 @@ describe("payment lock", () => {
     expect(codeOf(() => commerce.claimWebPayment("chk_none", "CS_forged"))).toBe("not_found");
   });
 
-  test("a refused Drop-in result frees the checkout for the agent", async () => {
+  test("a refusal webhook of the form's payment frees the checkout for the agent", async () => {
     const { checkout, session } = await openedOnTheWeb();
     commerce.claimWebPayment(checkout.id, session.id);
-    fake.session = { status: "refused", payments: [{ resultCode: "Refused" }] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    commerce.applyNotification(refusal(`${checkout.id}-s1`));
     expect(reload(checkout.id).paying).toBeUndefined();
     await agentPays(checkout.id);
     expect(fake.payments).toHaveLength(1);
@@ -179,18 +188,25 @@ describe("payment lock", () => {
     expect(reload(checkout.id).paying).toBeUndefined();
   });
 
-  test("an Authorised result places one order and clears the hold", async () => {
+  test("an AUTHORISATION webhook places one order and clears the hold", async () => {
     const { checkout, session } = await openedOnTheWeb();
     commerce.claimWebPayment(checkout.id, session.id);
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPWEB" }],
-    };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    expect(commerce.applyNotification(authorised(`${checkout.id}-s1`))).toBe(
+      "order placed from webhook",
+    );
     const done = reload(checkout.id);
     expect(done.phase).toBe("completed");
     expect(done.paying).toBeUndefined();
     expect(list<commerce.Order>("orders")).toHaveLength(1);
+  });
+
+  test("a held form stays held until Adyen's webhook: the store asks Adyen nothing", async () => {
+    const { checkout, session } = await openedOnTheWeb();
+    commerce.claimWebPayment(checkout.id, session.id);
+    expect("sessionResult" in adyen).toBe(false);
+    expect("finishShopperSession" in commerce).toBe(false);
+    expect(commerce.payingNow(reload(checkout.id))?.reference).toBe(`${checkout.id}-s1`);
+    expect(list<commerce.Order>("orders")).toHaveLength(0);
   });
 
   // A Drop-in payment that skipped the hold (a modified browser) is authorised while the agent's
@@ -268,105 +284,40 @@ describe("payment lock", () => {
     expect(held(later.id)?.payerId).toBe("cus_signed_in");
   });
 
-  test("a Drop-in result never turns an amount mismatch into an order", async () => {
+  test("the form's webhook sent again never turns an amount mismatch into an order", async () => {
     const { checkout, session } = await openedOnTheWeb();
     commerce.claimWebPayment(checkout.id, session.id);
     mismatchDuring(checkout.id)();
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPWEB" }],
-    };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    expect(commerce.applyNotification(authorised(`${checkout.id}-s1`))).toBe(
+      "amount mismatch held, no order",
+    );
     expect(held(checkout.id)?.lastMessage?.code).toBe("amount_mismatch");
     expect(list<commerce.Order>("orders")).toHaveLength(0);
   });
 
-  test("a Drop-in session still under way keeps its hold; a refused attempt in it frees it", async () => {
+  test("a refusal webhook never reopens a checkout held as an amount mismatch", async () => {
     const { checkout, session } = await openedOnTheWeb();
     commerce.claimWebPayment(checkout.id, session.id);
-    fake.session = { status: "active", payments: [] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    expect(commerce.payingNow(reload(checkout.id))).toBeDefined();
-    fake.session = { status: "active", payments: [{ resultCode: "Refused" }] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    expect(commerce.payingNow(reload(checkout.id))).toBeUndefined();
-  });
-
-  test("a pending Drop-in payment still active, or held as a mismatch, is not reopened", async () => {
-    const { checkout, session } = await openedOnTheWeb();
-    commerce.claimWebPayment(checkout.id, session.id);
-    fake.session = { status: "paymentPending", payments: [] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    fake.session = { status: "active", payments: [] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    expect(held(checkout.id)?.phase).toBe("complete_in_progress");
     mismatchDuring(checkout.id)();
-    fake.session = { status: "refused", payments: [{ resultCode: "Refused" }] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    commerce.applyNotification(refusal(`${checkout.id}-s1`, "PSPWEB"));
     expect(held(checkout.id)?.phase).toBe("complete_in_progress");
     expect(held(checkout.id)?.lastMessage?.code).toBe("amount_mismatch");
   });
 
-  test("a pending Drop-in payment that then fails reopens the checkout", async () => {
-    const { checkout, session } = await openedOnTheWeb();
-    commerce.claimWebPayment(checkout.id, session.id, Date.now(), "cus_payer");
-    fake.session = { status: "paymentPending", payments: [] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    expect(reload(checkout.id).phase).toBe("complete_in_progress");
-    fake.session = { status: "refused", payments: [{ resultCode: "Refused" }] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    expect(reload(checkout.id).phase).toBe("open");
-    expect(get<commerce.Checkout>("checkouts", checkout.id)?.payerId).toBeUndefined();
-  });
-
-  // The shopper's 3-D Secure outlasted the hold, an agent claimed the checkout, and Adyen answers
-  // the Drop-in payment as pending while the agent's call is in flight.
-  async function pendingBesideAnAgent(answer: object | Error) {
+  // The shopper's 3-D Secure outlasted the hold and an agent claimed the checkout: the form's
+  // refusal webhook lands while the agent's call is in flight.
+  test("a Drop-in refusal webhook during an agent's call leaves the checkout to the agent", async () => {
     const { checkout, session } = await openedOnTheWeb();
     commerce.claimWebPayment(checkout.id, session.id, Date.now() - commerce.PAYING_MS - 1);
-    fake.settle = async () => {
-      fake.session = { status: "paymentPending", payments: [] };
-      await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    };
-    fake.answers.push(answer as never);
-    await agentPays(checkout.id);
-    return { checkout, session };
-  }
-
-  for (const [name, answer] of [
-    ["refusal", { resultCode: "Refused", refusalReason: "Refused" }],
-    ["error", new Error("timeout")],
-  ] as const) {
-    test(`a Drop-in payment left pending keeps the checkout through an agent's ${name}`, async () => {
-      const { checkout } = await pendingBesideAnAgent(answer);
-      expect(held(checkout.id)?.phase).toBe("complete_in_progress");
+    let during: string | undefined;
+    fake.during = () => {
       commerce.applyNotification(refusal(`${checkout.id}-s1`));
-      expect(held(checkout.id)?.phase).toBe("open");
-    });
-  }
-
-  test("an agent's refusal webhook waits for a Drop-in payment still pending", async () => {
-    const { checkout, session } = await pendingBesideAnAgent({
-      resultCode: "Pending",
-      pspReference: "PSPAGENT",
-    });
-    commerce.applyNotification(refusal(`${checkout.id}-a2`, "PSPAGENT"));
-    expect(held(checkout.id)?.phase).toBe("complete_in_progress");
-    fake.session = { status: "refused", payments: [{ resultCode: "Refused" }] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    expect(held(checkout.id)?.phase).toBe("open");
-  });
-
-  test("a pending Drop-in payment that fails first leaves the agent's pending one to decide", async () => {
-    const { checkout, session } = await pendingBesideAnAgent({
-      resultCode: "Pending",
-      pspReference: "PSPAGENT",
-    });
-    fake.session = { status: "refused", payments: [{ resultCode: "Refused" }] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    expect(held(checkout.id)?.phase).toBe("complete_in_progress");
-    commerce.applyNotification(refusal(`${checkout.id}-a2`, "PSPAGENT"));
-    expect(held(checkout.id)?.phase).toBe("open");
+      during = held(checkout.id)?.phase;
+    };
+    const answered = await agentPays(checkout.id);
+    expect(during).toBe("complete_in_progress");
+    expect(answered.phase).toBe("completed");
+    expect(list<commerce.Order>("orders")).toHaveLength(1);
   });
 
   test("an agent's refusal webhook never reopens an amount mismatch held during its call", async () => {
@@ -382,33 +333,6 @@ describe("payment lock", () => {
     expect(codeAt(`${checkout.id}-a2`)).toBe("Refused");
     expect(held(checkout.id)?.phase).toBe("complete_in_progress");
     expect(held(checkout.id)?.lastMessage?.code).toBe("amount_mismatch");
-  });
-
-  for (const via of ["session result", "webhook"] as const) {
-    test(`a pending payment of an older Drop-in session that fails reopens the checkout (${via})`, async () => {
-      const { checkout, session } = await openedOnTheWeb();
-      // Another tab opened the form after this one's hold ran out.
-      await commerce.startShopperSession(reload(checkout.id));
-      expect(held(checkout.id)?.attempts).toBe(2);
-      fake.session = { status: "paymentPending", payments: [] };
-      await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-      expect(held(checkout.id)?.phase).toBe("complete_in_progress");
-      if (via === "webhook") commerce.applyNotification(refusal(`${checkout.id}-s1`));
-      else {
-        fake.session = { status: "refused", payments: [{ resultCode: "Refused" }] };
-        await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-      }
-      expect(held(checkout.id)?.phase).toBe("open");
-    });
-  }
-
-  test("a session answer older than the refusal webhook leaves the checkout open", async () => {
-    const { checkout, session } = await openedOnTheWeb();
-    commerce.claimWebPayment(checkout.id, session.id);
-    fake.settle = async () => commerce.applyNotification(refusal(`${checkout.id}-s1`));
-    fake.session = { status: "paymentPending", payments: [] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    expect(held(checkout.id)?.phase).toBe("open");
   });
 
   test("an agent's pending answer never makes a payment its webhook refused pending again", async () => {
@@ -475,58 +399,27 @@ describe("payment lock", () => {
     expect(first?.amount).toBe(1695);
   });
 
-  test("a refusal webhook during the result of a retry in the same form is not undone", async () => {
+  test("a retry in the same form after a refusal webhook is paid by its own webhook", async () => {
     const { checkout, session } = await openedOnTheWeb();
+    const reference = `${checkout.id}-s1`;
     commerce.claimWebPayment(checkout.id, session.id);
-    // The first card is refused; the form stays open for another, which goes to 3-D Secure.
-    commerce.applyNotification({
-      ...(refusal(`${checkout.id}-s1`) as object),
-      pspReference: "PSP1",
-    } as never);
-    commerce.claimWebPayment(checkout.id, session.id);
-    fake.settle = async () =>
-      commerce.applyNotification({
-        ...(refusal(`${checkout.id}-s1`) as object),
-        pspReference: "PSP2",
-      } as never);
-    fake.session = { status: "paymentPending", payments: [] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    // The first card is refused; the form stays open, on its session, for another.
+    commerce.applyNotification(refusal(reference, "PSP1"));
+    expect(reload(checkout.id).paying).toBeUndefined();
     expect(held(checkout.id)?.phase).toBe("open");
+    commerce.claimWebPayment(checkout.id, session.id);
+    expect(commerce.applyNotification(authorised(reference, "PSP2"))).toBe(
+      "order placed from webhook",
+    );
+    expect(codeAt(reference)).toBe("Authorised");
+    expect(list<commerce.Order>("orders")).toHaveLength(1);
   });
 
-  for (const status of ["canceled", "expired", "refused"]) {
-    test(`a pending answer after the session ended ${status} changes nothing`, async () => {
-      const { checkout, session } = await openedOnTheWeb();
-      commerce.claimWebPayment(checkout.id, session.id);
-      fake.session = { status, payments: [] };
-      await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-      fake.session = { status: "paymentPending", payments: [] };
-      await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-      expect(held(checkout.id)?.phase).toBe("open");
-    });
-  }
-
-  test("an 'active' answer with no payment leaves a pending Drop-in payment pending", async () => {
-    const { checkout, session } = await openedOnTheWeb();
-    fake.settle = async () => {
-      fake.session = { status: "paymentPending", payments: [] };
-      await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-      fake.session = { status: "active", payments: [] };
-      await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    };
-    fake.answers.push({ resultCode: "Refused", refusalReason: "Refused" });
-    await agentPays(checkout.id);
-    expect(held(checkout.id)?.phase).toBe("complete_in_progress");
-  });
-
-  test("a pending answer of an older form leaves the hold of a newer one", async () => {
+  test("a refusal webhook of an older form leaves the hold of a newer one", async () => {
     const { checkout, session } = await openedOnTheWeb();
     commerce.claimWebPayment(checkout.id, session.id, Date.now() - commerce.PAYING_MS - 1);
     const newer = await commerce.startShopperSession(reload(checkout.id));
     commerce.claimWebPayment(checkout.id, newer.id, Date.now(), "cus_newer");
-    fake.session = { status: "paymentPending", payments: [] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    expect(commerce.payingNow(reload(checkout.id))?.reference).toBe(`${checkout.id}-s2`);
     commerce.applyNotification(refusal(`${checkout.id}-s1`));
     expect(held(checkout.id)?.phase).toBe("open");
     expect(commerce.payingNow(reload(checkout.id))?.reference).toBe(`${checkout.id}-s2`);
@@ -548,34 +441,6 @@ describe("payment lock", () => {
     expect(list<commerce.Order>("orders")).toHaveLength(0);
   });
 
-  test("a session result read again after the refusal webhook leaves the checkout open", async () => {
-    const { checkout, session } = await openedOnTheWeb();
-    commerce.claimWebPayment(checkout.id, session.id);
-    fake.session = { status: "paymentPending", payments: [] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    commerce.applyNotification(refusal(`${checkout.id}-s1`));
-    expect(held(checkout.id)?.phase).toBe("open");
-    // Adyen's session keeps answering paymentPending; the browser asks again.
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    expect(held(checkout.id)?.phase).toBe("open");
-  });
-
-  test("a payment left unknown by a network error is resent after a pending one fails", async () => {
-    const { checkout, session } = await openedOnTheWeb();
-    fake.settle = async () => {
-      fake.session = { status: "paymentPending", payments: [] };
-      await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    };
-    fake.answers.push(new Error("timeout"));
-    await agentPays(checkout.id);
-    expect(held(checkout.id)?.phase).toBe("complete_in_progress");
-    commerce.applyNotification(refusal(`${checkout.id}-s1`));
-    expect(held(checkout.id)?.phase).toBe("open");
-    fake.answers.push({ resultCode: "Pending", pspReference: "PSPAGENT" });
-    await agentPays(checkout.id);
-    expect(sentReferences()).toEqual([`${checkout.id}-a2`, `${checkout.id}-a2`]);
-  });
-
   test("a retry with another card of the same last four digits is a new payment", async () => {
     saveRenewed();
     const { checkout } = await openedOnTheWeb();
@@ -586,126 +451,15 @@ describe("payment lock", () => {
     expect(sentReferences()).toEqual([`${checkout.id}-a2`, `${checkout.id}-a3`]);
   });
 
-  test("a session answer never makes a payment its webhook authorised pending again", async () => {
-    const { checkout, session } = await openedOnTheWeb();
-    commerce.claimWebPayment(checkout.id, session.id);
-    commerce.applyNotification({
-      eventCode: "AUTHORISATION",
-      success: "true",
-      merchantReference: `${checkout.id}-s1`,
-      pspReference: "PSPWEB",
-    } as never);
-    // The browser's result was taken while the payment was pending; Adyen never updates it.
-    fake.session = { status: "paymentPending", payments: [] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    expect(codeAt(`${checkout.id}-s1`)).toBe("Authorised");
-    expect(reload(checkout.id).phase).toBe("completed");
-  });
-
-  test("an old pending result posted under a new claim leaves a refused payment refused", async () => {
-    const { checkout, session } = await openedOnTheWeb();
-    commerce.claimWebPayment(checkout.id, session.id);
-    fake.session = { status: "paymentPending", payments: [] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    commerce.applyNotification(refusal(`${checkout.id}-s1`));
-    // A modified browser claims the checkout with the same session and posts that result again.
-    commerce.claimWebPayment(checkout.id, session.id);
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    expect(codeAt(`${checkout.id}-s1`)).toBe("Refused");
-    expect(held(checkout.id)?.phase).toBe("open");
-  });
-
-  test("an old pending result listing an earlier payment leaves a later refusal refused", async () => {
-    const { checkout, session } = await openedOnTheWeb();
-    const refusedAs = (pspReference: string) =>
-      commerce.applyNotification({
-        ...(refusal(`${checkout.id}-s1`) as object),
-        pspReference,
-      } as never);
-    commerce.claimWebPayment(checkout.id, session.id);
-    fake.session = {
-      status: "paymentPending",
-      payments: [{ resultCode: "Pending", pspReference: "PSP1" }],
-    };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    refusedAs("PSP1");
-    // A retry in the same form is refused too; then the first result is posted again.
-    commerce.claimWebPayment(checkout.id, session.id);
-    refusedAs("PSP2");
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    expect(codeAt(`${checkout.id}-s1`)).toBe("Refused");
-    expect(held(checkout.id)?.phase).toBe("open");
-  });
-
-  // A retry Adyen names is shown pending (nothing else may pay until it settles); one it does not
-  // name keeps the form's hold until it runs out.
-  for (const [named, payments] of [
-    ["named", [{ resultCode: "Pending", pspReference: "PSP2" }]],
-    ["unnamed", []],
-  ] as const) {
-    test(`a retry in the same form left pending after a refusal stays protected (${named})`, async () => {
-      const { checkout, session } = await openedOnTheWeb();
-      commerce.claimWebPayment(checkout.id, session.id);
-      commerce.applyNotification(refusal(`${checkout.id}-s1`, "PSP1"));
-      commerce.claimWebPayment(checkout.id, session.id);
-      fake.session = { status: "paymentPending", payments: [...payments] };
-      await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-      const after = held(checkout.id);
-      if (payments.length) expect(after?.phase).toBe("complete_in_progress");
-      else expect(after?.paying?.reference).toBe(`${checkout.id}-s1`);
-    });
-  }
-
-  test("a refusal of an earlier card during a retry's 3-D Secure leaves the retry pending", async () => {
-    const { checkout, session } = await openedOnTheWeb();
-    commerce.claimWebPayment(checkout.id, session.id);
-    // The first card is refused in the form; the retry is being authenticated when the first
-    // card's refusal webhook lands, and Adyen then answers the retry as pending.
-    commerce.claimWebPayment(checkout.id, session.id);
-    commerce.applyNotification(refusal(`${checkout.id}-s1`, "PSP1"));
-    fake.session = {
-      status: "paymentPending",
-      payments: [{ resultCode: "Pending", pspReference: "PSP2" }],
-    };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    expect(held(checkout.id)?.phase).toBe("complete_in_progress");
-    // The retry's own refusal then reopens the checkout; the first card's, sent again, does not.
-    commerce.applyNotification(refusal(`${checkout.id}-s1`, "PSP1"));
-    expect(held(checkout.id)?.phase).toBe("complete_in_progress");
-    commerce.applyNotification(refusal(`${checkout.id}-s1`, "PSP2"));
-    expect(held(checkout.id)?.phase).toBe("open");
-  });
-
   test("a late refusal of an earlier card leaves the form's authorised payment authorised", async () => {
     const { checkout, session } = await openedOnTheWeb();
     commerce.claimWebPayment(checkout.id, session.id);
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSP2" }],
-    };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    commerce.applyNotification({
-      ...(refusal(`${checkout.id}-s1`) as object),
-      pspReference: "PSP1",
-    } as never);
+    commerce.applyNotification(authorised(`${checkout.id}-s1`, "PSP2"));
+    expect(commerce.applyNotification(refusal(`${checkout.id}-s1`, "PSP1"))).toBe(
+      "refusal of an earlier attempt",
+    );
     expect(codeAt(`${checkout.id}-s1`)).toBe("Authorised");
     expect(list<commerce.Order>("orders")).toHaveLength(1);
-  });
-
-  test("a late refusal of an earlier card leaves a retry Adyen left pending in progress", async () => {
-    const { checkout, session } = await openedOnTheWeb();
-    commerce.claimWebPayment(checkout.id, session.id);
-    // The first card is refused in the form and its webhook is still on its way; the retry is
-    // left pending.
-    commerce.claimWebPayment(checkout.id, session.id);
-    fake.session = {
-      status: "paymentPending",
-      payments: [{ resultCode: "Pending", pspReference: "PSP2" }],
-    };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
-    commerce.applyNotification(refusal(`${checkout.id}-s1`, "PSP1"));
-    expect(held(checkout.id)?.phase).toBe("complete_in_progress");
-    expect(codeAt(`${checkout.id}-s1`)).toBe("paymentPending");
   });
 
   test("an agent payment Adyen answered with Error is not resent under its key", async () => {
@@ -759,6 +513,57 @@ describe("POST /api/checkouts/:id/pay-intent", () => {
   });
 });
 
+// ADR-034: a page shows what Adyen Web told it and reports none of it to the store.
+describe("the browser reports no payment result", () => {
+  const post = async (path: string, body: unknown, cookie?: string) => {
+    const response = await handle(
+      new Request(`${ORIGIN}${path}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": randomIp(),
+          ...(cookie ? { cookie } : {}),
+        },
+        body: JSON.stringify(body),
+      }),
+    );
+    const answer = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    return { status: response.status, body: answer };
+  };
+
+  test("no route takes a session's result: nothing is ordered and the hold stays", async () => {
+    const { checkout, session } = await openedOnTheWeb();
+    commerce.claimWebPayment(checkout.id, session.id);
+    const sent = await post(`/api/checkouts/${checkout.id}/session-result`, {
+      sessionId: session.id,
+      sessionResult: "r",
+    });
+    expect(sent.status).toBe(404);
+    expect(list<commerce.Order>("orders")).toHaveLength(0);
+    expect(commerce.payingNow(reload(checkout.id))?.reference).toBe(`${checkout.id}-s1`);
+  });
+
+  test("a saved card is read again for the account's own card session only", async () => {
+    const ada = await signUpCustomer();
+    const other = await signUpCustomer();
+    const session = await post("/api/account/card-session", {}, ada.cookie);
+    expect(session.status).toBe(200);
+    const mine = await post("/api/account/card-result", { sessionId: session.body.id }, ada.cookie);
+    expect(mine.status).toBe(200);
+    expect(mine.body).not.toHaveProperty("result");
+    expect((mine.body.account as { cards: unknown[] }).cards).toHaveLength(1);
+    const theirs = await post(
+      "/api/account/card-result",
+      { sessionId: session.body.id },
+      other.cookie,
+    );
+    expect(theirs.status).toBe(502);
+    expect((await post("/api/account/card-result", { sessionId: session.body.id })).status).toBe(
+      401,
+    );
+  });
+});
+
 describe("one payment at a time per account", () => {
   test("a Drop-in hold on one checkout stops the account's agent paying another", async () => {
     agent.ip = randomIp();
@@ -792,23 +597,6 @@ describe("one payment at a time per account", () => {
     // The hold ends with its payment: released, it stops nothing.
     commerce.releasePayment(guest.id, `${guest.id}-s1`);
     expect(commerce.accountPaying(customer.id, theirs.id)).toBe(false);
-  });
-
-  test("the signed-in payer's pending Drop-in payment on a guest bag still holds the account", async () => {
-    agent.ip = randomIp();
-    await agent.signIn();
-    const customer = customerById(grants()[0]!.customerId)!;
-    const own = commerce.createCheckout({ line_items: items(OXFORD) }, undefined, { customer });
-    const ownSession = await commerce.startShopperSession(own, customer);
-    const { checkout: guest, session } = await openedOnTheWeb();
-    commerce.claimWebPayment(guest.id, session.id, Date.now(), customer.id);
-    // Adyen keeps the guest bag's payment pending: the hold is gone, the payment is not.
-    fake.session = { status: "paymentPending", payments: [] };
-    await commerce.finishShopperSession(reload(guest.id), session.id, "r");
-    expect(reload(guest.id).phase).toBe("complete_in_progress");
-    expect(codeOf(() => commerce.claimWebPayment(own.id, ownSession.id))).toBe(
-      "payment_in_progress",
-    );
   });
 
   test("a refused agent payment gives its budget back when the shopper's payment placed the order", async () => {
@@ -872,11 +660,7 @@ describe("one payment at a time per account", () => {
     // The shopper pays the reopened checkout in the form, which places the order.
     const session = await commerce.startShopperSession(reload(theirs.id), customer);
     commerce.claimWebPayment(theirs.id, session.id);
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPWEB" }],
-    };
-    await commerce.finishShopperSession(reload(theirs.id), session.id, "r");
+    commerce.applyNotification(authorised(`${theirs.id}-s${reload(theirs.id).attempts}`));
     expect(list<commerce.Order>("orders")).toHaveLength(1);
     // Adyen had authorised the agent's payment after all: it is cancelled by hand, and counts.
     commerce.applyNotification({
@@ -921,11 +705,9 @@ describe("one payment at a time per account", () => {
     expect(payerOf(released.id)).toBe(customer.id);
     commerce.releasePayment(released.id, `${released.id}-s1`);
     expect(payerOf(released.id)).toBeUndefined();
-    // Adyen keeps a second bag's payment pending, then its webhook refuses it.
+    // Adyen's webhook refuses a second bag's payment.
     const { checkout: refused, session: second } = await openedOnTheWeb();
     commerce.claimWebPayment(refused.id, second.id, Date.now(), customer.id);
-    fake.session = { status: "paymentPending", payments: [] };
-    await commerce.finishShopperSession(reload(refused.id), second.id, "r");
     expect(payerOf(refused.id)).toBe(customer.id);
     commerce.applyNotification(refusal(`${refused.id}-s1`));
     expect(reload(refused.id).phase).toBe("open");

@@ -6,6 +6,7 @@ import { handle } from "../api";
 import { seasonFor } from "../../lib/seasons";
 import { get, list } from "../core/db";
 import { fake } from "../testing/fake-adyen";
+import { sessionWebhook } from "../testing/session-webhook";
 import { freshStore, ORIGIN, randomIp, signUpCustomer } from "../testing/agent";
 import { ucpAgent } from "../testing/platform";
 import { renderOrder } from "../ucp/ucp";
@@ -67,15 +68,7 @@ const claim = (id: string, cookie?: string, body: unknown = { applyWelcomeOffer:
 async function pay(id: string, cookie: string) {
   const session = await call("POST", `/api/checkouts/${id}/session`, { cookie });
   expect(session.status).toBe(200);
-  fake.session = {
-    status: "completed",
-    payments: [{ resultCode: "Authorised", pspReference: `PSP${id.slice(-6)}` }],
-  };
-  await commerce.finishShopperSession(
-    get<commerce.Checkout>("checkouts", id)!,
-    session.body.id as string,
-    "r",
-  );
+  sessionWebhook(session.body.id as string, `PSP${id.slice(-6)}`);
   return session.body;
 }
 

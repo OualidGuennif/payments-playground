@@ -7,7 +7,7 @@ status: draft
 scope: component-conversational-checkout
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-04T11:05:00Z
+  at: 2026-12-04T23:55:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -85,7 +85,6 @@ network token an agent could send is retired ([ADR-032](../decisions/ADR-032-con
 | `orders` (SQLite)                     | the order of a confirmed payment                     | store | per request |
 | Catalogue, `src/lib/delivery.ts`      | prices, fees, timings, pickup points, countries      | store | static      |
 | Adyen `POST /sessions` (`mode: hosted`) | the page's `url`, the session id, `expiresAt`      | Adyen | per link    |
-| Adyen `GET /sessions/{id}`            | the session's result, asked with `sessionResult`     | Adyen | per return  |
 | Adyen webhooks (HMAC)                 | `AUTHORISATION` for the payment's reference          | Adyen | as sent     |
 | Bearer token or session cookie        | which account calls, if any                          | store | per request |
 
@@ -142,7 +141,7 @@ View = {
 the shopper (`next_action.type` is `open_payment_page`, with its `url` and `expires_at`).
 `payment_pending`: Adyen holds a payment whose result is not final, or another payment (the
 checkout page's form, an agent's saved card) holds the checkout. `payment_confirmed`: Adyen
-**authorised** the payment (its session result or an HMAC-valid `AUTHORISATION` webhook) for the
+**authorised** the payment (an HMAC-valid `AUTHORISATION` webhook, the only source: ADR-034) for the
 amount the store sent, and the order exists; it does not mean captured. `expired`: the checkout's
 six hours ran out unpaid. `canceled`.
 
@@ -247,10 +246,11 @@ TEST), so none is sent; the store's own form sessions send both redirect methods
 which in-app browsers handle where a POST fails, and `/api/return` takes either.
 
 **Result.** Adyen returns the shopper to `/api/checkouts/<id>/paid?...` with `sessionId` and
-`sessionResult`; the store asks Adyen for that session's result, places the order from the
-payment record when Adyen authorised the record's amount, and redirects to the checkout's page
-without those parameters. The webhook does the same when it comes first. The return page proves
-nothing by itself.
+`sessionResult`; the store reads neither, asks Adyen nothing (`GET /sessions/{id}` is never
+called: [ADR-034](../decisions/ADR-034-agentic-sessions-settled-by-webhook.md)) and redirects to
+the checkout's page without those parameters. The HMAC-valid `AUTHORISATION` webhook alone places
+the order from the payment record, when Adyen authorised the record's amount; until it comes the
+status stays `payment_pending` or `action_required`. The return page proves nothing by itself.
 
 **Refusals** (stable codes): `checkout_mode_required`, `sign_in_required`, `not_found`,
 `missing_contact`, `invalid_contact`, `invalid_destination`, `unsupported_country`,
@@ -290,11 +290,11 @@ way, once: the agent reads the cart again and never removes the paid lines itsel
    account's checkout names that account, so its page offers to save the card", "the checkout
    is held from before Adyen is asked until the page can no longer pay";
    `conversation.test.ts`, the group "one payable page at a time".
-5. An order comes from Adyen's answer or an HMAC-valid webhook, for the record's amount and
-   lines; a return with no valid result changes nothing. Tests: "a return Adyen does not confirm
-   places nothing and keeps the hold", "an authorised amount other than the record's is held,
-   never ordered", "the webhook places the order when it comes first, and a replay places no
-   second one".
+5. An order comes from an HMAC-valid webhook alone, for the record's amount and lines; the
+   return changes nothing, whatever it carries (ADR-034). Tests: "the return only redirects; the
+   webhook places the order, shipped to the typed address", "a return places nothing and keeps
+   the hold, whatever it carries", "an authorised amount other than the record's is held, never
+   ordered", "the webhook places the order, and a replay places no second one".
 6. A mutation carries the revision it was decided on: another one is `stale_revision`, unless
    the checkout already is what the call asks (a retry). Test: "a stale revision changes nothing;
    the same call sent again is already so".

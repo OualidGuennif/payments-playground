@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T23:55:00Z
+  at: 2026-12-04T23:55:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -69,6 +69,12 @@ sources:
   - id: checkout-refresh-tests
     resource: ../../apps/adyen-agentic-commerce/src/lib/checkoutRefresh.test.ts
     title: "refreshOf's tests: reload a moved unpaid bag, never a paid one, wait while the chat holds it"
+  - id: accepted-wait
+    resource: ../../apps/adyen-agentic-commerce/src/lib/acceptedWait.ts
+    title: "What a page does with a read of its checkout after Adyen Web accepted a payment (afterAccepted)"
+  - id: accepted-wait-tests
+    resource: ../../apps/adyen-agentic-commerce/src/lib/acceptedWait.test.ts
+    title: "afterAccepted's tests: an order, a reopened or canceled checkout, the end of the wait"
   - id: connect
     resource: ../../apps/adyen-agentic-commerce/src/lib/connect.ts
     title: "Whether a sign-in belongs to the connect step, and for which agent (connectStep)"
@@ -460,7 +466,13 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     refuses (another payment, a bag or a price that changed, a session a newer one replaced)
     saves no contact. Nothing is claimed earlier, so a wallet that stops (PayPal shares no
     phone, a closed sheet) never keeps the checkout from its own page, and nothing ever frees a
-    hold on the browser's word. A shopper's authorised payment whose checkout still lacks the
+    hold on the browser's word. Nor does a browser settle a payment: a form shows what Adyen
+    Web tells it (`onPaymentCompleted`, `onPaymentFailed`), the order is the `AUTHORISATION`
+    webhook's, and `GET /sessions/{id}` is never called
+    ([ADR-034](../decisions/ADR-034-agentic-sessions-settled-by-webhook.md)). The page's wait for that order is bounded
+    (`src/lib/acceptedWait.ts`, `acceptedWait.test.ts`): it reads while visible, ends when the
+    store lets go with no order or after the hold's 15 minutes and one more, and then says the
+    payment is unconfirmed. A shopper's authorised payment whose checkout still lacks the
     contact places no order and is held like an amount mismatch. An account's checkout needs no
     contact from the wallet. Each express session is a new payment attempt and only the newest
     may claim, so the browser starts one per checkout at a time: wallets drawn at once (React

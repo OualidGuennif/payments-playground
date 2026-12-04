@@ -5,7 +5,7 @@ description: "Durable project preferences: Render at the root, TEST only, the fa
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-01T09:30:00Z
+  at: 2026-12-04T16:00:00Z
 sources:
   - resource: ../../AGENTS.md
     title: "Project rules and owner"
@@ -64,6 +64,12 @@ What the owner asked for that a reviewer should not have to ask again.
   order opens its own page at the top (2026-11-27, iPhone Safari).
 - Existing public docs (`README.md`, `docs/SECURITY.md`, `docs/KNOWN_LIMITS.md`) win over factory
   defaults where they differ; record the divergence here.
+- The `README.md` is a full GitHub front page, not the forty lines of
+  [repository organization](repo-organization.md): the live address `payments-playground.com`
+  first, badges, the three playgrounds with their links, the agentic store's flows, then how to
+  run it (2026-12-04: "inspire toi des meilleur page github readme et surtout affiche le lien").
+- Prose for people (the site's Docs, the README) goes through the `humanizer` skill before it is
+  committed (2026-12-04).
 
 ## Toolchain
 

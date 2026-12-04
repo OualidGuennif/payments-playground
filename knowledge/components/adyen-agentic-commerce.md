@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-04T08:55:00Z
+  at: 2026-12-04T14:00:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -320,22 +320,26 @@ before, every deploy or restart emptied orders, agents and grants.
   screens are shared in demos, so every email in it stays masked (first letter,
   `•••`, domain). `GET /api/back-office` keeps its fields and takes `page`, `per`, the same filters
   and `channel`; its `trace` is the requested page, with `trace_total` and `trace_pages`.
-- **Docs:** `/docs` explains, with diagrams drawn in SVG from the theme's tokens, how an agent finds and
-  uses the store: PAP 1.0 (`/docs/poppy`), MCP (`/docs/mcp`), Code Mode (`/docs/code-mode`), WebMCP
-  (`/docs/webmcp`), UCP (`/docs/ucp`) and the Adyen calls (`/docs/adyen`). Each sequence diagram steps
-  through its messages with Next and Back and has the same steps as text. Before each diagram an "In plain
-  words" panel says, for a visitor who is not technical, what the page is about and how to read the diagram;
-  after it a "What to remember" list keeps the two or three facts that matter (`src/components/docs/plain.ts`).
-  The overview adds "Words you will meet", a short glossary (MCP, UCP, Poppy, token, scope, webhook, Adyen
-  TEST) and "A ten-minute demo": eight stops for someone presenting the store, each with what to do, what to
-  point out and a link on this origin. A "Try it" panel reads, from the visitor's browser, only public
-  documents of this origin (`/.well-known/poppy.json`, `/.well-known/ucp`,
-  `/.well-known/oauth-authorization-server`, MCP `tools/list`); nothing it sends pays, signs in or changes
-  state (MCP `tools/list` is a `POST`, sent without cookies, so it shows the `401` an agent first meets). Each page links to the Back Office log filtered
-  on its channels. The UCP profile's `saved_card` handler points its `spec`
-  at `/docs/ucp#saved-card-handler`; `#network-token-handler` there says it is retired. `/agents` is a short "Connect
-  your AI agent" page for shoppers: the MCP address with a copy button, three steps, ChatGPT (the
-  one client tested end to end), other MCP hosts, the device code and WebMCP, linking to the Docs.
+- **Docs** (owner, 2026-12-04: "simplifie et rend la doc lisible et abordable ... qui explique
+  exactement les différents flow"): `/docs` explains the store's five flows, one page each, and
+  nothing else: the classic store (`/docs/store`), Ask Lune (`/docs/lune`), WebMCP
+  (`/docs/webmcp`, with a browser agent's use case; its screenshot is added when the owner
+  sends one, and no picture is made up meanwhile), the MCP app with Code
+  Mode (`/docs/mcp`) and Poppy (`/docs/poppy`: what it is, who uses it today). The overview is
+  one comparison: for each flow, who drives, where the shopper signs in and where the payment
+  happens; then the five cards and the endpoints. Each page keeps one shape: "In plain words",
+  one sequence diagram drawn in SVG from the theme's tokens with the same steps as text (Next
+  and Back), "What to remember", a few notes, a "Try it" panel and the Back Office log links
+  (`src/components/docs/content.ts`, `plain.ts`). Try it reads, from the visitor's browser,
+  only public documents of this origin (`/.well-known/poppy.json`, `/.well-known/ucp`,
+  `/.well-known/oauth-authorization-server`, MCP `tools/list` as a `POST` without cookies);
+  nothing it sends pays, signs in or changes state. The earlier pages redirect: `/docs/ucp`,
+  `/docs/code-mode` and `/docs/chatgpt` to `/docs/mcp`, `/docs/adyen` to `/docs/store`. The UCP
+  profile's `saved_card` handler points its `spec` at `/docs/mcp#saved-card-handler`;
+  `#network-token-handler` there says it is retired. The Docs offer no download of the
+  ChatGPT plugin ZIP (the route itself stays: [MCP Apps widgets](mcp-apps-widgets.md)).
+  `/agents` is a short "Connect your AI agent" page for shoppers: the MCP address with a copy
+  button, three steps, ChatGPT, other MCP hosts, the device code and WebMCP, linking to the Docs.
 - **MCP Apps UI and plugin package:** the carousel and bag UI resources, the `personal-stylist`
   prompt and the plugin ZIP: [MCP Apps widgets](mcp-apps-widgets.md#outputs).
 - **Account:** the header shows "Sign in" or the initial menu (desktop and mobile). A browser seen signed
@@ -554,11 +558,11 @@ before, every deploy or restart emptied orders, agents and grants.
     data mark, never a scope name, keeps the one-sentence warning, sends `spend_limit_eur` 0
     when `ucp:pay` is not asked, and has Allow as its first submit button, the one Enter in the
     budget field presses (`src/components/ConsentForm.test.tsx`).
-27. The Docs pages render on the server with every diagram's steps as text, plain words before
-    every diagram and what to remember after it, a ten-minute demo whose stops add up to ten
-    minutes and link only to this origin, and no dash a reader would trip on; their Try it
-    panels send only a `GET` of this origin's public documents or a `POST` of MCP `tools/list` to
-    this origin's `/mcp` (`src/components/docs/docs.test.tsx`).
+27. The Docs are the five flow pages and no other: each renders on the server with its
+    diagram's steps as text, plain words before the diagram and what to remember after it, and
+    no dash a reader would trip on; an earlier page's address redirects; no page offers the
+    plugin ZIP; their Try it panels send only a `GET` of this origin's public documents or a
+    `POST` of MCP `tools/list` to this origin's `/mcp` (`src/components/docs/docs.test.tsx`).
 28. to 30. The MCP Apps widgets and the plugin ZIP: invariants 1 to 3 of
     [MCP Apps widgets](mcp-apps-widgets.md).
 31. A shopper never reads a text written for agents: every code the commerce code raises has a

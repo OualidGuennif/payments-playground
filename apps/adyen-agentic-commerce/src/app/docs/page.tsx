@@ -1,10 +1,9 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import Link from "next/link";
-import { DOCS, OVERVIEW } from "@/components/docs/content";
-import { DEMO, GLOSSARY, OVERVIEW_PLAIN } from "@/components/docs/plain";
-import { Rich } from "@/components/docs/Rich";
+import { COMPARED, DOCS } from "@/components/docs/content";
+import { OVERVIEW_PLAIN } from "@/components/docs/plain";
 import { PlainWords, Remember } from "@/components/docs/PlainWords";
-import { SequenceDiagram } from "@/components/docs/SequenceDiagram";
+import { Rich } from "@/components/docs/Rich";
 import { config } from "@/server/core/config";
 
 // PUBLIC_ORIGIN is read per request so one image serves any origin.
@@ -30,66 +29,52 @@ export default function Docs() {
     <div className="space-y-10">
       <header className="max-w-[68ch] space-y-2">
         <p className="eyebrow">Docs</p>
-        <h1 className="text-3xl">How agents shop here</h1>
+        <h1 className="text-3xl">Five ways to buy here</h1>
         <p className="text-muted">
-          An AI agent reaches this store through a remote tool server (MCP), the shopping API (UCP)
-          or tools in your browser (WebMCP). Poppy (PAP 1.0) is how it signs in, and Adyen TEST
-          takes every payment. Step through one whole purchase below, then open each part.
+          The classic store, the store's own chat, an agent in your browser, a chat assistant such
+          as ChatGPT, and an agent with its own identity. Each has one page, with its messages in
+          order.
         </p>
       </header>
 
-      <PlainWords paragraphs={OVERVIEW_PLAIN.plain} />
+      <PlainWords paragraphs={OVERVIEW_PLAIN.plain} diagram={false} />
 
-      <SequenceDiagram
-        title="One purchase by an AI agent, from your request to the order"
-        actors={OVERVIEW.actors}
-        steps={OVERVIEW.steps}
-      />
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <Remember items={OVERVIEW_PLAIN.remember} />
-        <section className="panel space-y-2">
-          <h2 className="text-lg">Words you will meet</h2>
-          <dl className="space-y-1.5 text-sm">
-            {GLOSSARY.map(([term, meaning]) => (
-              <div key={term}>
-                <dt className="inline font-medium">{term}. </dt>
-                <dd className="inline text-muted">{meaning}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      </div>
-
-      <section className="space-y-3" aria-labelledby="demo">
-        <h2 id="demo" className="text-xl">
-          A ten-minute demo
+      <section className="space-y-3" aria-labelledby="compare">
+        <h2 id="compare" className="text-xl">
+          The five flows side by side
         </h2>
-        <p className="max-w-[68ch] text-sm text-muted">
-          For showing the store to someone. Each stop says what to do and what to point out.
-        </p>
-        <ol className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3">
-          {DEMO.map((stop, i) => (
-            <li key={stop.title} className="panel space-y-1.5">
-              <p className="text-xs text-muted">
-                {i + 1} · {stop.minutes} min
-              </p>
-              <h3 className="font-medium">
-                <Link className="underline" href={stop.href}>
-                  {stop.title}
-                </Link>
-              </h3>
-              <p className="text-sm">
-                <Rich text={stop.act} />
-              </p>
-              <p className="text-sm text-muted">{stop.see}</p>
+        <ul className="grid gap-3">
+          {DOCS.map((d) => (
+            <li key={d.slug} className="panel grid gap-3 lg:grid-cols-[13rem_minmax(0,1fr)]">
+              <div className="space-y-1">
+                <h3 className="font-medium">
+                  <Link className="underline" href={`/docs/${d.slug}`}>
+                    {d.title}
+                  </Link>
+                </h3>
+                <p className="text-sm text-muted">
+                  <Rich text={d.short} />
+                </p>
+              </div>
+              <dl className="grid gap-3 text-sm sm:grid-cols-3">
+                {COMPARED.map(([key, label]) => (
+                  <div key={key} className="space-y-0.5">
+                    <dt className="text-xs text-muted">{label}</dt>
+                    <dd>
+                      <Rich text={d.compare[key]} />
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             </li>
           ))}
-        </ol>
+        </ul>
       </section>
 
+      <Remember items={OVERVIEW_PLAIN.remember} />
+
       <section className="space-y-3">
-        <h2 className="text-xl">Each part, message by message</h2>
+        <h2 className="text-xl">Each flow, message by message</h2>
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {DOCS.map((d) => (
             <li key={d.slug}>
@@ -98,8 +83,7 @@ export default function Docs() {
                 className="panel block h-full space-y-1 hover:border-ink"
               >
                 <span className="block font-medium">{d.title}</span>
-                <span className="block text-sm text-muted">{d.short}</span>
-                <span className="block pt-1 text-xs text-muted">
+                <span className="block text-xs text-muted">
                   {d.steps.length} steps{d.tries.length ? " · Try it" : ""}
                 </span>
               </Link>

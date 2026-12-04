@@ -1,10 +1,9 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { DOCS, docBySlug } from "@/components/docs/content";
+import { notFound, redirect } from "next/navigation";
+import { DOCS, docBySlug, MOVED } from "@/components/docs/content";
 import { PLAIN } from "@/components/docs/plain";
 import { PlainWords, Remember } from "@/components/docs/PlainWords";
-import { PluginDownload } from "@/components/docs/PluginDownload";
 import { Rich } from "@/components/docs/Rich";
 import { SequenceDiagram } from "@/components/docs/SequenceDiagram";
 import { TryIt } from "@/components/docs/TryIt";
@@ -13,7 +12,9 @@ import { WebMcpCheck } from "@/components/docs/WebMcpCheck";
 type Params = Promise<{ topic: string }>;
 
 export const dynamicParams = false;
-export const generateStaticParams = () => DOCS.map((d) => ({ topic: d.slug }));
+// The earlier pages' addresses are built too, each as a redirect to the page that took its subject.
+export const generateStaticParams = () =>
+  [...DOCS.map((d) => d.slug), ...Object.keys(MOVED)].map((topic) => ({ topic }));
 
 export async function generateMetadata({ params }: { params: Params }) {
   const doc = docBySlug((await params).topic);
@@ -21,7 +22,10 @@ export async function generateMetadata({ params }: { params: Params }) {
 }
 
 export default async function DocPage({ params }: { params: Params }) {
-  const doc = docBySlug((await params).topic);
+  const { topic } = await params;
+  const moved = MOVED[topic];
+  if (moved) redirect(`/docs/${moved}`);
+  const doc = docBySlug(topic);
   if (!doc) notFound();
   const at = DOCS.indexOf(doc);
   const before = DOCS[at - 1];
@@ -59,7 +63,6 @@ export default async function DocPage({ params }: { params: Params }) {
       ) : null}
 
       {doc.slug === "webmcp" ? <WebMcpCheck /> : null}
-      {doc.slug === "chatgpt" ? <PluginDownload /> : null}
       {doc.tries.length ? <TryIt requests={doc.tries} /> : null}
 
       <section className="panel flex flex-wrap items-center justify-between gap-3">
@@ -86,7 +89,7 @@ export default async function DocPage({ params }: { params: Params }) {
         ) : (
           <Link href="/docs" className="panel block hover:border-ink">
             <span className="block text-xs text-muted">Back to</span>
-            <span className="block font-medium">The whole purchase</span>
+            <span className="block font-medium">The five flows</span>
           </Link>
         )}
         {after ? (

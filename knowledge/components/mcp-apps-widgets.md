@@ -7,7 +7,7 @@ status: draft
 scope: component-mcp-apps-widgets
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T19:30:00Z
+  at: 2026-12-04T16:00:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -142,7 +142,8 @@ hold no token, no card data and no authority the agent does not already have.
 - **Plugin package:** `GET /downloads/atelier-velune-plugin.zip` packages `plugin/atelier-velune/`
   (`plugin.json` meeting OpenAI listing limits, `mcp.json` with Agent Plugins `$schema`,
   `${PUBLIC_ORIGIN}/mcp` and `extensions["com.openai"].auth` `mixed` with CIMD, `personal-stylist` skill,
-  icons), without hooks or app references; `/docs/chatgpt` explains direct MCP vs ZIP import.
+  icons), without hooks or app references. The Docs no longer offer or describe the ZIP (owner,
+  2026-12-04); `/docs/mcp#connect` explains the direct MCP connection.
 - **Refusals:** a widget never shows a raw code; the store's payment lock (`payment_in_progress`)
   reads as "A payment for this bag is already in progress."
 

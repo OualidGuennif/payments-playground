@@ -3,7 +3,14 @@
 import { HOW_TO_READ } from "./plain";
 import { Rich } from "./Rich";
 
-export function PlainWords({ paragraphs }: { paragraphs: string[] }) {
+// `diagram`: false on a page that draws none, where the reading hint would point at nothing.
+export function PlainWords({
+  paragraphs,
+  diagram = true,
+}: {
+  paragraphs: string[];
+  diagram?: boolean;
+}) {
   return (
     <section className="panel max-w-[72ch] space-y-2">
       <h2 className="text-lg">In plain words</h2>
@@ -12,10 +19,12 @@ export function PlainWords({ paragraphs }: { paragraphs: string[] }) {
           <Rich text={p} />
         </p>
       ))}
-      <p className="border-t border-line pt-2 text-xs text-muted">
-        <span className="font-medium">How to read the diagram: </span>
-        {HOW_TO_READ}
-      </p>
+      {diagram ? (
+        <p className="border-t border-line pt-2 text-xs text-muted">
+          <span className="font-medium">How to read the diagram: </span>
+          {HOW_TO_READ}
+        </p>
+      ) : null}
     </section>
   );
 }

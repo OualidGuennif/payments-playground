@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-04
+
 - **The agentic store no longer asks Adyen for a session's result.** `GET /sessions/{id}` is gone,
   with the store's `POST /api/checkouts/:id/session-result` route. The payment form, the express
   wallets and the card-save form show what Adyen Web tells them (`onPaymentCompleted`,

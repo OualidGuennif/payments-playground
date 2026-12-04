@@ -15,6 +15,7 @@
 // checkout page.
 import { useEffect, useRef, useState } from "react";
 import "@adyen/adyen-web/styles/adyen.css";
+import { afterAccepted, UNCONFIRMED } from "@/lib/acceptedWait";
 import { api, bagPaid } from "@/lib/client";
 import { DELIVERY_COUNTRIES, type ShipTo } from "@/lib/delivery";
 import {
@@ -87,7 +88,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
   const google = useRef<HTMLDivElement>(null);
   const paypal = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<
-    "loading" | "ready" | "none" | "accepted" | "waiting" | "done" | "error"
+    "loading" | "ready" | "none" | "accepted" | "waiting" | "unconfirmed" | "done" | "error"
   >("loading");
   const [error, setError] = useState<string>();
   // Adyen Web said a wallet's payment went through: the wallets leave, and the store is read
@@ -458,25 +459,46 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
     };
   }, [checkoutId, page, round, priced, accepted]);
 
-  // The order is the webhook's: read every 1.5 s for the first minute, then every 5 s.
+  // The order is the webhook's: the checkout is read while this page is visible, until the store
+  // holds an order or none can come (src/lib/acceptedWait.ts).
   useEffect(() => {
     if (!accepted) return;
     let active = true;
+    const since = Date.now();
     (async () => {
-      for (let read = 0; active; read++) {
-        const { data } = await api().checkouts({ id: checkoutId }).get();
+      while (active) {
+        const hidden = document.visibilityState !== "visible";
+        const { data, error } = hidden
+          ? { data: undefined, error: undefined }
+          : await api().checkouts({ id: checkoutId }).get();
         if (!active) return;
-        const order = (data as { order?: { id: string } } | null)?.order;
-        if (order) {
+        const waited = Date.now() - since;
+        const next = afterAccepted(
+          data as { status?: string; order?: { id: string } } | null | undefined,
+          error?.status as number | undefined,
+          waited,
+        );
+        if (next.step === "order") {
           // The page hears of the order before its bag empties, so it never draws an empty bag
           // on the way to the order.
-          paid.current(order.id);
+          paid.current(next.orderId);
           bagPaid(checkoutId);
           setState("done");
           return;
         }
-        if (read === 40) setState("waiting");
-        await new Promise((done) => setTimeout(done, read < 40 ? 1_500 : 5_000));
+        if (next.step === "reopened") {
+          // The wallets come back on a new session, under the reason they left.
+          explained.current = true;
+          setError(UNCONFIRMED);
+          setAccepted(false);
+          return;
+        }
+        if (next.step === "stop") {
+          setState("unconfirmed");
+          return;
+        }
+        if (waited >= 60_000) setState("waiting");
+        await new Promise((done) => setTimeout(done, next.inMs));
       }
     })();
     return () => {
@@ -507,6 +529,11 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
       {state === "waiting" ? (
         <p role="status" className="text-sm text-muted">
           {shopperWords("result_unconfirmed")}
+        </p>
+      ) : null}
+      {state === "unconfirmed" ? (
+        <p role="status" className="text-sm text-muted">
+          {UNCONFIRMED}
         </p>
       ) : null}
       {state === "done" ? <p className="text-sm text-muted">Paid. Opening your order…</p> : null}

@@ -496,7 +496,7 @@ export const DOCS: Doc[] = [
         from: "adyen",
         to: "store",
         label: "Authorised",
-        text: "Read from Adyen on your return, and from the HMAC-checked webhook.",
+        text: "Adyen's HMAC-checked webhook tells the store. Your return to the store proves no payment.",
         reply: true,
       },
       {

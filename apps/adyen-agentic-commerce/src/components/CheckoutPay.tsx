@@ -10,6 +10,7 @@ import { FreeShippingGauge } from "@/components/FreeShippingGauge";
 import { PayIdentityModal, type PayResolved } from "@/components/PayIdentityModal";
 import { StatusPill } from "@/components/StatusPill";
 import { TestCardList } from "@/components/TestCardList";
+import { ACCEPTED_WAIT_MS, afterAccepted, UNCONFIRMED } from "@/lib/acceptedWait";
 import { linesKey, refreshOf } from "@/lib/checkoutRefresh";
 import { api, BAG_EVENT, type BagChange, bagPaid, chatHolds } from "@/lib/client";
 import { type Delivery, METHODS, placesFor, placeText } from "@/lib/delivery";
@@ -206,6 +207,28 @@ export function CheckoutPay({
     window.scrollTo({ top: 0 });
     router.replace(`/orders/${orderId}`);
   }, [accepted, orderId, router]);
+  // The wait for that order ends when none can come (src/lib/acceptedWait.ts): the store let go
+  // of the payment it held, or the hold's own time passed. The page then loads again and says so.
+  // A checkout not yet seen held is the read from before the payment, so it proves nothing.
+  const seenHeld = useRef(false);
+  useEffect(() => {
+    if (!accepted) return;
+    const timer = setTimeout(() => reloadWith(UNCONFIRMED), ACCEPTED_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [accepted]);
+  useEffect(() => {
+    if (!accepted) {
+      seenHeld.current = false;
+      return;
+    }
+    if (view.status === "complete_in_progress") {
+      seenHeld.current = true;
+      return;
+    }
+    const { step } = afterAccepted(view, undefined, 0);
+    if (step === "stop") setAccepted(undefined);
+    else if (step === "reopened" && seenHeld.current) reloadWith(UNCONFIRMED);
+  }, [accepted, view]);
 
   const [savingEmail, setSavingEmail] = useState(false);
   const paymentRef = useRef<HTMLDivElement>(null);

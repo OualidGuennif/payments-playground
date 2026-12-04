@@ -11,7 +11,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   `onPaymentFailed`) and report nothing to the store; a refused card is tried again in the same
   form. The HMAC-valid `AUTHORISATION` webhook alone places the order, so the order page opens a
   moment after "Adyen accepted the payment", and the return from Adyen's hosted page only
-  redirects. A local run places no order for these payments until the webhook is replayed.
+  redirects. A page waits for that order for 16 minutes at most, then says the payment is
+  unconfirmed. A local run places no order for these payments until the webhook is replayed.
 
 ## [0.30.0] - 2026-12-04
 

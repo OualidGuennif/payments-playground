@@ -7,7 +7,7 @@ status: draft
 scope: component-conversational-checkout
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-04T11:05:00Z
+  at: 2026-12-04T23:55:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -290,11 +290,11 @@ way, once: the agent reads the cart again and never removes the paid lines itsel
    account's checkout names that account, so its page offers to save the card", "the checkout
    is held from before Adyen is asked until the page can no longer pay";
    `conversation.test.ts`, the group "one payable page at a time".
-5. An order comes from Adyen's answer or an HMAC-valid webhook, for the record's amount and
-   lines; a return with no valid result changes nothing. Tests: "a return Adyen does not confirm
-   places nothing and keeps the hold", "an authorised amount other than the record's is held,
-   never ordered", "the webhook places the order when it comes first, and a replay places no
-   second one".
+5. An order comes from an HMAC-valid webhook alone, for the record's amount and lines; the
+   return changes nothing, whatever it carries (ADR-034). Tests: "the return only redirects; the
+   webhook places the order, shipped to the typed address", "a return places nothing and keeps
+   the hold, whatever it carries", "an authorised amount other than the record's is held, never
+   ordered", "the webhook places the order, and a replay places no second one".
 6. A mutation carries the revision it was decided on: another one is `stale_revision`, unless
    the checkout already is what the call asks (a retry). Test: "a stale revision changes nothing;
    the same call sent again is already so".

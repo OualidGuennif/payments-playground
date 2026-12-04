@@ -8,8 +8,10 @@ import { handle } from "../server/api";
 import { PRODUCTS } from "../server/catalog/catalog";
 import { loadCheckout } from "../server/commerce/commerce";
 import { list } from "../server/core/db";
-import { freshStore, ORIGIN, signUpCustomer } from "../server/testing/agent";
-import { addToCart, bagCheckoutMemory, readCart, setCartQuantity } from "./client";
+import { freshStore, ORIGIN, randomIp, signUpCustomer } from "../server/testing/agent";
+import { fake } from "../server/testing/fake-adyen";
+import { bagDeps, bagSync } from "./bagLive";
+import { addToCart, bagCheckoutMemory, bagPaid, readCart, setCartQuantity } from "./client";
 import { STEP_NAMES } from "./conversation";
 import {
   type CatalogProduct,
@@ -25,7 +27,11 @@ import {
 import { readStepAnswer } from "./webmcp-checkout";
 
 // The browser globals the cart writes to, restored afterwards for the other test files.
-const saved = { window: globalThis.window, localStorage: globalThis.localStorage };
+const saved = {
+  window: globalThis.window,
+  localStorage: globalThis.localStorage,
+  fetch: globalThis.fetch,
+};
 const storage = new Map<string, string>();
 beforeAll(() => {
   Object.assign(globalThis, {
@@ -35,6 +41,20 @@ beforeAll(() => {
       setItem: (k: string, v: string) => void storage.set(k, v),
       removeItem: (k: string) => void storage.delete(k),
     },
+    // The bag's sync calls the store as the page does: the same API, with the page's cookie.
+    fetch: (url: string, init: RequestInit = {}) =>
+      handle(
+        new Request(ORIGIN + url, {
+          method: init.method,
+          body: init.body,
+          headers: {
+            ...(init.headers as Record<string, string>),
+            // One address per request, as the other suites do: the store limits each address.
+            "x-forwarded-for": randomIp(),
+            ...(cookie ? { cookie } : {}),
+          },
+        }),
+      ),
   });
 });
 afterAll(() => Object.assign(globalThis, saved));
@@ -46,6 +66,8 @@ let here: string;
 // The page's session cookie, when a test signs the shopper in for real.
 let cookie: string | undefined;
 let deps: ShopDeps;
+// How many times a tool told the page the bag question was answered.
+let answered: number;
 let tools: Record<string, WebMcpTool>;
 
 beforeEach(() => {
@@ -55,6 +77,7 @@ beforeEach(() => {
   signedIn = false;
   here = "/shop";
   cookie = undefined;
+  answered = 0;
   deps = {
     async catalog(filters) {
       const params = new URLSearchParams();
@@ -84,14 +107,25 @@ beforeEach(() => {
       const response = await handle(
         new Request(`${ORIGIN}/api/conversation/${name}`, {
           method: "POST",
-          headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+          headers: {
+            "content-type": "application/json",
+            "x-forwarded-for": randomIp(),
+            ...(cookie ? { cookie } : {}),
+          },
           body: JSON.stringify(input),
         }),
       );
       // Read as the page reads it, so a shape the page would drop fails here too.
       return readStepAnswer(await response.json());
     },
-    bagCheckout: bagCheckoutMemory,
+    bagCheckout: { ...bagCheckoutMemory, paid: bagPaid },
+    bagSync: {
+      meet: () => bagSync.meet(),
+      settle: () => bagSync.settle(),
+      choose: (question, choice) => bagSync.choose(question, choice),
+      owner: () => bagDeps.marker(),
+      answered: () => void answered++,
+    },
   };
   tools = Object.fromEntries(shopTools(deps).map((t) => [t.name, t]));
 });
@@ -166,8 +200,9 @@ async function run(name: string, input: Record<string, unknown> = {}) {
 }
 const size = (value: unknown) => JSON.stringify(value).length;
 
-// Six shop tools, the create-account page, and the checkout's seven steps.
-const TOOLS = 14;
+// Seven shop tools (the bag's question among them), the create-account page, and the checkout's
+// nine steps.
+const TOOLS = 17;
 
 describe("the tool list", () => {
   test("names, titles and descriptions keep to the draft and Chrome's budgets", () => {
@@ -175,6 +210,7 @@ describe("the tool list", () => {
     expect(list.map((t) => t.name)).toEqual([
       "search_catalog",
       "view_cart",
+      "resolve_cart",
       "add_to_cart",
       "update_cart_item",
       "start_checkout",
@@ -229,7 +265,13 @@ describe("the tool list", () => {
       shopTools(deps)
         .filter((t) => t.annotations?.readOnlyHint)
         .map((t) => t.name),
-    ).toEqual(["search_catalog", "view_cart", "list_delivery_options", "get_checkout_status"]);
+    ).toEqual([
+      "search_catalog",
+      "view_cart",
+      "list_saved_addresses",
+      "list_delivery_options",
+      "get_checkout_status",
+    ]);
   });
 
   test("no tools on the shopper's own pages", () => {
@@ -732,14 +774,26 @@ describe("the checkout's steps on the page", () => {
   });
 
   // Seen in a browser, 2026-12-04: the page read the list of options as no answer at all.
-  test("the page reads each of the store's three answers, and anything else as no answer", () => {
+  test("the page reads each of the store's four answers, and anything else as no answer", () => {
     const options = { checkout_id: "chk_1", revision: "rev_1", currency: "EUR", options: [] };
     expect(readStepAnswer(options)).toBe(options as never);
     const view = { checkout: { checkout_id: "chk_1" } };
     expect(readStepAnswer(view)).toBe(view as never);
     const refusal = { error: { code: "stale_revision", message: "Read the checkout again." } };
     expect(readStepAnswer(refusal)).toBe(refusal as never);
-    for (const body of [undefined, null, "", "<html>", [], {}, { options: "none" }, { error: 1 }])
+    const places = { checkout_id: "chk_1", revision: "rev_1", addresses: [] };
+    expect(readStepAnswer(places)).toBe(places as never);
+    for (const body of [
+      undefined,
+      null,
+      "",
+      "<html>",
+      [],
+      {},
+      { options: "none" },
+      { addresses: "none" },
+      { error: 1 },
+    ])
       expect((readStepAnswer(body) as { error: { code: string } }).error.code).toBe(
         "store_unavailable",
       );
@@ -750,6 +804,408 @@ describe("the checkout's steps on the page", () => {
       expect(`${name} ${JSON.stringify(tools[name]!.inputSchema)}`).not.toMatch(
         /password|passcode|cookie|token|otp|secret|pan\b|cvc|cvv|expiry|iban/i,
       );
+  });
+});
+
+// The owner's WebMCP test of 2026-12-04 (ADR-033), through the page's own tools, the page's own
+// bag sync and the real API: what a paid order leaves in the bag, and what a start brings back.
+describe("after the order, the bag", () => {
+  const SOCKS = "velune-rib-socks-oat-one-size";
+  const TRENCH = "velune-trench-olive-m";
+  const CONTACT = {
+    first_name: "Ada",
+    last_name: "Lovelace",
+    email: "ada@example.com",
+    phone: "+33612345678",
+  };
+  const bag = () => readCart().map((l) => [l.variantId, l.quantity]);
+
+  // From the bag to the payment page's link, at a pickup point: no address to give.
+  async function toLink(mode?: "guest") {
+    const begun = await run("begin_checkout", mode ? { mode } : {});
+    const id = begun.checkout.checkout_id as string;
+    let revision = begun.checkout.revision as string;
+    if (mode === "guest")
+      revision = (await run("set_checkout_contact", { checkout_id: id, revision, ...CONTACT }))
+        .checkout.revision;
+    const listed = await run("list_delivery_options", { checkout_id: id });
+    const pickup = listed.options.find((o: { requires_address: boolean }) => !o.requires_address);
+    const chosen = await run("select_delivery_option", {
+      checkout_id: id,
+      revision,
+      option_id: pickup.id,
+    });
+    const total = chosen.checkout.totals.total as number;
+    const prepared = await run("prepare_payment", {
+      checkout_id: id,
+      revision: chosen.checkout.revision,
+      confirmed_total: total,
+    });
+    expect(prepared.checkout.status).toBe("action_required");
+    return { id, total };
+  }
+  // The shopper pays on Adyen's page, on any device: the return carries no session of the store's.
+  async function payElsewhere(id: string, total: number) {
+    fake.session = {
+      status: "completed",
+      payments: [{ resultCode: "Authorised", pspReference: "PSPHOSTED", amount: total }],
+    };
+    const back = await handle(
+      new Request(`${ORIGIN}/api/checkouts/${id}/paid?sessionId=CS_${id}-s1&sessionResult=r`, {
+        headers: { "x-forwarded-for": randomIp() },
+      }),
+    );
+    expect(back.status).toBe(303);
+  }
+  const accountBag = async () =>
+    (await (
+      await handle(new Request(`${ORIGIN}/api/account/bag`, { headers: { cookie: cookie! } }))
+    ).json()) as {
+      lines: { variantId: string; quantity: number }[];
+      settled: string[];
+    };
+
+  test("a guest's paid lines are out of the cart once the status says confirmed, and stay out", async () => {
+    addToCart(SOCKS, 2);
+    const { id, total } = await toLink("guest");
+    // A link made, or a page that waits, takes nothing.
+    expect(bag()).toEqual([[SOCKS, 2]]);
+    expect((await run("view_cart")).items).toBe(2);
+    await payElsewhere(id, total);
+    const status = await run("get_checkout_status", { checkout_id: id });
+    expect([status.checkout.status, status.checkout.order.status]).toEqual([
+      "payment_confirmed",
+      "authorised",
+    ]);
+    expect(bag()).toEqual([]);
+    expect(await run("view_cart")).toMatchObject({ lines: [], items: 0 });
+    // Read again, replayed, loaded again: nothing more leaves, and no second order.
+    addToCart(SOCKS, 1);
+    await run("get_checkout_status", { checkout_id: id });
+    await bagSync.settle();
+    expect(bag()).toEqual([[SOCKS, 1]]);
+    expect(list("orders")).toHaveLength(1);
+    // The order stays readable by its checkout; the next start is a new checkout.
+    const fresh = await run("begin_checkout", { mode: "guest" });
+    expect(fresh.checkout.checkout_id).not.toBe(id);
+    expect(fresh.checkout.status).toBe("unpaid");
+    expect((await run("get_checkout_status", { checkout_id: id })).checkout.status).toBe(
+      "payment_confirmed",
+    );
+  });
+
+  test("the shopper never comes back to the chat: the next page load takes the paid lines out", async () => {
+    addToCart(SOCKS, 1);
+    const { id, total } = await toLink("guest");
+    await payElsewhere(id, total);
+    // What the layout does on every page, with no tool called.
+    await bagSync.settle();
+    expect(bag()).toEqual([]);
+  });
+
+  test("pieces and units added while the payment waited stay; a piece put back stays too", async () => {
+    addToCart(SOCKS, 1);
+    addToCart(TRENCH, 1);
+    const { id, total } = await toLink("guest");
+    setCartQuantity(SOCKS, 3);
+    setCartQuantity(TRENCH, 0);
+    addToCart(TRENCH, 1);
+    await payElsewhere(id, total);
+    await run("get_checkout_status", { checkout_id: id });
+    // One pair was the order's; two were added since. The trench put back is a new one.
+    expect(bag()).toEqual([
+      [SOCKS, 2],
+      [TRENCH, 1],
+    ]);
+  });
+
+  test("a payment that failed, was abandoned or only waits takes nothing", async () => {
+    addToCart(SOCKS, 1);
+    const { id } = await toLink("guest");
+    fake.session = { status: "active", payments: [] };
+    await handle(
+      new Request(`${ORIGIN}/api/checkouts/${id}/paid?sessionId=CS_${id}-s1&sessionResult=r`, {
+        headers: { "x-forwarded-for": randomIp() },
+      }),
+    );
+    const status = await run("get_checkout_status", { checkout_id: id });
+    expect(status.checkout.status).not.toBe("payment_confirmed");
+    await bagSync.settle();
+    expect(bag()).toEqual([[SOCKS, 1]]);
+    expect(list("orders")).toHaveLength(0);
+  });
+
+  test("an account's paid lines leave the cart and the account's copy, with nothing for the agent to delete", async () => {
+    cookie = (await signUpCustomer()).cookie;
+    signedIn = true;
+    addToCart(SOCKS, 2);
+    addToCart(TRENCH, 1);
+    const { id, total } = await toLink();
+    expect((await accountBag()).lines).toHaveLength(2);
+    await payElsewhere(id, total);
+    // The account's copy is settled with no browser; the page follows at the status.
+    expect(await accountBag()).toMatchObject({ lines: [], settled: [id] });
+    expect(bag()).toHaveLength(2);
+    await run("get_checkout_status", { checkout_id: id });
+    expect(bag()).toEqual([]);
+    expect(await run("view_cart")).toMatchObject({ lines: [], items: 0, signed_in: true });
+    expect(await accountBag()).toMatchObject({ lines: [], settled: [id] });
+  });
+
+  test("an account's piece added during the payment is kept in the cart and in the account", async () => {
+    cookie = (await signUpCustomer()).cookie;
+    signedIn = true;
+    addToCart(SOCKS, 1);
+    const { id, total } = await toLink();
+    addToCart(TRENCH, 1);
+    await payElsewhere(id, total);
+    await run("get_checkout_status", { checkout_id: id });
+    expect(bag()).toEqual([[TRENCH, 1]]);
+    expect((await accountBag()).lines).toEqual([{ variantId: TRENCH, quantity: 1 }]);
+  });
+  // The owner's second symptom: an account checkout asked signed out answered with the guest's
+  // paid checkout. Also a browser that paid before it kept ledgers: only the id is remembered.
+  test("after a guest's paid checkout: the choices again, and its contact in no answer", async () => {
+    addToCart(SOCKS, 1);
+    const { id, total } = await toLink("guest");
+    await payElsewhere(id, total);
+    storage.delete("velune-bag-held");
+    bagCheckoutMemory.remember(id);
+    addToCart(TRENCH, 1);
+    for (const input of [{}, { mode: "account" }]) {
+      const asked = await run("begin_checkout", input);
+      expect(asked.error.code).toBe(
+        "mode" in input ? "sign_in_required" : "checkout_mode_required",
+      );
+      expect(asked.checkout).toBeUndefined();
+      expect(JSON.stringify(asked)).not.toMatch(/\*|lovelace|example\.com/i);
+    }
+    expect(list("checkouts")).toHaveLength(1);
+    expect(list("orders")).toHaveLength(1);
+    // The paid checkout is not taken for the new bag: a guest starts a new one, and the pair
+    // that order bought is not sold a second time.
+    const fresh = await run("begin_checkout", { mode: "guest" });
+    expect(fresh.checkout.checkout_id).not.toBe(id);
+    expect(fresh.checkout.items.map((i: { variant_id: string }) => i.variant_id)).toEqual([TRENCH]);
+    expect(bag()).toEqual([[TRENCH, 1]]);
+  });
+});
+
+describe("a start never brings an earlier checkout back", () => {
+  const SOCKS = "velune-rib-socks-oat-one-size";
+
+  test("after an account's checkout, signed out: the three choices, and a guest goes on", async () => {
+    addToCart(SOCKS, 1);
+    cookie = (await signUpCustomer()).cookie;
+    signedIn = true;
+    const owned = await run("begin_checkout");
+    expect(owned.checkout.mode).toBe("account");
+    expect(bagCheckoutMemory.remembered()).toBe(owned.checkout.checkout_id);
+    // Signed out since: the page still remembers that checkout.
+    cookie = undefined;
+    signedIn = false;
+    const asked = await run("begin_checkout");
+    expect(asked.error.code).toBe("checkout_mode_required");
+    expect(asked.error.choices).toEqual(["sign_in", "sign_up", "guest"]);
+    expect(asked.error.actions.map((a: { tool: string }) => a.tool)).toEqual([
+      "start_sign_in",
+      "start_sign_up",
+      "begin_checkout",
+    ]);
+    expect(asked.checkout).toBeUndefined();
+    const account = await run("begin_checkout", { mode: "account" });
+    expect(account.error.code).toBe("sign_in_required");
+    expect(account.checkout).toBeUndefined();
+    const guest = await run("begin_checkout", { mode: "guest" });
+    expect([guest.checkout.mode, guest.checkout.signed_in]).toEqual(["guest", false]);
+    expect(guest.checkout.checkout_id).not.toBe(owned.checkout.checkout_id);
+    expect(JSON.stringify(guest)).not.toContain("example.com");
+  });
+
+  test("the checkout the agent names is resumed; one it cannot reach is refused, never replaced", async () => {
+    addToCart(SOCKS, 1);
+    const begun = await run("begin_checkout", { mode: "guest" });
+    const named = await run("begin_checkout", { checkout_id: begun.checkout.checkout_id });
+    expect(named.checkout.checkout_id).toBe(begun.checkout.checkout_id);
+    cookie = (await signUpCustomer()).cookie;
+    signedIn = true;
+    const owned = await run("begin_checkout", { mode: "account" });
+    cookie = undefined;
+    signedIn = false;
+    const foreign = await run("begin_checkout", { checkout_id: owned.checkout.checkout_id });
+    expect(foreign.error.code).toBe("sign_in_required");
+    expect(foreign.checkout).toBeUndefined();
+  });
+});
+
+describe("two bags at sign-in, for an agent", () => {
+  const SOCKS = "velune-rib-socks-oat-one-size";
+  const TRENCH = "velune-trench-olive-m";
+
+  // An account that kept a trench, and a guest's bag with two pairs of socks, now signed in.
+  async function twoBags() {
+    const ada = await signUpCustomer("ada@example.com");
+    await handle(
+      new Request(`${ORIGIN}/api/account/bag`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", cookie: ada.cookie },
+        body: JSON.stringify({ lines: [{ variantId: TRENCH, quantity: 1 }] }),
+      }),
+    );
+    addToCart(SOCKS, 2);
+    cookie = ada.cookie;
+    signedIn = true;
+    return async () =>
+      (
+        (await (
+          await handle(
+            new Request(`${ORIGIN}/api/account/bag`, { headers: { cookie: ada.cookie } }),
+          )
+        ).json()) as { lines: unknown[] }
+      ).lines;
+  }
+
+  test("view_cart shows both bags and the two answers, and nothing personal", async () => {
+    await twoBags();
+    const cart = await run("view_cart");
+    expect(cart.items).toBe(2);
+    const asked = cart.cart_resolution;
+    expect(asked.required).toBe(true);
+    expect(asked.decision_id).toMatch(/^dec_[0-9a-f]{16}$/);
+    expect(asked.revision).toMatch(/^rev_[0-9a-f]{16}$/);
+    expect(asked.current_bag).toEqual({
+      items: 2,
+      lines: [{ variant_id: SOCKS, title: expect.any(String), quantity: 2, price_eur: 12 }],
+    });
+    expect(asked.account_bag.items).toBe(1);
+    expect(asked.account_bag.lines[0].variant_id).toBe(TRENCH);
+    expect(asked.choices).toEqual([
+      { choice: "merge", label: "Keep both", items_after: 3 },
+      { choice: "keep_current", label: "Keep only this bag", items_after: 2 },
+    ]);
+    expect(JSON.stringify(cart)).not.toMatch(/ada|example\.com|cus_/i);
+    expect(size(cart)).toBeLessThanOrEqual(1500);
+    // Reading the question answers nothing.
+    expect(readCart()).toEqual([{ variantId: SOCKS, quantity: 2 }]);
+  });
+
+  test("no checkout begins and no payment is prepared while the question waits", async () => {
+    await twoBags();
+    const begun = await run("begin_checkout");
+    expect(begun.error.code).toBe("cart_resolution_required");
+    expect(list("checkouts")).toHaveLength(0);
+    const prepared = await run("prepare_payment", {
+      checkout_id: "chk_any",
+      revision: "rev_any",
+      confirmed_total: 1,
+    });
+    expect(prepared.error.code).toBe("cart_resolution_required");
+    expect(fake.sessions).toHaveLength(0);
+  });
+
+  test("merge keeps both, once: the account, the page and the next answer agree", async () => {
+    const saved = await twoBags();
+    const { decision_id, revision } = (await run("view_cart")).cart_resolution;
+    const done = await run("resolve_cart", { decision_id, revision, choice: "merge" });
+    expect([done.resolved, done.applied, done.items]).toEqual([true, true, 3]);
+    const both = [
+      { variantId: SOCKS, quantity: 2 },
+      { variantId: TRENCH, quantity: 1 },
+    ];
+    expect(readCart()).toEqual(both);
+    expect(await saved()).toEqual(both);
+    expect(answered).toBe(1);
+    // Sent again (a retry, or after the modal answered): the result as it is, nothing added twice.
+    const again = await run("resolve_cart", { decision_id, revision, choice: "merge" });
+    expect([again.resolved, again.applied, again.items]).toEqual([true, false, 3]);
+    const other = await run("resolve_cart", { decision_id, revision, choice: "keep_current" });
+    expect([other.resolved, other.applied, other.items]).toEqual([true, false, 3]);
+    expect(await saved()).toEqual(both);
+    expect(answered).toBe(1);
+    expect((await run("view_cart")).cart_resolution).toBeUndefined();
+    expect((await run("begin_checkout")).checkout.items).toHaveLength(2);
+  });
+
+  test("keep_current keeps only the bag made just now", async () => {
+    const saved = await twoBags();
+    const { decision_id, revision } = (await run("view_cart")).cart_resolution;
+    const done = await run("resolve_cart", { decision_id, revision, choice: "keep_current" });
+    expect([done.resolved, done.applied, done.items]).toEqual([true, true, 2]);
+    expect(readCart()).toEqual([{ variantId: SOCKS, quantity: 2 }]);
+    expect(await saved()).toEqual([{ variantId: SOCKS, quantity: 2 }]);
+  });
+
+  test("a bag that moved since the question was read is asked again; a guessed id answers nothing", async () => {
+    const saved = await twoBags();
+    const { decision_id, revision } = (await run("view_cart")).cart_resolution;
+    const guessed = await run("resolve_cart", {
+      decision_id: "dec_0000000000000000",
+      revision,
+      choice: "keep_current",
+    });
+    expect([guessed.resolved, guessed.reason]).toEqual([false, "stale_revision"]);
+    addToCart(SOCKS, 1);
+    const stale = await run("resolve_cart", { decision_id, revision, choice: "keep_current" });
+    expect([stale.resolved, stale.reason]).toEqual([false, "stale_revision"]);
+    expect(stale.cart_resolution.current_bag.items).toBe(3);
+    expect(stale.cart_resolution.revision).not.toBe(revision);
+    expect(await saved()).toEqual([{ variantId: TRENCH, quantity: 1 }]);
+    expect(answered).toBe(0);
+    const bad = await run("resolve_cart", { decision_id, revision, choice: "drop_everything" });
+    expect([bad.resolved, bad.reason]).toEqual([false, "invalid_request"]);
+  });
+
+  test("with no question there is nothing to resolve: a guest, or an account with one bag", async () => {
+    addToCart(SOCKS, 1);
+    const guest = await run("resolve_cart", {
+      decision_id: "dec_0000000000000000",
+      revision: "rev_0000000000000000",
+      choice: "merge",
+    });
+    expect([guest.resolved, guest.reason, guest.items]).toEqual([false, "nothing_to_resolve", 1]);
+    expect((await run("view_cart")).cart_resolution).toBeUndefined();
+  });
+
+  test("a sign-up or sign-in left unfinished merges nothing and leaves the guest path open", async () => {
+    addToCart(SOCKS, 2);
+    await run("start_sign_up");
+    expect((await run("view_cart")).cart_resolution).toBeUndefined();
+    expect(readCart()).toEqual([{ variantId: SOCKS, quantity: 2 }]);
+    expect((await run("begin_checkout", { mode: "guest" })).checkout.mode).toBe("guest");
+  });
+});
+
+describe("an account's saved places on the page", () => {
+  test("the page reads the list of places, and one chosen by id completes the delivery", async () => {
+    cookie = (await signUpCustomer()).cookie;
+    signedIn = true;
+    addToCart("velune-rib-socks-oat-one-size", 1);
+    const begun = await run("begin_checkout");
+    const id = begun.checkout.checkout_id as string;
+    expect(begun.checkout.welcome_offer).toEqual({ status: "available", percent: 5 });
+    const chosen = await run("select_delivery_option", {
+      checkout_id: id,
+      revision: begun.checkout.revision,
+      option_id: "standard",
+    });
+    const listed = await run("list_saved_addresses", { checkout_id: id });
+    expect(listed.addresses).toHaveLength(4);
+    expect(size(listed)).toBeLessThanOrEqual(1500);
+    const placed = await run("set_checkout_destination", {
+      checkout_id: id,
+      revision: chosen.checkout.revision,
+      address_id: listed.addresses.find((a: { default: boolean }) => a.default).id,
+    });
+    expect([placed.checkout.step, placed.checkout.destination.address_id]).toEqual([
+      "review",
+      "home",
+    ]);
+    const offered = await run("apply_welcome_offer", {
+      checkout_id: id,
+      revision: placed.checkout.revision,
+    });
+    expect(offered.checkout.totals.discount).toBe(60);
+    expect(offered.checkout.welcome_offer.status).toBe("applied");
   });
 });
 

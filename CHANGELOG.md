@@ -5,6 +5,34 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **What you paid for leaves your bag, and nothing else does.** After an order is confirmed,
+  its own pieces leave the bag, on the site, in your account and in the cart an assistant
+  holds, whichever page took the payment (Adyen's hosted page included) and even if you never
+  come back to the chat. A piece or units you added while paying stay, and so does a piece you
+  removed and added again. A payment that fails or waits takes nothing out. Migration: an
+  assistant no longer removes the paid lines itself; pieces left over from an order made
+  before this release are removed by hand.
+- **Starting a checkout no longer brings an old one back.** `begin_checkout` without a
+  `checkout_id` starts from the bag: signed out it answers the three choices (sign in, create
+  an account, guest), each with the call it leads to (`actions`), and never an earlier
+  checkout. A finished checkout is read by its id and is never reused.
+- **Two bags after signing in, for an assistant too.** The page's `view_cart` shows the same
+  question as the store's modal (`cart_resolution`), and the new page tool `resolve_cart`
+  applies your answer: keep both, or keep only this bag. No checkout or payment starts while
+  the question waits.
+- **Saved places.** An account's checkout lists the store's saved places
+  (`list_saved_addresses`, no street in the list) and ships to the one you choose by its id
+  (`set_checkout_destination` with `address_id`). None is chosen for you, a pickup point asks
+  for none, and an address typed for one delivery is not saved.
+- **The welcome offer in the conversation.** The checkout's view says where the offer stands
+  (`welcome_offer.status`: applied, available, not eligible, or for an account only), and
+  `apply_welcome_offer` asks for it: 5 % off and the season's tote on an account's first
+  order, as on the checkout page. The rule itself did not change. If the offer is lost before
+  the payment, the new total comes back first and no link is made.
+- Three new tools: `resolve_cart` (the store's pages), `list_saved_addresses` and
+  `apply_welcome_offer` (pages and the remote MCP: 17 page tools, 25 on `/mcp`). A connector
+  that cached the tool list refreshes it.
+
 ## [0.28.0] - 2026-12-04
 
 - **Check out in the conversation, the same way in both channels.** The remote MCP server (the

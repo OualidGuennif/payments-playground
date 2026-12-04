@@ -6,6 +6,8 @@
 // Signing in stays with the shopper too: start_sign_in opens the store's own page, where they
 // type, or where the agent's host draws its secure sheet; no tool takes a password or a code.
 
+import { count, mergeBags } from "./bagMerge";
+import type { Choice, Question } from "./bagSync";
 import type { StepAnswer } from "./conversation";
 import { checkoutTools } from "./webmcp-checkout";
 
@@ -68,9 +70,48 @@ export type ShopDeps = {
   // One step of the conversational checkout, run by the store for this page's session
   // (lib/webmcp-checkout.ts); an answer the store could not give is a refusal too.
   step(name: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<StepAnswer>;
-  // The bag's own checkout, remembered beside the bag as the cart's Checkout button does.
-  bagCheckout: { remembered(): string | undefined; remember(id: string | undefined): void };
+  // The bag's own checkout, remembered beside the bag as the cart's Checkout button does, with
+  // the ledger of what its order may take out of the bag (lib/client.ts).
+  bagCheckout: {
+    remembered(): string | undefined;
+    remember(id: string | undefined): void;
+    hold(id: string, units: CartLine[]): void;
+    held(id: string): boolean;
+    paid(id: string): void;
+  };
+  // The page's one bag sync (lib/bagLive.ts): the modal's own rules. `meet` settles confirmed
+  // orders and answers the question still waiting for the shopper; `choose` is their answer;
+  // `owner` is the opaque tag of the account this bag is, once it is one's.
+  bagSync: {
+    meet(): Promise<Question | undefined>;
+    settle(): Promise<void>;
+    choose(question: Question, choice: Choice): Promise<boolean>;
+    owner(): string | undefined;
+    // The question was answered here: the page's modal has nothing left to ask.
+    answered(): void;
+  };
 };
+
+// Names for the bag question, so an answer is applied to the question it was given for. They
+// are not a proof of anything: the store's session is, when the answer is saved.
+function digest(text: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x1b873593;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 16777619);
+    b = (Math.imul(b + c, 0x85ebca6b) ^ (b >>> 13)) | 0;
+  }
+  return [a, b].map((n) => (n >>> 0).toString(16).padStart(8, "0")).join("");
+}
+const sorted = (lines: CartLine[]) =>
+  lines
+    .map((l) => `${l.variantId}:${l.quantity}`)
+    .sort()
+    .join(",");
+export const decisionId = (owner: string) => `dec_${digest(`owner:${owner}`)}`;
+export const questionRevision = (question: Question, bag: CartLine[]) =>
+  `rev_${digest(`${sorted(question.account)}|${sorted(bag)}`)}`;
 
 // The shopper's own pages: an agent in the page must not act on consent, account or orders.
 const SHOPPER_ONLY = ["/account", "/consent", "/device", "/back-office"];
@@ -132,6 +173,31 @@ const COUNT = { type: "integer", minimum: 0 };
 const refusal = (flag: string, reason: string, extra: Record<string, JsonSchema> = {}) =>
   object({ [flag]: { const: false }, reason: { const: reason }, ...extra });
 
+const CART_LINE = object({
+  variant_id: STRING,
+  title: STRING,
+  quantity: { type: "integer", minimum: 1 },
+  price_eur: EUR,
+});
+const BAG = object({ items: COUNT, lines: { type: "array", items: CART_LINE } });
+const RESOLUTION = object({
+  required: { const: true },
+  decision_id: STRING,
+  revision: STRING,
+  current_bag: BAG,
+  account_bag: BAG,
+  choices: {
+    type: "array",
+    items: object({ choice: STRING, label: STRING, items_after: COUNT }),
+  },
+  next: STRING,
+});
+const CART = {
+  lines: { type: "array", items: CART_LINE },
+  items: COUNT,
+  subtotal_eur: EUR,
+};
+
 const READ_ONLY: ToolAnnotations = { readOnlyHint: true };
 const CHANGES_CART: ToolAnnotations = { readOnlyHint: false };
 const OPENS_PAGE: ToolAnnotations = { readOnlyHint: false };
@@ -145,6 +211,56 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
       (await deps.catalog({}, signal)).flatMap((p) => p.variants.map((v) => v.id)),
     );
     return deps.cart.read().filter((l) => known.has(l.variantId));
+  };
+  type Titles = Map<string, { title: string; price: number }>;
+  const titlesOf = async (signal?: AbortSignal): Promise<Titles> =>
+    new Map(
+      (await deps.catalog({}, signal)).flatMap((p) =>
+        p.variants.map((v) => [
+          v.id,
+          { title: `${p.title}, ${v.colour}, ${v.size}`, price: p.price },
+        ]),
+      ),
+    );
+  // A bag as an agent reads it: only pieces the catalogue still knows.
+  const cartOf = (lines: CartLine[], titles: Titles) => {
+    const known = lines.filter((l) => titles.has(l.variantId));
+    return {
+      lines: known.map((l) => ({
+        variant_id: l.variantId,
+        title: titles.get(l.variantId)!.title,
+        quantity: l.quantity,
+        price_eur: eur(titles.get(l.variantId)!.price),
+      })),
+      items: items(known),
+      subtotal_eur: eur(
+        known.reduce((sum, l) => sum + titles.get(l.variantId)!.price * l.quantity, 0),
+      ),
+    };
+  };
+  // The modal's question, for an agent: what each bag holds and what each answer leaves.
+  const resolutionOf = (question: Question, titles: Titles) => {
+    const bag = deps.cart.read();
+    const side = (lines: CartLine[]) => {
+      const cart = cartOf(lines, titles);
+      return { items: cart.items, lines: cart.lines };
+    };
+    return {
+      required: true,
+      decision_id: decisionId(question.owner),
+      revision: questionRevision(question, bag),
+      current_bag: side(bag),
+      account_bag: side(question.account),
+      choices: [
+        {
+          choice: "merge",
+          label: "Keep both",
+          items_after: count(mergeBags(bag, question.account)),
+        },
+        { choice: "keep_current", label: "Keep only this bag", items_after: count(bag) },
+      ],
+      next: "Tell the shopper what each bag holds and ask which they want, then call resolve_cart with decision_id, revision and their choice. Never choose for them; no checkout or payment starts before.",
+    };
   };
   const shop: WebMcpTool[] = [
     {
@@ -197,46 +313,91 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
       name: "view_cart",
       title: "View the cart",
       description:
-        "The shopper's cart on this site: each line's variant id, title, quantity and unit price in euros, and the subtotal. The checkout adds shipping and computes the final total. Also says whether the shopper is signed in.",
+        "The shopper's cart on this site: each line's variant id, title, quantity and unit price in euros, and the subtotal. The checkout adds shipping and computes the final total. Also says whether the shopper is signed in. Pieces already bought are out of it. When cart_resolution is present, the shopper has two bags since they signed in: tell them what each holds, ask which to keep, then call resolve_cart.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
-      outputSchema: object({
-        lines: {
-          type: "array",
-          items: object({
-            variant_id: STRING,
-            title: STRING,
-            quantity: { type: "integer", minimum: 1 },
-            price_eur: EUR,
-          }),
-        },
-        items: COUNT,
-        subtotal_eur: EUR,
-        signed_in: BOOLEAN,
-      }),
+      outputSchema: {
+        type: "object",
+        properties: { ...CART, signed_in: BOOLEAN, cart_resolution: RESOLUTION },
+        required: ["lines", "items", "subtotal_eur", "signed_in"],
+        additionalProperties: false,
+      },
       annotations: READ_ONLY,
       async execute(_input, client) {
-        const lines = deps.cart.read();
+        // Confirmed orders leave the bag first, and the bag question, if any, comes with the cart.
+        const question = await deps.bagSync.meet().catch(() => undefined);
         const signedIn = await deps.signedIn(client?.signal);
-        if (!lines.length) return { lines: [], items: 0, subtotal_eur: 0, signed_in: signedIn };
-        const variants = new Map(
-          (await deps.catalog({}, client?.signal)).flatMap((p) =>
-            p.variants.map((v) => [v.id, { title: `${p.title}, ${v.colour}, ${v.size}`, p }]),
-          ),
-        );
-        const known = lines.filter((l) => variants.has(l.variantId));
+        const titles = await titlesOf(client?.signal);
         return {
-          lines: known.map((l) => ({
-            variant_id: l.variantId,
-            title: variants.get(l.variantId)!.title,
-            quantity: l.quantity,
-            price_eur: eur(variants.get(l.variantId)!.p.price),
-          })),
-          items: items(known),
-          subtotal_eur: eur(
-            known.reduce((sum, l) => sum + variants.get(l.variantId)!.p.price * l.quantity, 0),
-          ),
+          ...cartOf(deps.cart.read(), titles),
           signed_in: signedIn,
+          ...(question ? { cart_resolution: resolutionOf(question, titles) } : {}),
         };
+      },
+    },
+    {
+      name: "resolve_cart",
+      title: "Keep both bags or only this one",
+      description:
+        "Apply the shopper's answer to the cart_resolution that view_cart showed, after they signed in with a bag while their account already kept one: merge keeps both bags (a same piece adds up, at most 10), keep_current keeps only the bag made just now and lets the account's earlier pieces go. Ask the shopper; never choose for them. Answers the cart as it is afterwards.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          decision_id: { type: "string", description: "cart_resolution.decision_id." },
+          revision: { type: "string", description: "cart_resolution.revision." },
+          choice: {
+            type: "string",
+            enum: ["merge", "keep_current"],
+            description: "The shopper's own choice.",
+          },
+        },
+        required: ["decision_id", "revision", "choice"],
+        additionalProperties: false,
+      },
+      outputSchema: {
+        type: "object",
+        oneOf: [
+          object({ resolved: { const: true }, applied: BOOLEAN, ...CART }),
+          refusal("resolved", "invalid_request"),
+          refusal("resolved", "nothing_to_resolve", CART),
+          refusal("resolved", "stale_revision", { cart_resolution: RESOLUTION }),
+          refusal("resolved", "not_saved", { next: STRING }),
+        ],
+      },
+      annotations: CHANGES_CART,
+      async execute(input, client) {
+        const choice: Choice | undefined =
+          input.choice === "merge" ? "both" : input.choice === "keep_current" ? "only" : undefined;
+        if (!choice || typeof input.decision_id !== "string" || typeof input.revision !== "string")
+          return { resolved: false, reason: "invalid_request" };
+        const question = await deps.bagSync.meet().catch(() => undefined);
+        const titles = await titlesOf(client?.signal);
+        if (!question) {
+          // Answered already (here, in the page's modal or in another tab): the cart as it is,
+          // and nothing applied twice. Otherwise there never was a question under that name.
+          const owner = deps.bagSync.owner();
+          const cart = cartOf(deps.cart.read(), titles);
+          return owner && decisionId(owner) === input.decision_id
+            ? { resolved: true, applied: false, ...cart }
+            : { resolved: false, reason: "nothing_to_resolve", ...cart };
+        }
+        const bag = deps.cart.read();
+        if (
+          decisionId(question.owner) !== input.decision_id ||
+          questionRevision(question, bag) !== input.revision
+        )
+          return {
+            resolved: false,
+            reason: "stale_revision",
+            cart_resolution: resolutionOf(question, titles),
+          };
+        if (!(await deps.bagSync.choose(question, choice).catch(() => false)))
+          return {
+            resolved: false,
+            reason: "not_saved",
+            next: "The store did not keep that answer. Both bags are unchanged: call view_cart, then try again.",
+          };
+        deps.bagSync.answered();
+        return { resolved: true, applied: true, ...cartOf(deps.cart.read(), titles) };
       },
     },
     {
@@ -343,7 +504,7 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
       name: "start_checkout",
       title: "Go to checkout",
       description:
-        "Turn the shopper's cart into a checkout and open its page, as the cart's Checkout button does. The shopper gives their contact, chooses the delivery and pays there themselves; no tool sets the delivery or pays. Signed out it is a guest checkout, which works. Only if the shopper wants it on their account, pass account: true: signed out, nothing is made and the answer is sign_in_required, then use start_sign_in.",
+        "The classic checkout page, not the conversation: use it only when the shopper asks to finish on the page themselves, or as the fallback when begin_checkout cannot be used. It turns the cart into a checkout and opens its page, as the cart's Checkout button does: the shopper gives contact, delivery and payment there. Signed out it is a guest checkout, which works. For the shopper's account, pass account: true: signed out, nothing is made and the answer is sign_in_required, then use start_sign_in.",
       inputSchema: {
         type: "object",
         properties: {
@@ -500,7 +661,12 @@ export function shopTools(deps: ShopDeps): WebMcpTool[] {
   ];
   return [
     ...shop,
-    ...checkoutTools({ step: deps.step, bag: knownLines, checkout: deps.bagCheckout }),
+    ...checkoutTools({
+      step: deps.step,
+      bag: knownLines,
+      checkout: deps.bagCheckout,
+      sync: deps.bagSync,
+    }),
   ];
 }
 

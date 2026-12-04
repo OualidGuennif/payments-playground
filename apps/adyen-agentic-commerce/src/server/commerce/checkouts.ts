@@ -96,6 +96,8 @@ export function updateCheckout(checkout: Checkout, body: Record<string, unknown>
   return saveCheckout({
     ...checkout,
     lines,
+    // Lines sent again are the bag as it is now: the order may take every one of them.
+    bagUnits: sent === undefined ? checkout.bagUnits : undefined,
     buyer: parseBuyer(body.buyer) ?? checkout.buyer,
     lastMessage: undefined,
   });
@@ -122,6 +124,7 @@ export function setDelivery(checkout: Checkout, delivery: Delivery): Checkout {
     delivery,
     shipTo: undefined,
     shipToEmail: undefined,
+    shipToPlace: undefined,
     lastMessage: undefined,
   });
 }

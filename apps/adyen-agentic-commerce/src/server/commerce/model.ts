@@ -35,6 +35,8 @@ export type Cart = {
   status: "active" | "canceled";
   clientId?: string;
   customerId?: string;
+  // The checkouts whose orders already took their lines out of this cart (ADR-033), newest last.
+  settled?: string[];
   createdAt: string;
   updatedAt: string;
 };
@@ -93,6 +95,12 @@ export type Checkout = {
   // The contact email the address was typed under, if any. Anyone can put an email on a
   // checkout no account holds, so the address follows only the email it came with (ownShipTo).
   shipToEmail?: string;
+  // A saved place an account chose in the conversation (lib/delivery.ts ADDRESSES): a delivery
+  // that ships goes there, and a typed address replaces it.
+  shipToPlace?: string;
+  // The account's bag units this checkout's order may still take (lib/bagSettle.ts): none means
+  // every line it holds. Lowered as the account's bag changes; a bag sent again resets it.
+  bagUnits?: { variantId: string; quantity: number }[];
   createdAt: string;
   updatedAt: string;
   expiresAt: string;
@@ -122,6 +130,9 @@ export type Order = {
   agentName?: string;
   pspReference?: string;
   webhook?: { eventCode: string; success: boolean; at: string };
+  // An account's order made from its bag: false until its lines left the account's copy, so a
+  // settlement that failed after the order was written is done at the next read of that bag.
+  bagSettled?: boolean;
   createdAt: string;
 };
 

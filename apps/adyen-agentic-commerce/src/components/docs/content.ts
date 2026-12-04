@@ -419,7 +419,7 @@ export const DOCS: Doc[] = [
     title: "WebMCP",
     short: "Tools this site offers to an agent running inside your browser.",
     intro:
-      "WebMCP lets an agent built into your browser use tools that the page itself offers, through `document.modelContext` (a W3C draft; Chrome's origin trial, or `chrome://flags/#enable-webmcp-testing`). The tools do what the buttons do, and none of them pays or sets the delivery.",
+      "WebMCP lets an agent built into your browser use tools that the page itself offers, through `document.modelContext` (a W3C draft; Chrome's origin trial, or `chrome://flags/#enable-webmcp-testing`). The tools do what the buttons do, and the checkout can run in the conversation; none of them pays, and none takes a password or a card.",
     actors: [
       { id: "you", label: "You" },
       { id: "agent", label: "Browser agent" },
@@ -430,8 +430,8 @@ export const DOCS: Doc[] = [
       {
         from: "page",
         to: "agent",
-        label: "Register 6 tools",
-        text: "`search_catalog` and `view_cart` (read-only), `add_to_cart`, `update_cart_item`, `start_checkout` and `start_sign_in`, each with an input and output schema, as soon as the page has loaded, with no click. Account, consent, device and Back Office pages register none.",
+        label: "Register 17 tools",
+        text: "The catalogue and the cart (`search_catalog`, `view_cart`, `add_to_cart`, `update_cart_item`, `resolve_cart`), the store's sign-in and sign-up pages (`start_sign_in`, `start_sign_up`), the classic checkout page (`start_checkout`) and the nine steps of the checkout in the conversation (`begin_checkout` to `get_checkout_status`), each with an input and output schema, as soon as the page has loaded, with no click. Account, consent, device and Back Office pages register none.",
       },
       {
         from: "you",
@@ -460,20 +460,26 @@ export const DOCS: Doc[] = [
       {
         from: "agent",
         to: "page",
-        label: "start_checkout",
-        text: "The page creates the checkout and opens the checkout page.",
+        label: "begin_checkout",
+        text: "The checkout starts in the conversation, from your cart. The first time the agent asks you once: sign in, create an account, or continue as a guest.",
       },
       {
         from: "page",
         to: "store",
-        label: "POST /api/checkouts",
-        text: "The same call as the cart page's button.",
+        label: "POST /api/conversation/…",
+        text: "The same steps the remote MCP runs: your contact, the delivery, an address (typed, or one of your account's saved places by its id), the welcome offer when your account may have it.",
+      },
+      {
+        from: "agent",
+        to: "page",
+        label: "prepare_payment",
+        text: "The agent says the total; once you confirm it, the answer is the link to Adyen's hosted payment page.",
       },
       {
         from: "you",
         to: "page",
-        label: "Pay in Drop-in",
-        text: "You give your contact, choose the delivery (express and pickup points too) and pay yourself on the checkout page; the agent never pays here.",
+        label: "Pay on Adyen's page",
+        text: "You open the link and pay yourself; the agent never pays. When Adyen confirms, the order's own pieces leave your cart, and what you added since stays.",
       },
     ],
     notes: [
@@ -491,22 +497,34 @@ export const DOCS: Doc[] = [
         ],
       },
       {
+        title: "Two bags after signing in",
+        body: [
+          "If your account already kept a bag and you sign in with another one, the page asks which to keep. The agent gets the same question: `view_cart` adds `cart_resolution`, with what each bag holds and the two answers, Keep both or Keep only this bag. It asks you, then calls `resolve_cart` with your choice. No checkout starts and no payment page is made while the question waits, and an answer already given is not applied twice.",
+        ],
+      },
+      {
+        title: "Starting, or going on",
+        body: [
+          "`begin_checkout` without a `checkout_id` starts from your cart: an earlier checkout, paid, expired or another account's, never comes back by itself. With a `checkout_id` it goes on with that checkout, and a paid one is only read. `start_checkout` is the classic checkout page: for when you want to finish on the page yourself, or when the conversation's steps cannot be used.",
+        ],
+      },
+      {
         title: "Where and when",
         body: [
-          "Every page registers the six tools once it has loaded its scripts, with no click and no visit to these docs first, except the account, consent, device and Back Office pages. Moving between shopping pages registers nothing twice, and going to one of those four removes the tools. `add_to_cart` takes a product id with a colour and a size and answers the variant it added; without a colour or size the product has several of, it adds nothing and lists the choices.",
+          "Every page registers the seventeen tools once it has loaded its scripts, with no click and no visit to these docs first, except the account, consent, device and Back Office pages. Moving between shopping pages registers nothing twice, and going to one of those four removes the tools. `add_to_cart` takes a product id with a colour and a size and answers the variant it added; without a colour or size the product has several of, it adds nothing and lists the choices.",
         ],
       },
       {
         title: "Check it",
         body: [
-          "In a browser with `document.modelContext`, run `await document.modelContext.getTools()` in the console of any shop page: it lists `add_to_cart`, `search_catalog`, `start_checkout`, `start_sign_in`, `update_cart_item` and `view_cart`. That shows the tools are exposed, not that an agent chose them. A browser without WebMCP shows the same pages and buttons, and nothing fails.",
+          "In a browser with `document.modelContext`, run `await document.modelContext.getTools()` in the console of any shop page: it lists the seventeen tools, from `add_to_cart` to `view_cart`. That shows the tools are exposed, not that an agent chose them. A browser without WebMCP shows the same pages and buttons, and nothing fails.",
         ],
       },
       {
         title: "For an agent that opens this site",
         body: [
           "The store's MCP server and its plugin's skill say it in these words: “If you need to interact with the Atelier Velune website directly, check for the page’s WebMCP tools first. Use them for supported actions when available. Fall back to the site’s normal UI or page content only when WebMCP is unavailable or does not cover the action.”",
-          "The contact, the delivery and the payment are no tool's: an agent uses the checkout page's own controls for them, and you pay.",
+          "The payment is no tool's: the agent hands you the link to Adyen's page and you pay there. Where you have to act yourself (signing in, creating an account, paying), the agent opens the store's page and leaves it to you.",
         ],
       },
     ],

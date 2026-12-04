@@ -61,12 +61,20 @@ describe("Docs", () => {
       "update_cart_item",
       "start_checkout",
       "start_sign_in",
+      "start_sign_up",
+      "resolve_cart",
+      "begin_checkout",
+      "prepare_payment",
+      "get_checkout_status",
     ])
       expect(text).toContain(tool);
+    expect(text).toContain("Register 17 tools");
     // The signal an agent gets when an action needs the account, and that no tool takes a secret.
     expect(text).toContain('next_action: "start_sign_in"');
     expect(text).toContain("no tool takes a password, a code or a cookie");
-    expect(text).toContain("The contact, the delivery and the payment are no tool's");
+    // Since the checkout runs in the conversation, only the payment stays out of every tool.
+    expect(text).toContain("The payment is no tool's");
+    expect(text).toContain("none of them pays, and none takes a password or a card");
   });
 
   test("the overview page renders the whole purchase as text", () => {

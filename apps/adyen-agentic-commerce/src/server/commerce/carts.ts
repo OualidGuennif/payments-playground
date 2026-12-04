@@ -3,6 +3,7 @@
 import { get, put, removeIdle } from "../core/db";
 import type { Auth } from "../oauth/oauth";
 import { newId } from "../core/util";
+import { lowerCartLedgers, settlePendingCart } from "./bag-settle";
 import { type Cart, err, now } from "./model";
 import { parseBuyer, parseLines } from "./pricing";
 
@@ -50,19 +51,24 @@ const stale = (cart: Cart, at = Date.now()) =>
 export function loadCart(id: string, auth?: Auth): Cart {
   const cart = get<Cart>("carts", id);
   if (!cart || stale(cart) || !ownedBy(cart, auth)) throw err(404, "not_found", "Cart not found");
-  return cart;
+  // An order written whose settlement did not finish takes its lines out now (ADR-033).
+  settlePendingCart(cart.id);
+  return get<Cart>("carts", id) ?? cart;
 }
 
 export function updateCart(cart: Cart, body: Record<string, unknown>): Cart {
   if (cart.status !== "active") throw err(409, "cart_canceled", "This cart was canceled");
   const lines =
     body.line_items === undefined ? cart.lines : parseLines(body.line_items, cart.lines);
-  return put("carts", cart.id, {
+  const saved = put("carts", cart.id, {
     ...cart,
     lines,
     buyer: parseBuyer(body.buyer) ?? cart.buyer,
     updatedAt: now(),
   });
+  // A line removed, then added again, is a new one: an order under way no longer takes it.
+  lowerCartLedgers(cart.id, lines);
+  return saved;
 }
 
 export function cancelCart(cart: Cart): Cart {

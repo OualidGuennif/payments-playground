@@ -1,7 +1,7 @@
 // The bag's one open checkout: opening it keeps the bag, a second Checkout reuses it, and only
 // its own paid order empties the bag (owner, 2026-12-02: a guest lost the bag on Back).
 import { describe, expect, test } from "bun:test";
-import { type BagCheckoutDeps, bagCheckout, bagSummary, paidBag } from "./bagCheckout";
+import { type BagCheckoutDeps, bagCheckout, bagSummary } from "./bagCheckout";
 
 const LINES = [{ variantId: "velune-rib-socks-oat-one-size", quantity: 2 }];
 
@@ -61,14 +61,6 @@ describe("the bag's checkout", () => {
     const { made, remembered } = deps({ create: async () => undefined });
     expect(await bagCheckout(made, LINES)).toBeUndefined();
     expect(remembered()).toBeUndefined();
-  });
-});
-
-describe("a paid order", () => {
-  test("empties the bag only for the bag's own checkout", () => {
-    expect(paidBag("chk_open", "chk_open")).toBe(true);
-    expect(paidBag("chk_open", "chk_other")).toBe(false);
-    expect(paidBag(undefined, "chk_open")).toBe(false);
   });
 });
 

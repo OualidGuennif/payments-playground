@@ -48,7 +48,7 @@ export const PLAIN: Record<string, Plain> = {
   },
   mcp: {
     plain: [
-      "MCP is a plug standard. Any assistant that speaks it, ChatGPT or Claude for example, can connect to any server that offers tools, the way any USB device fits any USB port. This store offers 14 tools: search the catalogue, build a cart, check out, pay, read an order, say who is signed in.",
+      "MCP is a plug standard. Any assistant that speaks it, ChatGPT or Claude for example, can connect to any server that offers tools, the way any USB device fits any USB port. This store offers 25 tools: search the catalogue, build a cart, check out step by step in the conversation, pay, read an order, say who is signed in.",
       "The assistant connects and shops as a guest: it searches, fills a bag and gets a checkout link with no sign-in. Only when you ask for something that is yours, an order or paying with your saved card, does the store point to its sign-in page. Once you allow it, the assistant comes back with a pass and can use those tools within what you allowed.",
     ],
     remember: [
@@ -70,11 +70,11 @@ export const PLAIN: Record<string, Plain> = {
   },
   webmcp: {
     plain: [
-      'WebMCP is for an assistant built into your browser, one that sees the page you are on. The page hands it a few tools that do the same things as the buttons you see, which suits a request like "add the shirt in M to my bag" while you browse. Your browser needs WebMCP switched on; the check further down says whether it is.',
+      'WebMCP is for an assistant built into your browser, one that sees the page you are on. The page hands it tools that do the same things as the buttons you see, which suits a request like "add the shirt in M to my bag" while you browse, and that can take you through the checkout in the conversation up to the payment page. Your browser needs WebMCP switched on; the check further down says whether it is.',
     ],
     remember: [
       "The tools do only what the page's own buttons do.",
-      "Nothing here signs you in or spends money: you pay yourself on the checkout page.",
+      "Nothing here signs you in or spends money: you sign in on the store's page and pay yourself on Adyen's page.",
     ],
   },
   ucp: {

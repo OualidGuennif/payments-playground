@@ -7,7 +7,7 @@ status: draft
 scope: component-conversational-checkout
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T23:36:00Z
+  at: 2026-12-04T11:05:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -21,6 +21,9 @@ sources:
   - id: adr-031
     resource: ../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md
     title: "ADR-031: guest MCP and the sign-in asked by one tool"
+  - id: adr-033
+    resource: ../decisions/ADR-033-paid-lines-leave-the-bag-and-the-conversation-resolves-it.md
+    title: "ADR-033: start against resume, saved places, the welcome offer, the bag after an order"
   - id: adyen-hosted
     resource: https://docs.adyen.com/online-payments/build-your-integration/sessions-flow/?platform=Web&integration=Hosted+Checkout
     title: "Adyen Hosted Checkout: /sessions with mode hosted, the url, the return with sessionId and sessionResult"
@@ -88,7 +91,7 @@ network token an agent could send is retired ([ADR-032](../decisions/ADR-032-con
 
 ## Inputs
 
-Nine tools. The seven steps have the same names, descriptions and input schemas in both channels (`src/lib/conversation.ts`); the two sign-in tools are each adapter's own, since proving who the shopper is is where the channels differ:
+Eleven tools. The nine steps have the same names, descriptions and input schemas in both channels (`src/lib/conversation.ts`); the two sign-in tools are each adapter's own, since proving who the shopper is is where the channels differ. The page adds a twelfth of its own, `resolve_cart`, for the bag question at sign-in ([WebMCP](webmcp.md)):
 
 | Tool                       | Input                                                              |
 | -------------------------- | ------------------------------------------------------------------ |
@@ -96,9 +99,11 @@ Nine tools. The seven steps have the same names, descriptions and input schemas 
 | `start_sign_in`            | nothing                                                            |
 | `start_sign_up`            | MCP: `checkout_id?`; WebMCP: nothing                               |
 | `set_checkout_contact`     | `checkout_id`, `revision`, any of `first_name`, `last_name`, `email`, `phone` |
-| `set_checkout_destination` | `checkout_id`, `revision`, `address` (`name`, `street`, `postal_code`, `city`, `country`) |
+| `set_checkout_destination` | `checkout_id`, `revision`, and one of `address` (`name`, `street`, `postal_code`, `city`, `country`) or `address_id` (a saved place) |
+| `list_saved_addresses`     | `checkout_id`                                                      |
 | `list_delivery_options`    | `checkout_id`                                                      |
 | `select_delivery_option`   | `checkout_id`, `revision`, `option_id`                             |
+| `apply_welcome_offer`      | `checkout_id`, `revision`                                          |
 | `prepare_payment`          | `checkout_id`, `revision`, `confirmed_total` (minor units)         |
 | `get_checkout_status`      | `checkout_id`                                                      |
 
@@ -121,7 +126,9 @@ View = {
   mode: guest | account, signed_in,
   missing: [ "contact.email", "contact.phone", "delivery_option", "destination", ... ],
   contact: { first_name?, last_name?, email?, phone? }          masked, never whole
-  destination?: { postal_code, city, country }                  never the street or the name
+  destination?: { postal_code, city, country, address_id?, label? }   never the street or the name
+  saved_addresses?: n                                           an account's unpaid checkout
+  welcome_offer: { status: applied | available | not_eligible | account_only, percent, gift? }
   delivery?: { option_id, label, amount, estimate }
   items: [ { variant_id, title, quantity, unit_amount, amount } ],
   totals: { currency, subtotal, discount, delivery, total }     minor units
@@ -146,10 +153,21 @@ six hours ran out unpaid. `canceled`.
 
 **Mode, asked once.** `begin_checkout` with no `mode`, from a caller who is not signed in, on a
 checkout that has none: `checkout_mode_required`, with the three choices (`sign_in`, `sign_up`,
-`guest`). Nothing is made, no Adyen call, no navigation. A signed-in caller is in `account`
-mode without the question. The mode is kept on the checkout (`intent`), so it is not asked again.
-No tool infers an account from an email or a phone: an email that belongs to an account changes
-nothing in what a guest is offered or told.
+`guest`) and, in `actions`, the call each one leads to (`start_sign_in`, `start_sign_up`,
+`begin_checkout` with `mode: guest`). Nothing is made, no Adyen call, no navigation. A signed-in
+caller is in `account` mode without the question. The mode is kept on the checkout (`intent`),
+so it is not asked again. No tool infers an account from an email or a phone: an email that
+belongs to an account changes nothing in what a guest is offered or told.
+
+**Starting and resuming** (owner, 2026-12-04, ADR-033). Without `checkout_id`, `begin_checkout`
+starts from the bag; with one it resumes that checkout, and a finished one is only read: it
+never takes a new bag. The page remembers the bag's checkout beside the bag and may reuse it
+for a start, but only when the store answers it live (unpaid, or waiting for its payment) for
+this session: a remembered checkout that is paid, ended, another account's or refused is left
+aside and the start is made again from the bag (`src/lib/webmcp-checkout.ts`). Before that, an
+earlier account checkout answered `sign_in_required` in place of the three choices.
+`sign_in_required` on a start shows no checkout: a guest's draft or a finished order is not
+part of a call that asks for an account's checkout.
 
 - `mode: guest`: always available, signed in or not on the site (a remote MCP guest call carries
   no token).
@@ -190,6 +208,27 @@ it in place of the demo's own places (whole to the account that owns the checkou
 anyone else holding the link), the page's own payment form ships to it too, and a delivery
 chosen on the page replaces it.
 
+**Saved places** (ADR-033). An account's checkout can ship to a saved place instead of a typed
+address: `list_saved_addresses` answers each place's `id`, `label`, `postal_code`, `city`,
+`country` and `default`, never a street, with the `revision` and the place `selected` so far;
+`set_checkout_destination` with `address_id` chooses one, and the view's `destination` then
+names it (`address_id`, `label`, the town). The store keeps no address book per account: the
+places are the demo's four (`ADDRESSES` in `src/lib/delivery.ts`), the ones the checkout page
+offers every shopper. None is chosen for the shopper: the destination stays missing until
+they choose one or give an address, and a typed address replaces a chosen place. A guest's
+checkout lists none and refuses an `address_id` (`invalid_destination`).
+
+**Welcome offer** (ADR-020, carried into the conversation by ADR-033). The rule is the store's
+and unchanged: an account with no order yet, on its own word, gets 5 % off the items and the
+season's tote at zero. The view says where it stands: `welcome_offer.status` is `applied`
+(with `gift`, and `totals.discount` shows the amount), `available`, `not_eligible` (the
+account already has an order) or `account_only` (a guest's checkout). `apply_welcome_offer`
+asks for it; on a guest's checkout or an account that already ordered it answers
+`welcome_offer_unavailable` and nothing changes. Eligibility is checked again before the
+payment page: an offer lost meanwhile is taken off, and `prepare_payment` answers
+`total_changed` with the revised view and no link, so the shopper confirms the new total
+first. The tote is not a catalogue piece and has no stock, so it is never out of stock.
+
 **Payment.** `prepare_payment` needs the current `revision` and `confirmed_total` equal to the
 store's total (`total_changed` otherwise: the shopper confirms the new total first). It charges
 nothing. It takes the checkout's payment hold, creates an Adyen session with `mode: hosted`
@@ -217,7 +256,17 @@ nothing by itself.
 `missing_contact`, `invalid_contact`, `invalid_destination`, `unsupported_country`,
 `delivery_option_unavailable`, `stale_revision`, `total_changed`, `checkout_expired`,
 `checkout_not_editable`, `payment_pending`, `empty_checkout`, `payments_unavailable`,
-`invalid_request`, and `store_unavailable` (the page's tool could not reach the store).
+`invalid_request`, `welcome_offer_unavailable`, and two the page's tools alone answer:
+`cart_resolution_required` (two bags wait for the shopper's choice: `begin_checkout` and
+`prepare_payment` do nothing until `resolve_cart`) and `store_unavailable` (the page's tool
+could not reach the store).
+
+**After the order.** `payment_confirmed` means Adyen authorised the payment, not that it was
+captured. The order's own lines then leave the bag its checkout was made from, in the browser
+and on the account's copy, and nothing added since leaves with them
+([account bag](account-bag.md)); the order stays readable by its checkout id. On the remote
+MCP a checkout begun with a `cart_id` keeps that cart, and the order's lines leave it the same
+way, once: the agent reads the cart again and never removes the paid lines itself.
 
 ## Invariants
 
@@ -266,6 +315,23 @@ nothing by itself.
 11. An account that takes a guest's checkout, in the conversation, on the checkout page or by an
     agent's payment, never reads the guest's name or street. Test: "an account that takes a
     guest's checkout gets the guest's address only with the guest's own email".
+12. A start is never a resume: the mode's question carries the call each choice leads to,
+    `sign_in_required` on a start shows no checkout, and a finished checkout is only read.
+    Tests: `conversation.test.ts`, the group "starting is not resuming"; `webmcp.test.ts`, the
+    group "a start never brings an earlier checkout back" and "after a guest's paid checkout:
+    the choices again, and its contact in no answer".
+13. A saved place is offered by its id and never chosen for the shopper; the list answers the
+    checkout's own account only and names no street; a typed address is not kept on the
+    account. Tests: `conversation.test.ts`, the group "an account's saved places".
+14. The welcome offer follows the store's rule only: never applied unasked, never for a guest
+    or an account that already ordered, and an offer lost before the payment gives the new
+    total to the shopper first. Tests: `conversation.test.ts`, the group "the welcome offer in
+    the conversation" and "saved places and the welcome offer answer a connection's token as
+    they answer the page".
+15. A confirmed order's lines leave the bag or the cart its checkout was made from, once, and
+    nothing added since leaves. Tests: `webmcp.test.ts`, the group "after the order, the bag";
+    `bag-settle.test.ts`, the groups "an account's order takes its own lines out of the
+    account's bag" and "an agent's cart after its order".
 
 ## Determinism
 
@@ -287,4 +353,5 @@ a second link, a retired network token); a host wallet (not offered: untested).
 - Adyen Pay by Link (another product: a link made by `/paymentLinks`); this is Hosted Checkout.
 - The saved card: `complete_checkout` keeps it for existing clients; the steps here never offer it.
 - Lune (the store's own chat) and the widgets' buttons keep their current paths.
-- An address book: an account types its address like a guest.
+- An address book per account: the saved places are the demo's own, the same for every account.
+- A checkout made from lines the agent named (no `cart_id`) has no cart to take lines out of.

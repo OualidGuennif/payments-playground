@@ -4,55 +4,13 @@
 // browser is saved to the account. It draws nothing until both bags hold pieces and differ; then
 // it asks once, in the store's shared modal. The rules are in src/lib/bagSync.ts.
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { SESSION_EVENT } from "@/components/AccountMenu";
 import { ChatOverlayModal } from "@/components/ChatOverlayModal";
-import { type BagLine, count, joining } from "@/lib/bagMerge";
-import {
-  type BagDeps,
-  type BagRead,
-  type BagSave,
-  type Choice,
-  canAsk,
-  type Question,
-  syncer,
-} from "@/lib/bagSync";
-import { bagNote, CART_EVENT, readCart, replaceCart, setBagNote, useCart } from "@/lib/client";
-
-const BAG = "/api/account/bag";
-const plain = (lines: BagLine[]) =>
-  lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity }));
-
-async function readBag(): Promise<BagRead> {
-  try {
-    const response = await fetch(BAG, { cache: "no-store" });
-    if (response.status === 401) return { status: "signed_out" };
-    const body = response.ok ? await response.json() : undefined;
-    if (body?.owner === null) return { status: "signed_out" };
-    return Array.isArray(body?.lines) && typeof body?.owner === "string"
-      ? { status: "ok", lines: body.lines, owner: body.owner }
-      : { status: "failed" };
-  } catch {
-    return { status: "failed" };
-  }
-}
-
-async function saveBag(lines: BagLine[], owner: string): Promise<BagSave> {
-  try {
-    // keepalive: a change made just before leaving the page still reaches the account.
-    const response = await fetch(BAG, {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ lines: plain(lines), owner }),
-      keepalive: true,
-    });
-    if (response.ok) return "ok";
-    if (response.status === 401) return "signed_out";
-    return response.status === 409 ? "other_account" : "failed";
-  } catch {
-    return "failed";
-  }
-}
+import { BAG_ANSWERED_EVENT, bagDeps as deps, bagSync as sync, syncWrites } from "@/lib/bagLive";
+import { count, joining } from "@/lib/bagMerge";
+import { type Choice, canAsk, type Question } from "@/lib/bagSync";
+import { CART_EVENT, SETTLE_EVENT, useCart } from "@/lib/client";
 
 const pieces = (n: number) => `${n} ${n === 1 ? "piece" : "pieces"}`;
 
@@ -112,33 +70,7 @@ export function BagSync() {
   const [question, setQuestion] = useState<Question | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  // Set while this component writes the browser's bag, so its own write is not saved back.
-  const writing = useRef(false);
-
-  const deps = useMemo<BagDeps>(
-    () => ({
-      read: readBag,
-      save: saveBag,
-      browser: () => plain(readCart()),
-      replace: (next) => {
-        writing.current = true;
-        try {
-          replaceCart(next);
-        } finally {
-          writing.current = false;
-        }
-      },
-      marker: () => bagNote("owner"),
-      mark: (owner) => setBagNote("owner", owner),
-      unsaved: () => bagNote("unsaved") === "1",
-      setUnsaved: (unsaved) => setBagNote("unsaved", unsaved ? "1" : undefined),
-    }),
-    [],
-  );
-
-  // One move at a time (a meeting, an answer, a save): see `syncer`.
-  const sync = useMemo(() => syncer(deps), [deps]);
-  const meetNow = useCallback(() => sync.meet().catch(() => undefined), [sync]);
+  const meetNow = useCallback(() => sync.meet().catch(() => undefined), []);
 
   // On load, on a session change, and on leaving a page where the question had to wait.
   useEffect(() => {
@@ -150,22 +82,33 @@ export function BagSync() {
       });
     run();
     window.addEventListener(SESSION_EVENT, run);
+    window.addEventListener(BAG_ANSWERED_EVENT, run);
     return () => {
       live = false;
       window.removeEventListener(SESSION_EVENT, run);
+      window.removeEventListener(BAG_ANSWERED_EVENT, run);
     };
   }, [askable, meetNow]);
 
+  // A confirmed order's pieces leave the bag on every page, a payment's own included: on load,
+  // and when a page learns of an order (SETTLE_EVENT). No question is put from here.
+  useEffect(() => {
+    const settle = () => void sync.settle().catch(() => undefined);
+    settle();
+    window.addEventListener(SETTLE_EVENT, settle);
+    return () => window.removeEventListener(SETTLE_EVENT, settle);
+  }, []);
+
   useEffect(() => {
     const onChange = () => {
-      if (!writing.current) void sync.changed();
+      if (!syncWrites()) void sync.changed();
     };
     window.addEventListener(CART_EVENT, onChange);
     // A change made before this listened (the checkout page empties a paid bag as it mounts, and
     // no meeting runs there) is saved now.
     if (deps.unsaved()) void sync.changed();
     return () => window.removeEventListener(CART_EVENT, onChange);
-  }, [sync, deps]);
+  }, []);
 
   // The bag moved under an open question (emptied, made the same, or answered in another tab): it
   // may need no answer now. `lines` is only the signal that it moved; the bag is read fresh.
@@ -175,7 +118,7 @@ export function BagSync() {
     if (!answered && joining(question.account, deps.browser()) === "ask") return;
     setQuestion(null);
     void meetNow().then((asked) => setQuestion(asked ?? null));
-  }, [question, busy, lines, deps, meetNow]);
+  }, [question, busy, lines, meetNow]);
 
   const answer = useCallback(
     async (choice: Choice, closing = false) => {
@@ -188,7 +131,7 @@ export function BagSync() {
       if (kept || closing) setQuestion(null);
       else setFailed(true);
     },
-    [sync, question],
+    [question],
   );
 
   if (!question || !askable) return null;

@@ -762,3 +762,450 @@ describe("retries", () => {
     expect(rows).not.toContain("Lovelace");
   });
 });
+
+// Owner's test, 2026-12-04 (ADR-033): a call that starts never brings back an earlier checkout.
+describe("starting is not resuming", () => {
+  test("the three choices come with the call each one leads to", async () => {
+    const asked = await page("begin_checkout", { lines });
+    expect(asked.body.error.actions).toEqual([
+      { choice: "sign_in", tool: "start_sign_in" },
+      { choice: "sign_up", tool: "start_sign_up" },
+      { choice: "guest", tool: "begin_checkout", arguments: { mode: "guest" } },
+    ]);
+  });
+
+  test("an account checkout asked signed out shows no checkout, a guest's paid one least of all", async () => {
+    const { id, view } = await toReview(guestPage);
+    await page("prepare_payment", {
+      checkout_id: id,
+      revision: view.revision,
+      confirmed_total: 1695,
+    });
+    fake.session = PAID(1695);
+    await back(id, `?sessionId=CS_${id}-s1&sessionResult=r`);
+    expect(stored(id).phase).toBe("completed");
+    for (const input of [
+      { mode: "account", lines },
+      { mode: "account", checkout_id: id, lines },
+    ]) {
+      const asked = await page("begin_checkout", input);
+      expect([asked.status, asked.body.error.code]).toEqual([401, "sign_in_required"]);
+      expect(asked.body.checkout).toBeUndefined();
+      expect(JSON.stringify(asked.body)).not.toMatch(/lovelace|example\.com|\*\*\*/i);
+    }
+    expect(list<Checkout>("checkouts")).toHaveLength(1);
+  });
+
+  test("a finished checkout named again is only read: it takes no new bag and no new payment", async () => {
+    const { id, view } = await toReview(guestPage);
+    await page("prepare_payment", {
+      checkout_id: id,
+      revision: view.revision,
+      confirmed_total: 1695,
+    });
+    fake.session = PAID(1695);
+    await back(id, `?sessionId=CS_${id}-s1&sessionResult=r`);
+    const again = await page("begin_checkout", {
+      mode: "guest",
+      checkout_id: id,
+      lines: [{ variantId: SOCKS, quantity: 3 }],
+    });
+    expect(again.body.checkout.status).toBe("payment_confirmed");
+    expect(again.body.checkout.items[0].quantity).toBe(1);
+    const more = await page("prepare_payment", {
+      checkout_id: id,
+      revision: again.body.checkout.revision,
+      confirmed_total: 1695,
+    });
+    expect(more.body.checkout?.next_action?.url).toBeUndefined();
+    expect(fake.sessions).toHaveLength(1);
+    expect(list<Order>("orders")).toHaveLength(1);
+    // The same bag, started without naming it, is a new checkout.
+    const fresh = await page("begin_checkout", { mode: "guest", lines });
+    expect(fresh.body.checkout.checkout_id).not.toBe(id);
+    expect(fresh.body.checkout.status).toBe("unpaid");
+  });
+});
+
+describe("an account's saved places", () => {
+  const STREETS = /Daumesnil|Haussmann|République/;
+
+  async function accountCheckout() {
+    const shopper = await signUpCustomer();
+    const begun = await page("begin_checkout", { lines }, shopper.cookie);
+    const id = begun.body.checkout.checkout_id as string;
+    const chosen = await page(
+      "select_delivery_option",
+      { checkout_id: id, revision: begun.body.checkout.revision, option_id: "standard" },
+      shopper.cookie,
+    );
+    return { ...shopper, id, begun, view: chosen.body.checkout as Body };
+  }
+
+  test("they are listed by id, with a default that is offered and never chosen for the shopper", async () => {
+    const { cookie, id, begun, view } = await accountCheckout();
+    expect(begun.body.checkout.saved_addresses).toBe(4);
+    // Nothing is chosen until the shopper says so: the delivery still lacks its address.
+    expect([view.step, view.missing, view.destination]).toEqual([
+      "destination",
+      ["destination"],
+      undefined,
+    ]);
+    const listed = await page("list_saved_addresses", { checkout_id: id }, cookie);
+    expect(listed.body.addresses).toHaveLength(4);
+    expect(listed.body.addresses[0]).toEqual({
+      id: "home",
+      label: "Home",
+      postal_code: "75012",
+      city: "Paris",
+      country: "FR",
+      default: true,
+    });
+    expect(listed.body.addresses.filter((a: Body) => a.default)).toHaveLength(1);
+    expect(listed.body.selected).toBeUndefined();
+    // No street in the list, the view or the traces.
+    expect(JSON.stringify([listed.body, view])).not.toMatch(STREETS);
+    expect(traces()).not.toMatch(STREETS);
+    expect(JSON.stringify(listed.body).length).toBeLessThanOrEqual(1500);
+  });
+
+  test("one chosen by its id is the destination, and the order ships there", async () => {
+    const { cookie, id, view } = await accountCheckout();
+    const placed = await page(
+      "set_checkout_destination",
+      { checkout_id: id, revision: view.revision, address_id: "office" },
+      cookie,
+    );
+    expect(placed.body.checkout.destination).toEqual({
+      postal_code: "75009",
+      city: "Paris",
+      country: "FR",
+      address_id: "office",
+      label: "Office",
+    });
+    expect([placed.body.checkout.step, placed.body.checkout.missing]).toEqual(["review", []]);
+    expect(placed.body.checkout.revision).not.toBe(view.revision);
+    const listed = await page("list_saved_addresses", { checkout_id: id }, cookie);
+    expect(listed.body.selected).toBe("office");
+    // Sent again, it is already so; with the old revision, another one is refused.
+    const again = await page(
+      "set_checkout_destination",
+      { checkout_id: id, revision: view.revision, address_id: "office" },
+      cookie,
+    );
+    expect(again.body.checkout.revision).toBe(placed.body.checkout.revision);
+    const stale = await page(
+      "set_checkout_destination",
+      { checkout_id: id, revision: view.revision, address_id: "family" },
+      cookie,
+    );
+    expect(stale.body.error.code).toBe("stale_revision");
+    const total = placed.body.checkout.totals.total as number;
+    await page(
+      "prepare_payment",
+      { checkout_id: id, revision: placed.body.checkout.revision, confirmed_total: total },
+      cookie,
+    );
+    expect(fake.sessions[0]!.billingAddress).toMatchObject({
+      street: "boulevard Haussmann",
+      houseNumberOrName: "25",
+      postalCode: "75009",
+    });
+    fake.session = PAID(total);
+    await back(id, `?sessionId=CS_${id}-s1&sessionResult=r`);
+    const order = get<Order>("orders", stored(id).orderId!)!;
+    expect(order.delivery).toEqual({ method: "standard", placeId: "office" });
+    expect(order.shipTo).toBeUndefined();
+  });
+
+  test("an address typed for one delivery replaces the saved place and is not kept on the account", async () => {
+    const { cookie, id, view } = await accountCheckout();
+    const placed = await page(
+      "set_checkout_destination",
+      { checkout_id: id, revision: view.revision, address_id: "family" },
+      cookie,
+    );
+    const typed = await page(
+      "set_checkout_destination",
+      { checkout_id: id, revision: placed.body.checkout.revision, address: ADDRESS },
+      cookie,
+    );
+    expect(typed.body.checkout.destination).toEqual({
+      postal_code: "75002",
+      city: "Paris",
+      country: "FR",
+    });
+    expect(stored(id).shipToPlace).toBeUndefined();
+    // The list is the same four places: nothing was added to it.
+    const listed = await page("list_saved_addresses", { checkout_id: id }, cookie);
+    expect(listed.body.addresses.map((a: Body) => a.id)).toEqual([
+      "home",
+      "office",
+      "family",
+      "holiday",
+    ]);
+    expect(listed.body.selected).toBeUndefined();
+  });
+
+  test("a guest has none; an id that is not listed, both forms or neither are refused", async () => {
+    const guest = await page("begin_checkout", { mode: "guest", lines });
+    const gid = guest.body.checkout.checkout_id as string;
+    expect(guest.body.checkout.saved_addresses).toBeUndefined();
+    expect((await page("list_saved_addresses", { checkout_id: gid })).body.addresses).toEqual([]);
+    const refused = await page("set_checkout_destination", {
+      checkout_id: gid,
+      revision: guest.body.checkout.revision,
+      address_id: "home",
+    });
+    expect(refused.body.error.code).toBe("invalid_destination");
+    expect(refused.body.error.fields).toEqual([{ field: "address_id", problem: "invalid" }]);
+    expect(stored(gid).shipToPlace).toBeUndefined();
+
+    const { cookie, id, view } = await accountCheckout();
+    for (const [input, code] of [
+      [{ address_id: "somewhere" }, "invalid_destination"],
+      [{ address_id: "office", address: ADDRESS }, "invalid_request"],
+      [{}, "invalid_request"],
+    ] as const) {
+      const answer = await page(
+        "set_checkout_destination",
+        { checkout_id: id, revision: view.revision, ...input },
+        cookie,
+      );
+      expect(answer.body.error.code).toBe(code);
+    }
+    expect(stored(id).shipToPlace).toBeUndefined();
+  });
+
+  test("the list answers the checkout's own account only", async () => {
+    const { id } = await accountCheckout();
+    const signedOut = await page("list_saved_addresses", { checkout_id: id });
+    expect([signedOut.status, signedOut.body.error.code]).toEqual([401, "sign_in_required"]);
+    expect(signedOut.body.addresses).toBeUndefined();
+    const other = await signUpCustomer();
+    const foreign = await page("list_saved_addresses", { checkout_id: id }, other.cookie);
+    expect(foreign.body.error.code).toBe("not_found");
+    expect(foreign.body.addresses).toBeUndefined();
+    expect((await mcp("list_saved_addresses", { checkout_id: id })).body.addresses).toBeUndefined();
+  });
+
+  test("a pickup point asks for none of them", async () => {
+    const shopper = await signUpCustomer();
+    const begun = await page("begin_checkout", { lines }, shopper.cookie);
+    const options = await page(
+      "list_delivery_options",
+      { checkout_id: begun.body.checkout.checkout_id },
+      shopper.cookie,
+    );
+    const pickup = options.body.options.find((o: Body) => !o.requires_address);
+    const chosen = await page(
+      "select_delivery_option",
+      {
+        checkout_id: begun.body.checkout.checkout_id,
+        revision: begun.body.checkout.revision,
+        option_id: pickup.id,
+      },
+      shopper.cookie,
+    );
+    expect([chosen.body.checkout.step, chosen.body.checkout.missing]).toEqual(["review", []]);
+  });
+});
+
+// ADR-020's rule, unchanged: an account with no order, on the shopper's word. The conversation
+// says where it stands and applies it; it never announces it from a banner.
+describe("the welcome offer in the conversation", () => {
+  async function review(cookie: string) {
+    const begun = await page("begin_checkout", { lines }, cookie);
+    const id = begun.body.checkout.checkout_id as string;
+    const chosen = await page(
+      "select_delivery_option",
+      { checkout_id: id, revision: begun.body.checkout.revision, option_id: "standard" },
+      cookie,
+    );
+    const placed = await page(
+      "set_checkout_destination",
+      { checkout_id: id, revision: chosen.body.checkout.revision, address_id: "home" },
+      cookie,
+    );
+    return { id, begun, view: placed.body.checkout as Body };
+  }
+  const pay = async (id: string, total: number) => {
+    fake.session = PAID(total);
+    await back(id, `?sessionId=CS_${id}-s1&sessionResult=r`);
+  };
+
+  test("a first order: available, not applied until asked, then in the totals and the order", async () => {
+    const { cookie } = await signUpCustomer();
+    const { id, view } = await review(cookie);
+    expect(view.welcome_offer).toEqual({ status: "available", percent: 5 });
+    expect(view.totals).toMatchObject({ subtotal: 1200, discount: 0, total: 1695 });
+    const applied = await page(
+      "apply_welcome_offer",
+      { checkout_id: id, revision: view.revision },
+      cookie,
+    );
+    const offer = applied.body.checkout.welcome_offer;
+    expect([offer.status, offer.percent]).toEqual(["applied", 5]);
+    expect(offer.gift).toMatch(/Tote/);
+    expect(applied.body.checkout.totals).toMatchObject({
+      subtotal: 1200,
+      discount: 60,
+      total: 1635,
+    });
+    expect(applied.body.checkout.revision).not.toBe(view.revision);
+    // The total the shopper confirmed before the offer no longer prepares a payment.
+    const old = await page(
+      "prepare_payment",
+      { checkout_id: id, revision: applied.body.checkout.revision, confirmed_total: 1695 },
+      cookie,
+    );
+    expect(old.body.error.code).toBe("total_changed");
+    await page(
+      "prepare_payment",
+      { checkout_id: id, revision: applied.body.checkout.revision, confirmed_total: 1635 },
+      cookie,
+    );
+    expect(fake.sessions[0]!.amount).toBe(1635);
+    await pay(id, 1635);
+    const order = get<Order>("orders", stored(id).orderId!)!;
+    expect(order.total).toBe(1635);
+    // The gift is on the order, at no price.
+    expect(order.welcomeOffer?.giftTitle).toBe(offer.gift);
+    expect(order.welcomeOffer?.ratePercent).toBe(5);
+  });
+
+  test("an account that already ordered: not eligible, and asking says why", async () => {
+    const { cookie } = await signUpCustomer();
+    const first = await review(cookie);
+    await page(
+      "prepare_payment",
+      { checkout_id: first.id, revision: first.view.revision, confirmed_total: 1695 },
+      cookie,
+    );
+    await pay(first.id, 1695);
+    const paid = await page("get_checkout_status", { checkout_id: first.id }, cookie);
+    expect(paid.body.checkout.welcome_offer.status).toBe("not_eligible");
+    const { id, view } = await review(cookie);
+    expect(view.welcome_offer).toEqual({ status: "not_eligible", percent: 5 });
+    const asked = await page(
+      "apply_welcome_offer",
+      { checkout_id: id, revision: view.revision },
+      cookie,
+    );
+    expect(asked.body.error.code).toBe("welcome_offer_unavailable");
+    expect(asked.body.error.message).toMatch(/first order/);
+    expect(asked.body.checkout.totals.discount).toBe(0);
+    expect(stored(id).welcomeOffer).toBeUndefined();
+  });
+
+  test("a guest: for an account only, in both channels, and never applied", async () => {
+    for (const call of [guestPage, guestMcp]) {
+      const { id, view } = await toReview(call);
+      expect(view.welcome_offer).toEqual({ status: "account_only", percent: 5 });
+      const asked = await call("apply_welcome_offer", { checkout_id: id, revision: view.revision });
+      expect(asked.body.error.code).toBe("welcome_offer_unavailable");
+      expect(stored(id).welcomeOffer).toBeUndefined();
+    }
+  });
+
+  test("an offer lost before the payment is taken back, and the new total goes to the shopper first", async () => {
+    const { cookie } = await signUpCustomer();
+    const kept = await review(cookie);
+    const applied = await page(
+      "apply_welcome_offer",
+      { checkout_id: kept.id, revision: kept.view.revision },
+      cookie,
+    );
+    // Meanwhile the account's first order is placed from another checkout.
+    const other = await review(cookie);
+    await page(
+      "prepare_payment",
+      { checkout_id: other.id, revision: other.view.revision, confirmed_total: 1695 },
+      cookie,
+    );
+    await pay(other.id, 1695);
+    const refused = await page(
+      "prepare_payment",
+      { checkout_id: kept.id, revision: applied.body.checkout.revision, confirmed_total: 1635 },
+      cookie,
+    );
+    expect(refused.body.error.code).toBe("total_changed");
+    expect(refused.body.checkout.totals).toMatchObject({ discount: 0, total: 1695 });
+    expect(refused.body.checkout.welcome_offer.status).toBe("not_eligible");
+    expect(fake.sessions).toHaveLength(1);
+  });
+
+  test("a stale revision applies nothing; asked twice, it is applied once", async () => {
+    const { cookie } = await signUpCustomer();
+    const { id, begun, view } = await review(cookie);
+    const stale = await page(
+      "apply_welcome_offer",
+      { checkout_id: id, revision: begun.body.checkout.revision },
+      cookie,
+    );
+    expect(stale.body.error.code).toBe("stale_revision");
+    const once = await page(
+      "apply_welcome_offer",
+      { checkout_id: id, revision: view.revision },
+      cookie,
+    );
+    const twice = await page(
+      "apply_welcome_offer",
+      { checkout_id: id, revision: view.revision },
+      cookie,
+    );
+    expect(twice.body.checkout.revision).toBe(once.body.checkout.revision);
+    expect(twice.body.checkout.totals.discount).toBe(60);
+  });
+});
+
+describe("the same steps for an account on the remote MCP", () => {
+  let agent: TestAgent;
+  beforeAll(async () => {
+    agent = await TestAgent.start("Places agent");
+  });
+  afterAll(() => agent.stop());
+
+  test("saved places and the welcome offer answer a connection's token as they answer the page", async () => {
+    agent.ip = randomIp();
+    await agent.signIn();
+    const token = agent.accessToken;
+    const begun = await mcp("begin_checkout", { line_items: items }, token);
+    const id = begun.body.checkout.checkout_id as string;
+    expect(begun.body.checkout.saved_addresses).toBe(4);
+    expect(begun.body.checkout.welcome_offer.status).toBe("available");
+    const listed = await mcp("list_saved_addresses", { checkout_id: id }, token);
+    expect(listed.body.addresses.map((a: Body) => a.id)).toEqual([
+      "home",
+      "office",
+      "family",
+      "holiday",
+    ]);
+    const chosen = await mcp(
+      "select_delivery_option",
+      { checkout_id: id, revision: begun.body.checkout.revision, option_id: "standard" },
+      token,
+    );
+    const placed = await mcp(
+      "set_checkout_destination",
+      { checkout_id: id, revision: chosen.body.checkout.revision, address_id: "holiday" },
+      token,
+    );
+    expect(placed.body.checkout.destination.address_id).toBe("holiday");
+    const applied = await mcp(
+      "apply_welcome_offer",
+      { checkout_id: id, revision: placed.body.checkout.revision },
+      token,
+    );
+    expect(applied.body.checkout.totals).toMatchObject({ discount: 60, total: 1635 });
+    // Without the token the id opens nothing, for a read or for the offer.
+    for (const [name, input] of [
+      ["list_saved_addresses", { checkout_id: id }],
+      ["apply_welcome_offer", { checkout_id: id, revision: applied.body.checkout.revision }],
+    ] as const) {
+      const guest = await mcp(name, input);
+      expect(guest.body.error.code).toBe("not_found");
+      expect(guest.body.addresses).toBeUndefined();
+    }
+  });
+});

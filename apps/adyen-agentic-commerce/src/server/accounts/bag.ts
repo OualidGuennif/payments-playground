@@ -3,11 +3,15 @@
 // writes it; the routes are in account-api.ts.
 import { createHash } from "node:crypto";
 import { type BagLine, MAX_LINES, MAX_QUANTITY } from "../../lib/bagMerge";
+import { MAX_SETTLED, without } from "../../lib/bagSettle";
 import { variantById } from "../catalog/catalog";
 import { get, put } from "../core/db";
 import { isRecord } from "../core/util";
 
-type Bag = { lines: BagLine[]; updatedAt: string };
+// `settlements`: what each confirmed order took out of this copy, newest last (ADR-033). A
+// browser that saves a copy still holding those pieces loses them again here.
+export type Settlement = { id: string; lines: BagLine[] };
+type Bag = { lines: BagLine[]; settlements?: Settlement[]; updatedAt: string };
 
 // What the browser keeps beside its bag to know whose it is: a digest, so neither the email nor
 // the customer id sits in localStorage.
@@ -42,7 +46,44 @@ export function parseBag(body: unknown): BagLine[] | undefined {
 export const ownerMoved = (customerId: string, body: unknown): boolean =>
   isRecord(body) && body.owner !== undefined && body.owner !== ownerTag(customerId);
 
-export function saveAccountBag(customerId: string, lines: BagLine[]): BagLine[] {
-  put<Bag>("bags", customerId, { lines, updatedAt: new Date().toISOString() });
-  return lines;
+export const settlementsOf = (customerId: string): Settlement[] =>
+  get<Bag>("bags", customerId)?.settlements ?? [];
+
+export const settledIds = (customerId: string): string[] =>
+  settlementsOf(customerId).map((s) => s.id);
+
+/** The settlements a saved copy says it already holds: ids only, or nothing when it says none. */
+export function parseSettled(body: unknown): string[] | undefined {
+  const raw = isRecord(body) ? body.settled : undefined;
+  if (!Array.isArray(raw)) return undefined;
+  return raw.filter((id): id is string => typeof id === "string").slice(-MAX_SETTLED);
+}
+
+/**
+ * Saves a browser's copy. `holds` names the orders that copy already lost its pieces to: any
+ * other order the account settled meanwhile takes its pieces out of what is saved. A copy that
+ * names none (another bag joining the account's, or an earlier page) is kept as it is.
+ */
+export function saveAccountBag(customerId: string, lines: BagLine[], holds?: string[]): BagLine[] {
+  const settlements = settlementsOf(customerId);
+  const kept = holds
+    ? settlements
+        .filter((s) => !holds.includes(s.id))
+        .reduce((bag, s) => without(bag, s.lines), lines)
+    : lines;
+  put<Bag>("bags", customerId, { lines: kept, settlements, updatedAt: new Date().toISOString() });
+  return kept;
+}
+
+/** An order's pieces leave the account's copy, once per checkout; says whether this call did it. */
+export function settleAccountBag(customerId: string, id: string, gone: BagLine[]): boolean {
+  const bag = get<Bag>("bags", customerId);
+  const settlements = bag?.settlements ?? [];
+  if (settlements.some((s) => s.id === id)) return false;
+  put<Bag>("bags", customerId, {
+    lines: without(bag?.lines ?? [], gone),
+    settlements: [...settlements, { id, lines: gone }].slice(-MAX_SETTLED),
+    updatedAt: new Date().toISOString(),
+  });
+  return true;
 }

@@ -7,7 +7,7 @@ import { STEP_NAMES } from "../../lib/conversation";
 import { customerOf, sessionLimit } from "../accounts/account-api";
 import { config } from "../core/config";
 import { isRecord, json } from "../core/util";
-import { runStep } from "./conversation";
+import { outcomeOf, runStep } from "./conversation";
 import { finishHostedReturn } from "./hosted";
 
 const CHECKOUT_ID = /^chk_[A-Za-z0-9_-]+$/;
@@ -38,6 +38,15 @@ export const conversationApi = new Elysia({ prefix: "/api" })
       params.tool === "begin_checkout" ? fromPage(input) : input,
     );
     return json(answer.status, answer.body, NO_STORE);
+  })
+  // What an order took out of the bag its checkout was made from, for the browser that holds that
+  // bag: read-only, the session cookie as the only proof, like a step.
+  .get("/checkouts/:id/outcome", ({ request, params }) => {
+    const limited = sessionLimit(request, "outcome");
+    if (limited) return limited;
+    if (!CHECKOUT_ID.test(params.id)) return json(400, { error: "Invalid checkout" }, NO_STORE);
+    const outcome = outcomeOf({ via: "browser", customer: customerOf(request) }, params.id);
+    return json(outcome.state === "unknown" ? 401 : 200, outcome, NO_STORE);
   })
   // Where Adyen's hosted page sends the shopper back. Its two parameters are asked of Adyen and
   // dropped: the checkout page that follows shows what the store knows, never what a URL says.

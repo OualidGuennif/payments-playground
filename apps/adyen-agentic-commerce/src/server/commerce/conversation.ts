@@ -4,10 +4,12 @@
 // identity (a bearer token, or the site's session); it holds no rule of its own. Nothing here
 // reaches Adyen but `prepare`, through hosted.ts.
 import type {
+  AddressesAnswer,
   DeliveryOption,
   ErrorCode,
   FieldProblem,
   Mode,
+  ModeChoice,
   NextAction,
   OptionsAnswer,
   Status,
@@ -16,6 +18,7 @@ import type {
   View,
 } from "../../lib/conversation";
 import {
+  ADDRESSES,
   DEFAULT_DELIVERY,
   type Delivery,
   deliversTo,
@@ -40,13 +43,21 @@ import {
   claimCheckout,
   createCheckout,
   emailKey,
+  isFirstOrderEligible,
   loadCheckout,
   saveCheckout,
 } from "./checkouts";
 import { lineOf, nameOf, phoneOf, postalOf } from "./guest";
 import { hostedLink, prepareHostedPayment } from "./hosted";
 import { ships } from "./lock";
-import { type Buyer, type Checkout, CommerceError, type Order, payingNow } from "./model";
+import {
+  type Buyer,
+  type Checkout,
+  CommerceError,
+  type Order,
+  payingNow,
+  welcomeOfferFor,
+} from "./model";
 import { checkoutPrice, parseLines, price } from "./pricing";
 
 // Who calls: the adapter's whole contribution. `site` is the store's own agent acting for the
@@ -60,7 +71,8 @@ const accountOf = (caller: Caller): string | undefined =>
 
 type Extra = {
   fields?: FieldProblem[];
-  choices?: ("sign_in" | "sign_up" | "guest")[];
+  choices?: ModeChoice[];
+  actions?: { choice: ModeChoice; tool: string; arguments?: Record<string, string> }[];
   checkout?: Checkout;
 };
 
@@ -86,6 +98,7 @@ export function revisionOf(checkout: Checkout): string {
     customer: checkout.customerId ?? null,
     buyer: checkout.buyer ?? null,
     shipTo: checkout.shipTo ?? null,
+    place: checkout.shipToPlace ?? null,
     delivery: checkout.delivery ?? null,
     offer: checkout.welcomeOffer?.seasonId ?? null,
     phase: checkout.phase,
@@ -108,8 +121,53 @@ function missingOf(checkout: Checkout): string[] {
     for (const field of CONTACT)
       if (!checkout.buyer?.[stored(field)]) missing.push(`contact.${field}`);
   if (!checkout.delivery) missing.push("delivery_option");
-  else if (ships(checkout.delivery) && !checkout.shipTo) missing.push("destination");
+  else if (ships(checkout.delivery) && !checkout.shipTo && !placeChosen(checkout))
+    missing.push("destination");
   return missing;
+}
+
+// The saved place an account chose for a delivery that ships. A typed address comes first.
+const placeChosen = (checkout: Checkout) =>
+  checkout.customerId && !checkout.shipTo
+    ? ADDRESSES.find((p) => p.id === checkout.shipToPlace)
+    : undefined;
+
+// The store keeps no address book per account: an account's saved places are the demo's own, the
+// ones its checkout page offers every shopper (lib/delivery.ts). A guest types an address.
+const savedPlaces = (checkout: Checkout) => (checkout.customerId ? ADDRESSES : []);
+
+function addressesAnswer(checkout: Checkout): AddressesAnswer {
+  const chosen = placeChosen(checkout);
+  return {
+    checkout_id: checkout.id,
+    revision: revisionOf(checkout),
+    ...(chosen ? { selected: chosen.id } : {}),
+    addresses: savedPlaces(checkout).map((p) => ({
+      id: p.id,
+      label: p.name,
+      postal_code: p.postalCode,
+      city: p.city,
+      country: "FR",
+      default: p.id === DEFAULT_DELIVERY.placeId,
+    })),
+  };
+}
+
+// Where the first-order offer stands (ADR-020): its rule is the store's, read here, never set.
+function offerOf(checkout: Checkout): View["welcome_offer"] {
+  const percent = welcomeOfferFor().ratePercent;
+  if (checkout.welcomeOffer)
+    return {
+      status: "applied",
+      percent: checkout.welcomeOffer.ratePercent,
+      gift: checkout.welcomeOffer.giftTitle,
+    };
+  if (!checkout.customerId) return { status: "account_only", percent };
+  return {
+    status:
+      !checkout.orderId && isFirstOrderEligible(checkout.customerId) ? "available" : "not_eligible",
+    percent,
+  };
 }
 
 function optionLabel(delivery: Delivery): string {
@@ -204,6 +262,7 @@ export function viewOf(checkout: Checkout, caller: Caller, at = Date.now()): Vie
       ? { type: "wait_for_payment", expires_at: held.until }
       : { type: NEXT[step] };
   const delivery = checkout.delivery;
+  const place = ships(delivery) ? placeChosen(checkout) : undefined;
   return {
     checkout_id: checkout.id,
     revision: revisionOf(checkout),
@@ -222,7 +281,21 @@ export function viewOf(checkout: Checkout, caller: Caller, at = Date.now()): Vie
             country: checkout.shipTo.country,
           },
         }
+      : place
+        ? {
+            destination: {
+              postal_code: place.postalCode,
+              city: place.city,
+              country: "FR",
+              address_id: place.id,
+              label: place.name,
+            },
+          }
+        : {}),
+    ...(checkout.customerId && status === "unpaid"
+      ? { saved_addresses: savedPlaces(checkout).length }
       : {}),
+    welcome_offer: offerOf(checkout),
     ...(delivery
       ? {
           delivery: {
@@ -335,13 +408,24 @@ function begin(caller: Caller, input: Record<string, unknown>): Checkout {
     throw refuse(
       409,
       "checkout_mode_required",
-      "Ask the shopper once: sign in, create an account, or continue as a guest. Then call begin_checkout with mode.",
-      { choices: ["sign_in", "sign_up", "guest"] },
+      "Ask the shopper once: sign in, create an account, or continue as a guest. Then make the call for their choice.",
+      {
+        choices: ["sign_in", "sign_up", "guest"],
+        actions: [
+          { choice: "sign_in", tool: "start_sign_in" },
+          { choice: "sign_up", tool: "start_sign_up" },
+          { choice: "guest", tool: "begin_checkout", arguments: { mode: "guest" } },
+        ],
+      },
     );
+  // No checkout is shown with it: a guest's draft or a finished order is not part of a call that
+  // asks for an account's checkout.
   if (intent === "account" && !account)
-    throw refuse(401, "sign_in_required", "Sign in to check out with an account", {
-      checkout: existing,
-    });
+    throw refuse(
+      401,
+      "sign_in_required",
+      "Sign in to check out with an account: call start_sign_in, then begin_checkout again. A guest checkout needs none: mode guest.",
+    );
   const customer = intent === "account" ? customerById(account) : undefined;
   if (intent === "account" && !customer) throw refuse(404, "not_found", "Account not found");
   const lines = linesFrom(caller, input);
@@ -359,11 +443,14 @@ function begin(caller: Caller, input: Record<string, unknown>): Checkout {
         lines.map((l) => [l.variantId, l.quantity]),
         owned.lines.map((l) => [l.variantId, l.quantity]),
       );
-    if (!moved && owned.intent === intent) return owned;
+    // Lines sent again are the bag as it is now: the order may take every one of them.
+    const resent = lines.length > 0 && owned.bagUnits !== undefined;
+    if (!moved && owned.intent === intent && !resent) return owned;
     return saveCheckout({
       ...owned,
       intent,
       lines: moved ? parseLines(asItems(lines), owned.lines) : owned.lines,
+      bagUnits: lines.length > 0 ? undefined : owned.bagUnits,
       lastMessage: undefined,
     });
   }
@@ -373,7 +460,10 @@ function begin(caller: Caller, input: Record<string, unknown>): Checkout {
     caller.via === "mcp"
       ? createCheckout({ line_items: asItems(lines) }, customer ? caller.auth : undefined)
       : createCheckout({ line_items: asItems(lines) }, undefined, { customer });
-  return saveCheckout({ ...created, intent });
+  // The cart it came from is kept: its order takes its lines out of that cart (ADR-033).
+  const cartId =
+    caller.via === "mcp" && typeof input.cart_id === "string" ? input.cart_id : undefined;
+  return saveCheckout({ ...created, intent, ...(cartId ? { cartId } : {}) });
 }
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -424,9 +514,39 @@ function contact(caller: Caller, input: Record<string, unknown>): Checkout {
 
 const ADDRESS = ["name", "street", "postal_code", "city", "country"] as const;
 
+// A saved place, by its id: an account's checkout only, and one of the places the store lists.
+function savedDestination(checkout: Checkout, input: Record<string, unknown>): Checkout {
+  const place = savedPlaces(checkout).find((p) => p.id === input.address_id);
+  if (!place)
+    throw refuse(
+      400,
+      "invalid_destination",
+      "That saved address is not one of this checkout's: call list_saved_addresses, or send the address",
+      { fields: [{ field: "address_id", problem: "invalid" }], checkout },
+    );
+  const delivery =
+    checkout.delivery && ships(checkout.delivery)
+      ? { ...checkout.delivery, placeId: place.id }
+      : checkout.delivery;
+  if (placeChosen(checkout)?.id === place.id && same(delivery, checkout.delivery)) return checkout;
+  editable(checkout);
+  sameRevision(checkout, input.revision);
+  return saveCheckout({
+    ...checkout,
+    delivery,
+    shipTo: undefined,
+    shipToEmail: undefined,
+    shipToPlace: place.id,
+    lastMessage: undefined,
+  });
+}
+
 function destination(caller: Caller, input: Record<string, unknown>): Checkout {
-  only(input, ["checkout_id", "revision", "address"]);
+  only(input, ["checkout_id", "revision", "address", "address_id"]);
   const checkout = load(caller, input.checkout_id);
+  if ((input.address === undefined) === (input.address_id === undefined))
+    throw refuse(400, "invalid_request", "Send address or address_id, one of the two");
+  if (input.address_id !== undefined) return savedDestination(checkout, input);
   const sent = isRecord(input.address) ? input.address : undefined;
   if (!sent || Object.keys(sent).some((k) => !(ADDRESS as readonly string[]).includes(k)))
     throw refuse(400, "invalid_request", `address takes ${ADDRESS.join(", ")}`);
@@ -462,6 +582,7 @@ function destination(caller: Caller, input: Record<string, unknown>): Checkout {
     ...checkout,
     shipTo,
     shipToEmail: emailKey(checkout.buyer?.email),
+    shipToPlace: undefined,
     lastMessage: undefined,
   });
 }
@@ -473,9 +594,10 @@ function select(caller: Caller, input: Record<string, unknown>): Checkout {
   // Revalidated against what the store offers now, never taken from the caller as it is.
   const current = checkout.delivery ?? DEFAULT_DELIVERY;
   const point = id.startsWith("pickup:") ? id.slice("pickup:".length) : undefined;
+  const chosen = placeChosen(checkout);
   const delivery: Delivery | undefined =
     id === "standard" || id === "express"
-      ? withMethod(current, id)
+      ? { ...withMethod(current, id), ...(chosen ? { placeId: chosen.id } : {}) }
       : PICKUP_POINTS.some((p) => p.id === point)
         ? { method: "pickup", placeId: point as string }
         : undefined;
@@ -490,6 +612,31 @@ function select(caller: Caller, input: Record<string, unknown>): Checkout {
   editable(checkout);
   sameRevision(checkout, input.revision);
   return saveCheckout({ ...checkout, delivery, lastMessage: undefined });
+}
+
+// The first-order offer, on the shopper's word (ADR-020, ADR-033): the store's rule decides, and
+// it is checked again before the payment page (confirmWelcomeOffer).
+function applyOffer(caller: Caller, input: Record<string, unknown>): Checkout {
+  only(input, ["checkout_id", "revision"]);
+  const checkout = load(caller, input.checkout_id);
+  if (checkout.welcomeOffer) return checkout;
+  if (!checkout.customerId)
+    throw refuse(
+      409,
+      "welcome_offer_unavailable",
+      "The welcome offer is for an account's first order: it is not included in a guest checkout",
+      { checkout },
+    );
+  editable(checkout);
+  if (!isFirstOrderEligible(checkout.customerId))
+    throw refuse(
+      409,
+      "welcome_offer_unavailable",
+      "The welcome offer is for a first order, and this account already has one: it is not included",
+      { checkout },
+    );
+  sameRevision(checkout, input.revision);
+  return saveCheckout({ ...checkout, welcomeOffer: welcomeOfferFor(), lastMessage: undefined });
 }
 
 async function prepare(caller: Caller, input: Record<string, unknown>): Promise<Checkout> {
@@ -530,7 +677,50 @@ async function prepare(caller: Caller, input: Record<string, unknown>): Promise<
       "The total is not the one confirmed: tell the shopper the new total, then prepare again",
       { checkout },
     );
-  return prepareHostedPayment(checkout);
+  try {
+    return await prepareHostedPayment(checkout);
+  } catch (error) {
+    // The offer was taken back (the account ordered since): the caller reached this checkout,
+    // so the new total goes back with the refusal, before any page is made.
+    if (error instanceof CommerceError && error.msg.code === "welcome_offer_ineligible")
+      throw refuse(
+        409,
+        "total_changed",
+        "The welcome offer no longer applies: this account has an order now. Tell the shopper the new total, then prepare again",
+        { checkout },
+      );
+    throw error;
+  }
+}
+
+/**
+ * What an order took, for the browser that holds the bag its checkout was made from (ADR-033):
+ * the order's own lines, never the checkout's as they stand now. The same proof as a step: an
+ * account's checkout answers that account's session, and anyone else learns nothing of it.
+ */
+export function outcomeOf(
+  caller: Caller,
+  id: string,
+  at = Date.now(),
+):
+  | { state: "paid"; lines: { variantId: string; quantity: number }[] }
+  | { state: "open" | "gone" | "unknown" } {
+  let checkout: Checkout;
+  try {
+    checkout = load(caller, id);
+  } catch (error) {
+    return { state: error instanceof StepRefusal && error.status === 401 ? "unknown" : "gone" };
+  }
+  const order = checkout.orderId ? get<Order>("orders", checkout.orderId) : undefined;
+  if (order?.status === "authorised")
+    return {
+      state: "paid",
+      lines: order.lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })),
+    };
+  const ended =
+    checkout.phase === "canceled" ||
+    (checkout.phase === "open" && !payingNow(checkout, at) && Date.parse(checkout.expiresAt) < at);
+  return { state: ended ? "gone" : "open" };
 }
 
 const STEPS: Record<
@@ -544,7 +734,12 @@ const STEPS: Record<
     only(input, ["checkout_id"]);
     return load(caller, input.checkout_id);
   },
+  list_saved_addresses: (caller, input) => {
+    only(input, ["checkout_id"]);
+    return load(caller, input.checkout_id);
+  },
   select_delivery_option: select,
+  apply_welcome_offer: applyOffer,
   prepare_payment: prepare,
   get_checkout_status: (caller, input) => {
     only(input, ["checkout_id"]);
@@ -588,17 +783,20 @@ export async function runStep(
     body =
       name === "list_delivery_options"
         ? optionsAnswer(checkout)
-        : { checkout: viewOf(checkout, caller) };
+        : name === "list_saved_addresses"
+          ? addressesAnswer(checkout)
+          : { checkout: viewOf(checkout, caller) };
   } catch (error) {
     if (error instanceof StepRefusal) {
       status = error.status;
-      const { fields, choices, checkout } = error.extra;
+      const { fields, choices, actions, checkout } = error.extra;
       body = {
         error: {
           code: error.code,
           message: error.message,
           ...(fields ? { fields } : {}),
           ...(choices ? { choices } : {}),
+          ...(actions ? { actions } : {}),
         },
         ...current(checkout),
       };
@@ -630,7 +828,9 @@ export async function runStep(
         ? { refused: body.error.code }
         : "checkout" in body
           ? { step: body.checkout.step }
-          : { options: body.options.length }),
+          : "options" in body
+            ? { options: body.options.length }
+            : { addresses: body.addresses.length }),
     },
   });
   return { status, body };

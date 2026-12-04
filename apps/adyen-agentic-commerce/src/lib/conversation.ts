@@ -47,7 +47,23 @@ export type View = {
   signed_in: boolean;
   missing: string[];
   contact: { first_name?: string; last_name?: string; email?: string; phone?: string };
-  destination?: { postal_code: string; city: string; country: string };
+  // A saved place is named by its id and label; a typed address by its town alone.
+  destination?: {
+    postal_code: string;
+    city: string;
+    country: string;
+    address_id?: string;
+    label?: string;
+  };
+  // An account's checkout: how many saved places list_saved_addresses offers.
+  saved_addresses?: number;
+  // The first-order offer (ADR-020): applied, available on the shopper's word, not for this
+  // account (it already ordered), or for an account only.
+  welcome_offer: {
+    status: "applied" | "available" | "not_eligible" | "account_only";
+    percent: number;
+    gift?: string;
+  };
   delivery?: { option_id: string; label: string; amount: number; estimate: string };
   items: {
     variant_id: string;
@@ -81,6 +97,22 @@ export type OptionsAnswer = {
   options: DeliveryOption[];
 };
 
+// What list_saved_addresses answers: the places, never a street.
+export type SavedAddress = {
+  id: string;
+  label: string;
+  postal_code: string;
+  city: string;
+  country: string;
+  default: boolean;
+};
+export type AddressesAnswer = {
+  checkout_id: string;
+  revision: string;
+  selected?: string;
+  addresses: SavedAddress[];
+};
+
 export const ERROR_CODES = [
   "checkout_mode_required",
   "sign_in_required",
@@ -98,6 +130,9 @@ export const ERROR_CODES = [
   "empty_checkout",
   "payments_unavailable",
   "invalid_request",
+  "welcome_offer_unavailable",
+  // The page's tools only. Two bags wait for the shopper's choice: view_cart, then resolve_cart.
+  "cart_resolution_required",
   // The page's tool could not reach the store: nothing is known to have changed.
   "store_unavailable",
 ] as const;
@@ -113,12 +148,14 @@ export type StepError = {
     code: ErrorCode;
     message: string;
     fields?: FieldProblem[];
-    // checkout_mode_required only: what to ask the shopper, once.
-    choices?: ("sign_in" | "sign_up" | "guest")[];
+    // checkout_mode_required only: what to ask the shopper, once, and the call each answer leads to.
+    choices?: ModeChoice[];
+    actions?: { choice: ModeChoice; tool: string; arguments?: Record<string, string> }[];
   };
   checkout?: View;
 };
-export type StepAnswer = { checkout: View } | OptionsAnswer | StepError;
+export type ModeChoice = "sign_in" | "sign_up" | "guest";
+export type StepAnswer = { checkout: View } | OptionsAnswer | AddressesAnswer | StepError;
 
 export type ToolContract = {
   name: string;
@@ -150,7 +187,7 @@ export const STEP_TOOLS: readonly ToolContract[] = [
     name: "begin_checkout",
     title: "Begin the checkout",
     description:
-      "Start or resume the checkout conversation for the shopper's bag. The first time, ask the shopper once whether they want to sign in, create an account, or continue as a guest, then pass mode. With no mode from a signed-out shopper the answer is checkout_mode_required and nothing is made. Answers checkout_id, revision, the next step and what is missing. Never guess an account from an email or a phone.",
+      "The conversation's checkout, the default here: the shopper gives contact and delivery in the chat and pays on a secure page they open. Without checkout_id it starts from the shopper's bag; with one it resumes that checkout, and a paid one is only read. The first time, ask the shopper once: sign in, create an account, or guest, then pass mode. With no mode, a signed-out shopper gets checkout_mode_required and the call for each choice. Never guess an account from an email or a phone.",
     inputSchema: input(
       {
         mode: {
@@ -161,7 +198,8 @@ export const STEP_TOOLS: readonly ToolContract[] = [
         },
         checkout_id: {
           type: "string",
-          description: "A checkout_id from an earlier answer, to resume that checkout.",
+          description:
+            "Only to resume: a checkout_id from an earlier answer. Leave it out to start from the bag.",
         },
       },
       [],
@@ -193,11 +231,15 @@ export const STEP_TOOLS: readonly ToolContract[] = [
     name: "set_checkout_destination",
     title: "Set the delivery address",
     description:
-      "Set the home delivery address the shopper gave: recipient name, street, postal code, city and a two-letter country code. Atelier Velune delivers in Europe only. A pickup point needs no address: choose one with select_delivery_option instead.",
+      "Set where a home delivery goes: either address_id, a saved place the shopper chose from list_saved_addresses (an account's checkout), or address, the one they gave: recipient name, street, postal code, city and a two-letter country code. Send one of the two. Atelier Velune delivers in Europe only. A pickup point needs neither: choose it with select_delivery_option.",
     inputSchema: input(
       {
         checkout_id: CHECKOUT_ID,
         revision: REVISION,
+        address_id: {
+          type: "string",
+          description: "An id from list_saved_addresses, chosen by the shopper.",
+        },
         address: {
           type: "object",
           description: "The address as the shopper gave it; country is two letters, such as FR.",
@@ -212,9 +254,17 @@ export const STEP_TOOLS: readonly ToolContract[] = [
           additionalProperties: false,
         },
       },
-      ["checkout_id", "revision", "address"],
+      ["checkout_id", "revision"],
     ),
     readOnly: false,
+  },
+  {
+    name: "list_saved_addresses",
+    title: "List the saved addresses",
+    description:
+      "The saved places an account's checkout can ship to: each id, label, postal code and city, never a street. Offer them to the shopper, the default first, and let them choose or give another address; never choose for them. A guest has none: ask for the address.",
+    inputSchema: input({ checkout_id: CHECKOUT_ID }, ["checkout_id"]),
+    readOnly: true,
   },
   {
     name: "list_delivery_options",
@@ -237,6 +287,17 @@ export const STEP_TOOLS: readonly ToolContract[] = [
       },
       ["checkout_id", "revision", "option_id"],
     ),
+    readOnly: false,
+  },
+  {
+    name: "apply_welcome_offer",
+    title: "Apply the welcome offer",
+    description:
+      "Apply the welcome offer (a first purchase) when the checkout's welcome_offer.status is available and the shopper wants it: 5 % off the items and the season's tote, free. The store computes it and checks it again before payment. Tell the shopper the new total. Never announce a discount the checkout's totals do not show.",
+    inputSchema: input({ checkout_id: CHECKOUT_ID, revision: REVISION }, [
+      "checkout_id",
+      "revision",
+    ]),
     readOnly: false,
   },
   {
@@ -292,8 +353,28 @@ const VIEW_SCHEMA: JsonSchema = {
     },
     destination: {
       type: "object",
-      properties: { postal_code: STRING, city: STRING, country: STRING },
+      properties: {
+        postal_code: STRING,
+        city: STRING,
+        country: STRING,
+        address_id: STRING,
+        label: STRING,
+      },
       required: ["postal_code", "city", "country"],
+      additionalProperties: false,
+    },
+    saved_addresses: { type: "integer", minimum: 0 },
+    welcome_offer: {
+      type: "object",
+      properties: {
+        status: {
+          type: "string",
+          description: "applied, available, not_eligible, account_only",
+        },
+        percent: { type: "integer", minimum: 0 },
+        gift: STRING,
+      },
+      required: ["status", "percent"],
       additionalProperties: false,
     },
     delivery: {
@@ -353,11 +434,39 @@ const VIEW_SCHEMA: JsonSchema = {
     "signed_in",
     "missing",
     "contact",
+    "welcome_offer",
     "items",
     "totals",
     "next_action",
     "expires_at",
   ],
+  additionalProperties: false,
+};
+
+const ADDRESSES_SCHEMA: JsonSchema = {
+  type: "object",
+  properties: {
+    checkout_id: STRING,
+    revision: STRING,
+    selected: { type: "string", description: "The id of the place chosen so far, if any." },
+    addresses: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          id: STRING,
+          label: STRING,
+          postal_code: STRING,
+          city: STRING,
+          country: STRING,
+          default: { type: "boolean" },
+        },
+        required: ["id", "label", "postal_code", "city", "country", "default"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["checkout_id", "revision", "addresses"],
   additionalProperties: false,
 };
 
@@ -407,6 +516,19 @@ const ERROR_SCHEMA: JsonSchema = {
           },
         },
         choices: { type: "array", items: STRING },
+        actions: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              choice: STRING,
+              tool: STRING,
+              arguments: { type: "object", properties: { mode: STRING }, required: [] },
+            },
+            required: ["choice", "tool"],
+            additionalProperties: false,
+          },
+        },
       },
       required: ["code", "message"],
       additionalProperties: false,
@@ -423,12 +545,14 @@ export const stepOutputSchema = (name: string): JsonSchema => ({
   oneOf: [
     name === "list_delivery_options"
       ? OPTIONS_SCHEMA
-      : {
-          type: "object",
-          properties: { checkout: VIEW_SCHEMA },
-          required: ["checkout"],
-          additionalProperties: false,
-        },
+      : name === "list_saved_addresses"
+        ? ADDRESSES_SCHEMA
+        : {
+            type: "object",
+            properties: { checkout: VIEW_SCHEMA },
+            required: ["checkout"],
+            additionalProperties: false,
+          },
     ERROR_SCHEMA,
   ],
 });

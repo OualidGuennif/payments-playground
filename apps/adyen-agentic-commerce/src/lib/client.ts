@@ -3,7 +3,8 @@
 import { treaty } from "@elysiajs/eden";
 import { useCallback, useEffect, useState } from "react";
 import type { App } from "@/server/api";
-import { bagCheckout, paidBag } from "./bagCheckout";
+import { bagCheckout } from "./bagCheckout";
+import { type Held, holding, lower } from "./bagSettle";
 
 // Typed calls from the browser to the Elysia API; only types cross this import.
 export const api = () => treaty<App>(window.location.origin).api;
@@ -38,6 +39,9 @@ function writeCart(next: CartLine[], fromAccount = false): CartLine[] {
     /* private mode: memory holds it */
   }
   if (!fromAccount && bagNote("owner")) setBagNote("unsaved", "1");
+  // Whoever wrote, each open checkout's ledger follows the bag down (lib/bagSettle.ts).
+  const held = heldCheckouts();
+  if (held.length) setHeldCheckouts(held.map((h) => ({ ...h, units: lower(h.units, next) })));
   window.dispatchEvent(new Event(EVENT));
   return next;
 }
@@ -116,12 +120,71 @@ function rememberCheckout(id: string | undefined): void {
   }
 }
 
+// What the bag remembers of its checkouts and of the orders it already lost pieces to: lists of
+// ids and counts, kept beside the bag (ADR-033). Never a contact, an email or a customer id.
+const lists = new Map<string, string>();
+function readList<T>(key: string): T[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    try {
+      return JSON.parse(lists.get(key) ?? "[]");
+    } catch {
+      return [];
+    }
+  }
+}
+function writeList(key: string, value: unknown[]): void {
+  const text = JSON.stringify(value);
+  lists.set(key, text);
+  try {
+    if (value.length) localStorage.setItem(key, text);
+    else localStorage.removeItem(key);
+  } catch {
+    /* private mode: memory holds it */
+  }
+}
+
+const HELD_KEY = "velune-bag-held";
+/** The checkouts begun from this bag whose order may still come, each with its ledger. */
+export const heldCheckouts = (): Held[] =>
+  readList<Held>(HELD_KEY).filter((h) => typeof h?.id === "string" && Array.isArray(h.units));
+export const setHeldCheckouts = (held: Held[]): void => writeList(HELD_KEY, held);
+/** That checkout took these bag lines: its order may take them out, and nothing added later. */
+export const holdBag = (id: string, units: CartLine[]): void =>
+  setHeldCheckouts(holding(heldCheckouts(), id, units));
+
+const SETTLED_KEY = "velune-bag-settled";
+/** The checkouts whose orders this copy of the bag already lost its pieces to. */
+export const settledCheckouts = (): string[] =>
+  readList<string>(SETTLED_KEY).filter((id) => typeof id === "string");
+export const setSettledCheckouts = (ids: string[]): void => writeList(SETTLED_KEY, ids);
+
+/** The browser's own change to the bag, as a button makes it: noted for the account's copy. */
+export const changeCart = (lines: CartLine[]): CartLine[] =>
+  writeCart(lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })));
+
 // The same memory for the page's conversational checkout tools (lib/webmcp-checkout.ts): the
-// checkout they begin is the bag's, so its paid order empties the bag like any other.
-export const bagCheckoutMemory = { remembered: rememberedCheckout, remember: rememberCheckout };
+// checkout they begin is the bag's, so its confirmed order takes its lines out like any other.
+export const bagCheckoutMemory = {
+  remembered: rememberedCheckout,
+  remember: rememberCheckout,
+  hold: holdBag,
+  held: (id: string): boolean => heldCheckouts().some((h) => h.id === id),
+};
 
 /** The bag's checkout, made or reused; the bag itself stays until its order is paid. */
-export const openBagCheckout = (lines: CartLine[], email?: string): Promise<string | undefined> =>
+export async function openBagCheckout(
+  lines: CartLine[],
+  email?: string,
+): Promise<string | undefined> {
+  const id = await openCheckout(lines, email);
+  if (id) holdBag(id, lines);
+  return id;
+}
+
+const openCheckout = (lines: CartLine[], email?: string): Promise<string | undefined> =>
   bagCheckout(
     {
       remembered: rememberedCheckout,
@@ -143,11 +206,20 @@ export const openBagCheckout = (lines: CartLine[], email?: string): Promise<stri
     email,
   );
 
-/** The store answered with an order: the bag empties if this was the bag's own checkout. */
+// The store has an order to take out of the bag: whoever keeps the bag settles it (BagSync).
+export const SETTLE_EVENT = "velune-bag-settle";
+
+/**
+ * The store answered with an order for this checkout. Nothing is emptied here: the bag is
+ * settled against that order's own lines, on the store's word (lib/bagSync.ts `settleUp`). A
+ * checkout this browser remembered before it kept ledgers is held now, for the bag as it is.
+ */
 export function bagPaid(checkoutId: string): void {
-  if (!paidBag(rememberedCheckout(), checkoutId)) return;
-  rememberCheckout(undefined);
-  clearCart();
+  if (rememberedCheckout() === checkoutId) {
+    if (!bagCheckoutMemory.held(checkoutId)) holdBag(checkoutId, readCart());
+    rememberCheckout(undefined);
+  }
+  if (bagCheckoutMemory.held(checkoutId)) window.dispatchEvent(new Event(SETTLE_EVENT));
 }
 
 // The Ask panel's bag changed: the site's bag takes its lines, and an open checkout page hears it.

@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T23:55:00Z
+  at: 2026-12-04T08:55:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -57,10 +57,14 @@ apart and labelled: `web` (the pages and `/api`, paid in Drop-in) and `agent` (U
 An agent may hand the checkout to the shopper, who pays at `continue_url`. It brings no card of
 its own: the network token of ADR-015 is retired ([ADR-032](../decisions/ADR-032-conversational-checkout-and-no-agent-card-data.md)).
 
-Owner decision 2026-12-03 (ADR-032; on develop, not released): one **conversational checkout**
+Owner decision 2026-12-03 (ADR-032, released in v0.28.0): one **conversational checkout**
 for the remote MCP and the page's WebMCP tools, behind two adapters (`/mcp` by its token, `POST
 /api/conversation/:tool` by the session cookie), paid by the shopper on Adyen's hosted page. Its
 steps, answers, refusals and invariants are in [its own spec](conversational-checkout.md).
+Owner decision 2026-12-04 (ADR-033): the one function that writes an order (`placeOrder`) also
+takes that order's lines out of the account's bag when the checkout was made on the site
+(`settleOrder`, `Order.bagSettled`, the checkout's ledger `bagUnits`); the browser settles its
+own copy from `GET /api/checkouts/:id/outcome` ([account bag](account-bag.md)).
 
 ## Data sources
 

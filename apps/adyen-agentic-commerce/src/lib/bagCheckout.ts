@@ -28,10 +28,6 @@ export async function bagCheckout(
   return id;
 }
 
-/** A paid checkout empties the bag only when it is the bag's own. */
-export const paidBag = (remembered: string | undefined, checkoutId: string): boolean =>
-  remembered !== undefined && remembered === checkoutId;
-
 export type BagPrice = { method: DeliveryMethod; fee: number; discount: number; total: number };
 
 /**

@@ -110,6 +110,18 @@ a separate process or worker. One run can hold the store for at most half a seco
 time; an address gets 10 runs a minute and all runs together 10 seconds a minute. Many addresses
 at once could still slow the store within that budget.
 
+After a confirmed order (since v0.29.0), its lines leave the bag or
+the agent's cart its checkout was made from, and nothing added since. Known limits of that rule:
+a browser that forgot its checkout before that release cannot settle a bag it paid earlier, so
+pieces left over from an older order are removed by hand; a guest's bag settles when one of the
+store's pages, or the page's `begin_checkout` or `get_checkout_status`, next reads that
+checkout, not before; the store's own chat (Lune) still empties the site's bag whole when the
+bag it mirrors is paid in the chat; "confirmed" means authorised, not captured. The saved
+places an account's checkout lists are the demo's four, the same for every account: the store
+keeps no address book, and the checkout page shows the chosen demo place to anyone who holds
+the checkout's link. The welcome offer's tote has no stock. The two-bag question has a tool on
+the store's pages only: a remote MCP connection has no access to an account's bag.
+
 Adyen cannot reach `localhost`, so a local run never receives the `AUTHORISATION` webhook; an order
 is still placed from the synchronous `/payments` answer. The Render Blueprint has put the SQLite
 file on a 1 GB disk since v0.3.2, but the service used the disk only from 2026-11-18, once

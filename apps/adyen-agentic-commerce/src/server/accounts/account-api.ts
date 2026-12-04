@@ -19,8 +19,17 @@ import { maskEmail } from "../../lib/mask";
 // testing cards would run through them, so each address gets this many a minute.
 export const SESSIONS_PER_MINUTE = 20;
 
-export function sessionLimit(request: Request, kind: "payment" | "passkey"): Response | undefined {
-  const retry = rateLimited(`${kind}:${clientIp(request)}`, SESSIONS_PER_MINUTE);
+// A bag asks what became of its checkouts on every page load (ADR-033): a budget of its own, so
+// browsing never spends the one a payment needs.
+export const OUTCOMES_PER_MINUTE = 60;
+export function sessionLimit(
+  request: Request,
+  kind: "payment" | "passkey" | "outcome",
+): Response | undefined {
+  const retry = rateLimited(
+    `${kind}:${clientIp(request)}`,
+    kind === "outcome" ? OUTCOMES_PER_MINUTE : SESSIONS_PER_MINUTE,
+  );
   if (!retry) return undefined;
   return json(
     429,
@@ -89,8 +98,13 @@ const signInRequired = () =>
   json(401, { error: "sign_in_required", message: "Sign in to your account first" });
 
 // The account's bag and the tag its browser keeps beside it (knowledge/components/account-bag.md).
+// `settled`: the checkouts whose orders this copy already lost its pieces to (ADR-033).
 const bagView = (customerId: string, lines: BagLine[]) =>
-  json(200, { lines, owner: bag.ownerTag(customerId) }, { "cache-control": "no-store" });
+  json(
+    200,
+    { lines, owner: bag.ownerTag(customerId), settled: bag.settledIds(customerId) },
+    { "cache-control": "no-store" },
+  );
 
 function customerError(error: unknown): Response {
   if (!(error instanceof customers.CustomerError)) throw error;
@@ -248,9 +262,9 @@ export const accountApi = new Elysia({ prefix: "/api" })
   // `GET /session`, so a guest's console stays free of a 401 per page.
   .get("/account/bag", ({ request }) => {
     const customer = customerOf(request);
-    return customer
-      ? bagView(customer.id, bag.accountBag(customer.id))
-      : json(200, { lines: [], owner: null }, { "cache-control": "no-store" });
+    if (!customer) return json(200, { lines: [], owner: null }, { "cache-control": "no-store" });
+    commerce.settlePending(customer.id);
+    return bagView(customer.id, bag.accountBag(customer.id));
   })
   .put("/account/bag", ({ request, body }) => {
     const customer = customerOf(request);
@@ -259,7 +273,10 @@ export const accountApi = new Elysia({ prefix: "/api" })
       return json(409, { error: "bag_owner_changed", message: "Another account is signed in" });
     const lines = bag.parseBag(body);
     if (!lines) return json(400, { error: "invalid_bag", message: "This bag cannot be saved" });
-    return bagView(customer.id, bag.saveAccountBag(customer.id, lines));
+    commerce.settlePending(customer.id);
+    const kept = bag.saveAccountBag(customer.id, lines, bag.parseSettled(body));
+    commerce.lowerLedgers(customer.id, kept);
+    return bagView(customer.id, kept);
   })
   .post("/account/card-session", async ({ request }) => {
     const customer = customerOf(request);

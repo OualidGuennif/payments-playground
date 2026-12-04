@@ -6,9 +6,11 @@
 "use client";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { BAG_ANSWERED_EVENT, bagDeps, bagSync } from "@/lib/bagLive";
 import {
   addToCart,
   bagCheckoutMemory,
+  bagPaid,
   openBagCheckout,
   readCart,
   setCartQuantity,
@@ -96,7 +98,14 @@ export function WebMcpTools() {
         signedIn,
         here: () => window.location.pathname,
         step,
-        bagCheckout: bagCheckoutMemory,
+        bagCheckout: { ...bagCheckoutMemory, paid: bagPaid },
+        bagSync: {
+          meet: () => bagSync.meet(),
+          settle: () => bagSync.settle(),
+          choose: (question, choice) => bagSync.choose(question, choice),
+          owner: () => bagDeps.marker(),
+          answered: () => window.dispatchEvent(new Event(BAG_ANSWERED_EVENT)),
+        },
       }),
       controller,
     );

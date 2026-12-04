@@ -61,7 +61,7 @@ describe("the account's bag", () => {
     const saved = await call("PUT", ada.cookie, { lines });
     expect([saved.status, saved.body.lines]).toEqual([200, lines]);
     const again = await call("GET", ada.cookie);
-    expect(again.body).toEqual({ lines, owner: saved.body.owner });
+    expect(again.body).toEqual({ lines, owner: saved.body.owner, settled: [] });
     const other = await call("GET", grace.cookie);
     expect(other.body.lines).toEqual([]);
     expect(other.body.owner).not.toBe(saved.body.owner);

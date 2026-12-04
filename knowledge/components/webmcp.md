@@ -1,13 +1,13 @@
 ---
 type: Component
 title: "WebMCP: the agentic store's pages hand an agent in the shopper's browser its shopping and checkout tools"
-description: "When a browser exposes document.modelContext, every shopping page registers fourteen tools (catalogue, cart, sign-in and sign-up pages, seven checkout steps) that act as the page's buttons do; no tool pays or takes a credential."
+description: "When a browser exposes document.modelContext, every shopping page registers seventeen tools (catalogue, cart and its two-bag question, sign-in and sign-up pages, nine checkout steps) that act as the page's buttons do; none pays or takes a credential."
 tags: [component, agentic, webmcp, browser-agent, sign-in]
 status: draft
 scope: component-webmcp
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T23:22:00Z
+  at: 2026-12-04T12:00:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -69,34 +69,57 @@ for a password in the chat. The remote `/mcp` server and its OAuth are apart and
 
 When the browser exposes `document.modelContext` (W3C draft; Chrome origin trial, or the
 `#enable-webmcp-testing` flag), every page but the shopper's own (`/account`, `/consent`,
-`/device`, `/back-office`) registers at load, with no click, fourteen tools
+`/device`, `/back-office`) registers at load, with no click, seventeen tools
 (`src/lib/webmcp.ts`, `src/lib/webmcp-checkout.ts`), each with an `inputSchema` and an `outputSchema`, and tells a browser
 that waits for late tools when they are in (`waitForToolsUntil`, Chrome 160):
 
 | Tool               | Input                                        | Does                                      |
 | ------------------ | -------------------------------------------- | ----------------------------------------- |
 | `search_catalog`   | `query`, `category`, `max_price_eur`, `limit` | Reads the catalogue (read-only)          |
-| `view_cart`        | none                                         | Reads the bag and `signed_in` (read-only) |
+| `view_cart`        | none                                         | Reads the bag and `signed_in`; shows the two-bag question when one waits |
+| `resolve_cart`     | `decision_id`, `revision`, `choice`          | Applies the shopper's answer to that question |
 | `add_to_cart`      | `product_id`, `colour`, `size`, `quantity`   | Adds a variant, or lists the choices      |
 | `update_cart_item` | `variant_id`, `quantity` (0 removes)         | Changes a line                            |
-| `start_checkout`   | `email` (the shopper's own), `account`       | Makes or reuses the bag's checkout, opens it |
+| `start_checkout`   | `email` (the shopper's own), `account`       | The classic page: makes or reuses the bag's checkout, opens it |
 | `start_sign_in`    | none                                         | Opens the store's `/sign-in` in this tab  |
 | `start_sign_up`    | none                                         | Opens the store's `/sign-up` in this tab  |
 
-Then the seven steps of the [conversational checkout](conversational-checkout.md), under the
+Then the nine steps of the [conversational checkout](conversational-checkout.md), under the
 same names, descriptions and input schemas as on `/mcp` (`begin_checkout`,
-`set_checkout_contact`, `set_checkout_destination`, `list_delivery_options` (read-only),
-`select_delivery_option`, `prepare_payment`, `get_checkout_status` (read-only); contract in
-`src/lib/conversation.ts`). The store runs each for the page's session through `POST
-/api/conversation/:tool`. The page adds one thing: `begin_checkout` sends the bag's lines the
-catalogue still knows and resumes the checkout remembered beside the bag (replacing one that is
-paid, ended, gone or another account's), then remembers the live one as the bag's own, as the
-cart's Checkout button does. A checkout the agent names itself is answered as it stands.
+`set_checkout_contact`, `set_checkout_destination`, `list_saved_addresses` (read-only),
+`list_delivery_options` (read-only), `select_delivery_option`, `apply_welcome_offer`,
+`prepare_payment`, `get_checkout_status` (read-only); contract in `src/lib/conversation.ts`).
+The store runs each for the page's session through `POST /api/conversation/:tool`. The page
+adds three things (`src/lib/webmcp-checkout.ts`, ADR-033):
 
-`start_checkout` invents no email, opens the checkout page and keeps the bag
+- **A start is not a resume.** `begin_checkout` sends the bag's lines the catalogue still
+  knows. With no `checkout_id` from the agent it may reuse the checkout remembered beside the
+  bag, but only when the store answers that one live for this session; a remembered checkout
+  that is paid, ended, another account's, or refused in any way is left aside and the start is
+  made again from the bag, so the three choices (`checkout_mode_required`) come back as they
+  should. When that remembered checkout has an order, its lines leave the bag first, and the
+  new start reads the bag without them. An empty bag reuses nothing by itself: the start
+  answers `empty_checkout`, never the remembered checkout with the pieces the shopper took
+  out. The live checkout is then remembered as the bag's own, as the cart's Checkout button
+  does. A checkout the agent names itself is answered as it stands.
+- **The bag's ledger.** The live checkout holds the bag lines it took, so its confirmed order
+  takes those out of the bag and nothing added since ([account bag](account-bag.md)). An
+  answer that says `payment_confirmed` settles the bag before the tool returns, so the next
+  `view_cart` no longer shows the paid pieces.
+- **The two-bag question comes first.** While a shopper who signed in has two bags to choose
+  between, `begin_checkout` and `prepare_payment` answer `cart_resolution_required` and do
+  nothing.
+
+`begin_checkout` is the way to check out in a conversation, and its description says so.
+`start_checkout` is the classic page, for a shopper who asks to finish on the page or as the
+fallback: it invents no email, opens the checkout page and keeps the bag
 ([storefront](agentic-storefront.md), Bag); the shopper gives their contact, chooses the
 delivery and pays there. `/mcp` says to try these tools first on the site
 ([MCP Apps widgets](mcp-apps-widgets.md#outputs)).
+
+An agent that opens the store in a browser with WebMCP uses these tools as it finds them, with
+no page of documentation to read first and no button to click; the store's normal pages stay
+the path when a tool is missing or when the shopper takes over (a sign-in, a payment).
 
 ## Outputs
 
@@ -105,6 +128,23 @@ delivery and pays there. `/mcp` says to try these tools first on the site
   `invalid_email`, `refused`).
 - **The session:** `view_cart` and a started checkout carry `signed_in`, read from
   `GET /api/session`; a read that fails counts as signed out.
+- **The two-bag question** (owner, 2026-12-04, ADR-033). After a sign-in or a sign-up, when
+  the account kept pieces and the bag made just now holds others, the page's modal asks "Keep
+  both" or "Keep only this bag" ([account bag](account-bag.md)). `view_cart` first lets the
+  two bags meet by the modal's own rule, then, when the question waits, adds `cart_resolution`:
+  `decision_id`, `revision`, `current_bag` and `account_bag` (each with `items` and its lines:
+  `variant_id`, `title`, `quantity`, `price_eur`), the two `choices` (`merge`, labelled "Keep
+  both", and `keep_current`, labelled "Keep only this bag", each with the pieces it leaves) and
+  `next`. No address, email or account id is in it; the account's bag is read with that
+  account's session and nothing else. `resolve_cart` applies the shopper's choice through the
+  modal's own code (`choose` in `src/lib/bagSync.ts`), so a same piece adds up to at most 10
+  and the store validates the bag it saves: `{ resolved: true, applied: true, lines, items,
+  subtotal_eur }`. Answered already (in the modal, by an earlier call or in another tab):
+  `applied: false` with the cart as it is, nothing applied twice. A bag that moved since the
+  question was read: `stale_revision` with the question again. An answer the store did not
+  keep: `not_saved`, both bags unchanged. No question under that name: `nothing_to_resolve`.
+  The modal closes when a tool answered (`velune-bag-answered`). When only one bag holds
+  pieces, or both hold the same, no question is put anywhere.
 - **Asking for a sign-in:** nothing a guest can do asks for one. Only `start_checkout` with
   `account: true` (the shopper wants the checkout on their account), signed out, makes no
   checkout and answers `{ started: false, reason: "sign_in_required", next_action:
@@ -124,12 +164,13 @@ delivery and pays there. `/mcp` says to try these tools first on the site
   words saying an opened page is no account; `already_signed_in` signed in; `sign_up_open` on
   `/sign-up` itself. It takes no input.
 - **The checkout steps** answer the shared contract: the checkout's view, the list of delivery
-  options, or `{ error: { code, message, fields?, choices? } }`. `prepare_payment` answers the
+  options, the list of saved addresses, or `{ error: { code, message, fields?, choices?,
+  actions? } }`. `prepare_payment` answers the
   payment page's link (`next_action.url`) and navigates nowhere: opening it is the shopper's
-  move. The page reads the store's three answers (a checkout, the options, a refusal) through
-  one reader (`readStepAnswer`); any other body, or no answer, is `store_unavailable`, never a
-  guess. Test: "the page reads each of the store's three answers, and anything else as no
-  answer".
+  move. The page reads the store's four answers (a checkout, the options, the saved places, a
+  refusal) through one reader (`readStepAnswer`); any other body, or no answer, is
+  `store_unavailable`, never a guess. Test: "the page reads each of the store's four answers,
+  and anything else as no answer".
 - **After the sign-in** the form loads the return page afresh, so its tools register again;
   the bag is the same (`localStorage`), and `start_checkout` reuses the bag's remembered
   checkout instead of making a second.
@@ -144,7 +185,7 @@ delivery and pays there. `/mcp` says to try these tools first on the site
    status names its own checkout's confirmation alone, and `/account`, `/consent`, `/device` and
    `/back-office` register none. Tests: "no tool pays or reads orders", "the step tools take no
    credential and no card data", "no tools on the shopper's own pages".
-2. The fourteen tools register under one signal, all or none, and leave when the page does.
+2. The seventeen tools register under one signal, all or none, and leave when the page does.
    Tests: the "registration" group.
 3. The tools hold no secret and see only what the page itself shows; `start_checkout` sends no
    email the shopper did not give. Test: "start_checkout with no email invents none".
@@ -159,6 +200,14 @@ delivery and pays there. `/mcp` says to try these tools first on the site
    happens leaves the guest path open".
 7. A sign-in never returns outside this site or to a dead checkout. Tests:
    `src/lib/resume.test.ts`; the store's `safeNext` tests.
+8. A confirmed order's lines are out of the cart with no call from the agent, and nothing
+   added since leaves; a start never brings an earlier checkout back. Tests: the groups "after
+   the order, the bag" and "a start never brings an earlier checkout back"; "a bag emptied
+   since begins nothing: the remembered checkout does not come back with the removed piece".
+9. The two-bag question is answered by the shopper's word only: the tools show both bags and
+   nothing personal, no checkout begins and no payment is prepared while it waits, an answer
+   applies once, and a guessed or stale decision answers nothing. Tests: the group "two bags
+   at sign-in, for an agent".
 
 ## Determinism
 
@@ -171,12 +220,17 @@ store's: whether an agent picks a tool, and whether its host shows a sign-in she
   draft's rules and Chrome's budgets (name 30, description 500, parameter 150, output 1.5K
   characters), each answer matching its `outputSchema`, all-or-none registration and its
   readiness hint, the bag and checkout calls against the API, and the sign-in group.
-- In a browser, a stand-in `document.modelContext` sees the fourteen tools register on `/shop` and
+- In a browser, a stand-in `document.modelContext` sees the seventeen tools register on `/shop` and
   leave on `/back-office`; signed out, `start_checkout` with `account: true` answers
   `sign_in_required` and stays; `start_sign_in` opens `/sign-in?next=%2Fshop`; a wrong
   password leaves the page, the bag and the guest path as they were; after a sign-in the page
   is `/shop` again, `view_cart` says `signed_in` with the same bag, `start_sign_in` answers
   `already_signed_in`, and two `start_checkout` calls give one checkout.
+- Seen on a local server with Adyen TEST on 2026-12-04, through that stand-in: a guest's and
+  an account's hosted payment, the paid lines out of the cart (the account's with no status
+  call, on a plain page load), a piece added during the payment kept, and the two-bag
+  question answered with `resolve_cart` while the modal showed
+  ([status](../current/digital-status.md)).
 - In ChatGPT's own browser (the owner's account): the tool call, the store's page, whether the
   secure sheet shows, the session, the resumed step. The agent cannot run this one.
 

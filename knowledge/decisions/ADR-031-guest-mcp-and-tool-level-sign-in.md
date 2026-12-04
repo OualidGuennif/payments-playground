@@ -6,7 +6,7 @@ tags: [decision, agentic, mcp, oauth, chatgpt, guest]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T23:55:00Z
+  at: 2026-12-04T13:00:00Z
 sources:
   - id: store
     resource: ../components/adyen-agentic-commerce.md
@@ -117,3 +117,11 @@ which keep to this decision: each lists `noauth` and `oauth2`, a guest is served
 that needs an account answers through the same challenge (`start_sign_in` signed out is that
 challenge). They are no UCP operation, so no negotiation runs for them, and their trace keeps
 the names of the fields sent and the outcome, never a contact, an address or a payment link.
+
+**Amended 2026-12-04 ([ADR-033](ADR-033-paid-lines-leave-the-bag-and-the-conversation-resolves-it.md),
+released in v0.29.0).** Two more steps keep to this decision the same way,
+`list_saved_addresses` and `apply_welcome_offer`: nine steps now, twenty-five tools on `/mcp`.
+Each lists `noauth` and `oauth2`; a guest is served (no saved place, no offer), and an
+account's checkout answers that connection's token only. The server's `instructions`
+(`protocol.ts`) name them, and say that a confirmed order's lines leave the cart by
+themselves. A connector that cached the tool list refreshes it.

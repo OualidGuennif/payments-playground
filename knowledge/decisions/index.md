@@ -46,3 +46,4 @@ Each ADR states its context, the decision and its consequences. Supersede an ADR
 | [ADR-029: adyen-digital shows the season, on the store's calendar](ADR-029-digital-seasonal-ambience.md) | stable | 2026-11-29               |
 | [ADR-031: /mcp serves a guest, sign-in asked by the tool that needs it](ADR-031-guest-mcp-and-tool-level-sign-in.md) | stable | 2026-12-03               |
 | [ADR-032: One conversational checkout; an agent carries no card data](ADR-032-conversational-checkout-and-no-agent-card-data.md) | stable | 2026-12-03               |
+| [ADR-033: A confirmed order takes its own lines out of the bag; the conversation resolves the bag, the address and the offer](ADR-033-paid-lines-leave-the-bag-and-the-conversation-resolves-it.md) | stable | 2026-12-04               |

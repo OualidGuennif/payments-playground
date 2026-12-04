@@ -92,8 +92,8 @@ export default function Agents() {
         <div className="panel space-y-2">
           <h2 className="text-lg">An agent in your browser</h2>
           <p className="text-sm text-muted">
-            With WebMCP, an agent built into your browser can search and fill your cart here. You
-            still pay yourself.{" "}
+            With WebMCP, an agent built into your browser can search, fill your cart and take you
+            through the checkout here. You still pay yourself.{" "}
             <Link href="/docs/webmcp" className="underline">
               How it works
             </Link>

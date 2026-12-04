@@ -22,6 +22,7 @@ import {
   type WelcomeOffer,
   paymentInProgress,
 } from "./model";
+import { settleOrder, settles } from "./bag-settle";
 import { accountPaying, refusalReopens, sameLines } from "./lock";
 import { price } from "./pricing";
 import { savedCards } from "./saved-cards";
@@ -74,19 +75,36 @@ function placeOrder(
     paidBy,
     agentName: paidBy === "agent" ? checkout.agentName : undefined,
     pspReference,
+    // An order made from an account's bag or from a cart takes its lines out of it (ADR-033).
+    ...(settles(checkout) ? { bagSettled: false } : {}),
     createdAt: now(),
   };
   put("orders", order.id, order);
   // A guest whose details came with the order (an agent's buyer, a wallet's contact) is kept too.
   rememberGuest(checkout);
-  saveCheckout({
+  const completed = saveCheckout({
     ...checkout,
     phase: "completed",
     orderId: order.id,
     lastMessage: undefined,
     paying: undefined,
   });
-  return order;
+  // The order stands whatever happens here: a settlement that fails is done at the next read of
+  // the account's bag or of the cart (settlePending, settlePendingCart).
+  try {
+    settleOrder(completed, order);
+  } catch {
+    trace({
+      channel: "web",
+      actor: "store",
+      method: "SETTLE",
+      path: "bag",
+      status: 500,
+      ref: checkout.id,
+      detail: { pending: true },
+    });
+  }
+  return get<Order>("orders", order.id) ?? order;
 }
 
 /**

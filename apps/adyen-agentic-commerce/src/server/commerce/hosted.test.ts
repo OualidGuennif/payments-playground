@@ -1,5 +1,5 @@
 // The hosted payment page of the conversational checkout: one payable page per checkout at a
-// time, made without charging, and an order only from what Adyen answers.
+// time, made without charging, and an order only from Adyen's webhook (ADR-034).
 // Spec: knowledge/components/conversational-checkout.md
 import { beforeEach, describe, expect, test } from "bun:test";
 import { saveCheckout } from "./checkouts";
@@ -202,17 +202,17 @@ describe("the hosted payment page", () => {
 });
 
 describe("the result of a hosted payment", () => {
-  test("the return asks Adyen: an authorised payment places the order, shipped to the typed address", async () => {
+  test("the return only redirects; the webhook places the order, shipped to the typed address", async () => {
     const checkout = ready();
     await prepareHostedPayment(checkout);
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPHOSTED", amount: TOTAL }],
-    };
     const response = await back(checkout.id, `?sessionId=CS_${checkout.id}-s1&sessionResult=abc`);
     expect(response.status).toBe(303);
     // The parameters are dropped: the page that follows shows what the store knows.
     expect(response.headers.get("location")).toBe(`${ORIGIN}/checkout/${checkout.id}`);
+    // Nothing was asked of Adyen and nothing was taken from the return: no order yet.
+    expect(list<Order>("orders")).toHaveLength(0);
+    expect(reload(checkout.id).phase).toBe("open");
+    commerce.applyNotification(authorised(`${checkout.id}-s1`));
     const after = reload(checkout.id);
     expect(after.phase).toBe("completed");
     const order = get<Order>("orders", after.orderId!)!;
@@ -221,32 +221,24 @@ describe("the result of a hosted payment", () => {
     expect(order.status).toBe("authorised");
   });
 
-  test("a return Adyen does not confirm places nothing and keeps the hold", async () => {
+  test("a return places nothing and keeps the hold, whatever it carries", async () => {
     const checkout = ready();
     await prepareHostedPayment(checkout);
-    fake.session = { status: "active", payments: [] };
-    const response = await back(checkout.id, `?sessionId=CS_${checkout.id}-s1&sessionResult=abc`);
-    expect(response.status).toBe(303);
-    expect(list<Order>("orders")).toHaveLength(0);
-    expect(reload(checkout.id).paying?.reference).toBe(`${checkout.id}-s1`);
-  });
-
-  test("a return with no parameters, another session or a forged id changes nothing", async () => {
-    const checkout = ready();
-    await prepareHostedPayment(checkout);
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPHOSTED", amount: TOTAL }],
-    };
-    for (const query of ["", "?sessionId=CS_other&sessionResult=abc", "?sessionId=CS_x"]) {
+    for (const query of [
+      "",
+      `?sessionId=CS_${checkout.id}-s1&sessionResult=abc`,
+      "?sessionId=CS_other&sessionResult=abc",
+      "?sessionId=CS_x",
+    ]) {
       expect((await back(checkout.id, query)).status).toBe(303);
     }
     expect((await back("not-a-checkout", "?sessionId=a&sessionResult=b")).status).toBe(400);
     expect(list<Order>("orders")).toHaveLength(0);
     expect(reload(checkout.id).phase).toBe("open");
+    expect(reload(checkout.id).paying?.reference).toBe(`${checkout.id}-s1`);
   });
 
-  test("the webhook places the order when it comes first, and a replay places no second one", async () => {
+  test("the webhook places the order, and a replay places no second one", async () => {
     const checkout = ready();
     await prepareHostedPayment(checkout);
     expect(commerce.applyNotification(authorised(`${checkout.id}-s1`))).toBe(

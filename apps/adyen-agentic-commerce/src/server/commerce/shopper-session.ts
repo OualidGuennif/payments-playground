@@ -16,13 +16,11 @@ import {
   assess,
   buyerOf,
   confirmWelcomeOffer,
-  loadCheckout,
   ownShipTo,
   saveCheckout,
 } from "./checkouts";
 import { expressMethod, hasContact, lacksOnlyEmail, requireGuestDetails } from "./guest";
-import { holdAfter, refusalReopens, releasePayment, sameLines, ships } from "./lock";
-import { holdMismatch, placePaidOrder } from "./payment";
+import { sameLines, ships } from "./lock";
 
 // Saved cards show in Drop-in only for the checkout's own signed-in account; anyone else, guest or
 // another account, pays as a guest. A checkout no account holds yet becomes the payer's.
@@ -316,101 +314,6 @@ export async function updateExpressPayPal(
   return { paymentData: updated, method: chosen };
 }
 
-// The session statuses that end a payment without paying; "active" is still under way.
-const FAILED = new Set(["refused", "canceled", "expired"]);
-
-export async function finishShopperSession(
-  loaded: Checkout,
-  sessionId: string,
-  sessionResult: string,
-) {
-  const known = findBy<PaymentRecord>("payments", "sessionId", sessionId).find(
-    (p) => p.checkoutId === loaded.id,
-  );
-  if (!known) throw err(404, "not_found", "Unknown payment session");
-  const result = await adyen.sessionResult(sessionId, sessionResult);
-  // Re-read after the await: a second result call or the webhook may have placed the order meanwhile.
-  const checkout = get<Checkout>("checkouts", loaded.id) ?? loaded;
-  const record = get<PaymentRecord>("payments", known.id) ?? known;
-  const authorised = result.payments.find((p) => p.resultCode === "Authorised");
-  // Adyen never updates the status a session result reports, so once this payment's webhook
-  // (Authorised, Refused) or an ended session settled it, an answer naming no authorised payment
-  // may be older than that and changes nothing: a page reloaded, or an old result posted again
-  // under a new claim, keeps it. Only a refused record yields to a pending payment the answer
-  // names that no webhook has settled: a retry in the same form. An "active" answer with no
-  // payment says nothing either.
-  const settledBy = record.settledBy ?? [];
-  const fresh = result.payments.find(
-    (p) => p.pspReference !== undefined && !settledBy.includes(p.pspReference),
-  );
-  const ended =
-    record.resultCode === "Authorised" ||
-    record.resultCode === "Refused" ||
-    FAILED.has(record.resultCode ?? "");
-  const settled = !authorised && ended && !(record.resultCode === "Refused" && fresh);
-  const silent = result.status === "active" && !result.payments.length;
-  put("payments", record.id, {
-    ...record,
-    ...(settled || silent
-      ? {}
-      : {
-          resultCode: authorised ? "Authorised" : result.status,
-          // Never a payment a webhook already settled: its refusal would no longer match.
-          pspReference: authorised?.pspReference ?? fresh?.pspReference ?? record.pspReference,
-        }),
-    updatedAt: now(),
-  });
-  trace({
-    channel: "adyen",
-    actor: "shopper",
-    method: "GET",
-    path: "/sessions/{id}",
-    status: 200,
-    ref: checkout.id,
-    detail: result,
-  });
-  if (checkout.phase === "completed") return checkout;
-  // A held amount mismatch waits for a person: no result turns it into an order or reopens it.
-  if (checkout.lastMessage?.code === "amount_mismatch") return loadCheckout(checkout.id, "browser");
-  if (result.status === "completed" && authorised) {
-    const placed = placePaidOrder(checkout, record, authorised.pspReference, authorised.amount);
-    if (typeof placed === "string") holdMismatch(checkout, placed);
-  } else if (result.status === "paymentPending" && !settled) {
-    // This payment no longer holds the checkout; the form of another tab keeps its own hold.
-    const paying = holdAfter(checkout, record);
-    saveCheckout({ ...checkout, phase: "complete_in_progress", paying });
-  } else if (FAILED.has(result.status) && refusalReopens(checkout, record.reference)) {
-    // This attempt's pending payment failed after all: Adyen's answer reopens the checkout as its
-    // refusal webhook would, which a local run never receives.
-    const paying = checkout.paying?.reference === record.reference ? undefined : checkout.paying;
-    saveCheckout({
-      ...checkout,
-      phase: "open",
-      paying,
-      // The payer goes with this payment; another tab's form still holding the checkout keeps its own.
-      payerId: paying ? checkout.payerId : undefined,
-      lastMessage: {
-        type: "error",
-        code: "payment_refused",
-        content: "Adyen refused the payment",
-        severity: "requires_buyer_review",
-      },
-    });
-  } else if (
-    FAILED.has(result.status) ||
-    result.status === "completed" ||
-    // A hosted page still open after a refused card keeps its hold: the next card is tried there.
-    (result.status === "active" && result.payments.length && !record.hosted)
-  ) {
-    // The payment ended without paying (or an attempt was refused in a session still open for a
-    // retry): it no longer holds the checkout. A session under way with no payment keeps it, and so
-    // does a pending answer about a payment already settled: it may be a retry in the same form,
-    // which its hold covers until it runs out.
-    releasePayment(checkout.id, record.reference);
-  }
-  return loadCheckout(checkout.id, "browser");
-}
-
 export async function startCardSave(customer: Customer) {
   const reference = newId("cardsave");
   const session = await adyen.createSession({
@@ -466,18 +369,15 @@ export function sessionIdForReference(
   return undefined;
 }
 
-export async function finishCardSave(customer: Customer, sessionId: string, sessionResult: string) {
+/**
+ * The card form finished in the browser. The store asks Adyen nothing about the session (ADR-034)
+ * and takes nothing from the browser but the session's id, which must be this account's own card
+ * session: the cards are then read again from Adyen's stored payment methods.
+ */
+export function finishCardSave(customer: Customer, sessionId: string): void {
   const record = findBy<PaymentRecord>("payments", "sessionId", sessionId).find(
     (p) => p.purpose === "card-save" && p.customerId === customer.id,
   );
   if (!record) throw err(404, "not_found", "Unknown card session");
-  const result = await adyen.sessionResult(sessionId, sessionResult);
-  put("payments", record.id, {
-    ...record,
-    resultCode: result.payments[0]?.resultCode ?? result.status,
-    pspReference: result.payments[0]?.pspReference,
-    updatedAt: now(),
-  });
   forgetCardCache(customer.id);
-  return result.status;
 }

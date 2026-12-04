@@ -9,12 +9,6 @@ import type {
 } from "../payments/adyen";
 
 type PaymentAnswer = { resultCode: string; pspReference?: string; refusalReason?: string } | Error;
-type SessionAnswer = {
-  status: string;
-  reference?: string;
-  payments: { resultCode: string; pspReference?: string; amount?: number }[];
-};
-const NO_PAYMENT: SessionAnswer = { status: "completed", payments: [] };
 
 const VISA: StoredCard = {
   storedPaymentMethodId: "TEST_STORED_VISA_1111",
@@ -32,7 +26,6 @@ export const fake = {
   // The shopperReference of every stored-card lookup and every Drop-in session request.
   lookups: [] as string[],
   sessions: [] as SessionRequest[],
-  session: NO_PAYMENT,
   // Every update that made an express session payable, and whether the next ones fail.
   payable: [] as { sessionId: string; amount: number }[],
   payableFails: false,
@@ -43,8 +36,8 @@ export const fake = {
   paypalOrders: [] as PayPalOrderUpdate[],
   // Run while the next stored-card lookup is in flight.
   onLookup: undefined as (() => void) | undefined,
-  // Run while the next payment call is in flight, before it answers; `settle` is awaited there,
-  // and in the next session result call.
+  // Run while the next payment call is in flight, before it answers; `settle` is awaited there
+  // and while a session is made payable.
   during: undefined as (() => void) | undefined,
   settle: undefined as (() => Promise<unknown>) | undefined,
   reset() {
@@ -53,7 +46,6 @@ export const fake = {
     this.payments = [];
     this.lookups = [];
     this.sessions = [];
-    this.session = NO_PAYMENT;
     this.payable = [];
     this.payableFails = false;
     this.onSession = undefined;

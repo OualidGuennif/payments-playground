@@ -89,12 +89,12 @@ payment form there holds the checkout, and its account's other payments, for up 
 a holder of that link can also delay the account that way. A form that fails in the browser before Adyen
 answers does not tell the store; its hold simply runs out. A 3-D Secure challenge that outlasts
 the hold lets an agent, or the form in another tab, pay meanwhile. The store learns of a browser's
-payment only when Adyen answers it, so the checkout may reopen while that payment is still being
-authenticated (a refusal of an earlier card in the same form that lands then also ends the form's
-hold), or when a late refusal of an earlier card lands after a retry Adyen left pending without
-naming it. After a refusal webhook, a retry in the same form that Adyen leaves pending is shown as
-pending when Adyen's answer names it; otherwise the form's hold covers it for 15 minutes, and its
-webhook still settles it. An agent that completes again after a network
+payment only from Adyen's `AUTHORISATION` webhook and never asks for a session's result
+(`GET /sessions/{id}`): the order appears a moment after the form says Adyen accepted the payment,
+and never if no webhook reaches the server. A refusal webhook of an earlier card in the same form
+ends the form's hold while a retry may still be authenticating. Adyen sends no webhook for a
+payment it leaves pending: the form's hold covers it for 15 minutes, after which the checkout can
+be paid again, and its webhook still settles it. An agent that completes again after a network
 error with another bag or card, or after the shopper's form started a new attempt, sends a new
 payment while the first one's outcome is still unknown.
 When two payments are authorised, the second is cancelled by hand, as above. A signed-in shopper who opens the
@@ -122,8 +122,10 @@ keeps no address book, and the checkout page shows the chosen demo place to anyo
 the checkout's link. The welcome offer's tote has no stock. The two-bag question has a tool on
 the store's pages only: a remote MCP connection has no access to an account's bag.
 
-Adyen cannot reach `localhost`, so a local run never receives the `AUTHORISATION` webhook; an order
-is still placed from the synchronous `/payments` answer. The Render Blueprint has put the SQLite
+Adyen cannot reach `localhost`, so a local run never receives the `AUTHORISATION` webhook: an
+agent's saved-card order is still placed from the synchronous `/payments` answer, but a payment
+made in a form, a wallet or Adyen's hosted page places no order locally until its webhook is
+replayed. The Render Blueprint has put the SQLite
 file on a 1 GB disk since v0.3.2, but the service used the disk only from 2026-11-18, once
 `DATABASE_PATH` was set on it; before, each deploy emptied the store. It is not backed
 up, and a local run without `DATABASE_PATH` writes `data/agentic.sqlite` under its working

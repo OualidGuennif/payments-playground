@@ -62,10 +62,14 @@ export type SessionInfo = {
   currency: string;
 };
 
+export type Outcome = { completed: boolean; resultCode?: string };
+
 type Props = {
   // Creates the Adyen session on the server; amount and reference are decided there.
   createSession: () => Promise<SessionInfo>;
-  onFinished: (sessionId: string, sessionResult: string) => Promise<void>;
+  // What Adyen Web told the form, which is all the page knows (ADR-034): `completed` after
+  // onPaymentCompleted, with its result code. The store's order comes later, from the webhook.
+  onFinished: (sessionId: string, outcome: Outcome) => Promise<void>;
   clientKey?: string;
   // Set when Adyen redirected back to this page.
   redirect?: { sessionId: string; redirectResult: string };
@@ -91,6 +95,9 @@ export function DropinPanel({
   // From the moment a payment is sent until Adyen answers, Drop-in may be showing 3-D Secure:
   // a theme switch then waits rather than unmount it.
   const paying = useRef(false);
+  // Puts a fresh form on the same Adyen checkout and session after a refusal: the checkout stays
+  // held for this session's payment, so the retry is the same session's, never a new one.
+  const retry = useRef<() => void>(undefined);
 
   useEffect(() => {
     let active = true;
@@ -101,24 +108,30 @@ export function DropinPanel({
         if (!active) return;
         const finish = async (
           sessionId: string,
-          result?: { sessionResult?: string; resultCode?: string },
+          completed: boolean,
+          result?: { resultCode?: string },
         ) => {
           paying.current = false;
-          // Adyen has answered: the session is spent or Drop-in shows its final state, so a theme
-          // switch from here on keeps what is shown rather than mount a fresh form on it.
-          remount.current = undefined;
           if (!active) return;
-          if (!result?.sessionResult) {
+          const outcome = { completed, resultCode: result?.resultCode };
+          if (!completed) {
             setError(
               result?.resultCode
                 ? `The payment did not go through (${result.resultCode}). Try another card.`
                 : "The payment did not go through. Try again.",
             );
-            setState("error");
+            if (retry.current) retry.current();
+            else setState("error");
+            await onFinished(sessionId, outcome);
             return;
           }
+          // Adyen accepted the payment: the session is spent, so a theme switch from here on
+          // keeps what is shown rather than mount a fresh form on it.
+          remount.current = undefined;
+          retry.current = undefined;
+          setError(undefined);
           setState("done");
-          await onFinished(sessionId, result.sessionResult);
+          await onFinished(sessionId, outcome);
         };
         if (redirect) {
           const key = clientKey || (await createSession()).clientKey;
@@ -130,10 +143,23 @@ export function DropinPanel({
             session: { id: redirect.sessionId },
             countryCode: "FR",
             locale: "en-US",
+            // A retry after a refused redirect is this same session's, claimed like any payment.
+            beforeSubmit: async (state, _component, actions) => {
+              paying.current = true;
+              const refusal = beforePay ? await beforePay(redirect.sessionId) : undefined;
+              if (!active || refusal) paying.current = false;
+              if (!active) return actions.reject();
+              if (refusal) {
+                setError(refusal);
+                return actions.reject();
+              }
+              setError(undefined);
+              actions.resolve(state);
+            },
             onPaymentCompleted: (data) =>
-              finish(redirect.sessionId, data as { sessionResult?: string; resultCode?: string }),
+              finish(redirect.sessionId, true, data as { resultCode?: string }),
             onPaymentFailed: (data) =>
-              finish(redirect.sessionId, data as { sessionResult?: string; resultCode?: string }),
+              finish(redirect.sessionId, false, data as { resultCode?: string }),
             onError: (e) => {
               if (!active || e.name === "CANCEL") return;
               setError(e.message);
@@ -141,6 +167,27 @@ export function DropinPanel({
             },
           });
           if (!active) return;
+          // Refused after the redirect: the form comes back on the session Adyen Web kept, whose
+          // payment still holds the checkout.
+          let form: InstanceType<typeof Dropin> | undefined;
+          retry.current = () => {
+            if (!active || !host.current) return;
+            try {
+              form?.unmount();
+            } catch {
+              // Ignore teardown errors if Drop-in already unmounted itself.
+            }
+            form = new Dropin(checkout, dropinOptions(resolvedTheme())).mount(host.current);
+            setState("ready");
+          };
+          unmount = () => {
+            retry.current = undefined;
+            try {
+              form?.unmount();
+            } catch {
+              // Ignore teardown errors if Drop-in already unmounted itself.
+            }
+          };
           checkout.submitDetails({ details: { redirectResult: redirect.redirectResult } });
           return;
         }
@@ -168,10 +215,8 @@ export function DropinPanel({
             setError(undefined);
             actions.resolve(state);
           },
-          onPaymentCompleted: (data) =>
-            finish(session.id, data as { sessionResult?: string; resultCode?: string }),
-          onPaymentFailed: (data) =>
-            finish(session.id, data as { sessionResult?: string; resultCode?: string }),
+          onPaymentCompleted: (data) => finish(session.id, true, data as { resultCode?: string }),
+          onPaymentFailed: (data) => finish(session.id, false, data as { resultCode?: string }),
           onError: (e) => {
             paying.current = false;
             if (!active || e.name === "CANCEL") return;
@@ -197,8 +242,14 @@ export function DropinPanel({
           shown = theme;
           dropin = new Dropin(checkout, dropinOptions(theme)).mount(target);
         };
+        retry.current = () => {
+          if (!active) return;
+          drop();
+          dropin = new Dropin(checkout, dropinOptions(shown)).mount(target);
+        };
         unmount = () => {
           remount.current = undefined;
+          retry.current = undefined;
           drop();
         };
         setState("ready");
@@ -227,7 +278,7 @@ export function DropinPanel({
           <div className="skeleton h-12" />
         </div>
       ) : null}
-      {state === "done" ? <p className="text-sm text-muted">Confirming with Adyen…</p> : null}
+      {state === "done" ? <p className="text-sm text-muted">Adyen accepted the payment.</p> : null}
       {error ? (
         <p role="alert" className="text-sm text-bad">
           {error}

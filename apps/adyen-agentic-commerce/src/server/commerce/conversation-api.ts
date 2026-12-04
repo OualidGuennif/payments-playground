@@ -8,7 +8,6 @@ import { customerOf, sessionLimit } from "../accounts/account-api";
 import { config } from "../core/config";
 import { isRecord, json } from "../core/util";
 import { outcomeOf, runStep } from "./conversation";
-import { finishHostedReturn } from "./hosted";
 
 const CHECKOUT_ID = /^chk_[A-Za-z0-9_-]+$/;
 const NO_STORE = { "cache-control": "no-store" };
@@ -48,13 +47,13 @@ export const conversationApi = new Elysia({ prefix: "/api" })
     const outcome = outcomeOf({ via: "browser", customer: customerOf(request) }, params.id);
     return json(outcome.state === "unknown" ? 401 : 200, outcome, NO_STORE);
   })
-  // Where Adyen's hosted page sends the shopper back. Its two parameters are asked of Adyen and
-  // dropped: the checkout page that follows shows what the store knows, never what a URL says.
-  .get("/checkouts/:id/paid", async ({ request, params, query }) => {
+  // Where Adyen's hosted page sends the shopper back. Its two parameters are dropped unread: the
+  // checkout page that follows shows what the store knows from Adyen's webhook, never what a URL
+  // says, and nothing here asks Adyen (ADR-034).
+  .get("/checkouts/:id/paid", ({ request, params }) => {
     const limited = sessionLimit(request, "payment");
     if (limited) return limited;
     if (!CHECKOUT_ID.test(params.id)) return json(400, { error: "Invalid checkout" }, NO_STORE);
-    await finishHostedReturn(params.id, query.sessionId, query.sessionResult);
     return new Response(null, {
       status: 303,
       headers: { location: `${config().publicOrigin}/checkout/${params.id}`, ...NO_STORE },

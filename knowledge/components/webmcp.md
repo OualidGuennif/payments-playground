@@ -7,7 +7,7 @@ status: draft
 scope: component-webmcp
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-04T12:00:00Z
+  at: 2026-12-04T23:30:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -105,7 +105,9 @@ adds three things (`src/lib/webmcp-checkout.ts`, ADR-033):
 - **The bag's ledger.** The live checkout holds the bag lines it took, so its confirmed order
   takes those out of the bag and nothing added since ([account bag](account-bag.md)). An
   answer that says `payment_confirmed` settles the bag before the tool returns, so the next
-  `view_cart` no longer shows the paid pieces.
+  `view_cart` no longer shows the paid pieces. The status says so only once Adyen's
+  `AUTHORISATION` webhook placed the order: the shopper's return from Adyen's page changes
+  nothing ([ADR-034](../decisions/ADR-034-agentic-sessions-settled-by-webhook.md)).
 - **The two-bag question comes first.** While a shopper who signed in has two bags to choose
   between, `begin_checkout` and `prepare_payment` answer `cart_resolution_required` and do
   nothing.

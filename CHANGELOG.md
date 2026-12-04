@@ -5,6 +5,14 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **The agentic store no longer asks Adyen for a session's result.** `GET /sessions/{id}` is gone,
+  with the store's `POST /api/checkouts/:id/session-result` route. The payment form, the express
+  wallets and the card-save form show what Adyen Web tells them (`onPaymentCompleted`,
+  `onPaymentFailed`) and report nothing to the store; a refused card is tried again in the same
+  form. The HMAC-valid `AUTHORISATION` webhook alone places the order, so the order page opens a
+  moment after "Adyen accepted the payment", and the return from Adyen's hosted page only
+  redirects. A local run places no order for these payments until the webhook is replayed.
+
 ## [0.30.0] - 2026-12-04
 
 - **The agentic store's Docs: the 5 journeys.** One short page each for the classic store, Ask

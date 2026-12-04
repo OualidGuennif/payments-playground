@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T23:55:00Z
+  at: 2026-12-04T22:10:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -460,7 +460,10 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     refuses (another payment, a bag or a price that changed, a session a newer one replaced)
     saves no contact. Nothing is claimed earlier, so a wallet that stops (PayPal shares no
     phone, a closed sheet) never keeps the checkout from its own page, and nothing ever frees a
-    hold on the browser's word. A shopper's authorised payment whose checkout still lacks the
+    hold on the browser's word. Nor does a browser settle a payment: a form shows what Adyen
+    Web tells it (`onPaymentCompleted`, `onPaymentFailed`), the order is the `AUTHORISATION`
+    webhook's, and `GET /sessions/{id}` is never called
+    ([ADR-034](../decisions/ADR-034-agentic-sessions-settled-by-webhook.md)). A shopper's authorised payment whose checkout still lacks the
     contact places no order and is held like an amount mismatch. An account's checkout needs no
     contact from the wallet. Each express session is a new payment attempt and only the newest
     may claim, so the browser starts one per checkout at a time: wallets drawn at once (React

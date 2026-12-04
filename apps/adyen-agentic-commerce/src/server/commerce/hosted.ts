@@ -5,7 +5,7 @@
 // pay, so one checkout never has two pages that may both be paid.
 import { DEFAULT_DELIVERY, placeOf } from "../../lib/delivery";
 import { config } from "../core/config";
-import { findBy, get, put } from "../core/db";
+import { get, put } from "../core/db";
 import { trace } from "../core/trace";
 import * as adyen from "../payments/adyen";
 import { assess, buyerOf, confirmWelcomeOffer, saveCheckout } from "./checkouts";
@@ -21,7 +21,6 @@ import {
   paymentInProgress,
   type ShipTo,
 } from "./model";
-import { finishShopperSession } from "./shopper-session";
 
 // How long the page takes a payment, and how long after that the checkout still waits for one
 // started in its last minute (a 3-D Secure challenge) before another page may be made.
@@ -97,7 +96,7 @@ export async function prepareHostedPayment(loaded: Checkout, at = Date.now()): P
     session = await adyen.createSession({
       amount: assessment.total,
       reference,
-      // Adyen adds sessionId and sessionResult: the route asks Adyen what they are worth.
+      // Adyen adds sessionId and sessionResult: the route drops both, the webhook settles (ADR-034).
       returnUrl: `${config().publicOrigin}/api/checkouts/${loaded.id}/paid`,
       shopperEmail: buyerOf(held)?.email,
       purpose: "order",
@@ -164,39 +163,4 @@ export async function prepareHostedPayment(loaded: Checkout, at = Date.now()): P
     detail: { reference, amount: assessment.total, mode: "hosted" },
   });
   return get<Checkout>("checkouts", loaded.id) ?? held;
-}
-
-/**
- * Adyen sent the shopper back from its page. The two parameters prove nothing by themselves: the
- * store asks Adyen for that session's result and acts on Adyen's answer alone. Anything that does
- * not name this checkout's own hosted session changes nothing, and neither does an answer Adyen
- * does not give: the webhook settles the payment then.
- */
-export async function finishHostedReturn(
-  id: string,
-  sessionId: unknown,
-  sessionResult: unknown,
-): Promise<void> {
-  if (typeof sessionId !== "string" || typeof sessionResult !== "string") return;
-  if (!sessionId || !sessionResult || sessionId.length > 64 || sessionResult.length > 8192) return;
-  const checkout = get<Checkout>("checkouts", id);
-  const record = checkout
-    ? findBy<PaymentRecord>("payments", "sessionId", sessionId).find(
-        (p) => p.checkoutId === id && p.hosted !== undefined,
-      )
-    : undefined;
-  if (!checkout || !record) return;
-  try {
-    await finishShopperSession(checkout, sessionId, sessionResult);
-  } catch {
-    trace({
-      channel: "adyen",
-      actor: "shopper",
-      method: "GET",
-      path: "/sessions/{id}",
-      status: 502,
-      ref: id,
-      detail: { reference: record.reference, unconfirmed: true },
-    });
-  }
 }

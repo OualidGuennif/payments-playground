@@ -9,6 +9,7 @@ import { database, get, list } from "../core/db";
 import { DEFAULT_DELIVERY } from "../../lib/delivery";
 import { freshStore, MCP, ORIGIN, randomIp, signUpCustomer, TestAgent } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
+import { sessionWebhook } from "../testing/session-webhook";
 import type { Checkout, Order, PaymentRecord } from "./model";
 
 const SOCKS = "velune-rib-socks-oat-one-size"; // 1200; standard 495, express 995, pickup free
@@ -27,10 +28,8 @@ const ADDRESS = {
   city: "Paris",
   country: "FR",
 };
-const PAID = (amount: number) => ({
-  status: "completed",
-  payments: [{ resultCode: "Authorised", pspReference: "PSPHOSTED", amount }],
-});
+// Adyen's webhook for the hosted page's payment: the only thing that places its order (ADR-034).
+const paid = (id: string, amount: number) => sessionWebhook(`CS_${id}-s1`, "PSPHOSTED", { amount });
 
 // biome-ignore lint/suspicious/noExplicitAny: test answers are read loosely.
 type Body = Record<string, any>;
@@ -203,9 +202,11 @@ describe("a guest, from the bag to a paid order", () => {
     // Preparing charged nothing and placed nothing.
     expect(fake.payments).toHaveLength(0);
     expect(list<Order>("orders")).toHaveLength(0);
-    // The link is opened in another browser: no cookie, no token. Adyen then answers.
-    fake.session = PAID(1695);
+    // The link is opened in another browser: no cookie, no token. The shopper's return only
+    // redirects and proves nothing; Adyen's webhook then places the order.
     expect((await back(id, `?sessionId=CS_${id}-s1&sessionResult=r`)).status).toBe(303);
+    expect(list<Order>("orders")).toHaveLength(0);
+    paid(id, 1695);
     const status = await mcp("get_checkout_status", { checkout_id: id });
     expect(status.body.checkout.status).toBe("payment_confirmed");
     expect(status.body.checkout.step).toBe("done");
@@ -519,15 +520,15 @@ describe("one payable page at a time", () => {
     expect(stored(id).delivery).toEqual(DEFAULT_DELIVERY);
   });
 
-  test("a return that Adyen does not confirm is no proof of payment", async () => {
+  test("the shopper's return is no proof of payment, whatever it carries", async () => {
     const { id, view } = await toReview(guestMcp);
     await mcp("prepare_payment", {
       checkout_id: id,
       revision: view.revision,
       confirmed_total: 1695,
     });
-    fake.session = { status: "active", payments: [] };
     await back(id, `?sessionId=CS_${id}-s1&sessionResult=r`);
+    expect(list<Order>("orders")).toHaveLength(0);
     const status = await mcp("get_checkout_status", { checkout_id: id });
     expect(status.body.checkout.status).toBe("action_required");
     expect(status.body.checkout.order).toBeUndefined();
@@ -781,8 +782,7 @@ describe("starting is not resuming", () => {
       revision: view.revision,
       confirmed_total: 1695,
     });
-    fake.session = PAID(1695);
-    await back(id, `?sessionId=CS_${id}-s1&sessionResult=r`);
+    paid(id, 1695);
     expect(stored(id).phase).toBe("completed");
     for (const input of [
       { mode: "account", lines },
@@ -803,8 +803,7 @@ describe("starting is not resuming", () => {
       revision: view.revision,
       confirmed_total: 1695,
     });
-    fake.session = PAID(1695);
-    await back(id, `?sessionId=CS_${id}-s1&sessionResult=r`);
+    paid(id, 1695);
     const again = await page("begin_checkout", {
       mode: "guest",
       checkout_id: id,
@@ -911,8 +910,7 @@ describe("an account's saved places", () => {
       houseNumberOrName: "25",
       postalCode: "75009",
     });
-    fake.session = PAID(total);
-    await back(id, `?sessionId=CS_${id}-s1&sessionResult=r`);
+    paid(id, total);
     const order = get<Order>("orders", stored(id).orderId!)!;
     expect(order.delivery).toEqual({ method: "standard", placeId: "office" });
     expect(order.shipTo).toBeUndefined();
@@ -1030,8 +1028,7 @@ describe("the welcome offer in the conversation", () => {
     return { id, begun, view: placed.body.checkout as Body };
   }
   const pay = async (id: string, total: number) => {
-    fake.session = PAID(total);
-    await back(id, `?sessionId=CS_${id}-s1&sessionResult=r`);
+    paid(id, total);
   };
 
   test("a first order: available, not applied until asked, then in the totals and the order", async () => {

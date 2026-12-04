@@ -7,6 +7,7 @@ import { handle } from "../api";
 import { list, put, removeIdle } from "../core/db";
 import { freshStore, GUEST, ORIGIN, randomIp, signUpCustomer } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
+import { sessionWebhook } from "../testing/session-webhook";
 
 const SOCKS = "velune-rib-socks-oat-one-size"; // 1200
 const OXFORD = "velune-oxford-shirt-white-s"; // 5900
@@ -97,11 +98,7 @@ describe("delivery", () => {
     const c = commerce.setDelivery(open(), { method: "express", placeId: "office" });
     const session = await commerce.startShopperSession(c);
     expect(session.amount).toBe(2195);
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPEXPRESS", amount: 2195 }],
-    };
-    await commerce.finishShopperSession(commerce.loadCheckout(c.id, "browser"), session.id, "r");
+    sessionWebhook(session.id, "PSPEXPRESS", { amount: 2195 });
     expect(list<commerce.Order>("orders")).toEqual([
       expect.objectContaining({ total: 2195, delivery: { method: "express", placeId: "office" } }),
     ]);
@@ -115,11 +112,7 @@ describe("delivery", () => {
       placeId: "family",
     });
     commerce.claimWebPayment(c.id, session.id);
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPFAMILY", amount: 1695 }],
-    };
-    await commerce.finishShopperSession(commerce.loadCheckout(c.id, "browser"), session.id, "r");
+    sessionWebhook(session.id, "PSPFAMILY", { amount: 1695 });
     expect(list<commerce.Order>("orders")).toEqual([
       expect.objectContaining({ total: 1695, delivery: { method: "standard", placeId: "family" } }),
     ]);
@@ -134,11 +127,7 @@ describe("delivery", () => {
       method: "express",
       placeId: "home",
     });
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPLATE", amount: 1695 }],
-    };
-    await commerce.finishShopperSession(commerce.loadCheckout(c.id, "browser"), session.id, "r");
+    sessionWebhook(session.id, "PSPLATE", { amount: 1695 });
     expect(list<commerce.Order>("orders")).toEqual([
       expect.objectContaining({
         total: 1695,
@@ -366,16 +355,6 @@ describe("the shopper's Drop-in", () => {
     expect(commerce.startShopperSession(c)).rejects.toThrow("cannot be paid");
   });
 
-  test("an unknown session id is refused", async () => {
-    const c = commerce.createCheckout({
-      line_items: items(SOCKS),
-      buyer: GUEST,
-    });
-    expect(commerce.finishShopperSession(c, "CS_forged", "x")).rejects.toThrow(
-      "Unknown payment session",
-    );
-  });
-
   test("an edit after the session started does not change what the order records", async () => {
     const c = commerce.createCheckout({
       line_items: items(SOCKS),
@@ -385,11 +364,7 @@ describe("the shopper's Drop-in", () => {
     commerce.updateCheckout(commerce.loadCheckout(c.id, "browser"), {
       line_items: items(SOCKS, OXFORD),
     });
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPEDIT", amount: 1695 }],
-    };
-    await commerce.finishShopperSession(commerce.loadCheckout(c.id, "browser"), session.id, "r");
+    sessionWebhook(session.id, "PSPEDIT", { amount: 1695 });
     expect(list<commerce.Order>("orders")).toEqual([
       expect.objectContaining({
         total: 1695,
@@ -404,32 +379,21 @@ describe("the shopper's Drop-in", () => {
       buyer: GUEST,
     });
     const session = await commerce.startShopperSession(c);
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPODD", amount: 999 }],
-    };
-    await commerce.finishShopperSession(commerce.loadCheckout(c.id, "browser"), session.id, "r");
+    sessionWebhook(session.id, "PSPODD", { amount: 999 });
     expect(list<commerce.Order>("orders")).toHaveLength(0);
     const held = commerce.loadCheckout(c.id, "browser");
     expect(held.phase).toBe("complete_in_progress");
     expect(held.lastMessage?.code).toBe("amount_mismatch");
   });
 
-  test("two result calls for one Authorised session place one order", async () => {
+  test("a webhook delivered twice for one authorised session places one order", async () => {
     const c = commerce.createCheckout({
       line_items: items(SOCKS),
       buyer: GUEST,
     });
     const session = await commerce.startShopperSession(c);
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPSHOPPER" }],
-    };
-    const loaded = commerce.loadCheckout(c.id, "browser");
-    await Promise.all([
-      commerce.finishShopperSession(loaded, session.id, "r"),
-      commerce.finishShopperSession(loaded, session.id, "r"),
-    ]);
+    expect(sessionWebhook(session.id, "PSPSHOPPER")).toBe("order placed from webhook");
+    expect(sessionWebhook(session.id, "PSPSHOPPER")).toBe("order confirmed");
     expect(list<commerce.Order>("orders")).toEqual([
       expect.objectContaining({ pspReference: "PSPSHOPPER", paidBy: "shopper", total: 1695 }),
     ]);

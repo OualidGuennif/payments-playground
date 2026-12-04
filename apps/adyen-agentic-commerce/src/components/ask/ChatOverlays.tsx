@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { accountView } from "@/server/api";
 import { AgentLimit } from "@/components/AgentLimit";
 import { ChatOverlayModal } from "@/components/ChatOverlayModal";
-import { DropinPanel, type SessionInfo } from "@/components/DropinPanel";
+import { DropinPanel, type Outcome, type SessionInfo } from "@/components/DropinPanel";
 import { type Confirm, StepUp } from "@/components/StepUp";
 import { api } from "@/lib/client";
 import { askCall } from "./askClient";
@@ -33,17 +33,14 @@ export function ChatCardSaveModal({
     return data as SessionInfo;
   }, []);
   const onFinished = useCallback(
-    async (sessionId: string, sessionResult: string) => {
-      const { data, error } = await api().account["card-result"].post({
-        sessionId,
-        sessionResult,
-      });
-      if (error || !data || !("account" in data)) {
-        setNote("Adyen did not confirm the card yet. Try again in a moment.");
+    async (sessionId: string, outcome: Outcome) => {
+      // Adyen Web's answer is the form's result (ADR-034); the store only reads the cards again.
+      if (!outcome.completed) {
+        setNote(outcome.resultCode ? `Adyen answered: ${outcome.resultCode}.` : undefined);
         return;
       }
-      if (data.result === "completed") onSaved();
-      else setNote(`Adyen answered: ${data.result}.`);
+      await api().account["card-result"].post({ sessionId });
+      onSaved();
     },
     [onSaved],
   );

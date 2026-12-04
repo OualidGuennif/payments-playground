@@ -86,8 +86,13 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
   const apple = useRef<HTMLDivElement>(null);
   const google = useRef<HTMLDivElement>(null);
   const paypal = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<"loading" | "ready" | "none" | "done" | "error">("loading");
+  const [state, setState] = useState<
+    "loading" | "ready" | "none" | "accepted" | "waiting" | "done" | "error"
+  >("loading");
   const [error, setError] = useState<string>();
+  // Adyen Web said a wallet's payment went through: the wallets leave, and the store is read
+  // until it holds the order Adyen's webhook places (ADR-034).
+  const [accepted, setAccepted] = useState(false);
   // Counts the times the wallets were drawn again on a new session after the store refused theirs.
   const [round, setRound] = useState(0);
   // Read through a ref: a new function on each render of the page must not start a new session.
@@ -100,6 +105,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
   const explained = useRef(false);
 
   useEffect(() => {
+    if (accepted) return;
     let active = true;
     const mounted: { unmount: () => unknown }[] = [];
     setState("loading");
@@ -136,14 +142,6 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
         // other wallet can pay: a lightbox closed without paying draws the wallets again on a
         // new session, so the next tap, on any wallet, pays at once.
         let payPalOpened = false;
-        const fail = (message: string, settled: boolean) => {
-          setError(message);
-          if (!rechosen) return;
-          repriced.current?.();
-          if (!settled) return;
-          explained.current = true;
-          setRound((n) => n + 1);
-        };
         // The bag or its price is no longer this session's: the wallets are drawn again on a
         // session at the new price, and the page reads that price again, so the total above
         // them is the one they charge. The reason given stays on screen meanwhile.
@@ -164,27 +162,37 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
           return message;
         };
 
-        const finish = async (result?: { sessionResult?: string }) => {
-          if (!active) return;
-          if (!result?.sessionResult) return fail(said() ?? shopperWords("payment_refused"), false);
-          const { data, error: failed } = await checkouts()["session-result"].post({
-            sessionId: session.id,
-            sessionResult: result.sessionResult,
-          });
-          if (!active) return;
-          if (failed || !data || "error" in data)
-            return setError(shopperWords("result_unconfirmed"));
-          const order = (data as { order?: { id: string } }).order;
-          if (!order) {
-            const message = (data as { messages?: { content?: string }[] }).messages?.[0];
-            return fail(message?.content ?? shopperWords("payment_refused"), true);
+        // The checkout stays held for a refused payment until Adyen's webhook tells the store:
+        // only then can the wallets be drawn again, on a session of the delivery last chosen.
+        const redrawOnceFreed = async () => {
+          for (let read = 0; read < 40 && active; read++) {
+            await new Promise((done) => setTimeout(done, 1_500));
+            const { data } = await checkouts().get();
+            const read = data as { status?: string } | null;
+            if (!active || !read?.status || read.status === "complete_in_progress") continue;
+            explained.current = true;
+            setRound((n) => n + 1);
+            return;
           }
-          // The page hears of the order before its bag empties, so it never draws an empty bag
-          // on the way to the order.
-          paid.current(order.id);
-          bagPaid(checkoutId);
-          setError(undefined);
-          setState("done");
+        };
+        // What Adyen Web answered is all the page knows, and it sends none of it to the store.
+        const finish = (completed: boolean, result?: { resultCode?: string }) => {
+          if (!active) return;
+          if (completed) {
+            setError(undefined);
+            setState("accepted");
+            setAccepted(true);
+            return;
+          }
+          setError(
+            said() ??
+              (result?.resultCode
+                ? `The payment did not go through (${result.resultCode}). Try again, or use the checkout.`
+                : shopperWords("payment_refused")),
+          );
+          if (!rechosen) return;
+          repriced.current?.();
+          void redrawOnceFreed();
         };
         const checkout = await AdyenCheckout({
           environment: "test",
@@ -193,8 +201,8 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
           amount: { value: session.amount, currency: session.currency },
           countryCode: "FR",
           locale: "en-US",
-          onPaymentCompleted: (data) => void finish(data as { sessionResult?: string }),
-          onPaymentFailed: (data) => void finish(data as { sessionResult?: string }),
+          onPaymentCompleted: (data) => finish(true, data as { resultCode?: string }),
+          onPaymentFailed: (data) => finish(false, data as { resultCode?: string }),
           onError: (e) => {
             const message = said();
             if (!active) return;
@@ -448,7 +456,33 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
         }
       }
     };
-  }, [checkoutId, page, round, priced]);
+  }, [checkoutId, page, round, priced, accepted]);
+
+  // The order is the webhook's: read every 1.5 s for the first minute, then every 5 s.
+  useEffect(() => {
+    if (!accepted) return;
+    let active = true;
+    (async () => {
+      for (let read = 0; active; read++) {
+        const { data } = await api().checkouts({ id: checkoutId }).get();
+        if (!active) return;
+        const order = (data as { order?: { id: string } } | null)?.order;
+        if (order) {
+          // The page hears of the order before its bag empties, so it never draws an empty bag
+          // on the way to the order.
+          paid.current(order.id);
+          bagPaid(checkoutId);
+          setState("done");
+          return;
+        }
+        if (read === 40) setState("waiting");
+        await new Promise((done) => setTimeout(done, read < 40 ? 1_500 : 5_000));
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [accepted, checkoutId]);
 
   return (
     <div className="express-pay space-y-3" aria-busy={state === "loading" || undefined}>
@@ -465,13 +499,23 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
         <div ref={paypal} />
       </div>
       {state === "none" ? <p className="text-sm text-muted">{NO_WALLET}</p> : null}
+      {state === "accepted" ? (
+        <p role="status" className="text-sm text-muted">
+          Adyen accepted the payment. Opening your order…
+        </p>
+      ) : null}
+      {state === "waiting" ? (
+        <p role="status" className="text-sm text-muted">
+          {shopperWords("result_unconfirmed")}
+        </p>
+      ) : null}
       {state === "done" ? <p className="text-sm text-muted">Paid. Opening your order…</p> : null}
       {error ? (
         <p role="alert" className="text-sm text-bad">
           {error}
         </p>
       ) : null}
-      {onBack && state !== "done" ? (
+      {onBack && !accepted ? (
         <button type="button" className="btn-ghost w-full" onClick={onBack}>
           Back
         </button>

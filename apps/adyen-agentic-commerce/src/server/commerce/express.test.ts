@@ -9,6 +9,7 @@ import { list } from "../core/db";
 import { recentTrace } from "../core/trace";
 import { freshStore, GUEST, GUEST_FORM, ORIGIN, randomIp, signUpCustomer } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
+import { sessionWebhook } from "../testing/session-webhook";
 
 const SOCKS = "velune-rib-socks-oat-one-size"; // 1200 + 495 shipping
 const SOLD_OUT = "velune-weekender-navy-one-size";
@@ -27,9 +28,6 @@ const call = async (path: string, body?: unknown, cookie?: string) => {
     }),
   );
   return { status: response.status, body: await response.json() };
-};
-const authorised = (pspReference: string) => {
-  fake.session = { status: "completed", payments: [{ resultCode: "Authorised", pspReference }] };
 };
 const CONTACT = { email: "wallet@example.com", ...GUEST_FORM };
 const ADDRESS = {
@@ -145,8 +143,7 @@ describe("express checkout", () => {
     const checkout = commerce.createCheckout({ line_items: items() });
     const session = await commerce.startShopperSession(checkout, undefined, { express: true });
     commerce.claimExpressPayment(checkout.id, session.id, CONTACT);
-    authorised("PSPEXPRESS");
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    sessionWebhook(session.id, "PSPEXPRESS");
     const [order] = list<commerce.Order>("orders");
     expect(order).toMatchObject({
       pspReference: "PSPEXPRESS",
@@ -162,8 +159,7 @@ describe("express checkout", () => {
     const session = await commerce.startShopperSession(checkout, undefined, { express: true });
     // A browser that skipped the wallet's step and claimed as the full form does.
     commerce.claimWebPayment(checkout.id, session.id);
-    authorised("PSPNOCONTACT");
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    sessionWebhook(session.id, "PSPNOCONTACT");
     expect(list("orders")).toHaveLength(0);
     const held = reload(checkout.id);
     expect(held.phase).toBe("complete_in_progress");
@@ -215,8 +211,7 @@ describe("express checkout", () => {
     // On the payment that brought it, never on the checkout another payment may still pay.
     expect(record(checkout.id)?.shipTo).toEqual(ADDRESS);
     expect(reload(checkout.id)).not.toHaveProperty("shipTo");
-    authorised("PSPADDRESS");
-    await commerce.finishShopperSession(reload(checkout.id), sessionId, "r");
+    sessionWebhook(sessionId, "PSPADDRESS");
     expect(list<commerce.Order>("orders")[0]).toMatchObject({
       pspReference: "PSPADDRESS",
       shipTo: ADDRESS,
@@ -256,8 +251,7 @@ describe("express checkout", () => {
     expect(record(twice.id)?.shipTo).toEqual(ADDRESS);
     await call(path(twice.id), { ...CONTACT, sessionId: session.id });
     expect(record(twice.id)?.shipTo).toBeUndefined();
-    authorised("PSPNOADDRESS");
-    await commerce.finishShopperSession(reload(twice.id), session.id, "r");
+    sessionWebhook(session.id, "PSPNOADDRESS");
     const order = list<commerce.Order>("orders").find((o) => o.checkoutId === twice.id);
     expect(order?.pspReference).toBe("PSPNOADDRESS");
     expect(order?.shipTo).toBeUndefined();
@@ -317,8 +311,7 @@ describe("express checkout", () => {
       sessionId: session.id,
       address: ADDRESS,
     });
-    authorised("PSPMASKED");
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    sessionWebhook(session.id, "PSPMASKED");
     const masked = { ...ADDRESS, name: "A•••", street: "•••" };
     expect(ordersPage(1).items[0]?.shipTo).toEqual(masked);
     expect(paymentsPage(1).items[0]?.shipTo).toEqual(masked);
@@ -345,8 +338,7 @@ describe("express checkout", () => {
     });
     expect([claim.status, claim.body.held]).toEqual([200, true]);
     expect(reload(made.body.id).buyer?.email).not.toBe(CONTACT.email);
-    authorised("PSPACCOUNT");
-    await commerce.finishShopperSession(reload(made.body.id), session.body.id, "r");
+    sessionWebhook(session.body.id, "PSPACCOUNT");
     expect(list<commerce.Order>("orders")).toEqual([
       expect.objectContaining({
         pspReference: "PSPACCOUNT",
@@ -405,11 +397,7 @@ describe("express checkout: the delivery chosen in the wallet's sheet", () => {
     });
     expect([made.status, made.body]).toEqual([200, { sessionData: "fake-payable" }]);
     expect(fake.payable).toEqual([{ sessionId: session.id, amount: 2195 }]);
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPEXPRESS", amount: 2195 }],
-    };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    sessionWebhook(session.id, "PSPEXPRESS", { amount: 2195 });
     expect(list<commerce.Order>("orders")).toEqual([
       expect.objectContaining({
         pspReference: "PSPEXPRESS",
@@ -611,8 +599,7 @@ describe("express checkout: PayPal's lightbox", () => {
       last_name: "Lovelace",
     });
     expect(record(checkout.id)?.phoneWaived).toBe(true);
-    authorised("PSPPAYPAL");
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    sessionWebhook(session.id, "PSPPAYPAL");
     expect(list<commerce.Order>("orders")).toEqual([
       expect.objectContaining({
         pspReference: "PSPPAYPAL",
@@ -645,8 +632,7 @@ describe("express checkout: PayPal's lightbox", () => {
       wallet: "paypal",
     });
     // PayPal's payment is refused; the checkout is open again, its buyer without a phone.
-    fake.session = { status: "refused", payments: [{ resultCode: "Refused", pspReference: "P1" }] };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    sessionWebhook(session.id, "P1", { refused: true });
     expect(reload(checkout.id).phase).toBe("open");
     const full = await call(`/api/checkouts/${checkout.id}/session`);
     expect(full.status).toBe(409);
@@ -655,8 +641,7 @@ describe("express checkout: PayPal's lightbox", () => {
       express: true,
     });
     commerce.claimWebPayment(checkout.id, next.id);
-    authorised("PSPNOPHONE");
-    await commerce.finishShopperSession(reload(checkout.id), next.id, "r");
+    sessionWebhook(next.id, "PSPNOPHONE");
     expect(list("orders")).toHaveLength(0);
     expect(reload(checkout.id).lastMessage?.code).toBe("amount_mismatch");
   });
@@ -847,11 +832,7 @@ describe("express checkout: PayPal's lightbox", () => {
     expect([claim.status, claim.body.held]).toEqual([200, true]);
     expect(reload(checkout.id).delivery).toMatchObject({ method: "express" });
     expect(record(checkout.id)).toMatchObject({ amount: 2195, delivery: { method: "express" } });
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPPAYPAL", amount: 2195 }],
-    };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    sessionWebhook(session.id, "PSPPAYPAL", { amount: 2195 });
     expect(list<commerce.Order>("orders")).toEqual([
       expect.objectContaining({
         pspReference: "PSPPAYPAL",
@@ -873,11 +854,7 @@ describe("express checkout: PayPal's lightbox", () => {
     });
     expect([claim.status, claim.body.held]).toEqual([200, true]);
     expect(record(checkout.id)).toMatchObject({ amount: 1695, finalAmount: 1200 });
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPSTD", amount: 1695 }],
-    };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    sessionWebhook(session.id, "PSPSTD", { amount: 1695 });
     expect(list<commerce.Order>("orders")).toEqual([
       expect.objectContaining({ pspReference: "PSPSTD", total: 1695 }),
     ]);
@@ -911,11 +888,7 @@ describe("express checkout: PayPal's lightbox", () => {
       wallet: "paypal",
     });
     // The price without delivery, or the standard price, is not what this payment was sent for.
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPOLD", amount: 1200 }],
-    };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    sessionWebhook(session.id, "PSPOLD", { amount: 1200 });
     expect(list("orders")).toHaveLength(0);
     expect(reload(checkout.id).lastMessage?.code).toBe("amount_mismatch");
   });

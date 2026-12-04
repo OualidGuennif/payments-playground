@@ -21,9 +21,10 @@ import { price } from "./pricing";
 import { assess, confirmWelcomeOffer, saveCheckout } from "./checkouts";
 import { expressAddress, expressBuyer, expressMethod, lacksOnlyEmail } from "./guest";
 
-// Adyen's answers after which a payment has paid, or may still pay (a Drop-in session reports
-// `paymentPending`, a /payments answer `Pending` or `Received`).
-const MAY_PAY = new Set(["Authorised", "Pending", "Received", "paymentPending"]);
+// Adyen's answers after which a payment has paid, or may still pay: a webhook's `Authorised`, or
+// a /payments answer `Pending` or `Received`. A session's payment has no other answer than its
+// webhook (ADR-034).
+const MAY_PAY = new Set(["Authorised", "Pending", "Received"]);
 export const mayPay = (resultCode: string | undefined) => MAY_PAY.has(resultCode ?? "");
 
 /** Whether two bags hold the same variants in the same quantities, in the same order. */

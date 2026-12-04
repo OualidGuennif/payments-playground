@@ -15,6 +15,7 @@ import {
   signUpCustomer,
 } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
+import { sessionWebhook } from "../testing/session-webhook";
 
 const SOCKS = "velune-rib-socks-oat-one-size";
 const items = [{ item: { id: SOCKS }, quantity: 1 }];
@@ -173,11 +174,7 @@ describe("a guest's details", () => {
     const checkout = commerce.createCheckout({ line_items: items, buyer });
     expect(commerce.guestByEmail(buyer.email)).toBeUndefined();
     const session = await commerce.startShopperSession(checkout);
-    fake.session = {
-      status: "completed",
-      payments: [{ resultCode: "Authorised", pspReference: "PSPGUEST" }],
-    };
-    await commerce.finishShopperSession(reload(checkout.id), session.id, "r");
+    sessionWebhook(session.id, "PSPGUEST");
     const [order] = list<commerce.Order>("orders");
     expect(order?.buyer).toEqual(buyer);
     expect(commerce.guestByEmail(buyer.email)).toMatchObject(GUEST_DETAILS);

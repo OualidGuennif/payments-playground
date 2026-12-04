@@ -1,90 +1,81 @@
 # Payments Playground
 
-Four self-contained Fresh + Hono apps for exploring Adyen integrations against TEST, sharing one
-platform and UI package.
+### [payments-playground.com](https://payments-playground.com)
 
-> **TEST ENVIRONMENT ONLY**: never enter production credentials. Every endpoint, variable and
-> payment flow here targets Adyen TEST and will not work in production.
->
-> **These are playgrounds, proofs of concept and test harnesses. None of them is intended to be
-> deployed to production as-is, and none is a reference or certified integration.** See
-> [Disclaimer](#disclaimer) before using any of this in your own work.
+Three Adyen Sandbox playgrounds.
 
-## Applications
+[![CI](https://github.com/OualidGuennif/payments-playground/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/OualidGuennif/payments-playground/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/OualidGuennif/payments-playground)](https://github.com/OualidGuennif/payments-playground/releases)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](./LICENSE)
+![Adyen: Sandbox only](https://img.shields.io/badge/Adyen-Sandbox%20only-0abf53.svg)
 
-**Drop-in Styling and Digital Checkout are ready to use.** Agentic Commerce runs and is worth
-exploring, but it is still being built: treat anything you see there as work in progress, not as a
-reference integration.
+> [!WARNING]
+> Adyen Sandbox (TEST environment) only. Never enter production credentials. These are proofs of concept: none is
+> a reference or certified integration, and none is meant for production. Read the
+> [disclaimer](#disclaimer) before you reuse any of it.
 
-| App                      | Covers                                                                | Status                     | Dev port |
-| ------------------------ | --------------------------------------------------------------------- | -------------------------- | -------: |
-| `adyen-v6-styling`       | **Drop-in Styling** · theming options and CSS overrides               | **Ready**                  |     8004 |
-| `adyen-digital`          | **Digital Checkout** · Sessions, Advanced, Pay by Link, MIT, API only | **Ready**                  |     8001 |
-| `adyen-agentic-commerce` | **Agentic Commerce** · a store AI agents shop (UCP, PAP), TEST pay    | In progress · est. Q1 2027 |     8003 |
+## The 3 playgrounds
 
-Dates are estimates for the end of the quarter, not commitments.
+| Playground       | Open it                                                                    | What it does                                                    | Status                    |
+| ---------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------- |
+| Drop-in Styling  | [styling.payments-playground.com](https://styling.payments-playground.com) | Themes the Adyen Web Drop-in live and exports JSON or CSS       | Ready                     |
+| Digital Checkout | [digital.payments-playground.com](https://digital.payments-playground.com) | Sessions, Advanced, API only, MIT, Pay by Link, a back office   | Ready                     |
+| Agentic Commerce | [agentic.payments-playground.com](https://agentic.payments-playground.com) | A fashion store that people and AI agents both buy from         | In progress, est. Q1 2027 |
 
-A fourth entry, `apps/landing/`, is the static front door that links to the three. It is plain HTML
-with no build step and no server.
+"Ready" means usable as a playground. The front page at
+[payments-playground.com](https://payments-playground.com) is `apps/landing`, plain HTML.
 
-## Getting started
+## The 5 journeys
 
-Requires Bun 1.4.5. The repository checks also need Python 3.12+ (excluding 3.14.1).
+The agentic store, Atelier Velune, has 5 journeys into one checkout paid on Adyen Sandbox. No agent
+handles a card number, a password or a code.
+
+| Journey  | Driver                           | Payment                                                |
+| -------- | -------------------------------- | ------------------------------------------------------ |
+| Store    | You                              | Checkout page (Adyen Drop-in), or an express wallet    |
+| Ask Lune | Lune, the store's chat           | Checkout page, a wallet in the chat, or a saved card   |
+| WebMCP   | The agent in your browser        | Adyen's hosted page, from a link                       |
+| MCP app  | A chat assistant such as ChatGPT | Adyen's hosted page, or a saved card within a budget   |
+| Poppy    | An agent with its own identity   | Same as MCP app                                        |
+
+[Docs](https://agentic.payments-playground.com/docs) draws each journey message by message.
+[Agents](https://agentic.payments-playground.com/agents) gives the MCP address to paste into an
+assistant.
+
+## Run locally
+
+Needs Bun 1.4.5. The repository checks also need Python 3.12 or later (3.14.1 excluded).
 
 ```bash
 bun install
 bun run dev:all
 ```
 
-That starts the three apps on ports 8001, 8003 and 8004 with hot reload; one `Ctrl+C` stops them. To
-run just one, use `dev:digital`, `dev:agentic` or `dev:styling`.
+Digital runs on [localhost:8001](http://localhost:8001), Agentic on
+[localhost:8003](http://localhost:8003), Styling on [localhost:8004](http://localhost:8004). For
+one app: `dev:digital`, `dev:agentic` or `dev:styling`.
 
-Each app reads its credentials from its own `.env`. Copy `apps/<app>/.env.example` to
-`apps/<app>/.env` and fill in your TEST values, no `.env` file is committed. The browser only ever
-receives the publishable TEST client key; API keys, HMAC keys and bearer tokens stay server-side,
-and extra profiles are encrypted at rest.
+Copy `apps/<app>/.env.example` to `apps/<app>/.env` and fill in your TEST values. The browser
+receives the publishable TEST client key and nothing else.
 
-## Tasks
+## Commands
 
 ```bash
-bun run check           # knowledge, links, health, types, tests, builds, SSR asserts, template
+bun run check           # everything CI runs: knowledge, links, health, types, tests, builds
 bun run test            # unit and integration tests
 bun run build           # three production builds
-bun run verify          # build, start the standalone servers and check /healthz and the pages
+bun run verify          # build, start the standalone servers, check /healthz and the pages
 bun run docs:links      # knowledge sources and Spec: pointers, both ways
 bun run repo:health     # source-size, comment and folder caps
 bun run template:test   # the template suites (hooks, context, links, loops)
 ```
 
-Per app: `bun run --cwd apps/adyen-digital <dev|build|test|start|typecheck>`. `start` serves the
-last production build, so it needs a `build` first. CI runs the same gates on pull requests and `main`.
+For one app: `bun run --cwd apps/adyen-digital <dev|build|test|start|typecheck>`. `start` serves
+the last build. CI runs `check` on pull requests and on `main`.
 
-## Deployment
+## Stack
 
-Docker images build from the repo root and each has a `HEALTHCHECK` on `/healthz`:
-
-```bash
-docker build -f apps/adyen-digital/Dockerfile -t digital-checkout:test .
-docker run --rm --env-file apps/adyen-digital/.env -p 8000:8000 digital-checkout:test
-```
-
-On Render, the root `render.yaml` describes the three app services and the landing; each app also
-has its own for an isolated deploy. The Blueprint stays at the repository root and is not moved by
-the agent workflow. Create a Blueprint from the repo, add TEST credentials in the dashboard, let
-Render generate `PROFILE_ENCRYPTION_KEY` and `SESSION_SIGNING_SECRET`, then add the deployed HTTPS
-origin to the client key's allowed origins and point your TEST webhook at `/webhook`. Set
-`PUBLIC_ORIGIN` if a service name differs from the default.
-
-## Storage
-
-SQLite in WAL mode holds profiles, orders, sessions, attempts, API calls, callbacks, webhooks,
-lifecycle actions and the audit log. The schema is `packages/platform/migrations/001_initial.sql`.
-Render needs a persistent disk for it. This suits a single instance; several replicas would want the
-same model on PostgreSQL plus a webhook queue.
-
-## Versions
-
-| Dependency           | Version | Notes                                             |
+| Dependency           | Version | Used for                                          |
 | -------------------- | ------- | ------------------------------------------------- |
 | Bun                  | 1.4.5   | Runtime, package manager, test runner             |
 | Next.js              | 16.4.6  | Pages, route handlers, standalone build           |
@@ -94,6 +85,54 @@ same model on PostgreSQL plus a webhook queue.
 | Adyen Web            | 6.48.1  | Client-side components                            |
 | `@adyen/api-library` | 32.3.0  | Server-side calls, over its own node:https client |
 | Checkout API         | v72     | Explicit TEST endpoints                           |
+
+## Layout
+
+```
+apps/adyen-digital/          online checkout and its back office
+apps/adyen-v6-styling/       Drop-in theming workbench
+apps/adyen-agentic-commerce/ the store people and AI agents buy from
+apps/landing/                static front page
+packages/platform/           server only: Adyen client, SQLite, security, state machine
+packages/ui/                 browser-safe: components, tokens, Adyen Web configuration
+knowledge/                   architecture, decisions, runbooks, verified state
+tools/                       dev, build and start scripts, checks, hooks
+docs/                        SECURITY.md and KNOWN_LIMITS.md
+```
+
+## Deploy
+
+Docker images build from the repository root, each with a `HEALTHCHECK` on `/healthz`:
+
+```bash
+docker build -f apps/adyen-digital/Dockerfile -t digital-checkout:test .
+docker run --rm --env-file apps/adyen-digital/.env -p 8000:8000 digital-checkout:test
+```
+
+On Render, create a Blueprint from the root `render.yaml` and add your TEST credentials in the
+dashboard. Let Render generate `PROFILE_ENCRYPTION_KEY` and `SESSION_SIGNING_SECRET`. Add the
+deployed HTTPS origin to the client key's allowed origins and point your TEST webhook at
+`/webhook`. Set `PUBLIC_ORIGIN` if a service name differs from the default.
+
+Storage is SQLite in WAL mode on a persistent disk, for a single instance. The schema is
+`packages/platform/migrations/001_initial.sql`.
+
+## Documentation
+
+- [Knowledge base](./knowledge/index.md): architecture, decisions, runbooks.
+  [AGENTS.md](./AGENTS.md) is the short version for coding agents.
+- [Command reference](./command.md)
+- [Security and threat model](./docs/SECURITY.md)
+- [Known limits](./docs/KNOWN_LIMITS.md)
+- [Changelog](./CHANGELOG.md)
+- In the apps: `/wiki` in Digital, `/docs` in the agentic store.
+
+References: [Next.js](https://nextjs.org/docs), [Elysia](https://elysiajs.com),
+[Adyen Web](https://www.npmjs.com/package/%40adyen/adyen-web),
+[Node API library](https://www.npmjs.com/package/%40adyen/api-library?activeTab=versions),
+[Checkout API v72](https://docs.adyen.com/api-explorer/Checkout/72/post/sessions),
+[HMAC](https://docs.adyen.com/development-resources/webhooks/secure-webhooks/verify-hmac-signatures)
+and [idempotency](https://docs.adyen.com/development-resources/api-idempotency).
 
 ## Disclaimer
 
@@ -130,20 +169,3 @@ use, whether in test or in production.
 that is a convenience guard, not a guarantee. Pointing any of this at a production account is
 entirely at your own risk. See [SECURITY.md](./docs/SECURITY.md) and
 [KNOWN_LIMITS.md](./docs/KNOWN_LIMITS.md) for what is and is not covered.
-
-## Documentation
-
-- [Knowledge base](./knowledge/index.md): architecture, decisions, runbooks, verified state (start
-  there; [AGENTS.md](./AGENTS.md) is the short version for coding agents)
-- [Command reference](./command.md): the agent skills, tools and loop commands
-- [Security and threat model](./docs/SECURITY.md)
-- [Known limits and simulated features](./docs/KNOWN_LIMITS.md)
-- A built-in wiki at `/wiki` in Digital; the agentic store explains itself at `/agents`
-
-Reference material: [Fresh](https://jsr.io/@fresh/core/doc),
-[Hono](https://jsr.io/@hono/hono/versions),
-[Adyen Web](https://www.npmjs.com/package/%40adyen/adyen-web),
-[Node API library](https://www.npmjs.com/package/%40adyen/api-library?activeTab=versions),
-[Checkout API v72](https://docs.adyen.com/api-explorer/Checkout/72/post/sessions),
-[HMAC](https://docs.adyen.com/development-resources/webhooks/secure-webhooks/verify-hmac-signatures)
-and [idempotency](https://docs.adyen.com/development-resources/api-idempotency).

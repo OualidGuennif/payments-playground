@@ -1,10 +1,7 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { DOCS, docBySlug } from "@/components/docs/content";
-import { PLAIN } from "@/components/docs/plain";
-import { PlainWords, Remember } from "@/components/docs/PlainWords";
-import { PluginDownload } from "@/components/docs/PluginDownload";
+import { notFound, redirect } from "next/navigation";
+import { DOCS, docBySlug, HOW_TO_READ, MOVED } from "@/components/docs/content";
 import { Rich } from "@/components/docs/Rich";
 import { SequenceDiagram } from "@/components/docs/SequenceDiagram";
 import { TryIt } from "@/components/docs/TryIt";
@@ -13,7 +10,9 @@ import { WebMcpCheck } from "@/components/docs/WebMcpCheck";
 type Params = Promise<{ topic: string }>;
 
 export const dynamicParams = false;
-export const generateStaticParams = () => DOCS.map((d) => ({ topic: d.slug }));
+// The earlier pages' addresses are built too, each as a redirect to the page that took its subject.
+export const generateStaticParams = () =>
+  [...DOCS.map((d) => d.slug), ...Object.keys(MOVED)].map((topic) => ({ topic }));
 
 export async function generateMetadata({ params }: { params: Params }) {
   const doc = docBySlug((await params).topic);
@@ -21,12 +20,14 @@ export async function generateMetadata({ params }: { params: Params }) {
 }
 
 export default async function DocPage({ params }: { params: Params }) {
-  const doc = docBySlug((await params).topic);
+  const { topic } = await params;
+  const moved = MOVED[topic];
+  if (moved) redirect(`/docs/${moved}`);
+  const doc = docBySlug(topic);
   if (!doc) notFound();
   const at = DOCS.indexOf(doc);
   const before = DOCS[at - 1];
   const after = DOCS[at + 1];
-  const plain = PLAIN[doc.slug];
   return (
     <article className="space-y-8">
       <header className="max-w-[68ch] space-y-2">
@@ -35,13 +36,21 @@ export default async function DocPage({ params }: { params: Params }) {
         <p className="text-muted">
           <Rich text={doc.intro} />
         </p>
+        <p className="text-xs text-muted">{HOW_TO_READ}</p>
       </header>
-
-      {plain ? <PlainWords paragraphs={plain.plain} /> : null}
 
       <SequenceDiagram title={`${doc.title}: ${doc.short}`} actors={doc.actors} steps={doc.steps} />
 
-      {plain ? <Remember items={plain.remember} /> : null}
+      <section className="panel space-y-2">
+        <h2 className="text-lg">Summary</h2>
+        <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed">
+          {doc.summary.map((item) => (
+            <li key={item.slice(0, 40)}>
+              <Rich text={item} />
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {doc.notes.length ? (
         <div className="grid gap-4 md:grid-cols-2">
@@ -53,17 +62,29 @@ export default async function DocPage({ params }: { params: Params }) {
                   <Rich text={p} />
                 </p>
               ))}
+              {note.figure ? (
+                <figure className="space-y-2 pt-1">
+                  <img
+                    src={note.figure.src}
+                    width={note.figure.width}
+                    height={note.figure.height}
+                    alt={note.figure.alt}
+                    loading="lazy"
+                    className="h-auto w-full max-w-[15rem] rounded-2xl border border-line"
+                  />
+                  <figcaption className="text-xs text-muted">{note.figure.caption}</figcaption>
+                </figure>
+              ) : null}
             </section>
           ))}
         </div>
       ) : null}
 
       {doc.slug === "webmcp" ? <WebMcpCheck /> : null}
-      {doc.slug === "chatgpt" ? <PluginDownload /> : null}
       {doc.tries.length ? <TryIt requests={doc.tries} /> : null}
 
       <section className="panel flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm">See these messages as they happen on this store.</p>
+        <p className="text-sm">Back Office log</p>
         <div className="flex flex-wrap gap-2">
           {doc.channels.map((channel) => (
             <a
@@ -86,7 +107,7 @@ export default async function DocPage({ params }: { params: Params }) {
         ) : (
           <Link href="/docs" className="panel block hover:border-ink">
             <span className="block text-xs text-muted">Back to</span>
-            <span className="block font-medium">The whole purchase</span>
+            <span className="block font-medium">The 5 journeys</span>
           </Link>
         )}
         {after ? (

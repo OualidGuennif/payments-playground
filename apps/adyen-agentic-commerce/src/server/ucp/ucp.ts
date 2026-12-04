@@ -25,7 +25,7 @@ export function paymentHandler() {
   return {
     id: HANDLER_ID,
     version: UCP_VERSION,
-    spec: `${origin}/docs/ucp#saved-card-handler`,
+    spec: `${origin}/docs/mcp#saved-card-handler`,
     schema: `${origin}/ucp/v1/handlers/saved_card.json`,
     available_instruments: [{ type: "card" }],
     config: { environment: "test", required_scope: "ucp:pay", credential_type: "saved_card_alias" },

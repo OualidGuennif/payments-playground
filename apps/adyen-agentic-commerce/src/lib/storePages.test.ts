@@ -18,7 +18,7 @@ describe("the pages the Ask agent may open (spec invariant 21)", () => {
       "/products/linen-shirt?variant=linen-shirt-m",
     );
     expect(open("/shop?category=bags&q=leather tote")).toBe("/shop?category=bags&q=leather+tote");
-    expect(open("/docs/chatgpt")).toBe("/docs/chatgpt");
+    expect(open("/docs/mcp")).toBe("/docs/mcp");
     expect(open("/sign-in")).toBe("/sign-in");
   });
 

@@ -7,7 +7,7 @@ status: draft
 scope: component-chatgpt-app
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T22:59:00Z
+  at: 2026-12-04T16:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md
@@ -169,7 +169,8 @@ the host's choice.
 8. A cart made without a token expires a day after its last change and is swept; an expired cart
    answers 404. A guest's idempotency key is honoured only as a UUID. (Slice 2: `src/server/commerce/commerce.test.ts`, "a guest cart expires".)
 9. The plugin ZIP's manifest says `mixed`, and the app's instructions, the stylist skill and
-   `/docs/chatgpt` tell the same story: shop first, sign in when asked. (Slice 6: the plugin
+   `/docs/mcp` (which took `/docs/chatgpt`'s subject on 2026-12-04) tell the same story: shop
+   first, sign in when asked. (Slice 6: the plugin
    tests of [the widgets' spec](mcp-apps-widgets.md), invariant 3.)
 
 ## Determinism

@@ -6,9 +6,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import DocPage from "../../app/docs/[topic]/page";
 import Docs from "../../app/docs/page";
 import { logFilters } from "../../server/back-office/back-office";
-import { WEBMCP_PREFERENCE } from "../../server/mcp/widgets";
-import { DOCS, OVERVIEW, PUBLIC_DOCUMENTS, type Step } from "./content";
-import { DEMO, GLOSSARY, OVERVIEW_PLAIN, PLAIN } from "./plain";
+import { PLUGIN_ZIP_PATH, WEBMCP_PREFERENCE } from "../../server/mcp/widgets";
+import { paymentHandler } from "../../server/ucp/ucp";
+import { COMPARED, DOCS, MOVED, OVERVIEW_INTRO, PUBLIC_DOCUMENTS, type Step } from "./content";
 import { send } from "./TryIt";
 
 // What a reader sees: no tags, entities decoded, backticks gone the way Rich renders them.
@@ -32,7 +32,99 @@ function expectSteps(html: string, steps: Step[]) {
   expect(html.match(/<li>/g)?.length ?? 0).toBeGreaterThanOrEqual(steps.length);
 }
 
+const page = async (topic: string) =>
+  renderToStaticMarkup(await DocPage({ params: Promise.resolve({ topic }) }));
+
 describe("Docs", () => {
+  test("the Docs are the five flows, in the order a reader meets them, and nothing else", () => {
+    expect(DOCS.map((d) => d.slug)).toEqual(["store", "lune", "webmcp", "mcp", "poppy"]);
+  });
+
+  test("the overview is its title, one sentence, the comparison and the endpoints", () => {
+    const html = renderToStaticMarkup(Docs());
+    const text = visible(html);
+    expect(text).toContain("The 5 journeys");
+    expect(text).toContain(OVERVIEW_INTRO);
+    expect(COMPARED.map(([, label]) => label)).toEqual(["Driver", "Sign-in", "Payment"]);
+    for (const doc of DOCS) {
+      expect(html).toContain(`href="/docs/${doc.slug}"`);
+      expect(text).toContain(doc.title);
+      expect(text).toContain(plain(doc.short));
+      for (const [key] of COMPARED) expect(text).toContain(plain(doc.compare[key]));
+    }
+    expect(text).toContain("Endpoints");
+    // Nothing else: no diagram, glossary, demo tour, second list of the pages or boxed prose.
+    expect(html).not.toContain("<svg");
+    expect(html.match(/<h2/g)?.length).toBe(DOCS.length + 1);
+    for (const gone of ["Words you will meet", "ten-minute demo", "In plain words", "side by side"])
+      expect(text).not.toContain(gone);
+  });
+
+  test("a title is a name of at most four words", () => {
+    const words = (title: string) => title.trim().split(/\s+/).length;
+    for (const doc of DOCS) {
+      expect(words(doc.title)).toBeLessThanOrEqual(4);
+      for (const note of doc.notes) expect(words(note.title)).toBeLessThanOrEqual(4);
+      for (const [, label] of COMPARED) expect(words(label)).toBeLessThanOrEqual(4);
+    }
+  });
+
+  test("an earlier page's address goes to the page that took its subject", async () => {
+    expect(MOVED).toEqual({ ucp: "mcp", "code-mode": "mcp", chatgpt: "mcp", adyen: "store" });
+    for (const [from, to] of Object.entries(MOVED)) {
+      expect(DOCS.some((d) => d.slug === to)).toBe(true);
+      let digest = "";
+      try {
+        await page(from);
+      } catch (error) {
+        digest = String((error as { digest?: unknown }).digest);
+      }
+      expect(digest).toContain("NEXT_REDIRECT");
+      expect(digest).toContain(`;/docs/${to};`);
+    }
+  });
+
+  test("no page offers the plugin ZIP", async () => {
+    const pages = [renderToStaticMarkup(Docs())];
+    for (const doc of DOCS) pages.push(await page(doc.slug));
+    for (const html of pages) {
+      expect(html).not.toContain(PLUGIN_ZIP_PATH);
+      expect(html.toLowerCase()).not.toContain(".zip");
+      expect(html).not.toContain("download");
+    }
+  });
+
+  test("the saved card handler's spec is a note of the MCP page, beside the retired handler's", async () => {
+    expect(paymentHandler().spec.endsWith("/docs/mcp#saved-card-handler")).toBe(true);
+    const html = await page("mcp");
+    expect(html).toContain('id="saved-card-handler"');
+    expect(html).toContain('id="network-token-handler"');
+    const text = visible(html);
+    expect(text).toContain("network_token_retired");
+    // Code Mode lives on this page: its two tools, its box, and that no payment runs inside.
+    expect(html).toContain('id="code-mode"');
+    for (const word of ["/mcp/code", "search", "execute", "QuickJS"]) expect(text).toContain(word);
+    expect(text).toContain("complete_checkout is refused inside it");
+  });
+
+  test("the WebMCP page tells a browser agent's use case with one capture, described", async () => {
+    const html = await page("webmcp");
+    expect(html).toContain('id="use-case"');
+    expect(html.match(/<img /g)?.length).toBe(1);
+    expect(html).toMatch(/<img [^>]*alt="[^"]{40,}"/);
+    expect(html).toContain("<figcaption");
+    // No other page shows a picture.
+    for (const doc of DOCS)
+      if (doc.slug !== "webmcp") expect(await page(doc.slug)).not.toContain("<img");
+  });
+
+  test("the Poppy page says who uses it here today", async () => {
+    const html = await page("poppy");
+    expect(html).toContain('id="today"');
+    const text = visible(html);
+    for (const word of ["Lune", "/mcp/code", "ChatGPT"]) expect(text).toContain(word);
+  });
+
   test("every topic page renders on the server with all its steps as text", async () => {
     for (const doc of DOCS) {
       const html = renderToStaticMarkup(
@@ -77,58 +169,46 @@ describe("Docs", () => {
     expect(text).toContain("none of them pays, and none takes a password or a card");
   });
 
-  test("the overview page renders the whole purchase as text", () => {
-    expectSteps(renderToStaticMarkup(Docs()), OVERVIEW.steps);
-  });
-
-  test("every diagram has plain words before it and what to remember after it", async () => {
+  test("every page says its introduction before the diagram and its summary after, once", async () => {
     for (const doc of DOCS) {
-      const words = PLAIN[doc.slug];
-      if (!words) throw new Error(`no plain words for ${doc.slug}`);
-      expect(words.plain.length).toBeGreaterThan(0);
-      expect(words.remember.length).toBeGreaterThan(1);
-      const html = renderToStaticMarkup(
-        await DocPage({ params: Promise.resolve({ topic: doc.slug }) }),
-      );
-      const before = html.indexOf("In plain words");
+      const html = await page(doc.slug);
+      const text = visible(html);
+      expect(text).toContain(plain(doc.intro));
+      expect(doc.summary.length).toBeGreaterThan(1);
+      expect(doc.summary.length).toBeLessThan(4);
+      for (const line of doc.summary) expect(text).toContain(plain(line));
       const diagram = html.indexOf("<svg");
-      const after = html.indexOf("What to remember");
-      expect(before).toBeGreaterThan(-1);
-      expect(before).toBeLessThan(diagram);
-      expect(after).toBeGreaterThan(diagram);
-      for (const line of [...words.plain, ...words.remember])
-        expect(visible(html)).toContain(plain(line));
-    }
-    const overview = visible(renderToStaticMarkup(Docs()));
-    for (const line of [...OVERVIEW_PLAIN.plain, ...OVERVIEW_PLAIN.remember])
-      expect(overview).toContain(plain(line));
-    for (const [term] of GLOSSARY) expect(overview).toContain(term);
-    expect(Object.keys(PLAIN).sort()).toEqual(DOCS.map((d) => d.slug).sort());
-  });
-
-  test("the ten-minute demo shows every stop, takes ten minutes and links only here", () => {
-    const overview = visible(renderToStaticMarkup(Docs()));
-    expect(DEMO.reduce((sum, stop) => sum + stop.minutes, 0)).toBe(10);
-    for (const stop of DEMO) {
-      expect(overview).toContain(stop.title);
-      expect(overview).toContain(plain(stop.act));
-      expect(overview).toContain(stop.see);
-      expect(stop.href).toMatch(/^\/(?!\/)/);
+      expect(html.indexOf(">Summary<")).toBeGreaterThan(diagram);
+      expect(html.indexOf("<h1")).toBeLessThan(diagram);
+      // One statement of each thing: no second box that says the page again.
+      expect(text).not.toContain("In plain words");
+      expect(text).not.toContain("What to remember");
     }
   });
 
-  test("the plain words use no dashes as punctuation", () => {
+  test("the pages use no dashes as punctuation", () => {
     const all = [
-      ...OVERVIEW_PLAIN.plain,
-      ...OVERVIEW_PLAIN.remember,
-      ...DEMO.flatMap((stop) => [stop.title, stop.act, stop.see]),
-      ...Object.values(PLAIN).flatMap((p) => [...p.plain, ...p.remember]),
+      OVERVIEW_INTRO,
+      ...DOCS.flatMap((d) => [
+        d.short,
+        d.intro,
+        ...d.summary,
+        ...Object.values(d.compare),
+        ...d.steps.map((s) => s.text),
+        ...d.notes.flatMap((n) => [n.title, ...n.body]),
+      ]),
     ];
     for (const line of all) expect(line).not.toMatch(/[\u2013\u2014]| -- /);
   });
 
+  // The Docs describe the store; the person who runs it is never their subject.
+  test("no page names the store's owner", async () => {
+    expect(renderToStaticMarkup(Docs())).not.toMatch(/\bowner\b/i);
+    for (const doc of DOCS) expect(await page(doc.slug)).not.toMatch(/\bowner\b/i);
+  });
+
   test("every step joins two different actors of its diagram", () => {
-    for (const { actors, steps } of [OVERVIEW, ...DOCS]) {
+    for (const { actors, steps } of DOCS) {
       const ids = actors.map((a) => a.id);
       for (const s of steps) {
         expect(ids).toContain(s.from);

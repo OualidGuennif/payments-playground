@@ -74,7 +74,9 @@ export function AccountView({
     }
     setView(data.account as View);
     setNote(
-      data.result === "completed" ? "Card saved on Adyen TEST." : `Adyen answered: ${data.result}.`,
+      data.result === "completed"
+        ? "Card saved on Adyen Sandbox."
+        : `Adyen answered: ${data.result}.`,
     );
     window.setTimeout(() => {
       setPendingRedirect(undefined);
@@ -277,7 +279,7 @@ export function AccountView({
         </h2>
         <p className="text-sm text-muted">
           Your agents pay with these, within each one's budget, and Drop-in offers them when you
-          pay. Saving a card is a zero-value check on Adyen TEST.
+          pay. Saving a card is a zero-value check on Adyen Sandbox.
         </p>
         {view.cards.length ? (
           <ul className="space-y-2">

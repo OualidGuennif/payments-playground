@@ -22,7 +22,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "Atelier Velune · Agentic Commerce", template: "%s · Atelier Velune" },
   description:
-    "A demo fashion store that any AI agent can shop through UCP and PAP, paid on Adyen TEST.",
+    "A demo fashion store that any AI agent can shop through UCP and PAP, paid on Adyen Sandbox (TEST).",
 };
 
 // The season shows on every page, so no page may keep the season of its build (ADR-020).

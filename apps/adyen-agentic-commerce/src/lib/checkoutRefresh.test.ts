@@ -1,5 +1,5 @@
 // Spec: knowledge/components/agentic-storefront.md
-// The checkout page's answer to a fresh read: wait while the chat holds it, reload when an unpaid
+// The checkout page's answer to a fresh read: wait while the chat pays it, reload when an unpaid
 // bag moved, otherwise show.
 import { describe, expect, test } from "bun:test";
 import { refreshOf } from "./checkoutRefresh";
@@ -18,7 +18,7 @@ describe("checkout page refresh", () => {
     expect(refreshOf(bag, { ...bag, total: 9895, order: { id: "ord_x" } }, false)).toBe("show");
   });
 
-  test("while the chat's express wallets hold the checkout the page waits, then reloads once let go", () => {
+  test("while a chat wallet pays the checkout the page waits, then reloads once that ends", () => {
     const moved = { ...bag, total: 9895 };
     expect(refreshOf(bag, moved, true)).toBe("wait");
     // A wait leaves the page's last view as it was, so the next read still sees the move.

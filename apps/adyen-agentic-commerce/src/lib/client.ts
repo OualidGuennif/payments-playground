@@ -234,14 +234,18 @@ export function followBag(change: BagChange): void {
   window.dispatchEvent(new CustomEvent<BagChange>(BAG_EVENT, { detail: change }));
 }
 
-// The chat's express wallets hold their checkout while shown: that checkout's own page then waits
-// to reload, since a reload under an open wallet would end its Adyen session mid-payment (owner,
-// 2026-11-30). The page reads the checkout again on its next refresh, once the chat lets go.
+// The chat's express wallets and their checkout. While they are shown the bag page draws none of
+// its own for it (`useChatHold`). While one of them is paying, the checkout's own page waits to
+// reload, since a reload would end the wallet's Adyen session mid-payment (owner, 2026-11-30).
+// Wallets that are only shown hold nothing back: since they show with every bag, a page that
+// waited for them never took the delivery chosen on it (owner, 2026-12-05).
 let heldInChat: string | undefined;
+let payingInChat = false;
 const HOLD_EVENT = "velune-chat-hold";
-export const chatHolds = (checkoutId: string): boolean => heldInChat === checkoutId;
-export function holdInChat(checkoutId: string | undefined): void {
+export const chatPays = (checkoutId: string): boolean => payingInChat && heldInChat === checkoutId;
+export function holdInChat(checkoutId: string | undefined, paying = false): void {
   heldInChat = checkoutId;
+  payingInChat = paying && checkoutId !== undefined;
   window.dispatchEvent(new Event(HOLD_EVENT));
 }
 /** The checkout the chat's express wallets hold now, followed as it changes. */

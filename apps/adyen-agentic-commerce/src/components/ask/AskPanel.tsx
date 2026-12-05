@@ -40,6 +40,7 @@ import {
   type AskMessage,
   distinctWidgets,
   expressPrice,
+  firstExpressAsk,
   expressShown,
   endedText,
   type Fed,
@@ -479,10 +480,12 @@ export function AskPanel() {
   const expressPaying = useRef(false);
   const expressPriced = useRef("");
   useEffect(() => {
-    // The checkout page under the panel waits while the chat pays this checkout.
-    holdInChat(express);
+    // The bag page draws no wallets of its own for this checkout while the chat shows them.
+    holdInChat(express, expressPaying.current);
     return () => holdInChat(undefined);
   }, [express]);
+  // Checkouts read again since this load, on their wallets' first ask (`firstExpressAsk`).
+  const expressRead = useRef(new Set<string>());
   const fromWidget = useCallback(
     async (path: string) => {
       const action = chatAction(path);
@@ -492,6 +495,7 @@ export function AskPanel() {
         // A signed-in shopper's checkout becomes the account's first: its contact is known, so
         // the wallet is asked for none.
         if (viewNow.current?.signedIn && !(await claim(checkoutId))) return;
+        if (firstExpressAsk(expressRead.current, checkoutId)) void refreshCheckout(checkoutId);
         return setExpress((open) => expressShown(open, checkoutId, expressPaying.current));
       }
       // Saving a card or a budget is an account's: a guest goes to the checkout page instead.
@@ -500,7 +504,7 @@ export function AskPanel() {
         return setOverlay({ kind: "budget", checkoutId, mode: action.mode });
       setOverlay({ kind: "card", checkoutId });
     },
-    [showPage, claim],
+    [showPage, claim, refreshCheckout],
   );
   // What an answer asked to open (spec invariants 21 and 23): a store page, the checkout page
   // among them, or one of the chat's own actions.
@@ -942,6 +946,8 @@ export function AskPanel() {
                               onRepriced={() => void refreshCheckout(express)}
                               onPaying={(paying) => {
                                 expressPaying.current = paying;
+                                // The checkout's own page waits while this payment goes on.
+                                holdInChat(express, paying);
                               }}
                               onPaid={() => {
                                 const paid = express;

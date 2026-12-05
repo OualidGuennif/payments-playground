@@ -15,6 +15,11 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   carousel leads with the same confirmation and a link to the order, and the Bag tab reads
   "Order" once the bag in view is paid.
 
+- **A delivery chosen on the checkout page counts again with the chat open.** Since the chat
+  shows its express wallets with every bag, the checkout page under it waited for them and kept
+  the old fee and total: Express was ticked and the price stayed. The page now waits only while a
+  chat wallet is paying, and the chat reads the checkout again, so both show the same total.
+
 - **Express wallets:** Google Pay's button no longer runs out of its half of the row. For a shopper
   whose Google account holds a card, Google draws another button that is never under 240 px wide;
   it now follows its cell like the plain one. Apple Pay stands on the right of Google Pay, on the

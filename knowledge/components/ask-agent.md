@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-05T20:18:01Z
+  at: 2026-12-05T22:14:43Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -222,8 +222,12 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   a wallet's payment is under way (`onPaying`), which is never torn down; a wait for the order
   that ends without one frees them (`stillPaying`), as do wallets that leave the page or are
   drawn again. They are drawn again, on a new session, when that checkout's lines
-  or total change in the chat (`expressPrice`), and a new conversation closes them. While shown, the checkout is held (`holdInChat` in
-  `src/lib/client.ts`), so its own page does not reload under it. Once the store's answer names
+  or total change in the chat (`expressPrice`), and a new conversation closes them. From a
+  wallet's authorisation to the end of its payment the checkout is held (`holdInChat` in
+  `src/lib/client.ts`), so its own page does not reload under it; wallets only shown hold
+  nothing, so a delivery chosen on that page reloads it, and the panel, loaded again with it,
+  reads the checkout once on its wallets' first ask (`firstExpressAsk`) so the bag and the
+  wallets carry the new total (owner, 2026-12-05). Once the store's answer names
   an order the wallets close and the panel reads the checkout again: the bag leads with "Payment
   confirmed", the amount paid and the order's short reference (`paidHeader`); the same block,
   slim, stands above the carousel with "View the order", and the Bag tab reads "Order" with a

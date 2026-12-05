@@ -43,6 +43,7 @@ import {
   joinSiteBag,
   chatAction,
   expressPrice,
+  firstExpressAsk,
   asksNextPage,
   expressShown,
   joinedCatalog,
@@ -446,6 +447,15 @@ describe("the MCP Apps host", () => {
       expect(expressPrice(bag(1, 1695, status), "chk_a")).toBeUndefined();
     expect(expressPrice(bag(1, 1695, "incomplete", "chk_b"), "chk_a")).toBeUndefined();
     expect(expressPrice([], "chk_a")).toBeUndefined();
+  });
+
+  test("a checkout is read again on its wallets' first ask after a load, and only then", () => {
+    const read = new Set<string>();
+    expect(firstExpressAsk(read, "chk_a")).toBe(true);
+    // Each fresh bag asks for its wallets again: no second read, so no loop.
+    expect(firstExpressAsk(read, "chk_a")).toBe(false);
+    expect(firstExpressAsk(read, "chk_b")).toBe(true);
+    expect(firstExpressAsk(new Set(), "chk_a")).toBe(true);
   });
 
   test("the widget hears who is shopping: counts and amounts only, and again on the handshake", async () => {

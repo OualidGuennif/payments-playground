@@ -164,6 +164,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onPaying, priced, onRepri
         const stop = (message: string, actions: Decide) => {
           stopped = message;
           setError(message);
+          paying.current?.(false);
           actions.reject();
         };
         const said = () => {
@@ -269,6 +270,9 @@ export function ExpressPay({ checkoutId, page, onPaid, onPaying, priced, onRepri
           ) =>
           async (data: Authorized, actions: Decide) => {
             explained.current = false;
+            // From here the claim can move the checkout's delivery and total: its own page must
+            // not reload under this payment.
+            paying.current?.(true);
             const contact = session.needsContact ? read(data.authorizedEvent) : undefined;
             if (session.needsContact && !contact) return stop(NO_CONTACT, actions);
             // Only a wallet whose sheet asked for the address owes one.

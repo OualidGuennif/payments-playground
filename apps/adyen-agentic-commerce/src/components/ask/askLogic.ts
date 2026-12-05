@@ -337,6 +337,16 @@ export function expressPrice(feed: Widget[], checkoutId: string): string | undef
   return JSON.stringify([open.total, siteBagOf(feed)?.lines ?? []]);
 }
 
+// The bag the panel restored can be older than its checkout: a delivery chosen on the checkout's
+// page reloads that page, and the panel with it. The first time a checkout's wallets are asked
+// for after a load the panel reads the checkout again, once, so the bag and the wallets carry the
+// store's price; later asks, which each fresh bag makes, read nothing.
+export function firstExpressAsk(read: Set<string>, checkoutId: string): boolean {
+  if (read.has(checkoutId)) return false;
+  read.add(checkoutId);
+  return true;
+}
+
 export const sameLines = (a: BagLine[], b: BagLine[]) =>
   a.length === b.length &&
   a.every((l, i) => l.variantId === b[i]?.variantId && l.quantity === b[i]?.quantity);

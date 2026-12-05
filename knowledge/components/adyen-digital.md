@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-05T17:45:00Z
+  at: 2026-12-05T22:35:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -193,7 +193,20 @@ every scenario or theme change restarts the checkout 500 ms later. A run counter
 superseded start from mounting a second checkout, and callbacks are reported under the current run's
 correlation id (a ref, not render state). In the dark theme the issuer's 3DS challenge frame sits on
 a white panel (its page has dark text and no background), and on a phone it takes the card's width
-instead of Adyen's fixed 390 px; on API only it mounts under the card form, 16 px below it. The result card replaces the checkout once a payment ends,
+instead of Adyen's fixed 390 px. On API only the challenge opens in a popup over the page's own
+card form (owner, 2026-12-05; `src/checkout/threeds-popup.ts`): Adyen Web's own `handleAction`
+unmounts the form and draws the issuer's page in its place, so the page creates the `threeDS2`
+action itself (`createFromAction` with the form's props) and mounts it outside the form, the
+invisible device fingerprint in a hidden holder and the challenge in a modal on the body, on a
+white card in both themes over a dimmed page that does not scroll. The issuer is asked for the
+largest EMV 3DS window the screen holds with the popup's margins (`challengeWindowSize`: 500 × 600,
+else 390 × 400, else the whole screen, which a phone gets). There is no close button: the issuer's
+page has its own way out. The popup says "Confirming with your bank…" once the challenge posts
+back, and closes on the `/payments/details` answer unless it is another 3D Secure step
+(`staysInThreeDS`), on an error, and when the form is unmounted; any other action keeps Adyen
+Web's behaviour. Tests: `src/checkout/flow-helpers.test.ts` "the 3D Secure popup"; the DOM is not
+unit-tested (seen in a browser at 1440 px, light and dark, and at 375 px: Authorised, and Refused
+after the simulator's Cancel). The result card replaces the checkout once a payment ends,
 and test cards open in a sheet. Partial payments (a gift card, then a card): `onOrderUpdated` is
 recorded and, with Components, shows a "Partial payment … paid · … left to pay" banner and mounts
 the card for the rest (Drop-in shows its own); Advanced also implements `onBalanceCheck`,

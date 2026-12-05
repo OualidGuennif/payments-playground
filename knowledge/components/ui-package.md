@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-01T09:30:00Z
+  at: 2026-12-05T22:35:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -62,7 +62,10 @@ Two boundaries define the package.
   since [ADR-027](../decisions/ADR-027-digital-wiki-ten-implementation-tips.md) removed it, the
   guide's coach and request are their only users, mapped to the page's own tokens by day. The shared
   `.wiki-*` rules left with the old wiki. The four `--color-season-*` tokens colour the digital
-  ambience's particles ([ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)).
+  ambience's particles ([ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)). Two
+  backdrops dim a page under an overlay: `--backdrop` under a sheet, and the denser
+  `--backdrop-strong` under a dialog that must be answered (the digital 3D Secure popup), each
+  with a light and a dark value.
 - **Adyen Web.** This package configures Adyen Web and never wraps it: card fields are rendered by
   Adyen inside its own iframes, so no PAN or CVC enters this code or the DOM around it. The SDK
   version is pinned exactly once, in the root `package.json`'s `workspaces.catalog`, which every

@@ -15,6 +15,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   carousel leads with the same confirmation and a link to the order, and the Bag tab reads
   "Order" once the bag in view is paid.
 
+- **Digital, API only: 3D Secure opens in a popup.** The issuer's challenge used to take the card
+  form's place in the page. It now opens in a popup over the form, on a dimmed page: 500 × 600 on
+  a desktop, the whole screen on a phone, with "Confirming with your bank…" while the server
+  answers. The form stays under it, and a refusal or a cancel gives the page back.
 - **A delivery chosen on the checkout page counts again with the chat open.** Since the chat
   shows its express wallets with every bag, the checkout page under it waited for them and kept
   the old fee and total: Express was ticked and the price stayed. The page now waits only while a

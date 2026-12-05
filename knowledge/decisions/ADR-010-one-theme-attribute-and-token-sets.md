@@ -6,7 +6,7 @@ tags: [decision, ui, theme, dark-mode]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-05T17:45:00Z
+  at: 2026-12-05T22:35:00Z
 sources:
   - id: theme
     resource: ../../packages/ui/theme.ts
@@ -66,7 +66,10 @@ only.
   page and Adyen keeps its frame transparent, so in dark mode the challenge frame itself is a white
   panel (`adyen-dark.css`), never its parent, which on API only also holds the card form; its dark
   text was unreadable on the dark card. Amended 2026-12-05: API only's own card form gives its
-  Secure Fields the page's tokens read at mount (`customCardStyles`), in light and in dark.
+  Secure Fields the page's tokens read at mount (`customCardStyles`), in light and in dark. The
+  same day its challenge moved to a popup over the form: the popup's card is `.keep-light`, white
+  in both themes for the issuer's page, and the page under it is dimmed with `--backdrop-strong`,
+  a token with a light and a dark value like every other.
 - Styling's Drop-in column opts out with `.keep-light` (the light token set) and
   `color-scheme: light`: the checkout and the export look the same in both themes. Everything around
   it is the tool's and follows the switch: toolbar, test data, options panel and the canvas, which

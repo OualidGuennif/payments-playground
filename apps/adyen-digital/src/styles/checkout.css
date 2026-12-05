@@ -418,8 +418,104 @@ body:has(.checkout-page.is-inspecting) {
   }
 }
 
-/* On API only, Adyen mounts the 3DS challenge under our card form in the same container, so it
-   would touch the Pay button. */
-.card-form + .adyen-checkout__threeds2__challenge {
-  margin-top: 16px;
+/* ---------- API only: 3D Secure in a popup (threeds-popup.ts) ---------- */
+
+/* The device fingerprint draws nothing: it only has to be in the page. */
+.threeds-holder {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+.threeds-open {
+  overflow: hidden;
+}
+
+.threeds-modal {
+  position: fixed;
+  z-index: 90;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--backdrop-strong);
+  animation: fade-in 160ms ease;
+}
+
+.threeds-modal[hidden] {
+  display: none;
+}
+
+/* The card takes the size of the window the issuer was asked for (challengeWindowSize). */
+.threeds-modal__card {
+  width: fit-content;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  outline: none;
+}
+
+.threeds-modal .adyen-checkout__threeds2__challenge,
+.threeds-modal .adyen-checkout__iframe--threeDSIframe {
+  display: block;
+  max-width: 100%;
+}
+
+/* Window 05 is the whole screen: a phone. */
+.threeds-modal[data-size="05"][data-state="challenge"] {
+  padding: 0;
+}
+
+.threeds-modal[data-size="05"][data-state="challenge"] .threeds-modal__card {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+
+.threeds-modal[data-size="05"] .threeds-modal__mount,
+.threeds-modal[data-size="05"] .adyen-checkout__threeds2__challenge {
+  width: 100%;
+  height: 100%;
+}
+
+.threeds-modal__status {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 22px 26px;
+  color: var(--color-ink);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.threeds-modal[data-state="confirming"] .threeds-modal__status {
+  display: flex;
+}
+
+.threeds-modal[data-state="confirming"] .threeds-modal__mount {
+  display: none;
+}
+
+.threeds-modal__spinner {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border: 2px solid var(--color-border-strong);
+  border-top-color: var(--color-ink);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .threeds-modal,
+  .threeds-modal__spinner {
+    animation: none;
+  }
 }

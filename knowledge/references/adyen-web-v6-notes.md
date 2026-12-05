@@ -6,7 +6,7 @@ tags: [reference, adyen-web, drop-in]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T17:37:00Z
+  at: 2026-12-05T22:41:00Z
 sources:
   - id: workbench
     resource: ../../apps/adyen-digital/src/components/workbench/FlowWorkbench.tsx
@@ -46,6 +46,12 @@ sources:
 - `onPaymentCompleted`/`onPaymentFailed` are terminal. In Sessions they carry `sessionResult`.
 - `onActionHandled({ componentType, actionDescription, originalAction })` fires once Adyen Web has
   put an action on screen (3DS challenge, redirect, QR code); the workbench only records it.
+- `handleAction(action, props)` (6.48.1, read in `dist/es`): an own bound property of each
+  component, which creates the action element with `createFromAction(action, { ...props })`,
+  unmounts the component and mounts the action in the component's node. A 3DS2 fingerprint that
+  ends in a challenge calls `handleAction` again on `props.elementRef`. To draw a challenge
+  elsewhere, create it with the same props and `elementRef`, and mount it in another node
+  (digital's API-only popup, `threeds-popup.ts`). Re-read this on every Adyen Web upgrade.
 - Sessions redirect return (6.48.1): `AdyenCheckout({ session: { id } })` with no `sessionData`
   sets the session up from the copy Adyen Web kept in `localStorage` (the setup answer supplies the
   country `validateCoreConfiguration` requires), and `checkout.submitDetails({ details })` posts to

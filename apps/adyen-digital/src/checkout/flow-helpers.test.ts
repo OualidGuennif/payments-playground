@@ -1,6 +1,12 @@
 // Spec: knowledge/components/adyen-digital.md
 import { describe, expect, test } from "bun:test";
-import { CUSTOM_CARD_MARKUP, CUSTOM_CARD_PLACEHOLDERS, fieldErrorWords } from "./flow-helpers.ts";
+import {
+  CUSTOM_CARD_MARKUP,
+  CUSTOM_CARD_PLACEHOLDERS,
+  challengeWindowSize,
+  fieldErrorWords,
+  staysInThreeDS,
+} from "./flow-helpers.ts";
 
 describe("the API-only card form", () => {
   test("holds the three Secure Fields once each, and the name as the page's own input", () => {
@@ -52,5 +58,35 @@ describe("a Secure Field's error", () => {
 
   test("falls back to plain words when Adyen Web names an error without any", () => {
     expect(fieldErrorWords({ error: "error.va.sf-cc-num.02" })).toBe("Check this field.");
+  });
+});
+
+describe("the 3D Secure popup", () => {
+  test("asks the issuer for the largest window the screen holds with its margins", () => {
+    expect(challengeWindowSize(1440, 900)).toBe("03");
+    expect(challengeWindowSize(564, 664)).toBe("03");
+    expect(challengeWindowSize(1440, 663)).toBe("02");
+    expect(challengeWindowSize(563, 900)).toBe("02");
+    expect(challengeWindowSize(454, 464)).toBe("02");
+  });
+
+  test("fills the screen where the smallest framed window would not fit", () => {
+    expect(challengeWindowSize(375, 812)).toBe("05");
+    expect(challengeWindowSize(453, 900)).toBe("05");
+    expect(challengeWindowSize(812, 375)).toBe("05");
+  });
+
+  test("keeps Adyen's own default when the screen is unknown", () => {
+    expect(challengeWindowSize(Number.NaN, 800)).toBe("02");
+    expect(challengeWindowSize(1440, Number.POSITIVE_INFINITY)).toBe("02");
+  });
+
+  test("stays open only while the next step is 3D Secure again", () => {
+    expect(staysInThreeDS({ action: { type: "threeDS2", subtype: "challenge" } })).toBe(true);
+    expect(staysInThreeDS({ action: { type: "redirect" } })).toBe(false);
+    expect(staysInThreeDS({ resultCode: "Authorised" })).toBe(false);
+    expect(staysInThreeDS({ action: "threeDS2" })).toBe(false);
+    expect(staysInThreeDS(null)).toBe(false);
+    expect(staysInThreeDS(undefined)).toBe(false);
   });
 });

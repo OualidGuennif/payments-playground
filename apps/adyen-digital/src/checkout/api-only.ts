@@ -8,6 +8,7 @@ import {
   customCardStyles,
   fieldErrorWords,
 } from "./flow-helpers.ts";
+import { threeDSInPopup } from "./threeds-popup.ts";
 
 type FormState = { errors?: Record<string, unknown>; valid?: Record<string, boolean> };
 
@@ -81,6 +82,7 @@ export function mountCustomCard(
       for (const error of errors ?? []) if (error.fieldType) showError(error.fieldType, error);
     },
   } as never);
+  threeDSInPopup(checkout, component);
   if (submitLabel) submitLabel.textContent = `Pay ${options.amountText}`;
   submitBtn?.addEventListener("click", () => component.submit());
   // A click on a field's label or padding lands in its Secure Field.

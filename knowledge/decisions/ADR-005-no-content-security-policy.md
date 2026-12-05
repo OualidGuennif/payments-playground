@@ -3,10 +3,11 @@ type: Decision
 title: "ADR-005: No Content-Security-Policy on the playgrounds"
 description: "The apps send security headers but deliberately no CSP, because it kept blocking legitimate Adyen and wallet subresources and was not the PCI boundary."
 tags: [decision, security, headers]
-status: stable
+status: deprecated
+superseded_by: ADR-035-content-security-policy-from-adyens-list.md
 generated:
   by: claude-code/opus-5.5
-  at: 2026-10-09T19:30:00Z
+  at: 2026-12-05T18:05:00Z
 sources:
   - id: headers
     resource: ../../packages/platform/security.ts
@@ -14,6 +15,11 @@ sources:
 ---
 
 # ADR-005: No Content-Security-Policy
+
+**Superseded on 2026-12-05 by
+[ADR-035](ADR-035-content-security-policy-from-adyens-list.md):** the apps send a policy again,
+built from Adyen's recommended configuration, which leaves frames, images, connections and form
+posts open and so avoids the breakage recorded here.
 
 **Context.** A CSP kept blocking Adyen and wallet resources one host at a time (icons, wallet SDKs,
 3DS), each time breaking a flow until someone noticed.

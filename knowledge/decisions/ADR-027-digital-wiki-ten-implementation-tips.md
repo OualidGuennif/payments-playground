@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, gsap, ui]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-05T17:45:00Z
+  at: 2026-12-05T18:05:00Z
 sources:
   - id: tips
     resource: ../../apps/adyen-digital/src/components/wiki/tips.ts
@@ -134,7 +134,9 @@ playground sends.
   capability table already lives in the Back Office and in
   [the capability reference](../references/capture-and-refund-capabilities.md).
 - Hand-written sample payloads: they would drift from what the server sends.
-- A CSP for the playground itself: ADR-005 stands. Tip 04 is advice for a merchant's page.
+- A CSP for the playground itself, at the time (ADR-005). Since 2026-12-05 the playground sends
+  one, with the four directives of tip 04 open
+  ([ADR-035](ADR-035-content-security-policy-from-adyens-list.md)).
 
 **Consequences.**
 

@@ -70,9 +70,11 @@ stored or logged. That is a backstop for a mistake, not a licence to send card d
 - double-submit CSRF token on every `/api/*` mutation, with a same-host origin check
 - optional Basic Auth over the whole playground
 - in-memory rate limiter
-- security headers on every response; deliberately no Content-Security-Policy, which kept blocking
-  Adyen and wallet resources (see
-  [ADR-005](../knowledge/decisions/ADR-005-no-content-security-policy.md))
+- security headers on every response, with a Content-Security-Policy built from Adyen's
+  recommended configuration: scripts, styles and fonts from listed hosts only, frames, images,
+  connections and form posts left open for 3D Secure and the wallets, no plugin content, no
+  framing. It allows inline scripts, so it is not a defence against script injection (see
+  [ADR-035](../knowledge/decisions/ADR-035-content-security-policy-from-adyens-list.md))
 
 **Webhooks and replay**
 

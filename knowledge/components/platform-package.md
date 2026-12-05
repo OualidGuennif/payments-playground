@@ -7,7 +7,7 @@ scope: component-platform
 tags: [component, platform, server]
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-05T17:20:00Z
+  at: 2026-12-05T18:05:00Z
 sources:
   - resource: ../../packages/platform
     title: "The package, its tests next to each module, and its migrations"
@@ -96,7 +96,10 @@ never open the database together). `createPlatformApi(context)` returns an Elysi
 shared routes; each app chains its own and exports the result's type for Eden.
 `serveSecurely(app, context)` is the fetch handler the route files export: Basic Auth, the rate
 limit, then on `/api/*` the CSRF check and the session cookie, and the security headers on every
-answer.
+answer. `SECURITY_HEADERS` includes the Content-Security-Policy `contentSecurityPolicy` builds
+([ADR-035](../decisions/ADR-035-content-security-policy-from-adyens-list.md)): Adyen's recommended
+list plus what the pages need, `'unsafe-eval'` in `next dev` only; each app's `next.config.ts`
+sends the same headers on its pages (`security.test.ts` "the Content-Security-Policy").
 
 ### Entry points, module by module
 
@@ -322,7 +325,5 @@ bun run check          # the full gate: knowledge, links, health, types, tests, 
 - Holding, forwarding or logging PAN, CVC or any raw card field.
 - Deciding an outcome: an order's state comes from Adyen's answers and HMAC-valid webhooks only.
 - Fetching a session's status from Adyen after the fact.
-- A Content-Security-Policy; it was removed deliberately
-  ([ADR-005](../decisions/ADR-005-no-content-security-policy.md)).
 - Retaining data beyond the 70 most recently updated orders per app.
 - Being a product, a reference integration or a PCI control.

@@ -26,7 +26,8 @@ const config: NextConfig = {
   experimental: { agentUpgrade: false },
   transpilePackages: ["@suite/platform", "@suite/ui"],
   serverExternalPackages: ["@adyen/api-library"],
-  // The pages get the same headers the API answers with (ADR-005: no CSP).
+  // The pages get the same headers the API answers with, the Content-Security-Policy among
+  // them (ADR-035).
   async headers() {
     return [
       {

@@ -5,6 +5,14 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
+## Next.js 16.5 release, digital UI asks, chat asks, CSP (owner, 2026-12-05) — ACTIVE
+
+- Owner decision: 2026-12-05, in chat: Next.js 16.5 and Eden 1.4.10; the pass's number on the browser's clock; a Postman link in wiki tip 01; a better API-only card form; the chat's bag (Checkout and express wallets at once, "My bag", a working "more" at the rail's end, Apple Pay and Google Pay on one row); a CSP on every app from Adyen's recommended list.
+- State: v0.31.1 (Next 16.5.0, `@elysia/eden` 1.4.10) is on develop `f74fa54`, review OK, PR #58 green and NOT merged: the merge was refused to the agent, it needs the owner's go. Local, unpushed: `76e8259` (card form, pass number, Postman link), `4247658` (chat: the bag starts its checkout and shows the express wallets by itself, Show more in the rail, My bag, Apple Pay and Google Pay on one row), then the CSP commit (ADR-035 over ADR-005, the three apps, their APIs, the landing). Each seen in the pane on localhost; the CSP with a TEST card through 3D Secure. Not exercised: a wallet payment, Safari with Apple Pay, a production deployment.
+- Next: the owner says go for PR #58 (who: owner), then merge, tag, deploy checks and the status row (who: agent); then review the three local commits, push develop, and ask before the next release, which carries UI the owner must see first (who: agent, then owner). `sharp`: retry `bun install` after 2026-12-05T19:02Z.
+- Blocker: the owner's go for the merge; nothing pushed to develop before it.
+- Evidence: work/handovers/ac0cbd5a-510c-49ed-8f30-7c28aef8e429.md; `.aeion/reviews/f74fa54*.md`; `.aeion/tmp/check-next165b.log`, `.aeion/tmp/check-chat-csp.log`; `.aeion/tmp/shots/chat-*.{jpg,png}`; ADR-035's verified entry.
+
 ## Agentic v0.27: the ChatGPT app rebuilt around a guest — ACTIVE
 
 - Owner decision: 2026-12-03, in chat: "yes go with the plan !" (guest `/mcp`, sign-in at tool level, two payment doors; two releases, v0.27.0 = slices 1-4 and 6, v0.27.1 = 5, 7, 8).
@@ -133,18 +141,10 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 - Blocker: needs the owner's device.
 - Evidence: knowledge/current/digital-status.md (v0.4.0 row); ADR-015.
 
-## Client address on Render: two-client check — WAITING-OWNER
+## Render: two-client check and clean-up after v0.2.0 — WAITING-OWNER
 
-- Owner decision: 2026-11-17, v0.3.1 released (the limits key on `CF-Connecting-IP` first).
-- State: one client is limited whatever `X-Forwarded-For` it forges; seen from one client only.
-- Next: at 429 on agentic `/mcp`, another network still gets 401; or Render's logs (who: owner).
+- Owner decision: 2026-11-15, Bun + Next.js everywhere (v0.2.0); 2026-11-17, v0.3.0 and v0.3.1 (the limits key on `CF-Connecting-IP` first).
+- State: one client is limited whatever `X-Forwarded-For` it forges, seen from one client only; the three apps served v0.3.1 (`main` `7f7a242`) when this was written.
+- Next: at 429 on agentic `/mcp`, another network still gets 401, or Render's logs; delete the `ipp-endless-aisle` service in the Render dashboard; add WEBMCP_ORIGIN_TRIAL_TOKEN to .env.example and Render if wanted (who: owner).
 - Blocker: needs a second network or the Render dashboard.
-- Evidence: knowledge/current/digital-status.md (v0.3.1 deploy row).
-
-## Render clean-up after v0.2.0 — WAITING-OWNER
-
-- Owner decision: 2026-11-15, Bun + Next.js everywhere (v0.2.0); 2026-11-17, v0.3.0 and v0.3.1.
-- State: digital, styling and agentic serve v0.3.1 (`main` `7f7a242`, Next 16.4.6).
-- Next: delete the `ipp-endless-aisle` service in the Render dashboard; add WEBMCP_ORIGIN_TRIAL_TOKEN to .env.example and Render if wanted (who: owner).
-- Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.3.0 and v0.3.1 deploy rows).

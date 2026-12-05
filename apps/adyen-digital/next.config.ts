@@ -35,7 +35,8 @@ const config: NextConfig = {
       permanent: false,
     }));
   },
-  // The pages get the same headers the API answers with (ADR-005: no CSP).
+  // The pages get the same headers the API answers with, the Content-Security-Policy among
+  // them (ADR-035).
   async headers() {
     return [
       {

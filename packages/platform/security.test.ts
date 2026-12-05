@@ -1,13 +1,16 @@
 import { test } from "bun:test";
 import { assertEquals } from "../../testing/assert.ts";
 import { Elysia } from "elysia";
+import { contentSecurityPolicy as agenticPolicy } from "../../apps/adyen-agentic-commerce/src/lib/csp.ts";
 import { serveSecurely, visitorShopperReference } from "./base-api.ts";
 import {
   basicAuthChallenge,
+  contentSecurityPolicy,
   CookieJar,
   ensureSession,
   rateLimiter,
   requestOrigin,
+  SECURITY_HEADERS,
   SESSION_MAX_AGE_SECONDS,
   shopperIp,
   signedValue,
@@ -294,4 +297,44 @@ test("a visitor keeps one shopper reference, and a browser without their cookie 
   assertEquals(stranger.body.first === visit.body.first, false);
   const tampered = await ask([`${session[0].slice(0, -3)}abc`]);
   assertEquals(tampered.body.first === visit.body.first, false);
+});
+
+test("the Content-Security-Policy is Adyen's recommended list plus what the pages need (ADR-035)", () => {
+  const policy = contentSecurityPolicy(false);
+  const directive = (name: string) =>
+    policy
+      .split("; ")
+      .find((d) => d.startsWith(`${name} `))
+      ?.slice(name.length + 1);
+  assertEquals(directive("default-src"), "'self'");
+  // Adyen's script hosts, the app's own origin and inline scripts, Apple's SDK and the sandbox
+  // Click to Pay SDKs; no eval.
+  assertEquals(
+    directive("script-src"),
+    "'self' 'unsafe-inline' *.adyen.com pay.google.com *.payments-amazon.com *.paypal.com *.ratepay.com *.cash.app applepay.cdn-apple.com sandbox.src.mastercard.com sandbox-assets.secure.checkout.visa.com",
+  );
+  assertEquals(directive("style-src"), "'self' 'unsafe-inline' *.cash.app");
+  assertEquals(directive("font-src"), "'self' cash-f.squarecdn.com applepay.cdn-apple.com");
+  // Open on purpose: nobody can list every issuer's 3D Secure host (ADR-005's lesson).
+  for (const open of ["frame-src", "connect-src", "form-action"])
+    assertEquals(directive(open), "*");
+  assertEquals(directive("img-src"), "* data: blob:");
+  assertEquals(directive("base-uri"), "'self'");
+  assertEquals(directive("object-src"), "'none'");
+  assertEquals(directive("frame-ancestors"), "'none'");
+  assertEquals(policy.includes("unsafe-eval"), false);
+});
+
+test("only next dev may evaluate code, and every answer carries the policy", () => {
+  assertEquals(contentSecurityPolicy(true).includes("'unsafe-eval'"), true);
+  assertEquals(
+    contentSecurityPolicy(true).replace(" 'unsafe-eval'", ""),
+    contentSecurityPolicy(false),
+  );
+  assertEquals(SECURITY_HEADERS["Content-Security-Policy"], contentSecurityPolicy());
+});
+
+test("the agentic app, which builds without this package, sends the same policy", () => {
+  assertEquals(agenticPolicy(false), contentSecurityPolicy(false));
+  assertEquals(agenticPolicy(true), contentSecurityPolicy(true));
 });

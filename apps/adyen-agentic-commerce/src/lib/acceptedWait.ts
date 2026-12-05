@@ -18,6 +18,10 @@ export type AfterAccepted =
   | { step: "stop" }
   | { step: "wait"; inMs: number };
 
+/** A payment is under way only while the page still waits for its order: every other step frees
+ * whoever held this checkout's wallets in place for it. */
+export const stillPaying = (next: AfterAccepted): boolean => next.step === "wait";
+
 export function afterAccepted(
   read: Read,
   httpError: number | undefined,

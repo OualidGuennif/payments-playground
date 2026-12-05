@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-05T17:55:00Z
+  at: 2026-12-05T18:30:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -189,7 +189,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   content) and each card has Add to bag and "View product details", which opens the product's
   page (below 1024 px the panel minimises first, and the page opens without a reload); in ChatGPT
   it opens as a link. Chromium refuses an opaque-origin frame's requests to a loopback address, so the host
-  fetches the store's own images (`PUBLIC_ORIGIN/api/art/*.svg`, at most 64 per data) from the page
+  fetches the store's own images (`PUBLIC_ORIGIN/api/art/*.svg`, at most 512 per data, a whole collection's variant pictures) from the page
   and hands them to the widget as `data:` URLs, in its data and in its tool answers; one it cannot
   fetch keeps its address. The conversation holds one widget, under the newest message that
   showed one: every carousel and bag the agent shows, in order, and every answer to the widget's
@@ -218,7 +218,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   `onAuthorized`, the panel posts them with the claim of the checkout (`/express-contact`) before
   the payment goes on, and the store places no order without them ([storefront](agentic-storefront.md) invariant 17). The
   wallets follow the bag in view (`expressShown`): another checkout's replace them, except while
-  a wallet's payment is under way (`onPaying`), which is never torn down. They are drawn again, on a new session, when that checkout's lines
+  a wallet's payment is under way (`onPaying`), which is never torn down; a wait for the order
+  that ends without one frees them (`stillPaying`), as do wallets that leave the page or are
+  drawn again. They are drawn again, on a new session, when that checkout's lines
   or total change in the chat (`expressPrice`), and a new conversation closes them. While shown, the checkout is held (`holdInChat` in
   `src/lib/client.ts`), so its own page does not reload under it. Once the store's answer names
   an order the wallets close and the panel reads the checkout again: the bag leads with "Payment

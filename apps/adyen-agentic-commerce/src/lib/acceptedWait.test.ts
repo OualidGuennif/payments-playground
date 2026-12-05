@@ -1,6 +1,6 @@
 // Spec: knowledge/components/agentic-storefront.md
 import { describe, expect, test } from "bun:test";
-import { ACCEPTED_WAIT_MS, afterAccepted } from "./acceptedWait";
+import { ACCEPTED_WAIT_MS, afterAccepted, stillPaying } from "./acceptedWait";
 
 const held = { status: "complete_in_progress" };
 
@@ -35,6 +35,15 @@ describe("the wait for the webhook's order after Adyen Web accepted a payment", 
     expect(afterAccepted({ status: "canceled" }, undefined, 3_000)).toEqual({ step: "stop" });
     for (const refused of [401, 403, 404])
       expect(afterAccepted(null, refused, 3_000)).toEqual({ step: "stop" });
+  });
+
+  test("only a wait keeps the payment under way: an end of any kind frees the wallets' holder", () => {
+    expect(stillPaying(afterAccepted(held, undefined, 3_000))).toBe(true);
+    expect(stillPaying(afterAccepted({ status: "incomplete" }, undefined, 3_000))).toBe(false);
+    expect(stillPaying(afterAccepted({ status: "canceled" }, undefined, 3_000))).toBe(false);
+    expect(stillPaying(afterAccepted(null, 404, 3_000))).toBe(false);
+    expect(stillPaying(afterAccepted(held, undefined, ACCEPTED_WAIT_MS))).toBe(false);
+    expect(stillPaying({ step: "order", orderId: "o1" })).toBe(false);
   });
 
   test("a read that failed for another reason is tried again", () => {

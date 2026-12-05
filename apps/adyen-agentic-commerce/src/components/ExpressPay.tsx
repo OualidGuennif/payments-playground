@@ -16,7 +16,7 @@
 // checkout page.
 import { useEffect, useRef, useState } from "react";
 import "@adyen/adyen-web/styles/adyen.css";
-import { afterAccepted, UNCONFIRMED } from "@/lib/acceptedWait";
+import { afterAccepted, stillPaying, UNCONFIRMED } from "@/lib/acceptedWait";
 import { api, bagPaid } from "@/lib/client";
 import { DELIVERY_COUNTRIES, type ShipTo } from "@/lib/delivery";
 import {
@@ -109,10 +109,15 @@ export function ExpressPay({ checkoutId, page, onPaid, onPaying, priced, onRepri
   // a wallet; any other message goes when the wallets are drawn again for a new price.
   const explained = useRef(false);
 
+  // No payment outlives the wallets that started it, as far as this page can show: leaving
+  // frees whoever held them in place, and so does drawing them again (below).
+  useEffect(() => () => paying.current?.(false), []);
+
   useEffect(() => {
     if (accepted) return;
     let active = true;
     const mounted: { unmount: () => unknown }[] = [];
+    paying.current?.(false);
     setState("loading");
     if (!explained.current) setError(undefined);
     (async () => {
@@ -485,6 +490,9 @@ export function ExpressPay({ checkoutId, page, onPaid, onPaying, priced, onRepri
           error?.status as number | undefined,
           waited,
         );
+        // The panel keeps these wallets in place while a payment is under way; a wait that ended
+        // without an order must let it open the next checkout's.
+        if (!stillPaying(next)) paying.current?.(false);
         if (next.step === "order") {
           // The page hears of the order before its bag empties, so it never draws an empty bag
           // on the way to the order.

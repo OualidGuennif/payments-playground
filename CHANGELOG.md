@@ -5,6 +5,11 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Express wallets:** Google Pay's button no longer runs out of its half of the row. For a shopper
+  whose Google account holds a card, Google draws another button that is never under 240 px wide;
+  it now follows its cell like the plain one. Apple Pay stands on the right of Google Pay, on the
+  bag page and in the chat.
+
 ## [0.32.1] - 2026-12-05
 
 - **The landing page deploys again.** Render installed the workspace's packages for this static

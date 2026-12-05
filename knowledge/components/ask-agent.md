@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-05T18:30:00Z
+  at: 2026-12-05T20:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -211,7 +211,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   2026-12-03 took two taps). The bag in view starts its own checkout and then sends
   `#velune-express?checkoutId=` by itself, once (`owedStep`): the panel
   (a signed-in shopper's checkout is claimed first, `/checkout-claim`) draws `ExpressPay` inside
-  the bag's card under that title (`velune.express`, `expressOpen`): Apple Pay and Google Pay on one row, PayPal on its own, alike (their mark alone, no "Buy with"),
+  the bag's card under that title (`velune.express`, `expressOpen`): Google Pay and Apple Pay on one row (Apple Pay on the right), PayPal on its own, alike (their mark alone, no "Buy with"),
   each only where the browser and the session offer it; there is no Back button. It is Adyen's standalone Components
   on one Sessions session that lists the three alone (`POST /api/checkouts/:id/express-session`,
   which may start without the buyer's email); the wallet shares the email, name and phone in

@@ -1,8 +1,8 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 "use client";
 // Express payment (owner, 2026-12-02): Apple Pay, Google Pay and PayPal, alike (owner,
-// 2026-12-03: the three looked unrelated), Apple Pay and Google Pay sharing a row and PayPal on
-// its own (owner, 2026-12-05; each cell clips its wallet, after two on a row ran under each
+// 2026-12-03: the three looked unrelated), Google Pay and Apple Pay sharing a row, Apple Pay on
+// the right, and PayPal on its own (owner, 2026-12-05; each cell clips its wallet, after two on a row ran under each
 // other in Safari on 2026-12-03), on one Adyen session that lists them alone. One tap pays: the wallet shares the buyer's email, name
 // and phone, which go to the store with the claim of the checkout before the payment goes on,
 // and the store places no order without them. Apple Pay's sheet also asks where the order goes
@@ -526,14 +526,14 @@ export function ExpressPay({ checkoutId, page, onPaid, onPaying, priced, onRepri
       {state === "loading" ? (
         <div role="status" aria-label="Loading express payment" className="skeleton h-12" />
       ) : null}
-      {/* Apple Pay and Google Pay share a row, PayPal has its own (owner, 2026-12-05); one of
-          the two alone takes the row (`.express-wallet-half`). Each cell clips its wallet, so
+      {/* Google Pay and Apple Pay share a row, Apple Pay on the right, PayPal has its own (owner,
+          2026-12-05); one of the two alone takes the row (`.express-wallet-half`). Each cell clips its wallet, so
           nothing runs under its neighbour, whatever width a wallet's own script insists on. A
           host stays empty until its wallet is mounted and then takes no room. The cell, not the
           clipped wallet, shows the keyboard's focus (`.express-wallets`). */}
       <div className="express-wallets grid grid-cols-2 gap-2 [&>div:empty]:hidden [&>div]:min-w-0 [&>div]:overflow-hidden [&>div]:rounded-full">
-        <div ref={apple} className="express-wallet-half" />
         <div ref={google} className="express-wallet-half" />
+        <div ref={apple} className="express-wallet-half" />
         <div ref={paypal} className="col-span-2" />
       </div>
       {state === "none" ? <p className="text-sm text-muted">{NO_WALLET}</p> : null}

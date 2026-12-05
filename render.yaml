@@ -6,6 +6,11 @@ services:
     runtime: static
     staticPublishPath: ./apps/landing
     buildCommand: ""
+    envVars:
+      # A static folder needs no packages. Left to itself Render installs the workspace's, on its
+      # own Bun, which may not read bun.lock and then fails on the release-age rule (v0.32.0).
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
     headers:
       - path: /*
         name: X-Frame-Options

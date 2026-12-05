@@ -7,7 +7,7 @@ status: stable
 scope: docker-and-render
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-01T08:00:00Z
+  at: 2026-12-05T19:46:00Z
 sources:
   - id: dockerfile
     resource: ../../apps/adyen-digital/Dockerfile
@@ -82,6 +82,13 @@ ends zero-downtime deploys: each deploy stops the old instance before the new on
 removed from a Blueprint until it is deleted in the dashboard. Digital and styling also have their
 own `render.yaml` for an isolated deploy. Render builds from this repository's Dockerfiles; no image
 is pushed to a registry.
+
+The static site sets `SKIP_INSTALL_DEPS=true`: it has no build and needs no package. Without it
+Render sees the root `bun.lock` and runs `bun install` with the service's default Bun (1.3.14 for
+a service of that age), which does not read this lockfile's version, resolves every package
+afresh and stops on `minimumReleaseAge` when one is younger than a week. That failed the landing
+deploy of v0.32.0 (2026-12-05) and left the page on its previous deploy; the three Docker services
+install with the image's Bun and the lockfile, and were not affected.
 
 Per service, set the Adyen TEST values as secret env vars (`sync: false`), let Render generate
 `PROFILE_ENCRYPTION_KEY` and `SESSION_SIGNING_SECRET`, and keep `PUBLIC_ORIGIN` equal to the public

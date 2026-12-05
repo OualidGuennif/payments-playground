@@ -7,7 +7,7 @@ status: stable
 scope: component-landing
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-05T18:11:00Z
+  at: 2026-12-05T19:46:00Z
 sources:
   - id: app
     resource: ../../apps/landing
@@ -81,7 +81,8 @@ One HTML document with:
 On Render the static service adds `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: strict-origin-when-cross-origin` and a Content-Security-Policy to every path:
 nothing loads but the page's own stylesheet and images, with no script, base, form or framing
-([ADR-035](../decisions/ADR-035-content-security-policy-from-adyens-list.md)). The document itself also carries
+([ADR-035](../decisions/ADR-035-content-security-policy-from-adyens-list.md)). Render installs no package for it
+(`SKIP_INSTALL_DEPS`, [Docker and Render](../operations/docker-and-render.md#render)). The document itself also carries
 `robots: noindex,nofollow`.
 
 There are no application refusals: a missing path is the static host's `404`, and no route computes

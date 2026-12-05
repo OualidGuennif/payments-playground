@@ -5,6 +5,11 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **The landing page deploys again.** Render installed the workspace's packages for this static
+  folder with a Bun that does not read `bun.lock`, and the install stopped on the release-age
+  rule, so v0.32.0's landing deploy failed and the page stayed on its previous version, without
+  its Content-Security-Policy. The static service now skips that install (`SKIP_INSTALL_DEPS`).
+
 ## [0.32.0] - 2026-12-05
 
 - **Digital: the API-only card form has its own look.** Card number with the detected network's

@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.31.1] - 2026-12-05
+
 - **Next.js 16.5.0 and Eden 1.4.10.** The three apps move from Next.js 16.4.6 to 16.5.0, three
   days after its release: its packages sit in `minimumReleaseAgeExcludes` until 2026-12-09. A
   self-hosted Next server now compresses what the route handlers answer, so every API response

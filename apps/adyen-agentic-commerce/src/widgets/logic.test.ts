@@ -541,6 +541,12 @@ describe("the checkout card in the store's own panel (ADR-021)", () => {
     expect(siteBagCount(undefined, guest(0))).toBe(0);
     // Another host says nothing about a site: nothing changes there.
     expect(siteBagCount(undefined, undefined)).toBe(0);
+    // A paid bag's lines are a record: pieces added on the site afterwards count again, and the
+    // tab leaves "Order" for "Bag".
+    const paid: BagView = { ...cart(), order: { label: "Order ord_1" } };
+    expect(siteBagCount(paid, guest(2))).toBe(2);
+    expect(bagTab(paid, siteBagCount(paid, guest(2)))).toBe("Bag");
+    expect(bagTab(paid, siteBagCount(paid, guest(0)))).toBe("Order");
     // The cart starts with no line: the store's panel joins the site's, the frame never holds them.
     expect(siteBagCall("k")).toEqual({
       name: "create_cart",

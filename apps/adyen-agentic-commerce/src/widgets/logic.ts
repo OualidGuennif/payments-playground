@@ -525,8 +525,9 @@ export function veluneContext(raw: unknown): Velune | undefined {
 // tab said "Your bag is empty"). While the widget has no lines of its own to show, the site's bag
 // is the bag: the tab counts its pieces, and opening it starts the cart from them. The cart starts
 // with no line, the store's panel joins the site's (`joinSiteBag`); the frame never holds them.
+// A paid bag's lines are a record, not a bag: pieces added on the site afterwards count again.
 export const siteBagCount = (bag: BagView | undefined, v: Velune | undefined): number =>
-  !bag || !bag.lines.length ? (v?.bagCount ?? 0) : 0;
+  !bag || !bag.lines.length || bag.order ? (v?.bagCount ?? 0) : 0;
 export function siteBagCall(key = newKey()): Call {
   return { name: "create_cart", arguments: { meta: meta(key), cart: { line_items: [] } } };
 }

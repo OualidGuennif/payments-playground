@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-05
+
 - **Digital: the API-only card form has its own look.** Card number with the detected network's
   logo, expiry date and security code on one row, then the name on the card; each field shows its
   focus, a tick once complete and Adyen Web's own error under it, in light and in dark. Card data

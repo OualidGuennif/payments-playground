@@ -12,6 +12,7 @@ import {
   type Fed,
   fedKey,
   hostReply,
+  asksNextPage,
   inlineImages,
   joinSiteBag,
   storePath,
@@ -98,7 +99,8 @@ export function WidgetFrame({
 }: {
   uri: string;
   feed: Fed[];
-  onResult: (fed: Fed) => void;
+  // `more`: the answer is the collection's next page, which joins what was shown.
+  onResult: (fed: Fed, more: boolean) => void;
   // The panel opens a store page the way it opens an answer's (it steps aside on a phone).
   onOpen?: (path: string) => void;
   // Who is shopping, for the checkout card's one action (ADR-021); sent again on every change.
@@ -205,7 +207,7 @@ export function WidgetFrame({
               at: Date.now(),
             };
             sent.current.add(fedKey(fed));
-            handBack.current(fed);
+            handBack.current(fed, asksNextPage(name, args));
           }
           return { result: await inlineImages(result, frame.storeOrigin, picture) };
         },

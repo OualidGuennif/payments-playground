@@ -47,7 +47,9 @@ import {
   type Velune,
   variantFor,
   veluneContext,
-  expressOpen,
+  bagLabel,
+  owedStep,
+  withMore,
 } from "./logic";
 
 type State = {
@@ -106,12 +108,14 @@ let host: Host;
 
 // `stay`: a tap on the collection changed the bag, so the collection stays in view; a bag the
 // agent shows, or any other answer, opens the bag.
-function show(data: unknown, stay = false) {
+function show(data: unknown, stay = false, more = false) {
   const capability = capabilityOf(data) ?? "";
   if (capability.startsWith("dev.ucp.shopping.catalog")) {
     const view = catalogView(data);
     if (view) {
-      state.catalog = view;
+      // "Show more" adds its page to the rail, which then keeps its place.
+      state.catalog = more ? withMore(state.catalog, view) : view;
+      keepRail = more;
       state.view = "catalog";
     }
   } else {
@@ -152,7 +156,7 @@ function flashAdded(variantId: string) {
 
 // A button: the widget calls the tool and shows the answer itself. From the collection's cards
 // (`stay`), the collection stays in view and the card that was added says so.
-async function run(label: string, call: Call | undefined, stay?: { added?: string }) {
+async function run(label: string, call: Call | undefined, stay?: { added?: string }, more = false) {
   if (!call || state.busy) return;
   state.busy = label;
   state.note = undefined;
@@ -161,7 +165,7 @@ async function run(label: string, call: Call | undefined, stay?: { added?: strin
     const result = await host.call(call.name, call.arguments);
     if (call.name === "complete_checkout") state.attempt = undefined;
     if (result.isError) state.note = { tone: "bad", text: refusal(result.structuredContent) };
-    show(result.structuredContent, stay !== undefined);
+    show(result.structuredContent, stay !== undefined, more && !result.isError);
     if (!result.isError && stay?.added) flashAdded(stay.added);
     // Never "ready" beside a missing email: the bag's own line asks for it.
     if (
@@ -182,8 +186,20 @@ async function run(label: string, call: Call | undefined, stay?: { added?: strin
   }
 }
 
-function act(action: Action, stay?: { added?: string }) {
-  if (action.kind === "call") void run(action.label, action.call, stay);
+function act(action: Action, stay?: { added?: string }, more = false) {
+  if (action.kind === "call") void run(action.label, action.call, stay, more);
+}
+
+// In the store's panel the bag in view takes its next step by itself (`owedStep`): each step is
+// tried once, so a refusal leaves the bag and its own button, never a loop.
+let owedDone = "";
+function takeOwed() {
+  if (!state.store || state.busy || state.view !== "bag") return;
+  const owed = owedStep(STORE, state.bag, state.velune);
+  if (!owed || owed.once === owedDone) return;
+  owedDone = owed.once;
+  if (owed.kind === "start") act(choose("Starting checkout", () => checkoutCall(owed.cartId)));
+  else void open(owed.link);
 }
 
 async function open(url: string | undefined) {
@@ -435,26 +451,37 @@ function card(p: UcpProduct) {
 
 function catalogScreen() {
   const view = state.catalog;
-  const more =
-    view?.hasNext &&
-    h(
-      "button",
-      {
-        type: "button",
-        class: "btn ghost",
-        disabled: !!state.busy,
-        onclick: () => {
-          act(choose("Loading more", () => searchCall(state.query, view.cursor)));
-        },
-      },
-      "More",
-    );
+  // The rail's last card (owner, 2026-12-05): swiped to its end, the collection offers its next
+  // page there, and the page joins the rail where the shopper is.
+  const more = view?.hasNext
+    ? h(
+        "li",
+        { class: "card more" },
+        h(
+          "button",
+          {
+            type: "button",
+            class: "btn ghost",
+            disabled: !!state.busy,
+            onclick: () => {
+              act(
+                choose("Loading more", () => searchCall(state.query, view.cursor)),
+                undefined,
+                true,
+              );
+            },
+          },
+          "Show more",
+        ),
+      )
+    : null;
+  const pieces = countOf(state.bag) || sitePieces();
   return h(
     "section",
     { "aria-label": "Collection" },
     search(),
     view?.products.length
-      ? h("ul", { class: "rail" }, ...view.products.map(card))
+      ? h("ul", { class: "rail" }, ...view.products.map(card), more)
       : h(
           "div",
           {},
@@ -472,17 +499,31 @@ function catalogScreen() {
             "Show all items",
           ),
         ),
-    // More in the middle, the count at the right (owner, 2026-11-30).
+    // The bag in the middle, the count at the right (owner, 2026-11-30; the bag in place of
+    // "More", 2026-12-05).
     view?.products.length
       ? h(
           "div",
           { class: "foot" },
-          more || null,
+          h(
+            "button",
+            {
+              type: "button",
+              class: "btn ghost",
+              disabled: !!state.busy,
+              onclick: () => {
+                state.view = "bag";
+                render();
+                openSiteBag();
+              },
+            },
+            bagLabel(pieces),
+          ),
           view.total !== undefined
             ? h("p", { class: "count" }, `${view.products.length} of ${view.total} shown`)
             : null,
         )
-      : more || null,
+      : null,
   );
 }
 
@@ -631,23 +672,13 @@ function storeActions(bag: BagView, v: Velune) {
   const button = (label: string, onclick: () => void) =>
     h("button", { type: "button", class: "btn", disabled: !!state.busy, onclick }, label);
   const link = chatLink(STORE, step, bag.id);
-  if (offersExpress(step) && expressOpen(v, bag.id)) return null;
-  if (offersExpress(step) && link)
+  // No card to pay by in the chat: "Checkout" here, the express wallets right under the card,
+  // drawn by the panel with no button to press first (`takeOwed`).
+  if (offersExpress(step))
     return h(
       "div",
       { class: "actions" },
       button("Checkout", () => void open(bag.continueUrl ?? `${STORE}/checkout/${bag.id}`)),
-      h("p", { class: "or" }, "OR"),
-      h(
-        "button",
-        {
-          type: "button",
-          class: "btn ghost",
-          disabled: !!state.busy,
-          onclick: () => void open(link),
-        },
-        "Express payment",
-      ),
     );
   let primary: HTMLElement | null = null;
   if (step === "pay" && chosen)
@@ -923,6 +954,8 @@ function bagScreen() {
 let drawnView = state.view;
 let drawnCatalog: CatalogView | undefined;
 let sliding: string | undefined;
+// Set by "Show more": the rail then keeps its place though its answer is a new one.
+let keepRail = false;
 
 function render() {
   const screen = state.view === "catalog" ? catalogScreen() : bagScreen();
@@ -938,7 +971,8 @@ function render() {
   // jumped back to its first card and hid the card just tapped (owner's iPhone, 2026-11-30). A new
   // answer (a search, More, the agent's next carousel) starts at its first card.
   const rail = root.querySelector<HTMLElement>(".rail");
-  const left = rail && state.catalog === drawnCatalog ? rail.scrollLeft : undefined;
+  const left = rail && (state.catalog === drawnCatalog || keepRail) ? rail.scrollLeft : undefined;
+  keepRail = false;
   // Each card's colour and size line keeps its place the same way: a size chosen at the end of a
   // swiped line stays in view.
   const chips = new Map(
@@ -963,6 +997,8 @@ function render() {
     for (const row of root.querySelectorAll<HTMLElement>(".pills[data-pills]"))
       row.scrollLeft = chips.get(row.dataset.pills) ?? 0;
   }
+  // After the draw, never inside it: the step draws again.
+  queueMicrotask(takeOwed);
 }
 
 function setTheme(theme: Theme) {

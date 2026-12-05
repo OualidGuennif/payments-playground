@@ -5,6 +5,29 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-05
+
+- **Digital: the API-only card form has its own look.** Card number with the detected network's
+  logo, expiry date and security code on one row, then the name on the card; each field shows its
+  focus, a tick once complete and Adyen Web's own error under it, in light and in dark. Card data
+  is still typed into Adyen-hosted Secure Fields only.
+- **Digital: the boarding pass's number follows the reader's clock.** Its twelve digits are the
+  browser's date and time to the minute, then the check digit.
+- **Digital wiki: tip 01 links to Adyen's API collection on Postman.**
+- **Ask Lune: the bag shows Checkout and the express wallets at once.** Opening the in-chat bag
+  starts its checkout by itself and draws Express checkout right under the Checkout button, with
+  no second tap and no Back button; the wallets follow the bag in view and are never torn down
+  while one is paying, up to the order or the end of the wait for it.
+- **Ask Lune: "Show more" at the end of the carousel, "My bag" under it.** The carousel's last
+  card loads the next page into the same rail, which stays where the shopper is and survives a
+  reload; the button under the rail reads "My bag (N items)" and opens the bag. "More" is gone.
+- **A Content-Security-Policy on every app.** The three apps, their APIs and the landing page
+  send one, built from Adyen's recommended configuration: scripts, styles and fonts from listed
+  hosts, frames, images, connections and form posts left open for 3D Secure and the wallets
+  (ADR-035, which supersedes ADR-005).
+- **Agentic: Apple Pay and Google Pay share one row, PayPal has its own**, in the chat and on the
+  bag page; a wallet alone on its row takes the whole row.
+
 ## [0.31.1] - 2026-12-05
 
 - **Next.js 16.5.0 and Eden 1.4.10.** The three apps move from Next.js 16.4.6 to 16.5.0, three

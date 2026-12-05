@@ -16,6 +16,10 @@ services:
       - path: /*
         name: Referrer-Policy
         value: strict-origin-when-cross-origin
+      # One stylesheet, a data: icon, no script and no form (ADR-035).
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
   - type: web
     name: digital-checkout
     runtime: docker

@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T20:12:00Z
+  at: 2026-12-05T18:30:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -189,7 +189,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   content) and each card has Add to bag and "View product details", which opens the product's
   page (below 1024 px the panel minimises first, and the page opens without a reload); in ChatGPT
   it opens as a link. Chromium refuses an opaque-origin frame's requests to a loopback address, so the host
-  fetches the store's own images (`PUBLIC_ORIGIN/api/art/*.svg`, at most 64 per data) from the page
+  fetches the store's own images (`PUBLIC_ORIGIN/api/art/*.svg`, at most 512 per data, a whole collection's variant pictures) from the page
   and hands them to the widget as `data:` URLs, in its data and in its tool answers; one it cannot
   fetch keeps its address. The conversation holds one widget, under the newest message that
   showed one: every carousel and bag the agent shows, in order, and every answer to the widget's
@@ -206,19 +206,21 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   Pay in chat (`complete_checkout` with the chosen card); over the budget, Raise budget & pay in
   chat (`#velune-budget?mode=raise`); not connected with a card, Allow & pay in chat
   (`#velune-budget?mode=connect`). A guest, with or without an email, and an account with no
-  saved card see two options at once (`offersExpress`), Checkout first (owner, 2026-12-03):
-  **Checkout**, a line "OR", and **Express payment**, a quieter button so the two are never
-  taken for one another. Express payment sends `#velune-express?checkoutId=`: the panel
+  saved card see **Checkout** and, right under the card, **Express checkout** with no button to
+  press first (`offersExpress`; owner, 2026-12-05, after "Checkout / OR / Express payment" of
+  2026-12-03 took two taps). The bag in view starts its own checkout and then sends
+  `#velune-express?checkoutId=` by itself, once (`owedStep`): the panel
   (a signed-in shopper's checkout is claimed first, `/checkout-claim`) draws `ExpressPay` inside
-  the bag's card, whose two buttons then leave (`velune.express`, `expressOpen`): Apple Pay, Google Pay and PayPal, one a row and alike (their mark alone, no "Buy with"),
-  each only where the browser and the session offer it,
-  and a Back button that brings the two buttons back. It is Adyen's standalone Components
+  the bag's card under that title (`velune.express`, `expressOpen`): Apple Pay and Google Pay on one row, PayPal on its own, alike (their mark alone, no "Buy with"),
+  each only where the browser and the session offer it; there is no Back button. It is Adyen's standalone Components
   on one Sessions session that lists the three alone (`POST /api/checkouts/:id/express-session`,
   which may start without the buyer's email); the wallet shares the email, name and phone in
   `onAuthorized`, the panel posts them with the claim of the checkout (`/express-contact`) before
   the payment goes on, and the store places no order without them ([storefront](agentic-storefront.md) invariant 17). The
-  wallets stay on their checkout until Back (`expressShown`): a tap on another bag never tears
-  down a payment in flight. They are drawn again, on a new session, when that checkout's lines
+  wallets follow the bag in view (`expressShown`): another checkout's replace them, except while
+  a wallet's payment is under way (`onPaying`), which is never torn down; a wait for the order
+  that ends without one frees them (`stillPaying`), as do wallets that leave the page or are
+  drawn again. They are drawn again, on a new session, when that checkout's lines
   or total change in the chat (`expressPrice`), and a new conversation closes them. While shown, the checkout is held (`holdInChat` in
   `src/lib/client.ts`), so its own page does not reload under it. Once the store's answer names
   an order the wallets close and the panel reads the checkout again: the bag leads with "Payment

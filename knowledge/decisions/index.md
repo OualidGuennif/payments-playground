@@ -5,7 +5,7 @@ description: "One architecture decision record per durable choice."
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-03T22:58:00Z
+  at: 2026-12-05T18:05:00Z
 ---
 
 # Decisions
@@ -19,7 +19,7 @@ Each ADR states its context, the decision and its consequences. Supersede an ADR
 | [ADR-002: The official Adyen Node library, not fetch](ADR-002-official-adyen-node-library.md)                 | stable | before 2026-08           |
 | [ADR-003: SQLite on a single instance](ADR-003-sqlite-single-instance.md)                                     | stable | before 2026-08           |
 | [ADR-004: One Adyen Web and one Preact](ADR-004-one-adyen-web-and-one-preact.md)                              | deprecated (ADR-014) | 2026-10-09 (Preact part) |
-| [ADR-005: No Content-Security-Policy](ADR-005-no-content-security-policy.md)                                  | stable | before 2026-08           |
+| [ADR-005: No Content-Security-Policy](ADR-005-no-content-security-policy.md)                                  | deprecated (ADR-035) | before 2026-08           |
 | [ADR-006: Adyen Web as one bundle in dev](ADR-006-adyen-web-one-bundle-in-dev.md)                             | deprecated (ADR-014) | 2026-10-09               |
 | [ADR-007: Order state from authoritative events](ADR-007-order-state-from-authoritative-events.md)            | stable | 2026-10-09               |
 | [ADR-008: Redirects follow the browser origin](ADR-008-redirects-follow-the-browser-origin.md)                | stable | 2026-10-09               |
@@ -48,3 +48,4 @@ Each ADR states its context, the decision and its consequences. Supersede an ADR
 | [ADR-032: One conversational checkout; an agent carries no card data](ADR-032-conversational-checkout-and-no-agent-card-data.md) | stable | 2026-12-03               |
 | [ADR-033: A confirmed order takes its own lines out of the bag; the conversation resolves the bag, the address and the offer](ADR-033-paid-lines-leave-the-bag-and-the-conversation-resolves-it.md) | stable | 2026-12-04               |
 | [ADR-034: The agentic store never calls GET /sessions/{id}; the webhook settles](ADR-034-agentic-sessions-settled-by-webhook.md) | stable | 2026-12-04               |
+| [ADR-035: A Content-Security-Policy built from Adyen's recommended configuration](ADR-035-content-security-policy-from-adyens-list.md) | stable | 2026-12-05               |

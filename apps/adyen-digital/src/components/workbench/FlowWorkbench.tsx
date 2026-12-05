@@ -579,7 +579,7 @@ export default function FlowWorkbench({
     checkoutRef.current = checkout;
 
     if (flow === "api-only") {
-      const custom = mountCustomCard(checkout, dropinHost.current, { theme, amountText });
+      const custom = mountCustomCard(checkout, dropinHost.current, { amountText });
       customCardHolderNameRef.current = custom.holderName;
       mounted.current = custom.component;
       setCheckoutMounted(true);

@@ -45,6 +45,10 @@ export const TIPS: readonly Tip[] = [
     links: [
       { label: "Adyen on GitHub", href: "https://github.com/Adyen" },
       { label: "API Explorer", href: "https://docs.adyen.com/api-explorer/" },
+      {
+        label: "Adyen APIs on Postman",
+        href: "https://www.postman.com/adyendev/adyen-apis/collection/25716737-46ad970e-dc9e-4246-bac2-769c6083e7b5",
+      },
     ],
   },
   {
@@ -269,6 +273,7 @@ export const TIP_LINK_HOSTS: readonly string[] = [
   "www.cert.cyber.gouv.fr",
   "www.csoonline.com",
   "www.darkreading.com",
+  "www.postman.com",
   "www.schneier.com",
   "www.securityweek.com",
   "www.zataz.com",

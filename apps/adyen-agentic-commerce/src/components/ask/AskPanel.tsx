@@ -45,6 +45,7 @@ import {
   type Fed,
   keptTaps,
   launcherNext,
+  joinedCatalog,
   oneWidget,
   pageHelp,
   preview,
@@ -269,9 +270,15 @@ export function AskPanel() {
   // A tap in the widget (Bag, Checkout, Pay) ends with the chat's end in view once the frame has
   // its new height (owner, 2026-11-30): the next thing to do sits at the bottom.
   const lastTap = useRef(0);
-  const onResult = useCallback((fed: Fed) => {
+  // What the widget shows now, for the page "Show more" adds to it (`joinedCatalog`).
+  const feedNow = useRef<Fed[]>([]);
+  const onResult = useCallback((fed: Fed, more = false) => {
     lastTap.current = Date.now();
-    setTaps((t) => [...t.filter((x) => x.resourceUri !== fed.resourceUri), fed]);
+    const shown = more ? feedNow.current.find((x) => x.resourceUri === fed.resourceUri) : undefined;
+    const kept = shown
+      ? { ...fed, structuredContent: joinedCatalog(shown.structuredContent, fed.structuredContent) }
+      : fed;
+    setTaps((t) => [...t.filter((x) => x.resourceUri !== kept.resourceUri), kept]);
   }, []);
   // The first run reads the taps this tab kept before a reload; every later change keeps them.
   const tapsRead = useRef(false);
@@ -466,8 +473,10 @@ export function AskPanel() {
     },
     [fedBag, load],
   );
-  // Express payment in the chat: the checkout whose wallets are shown in the bag's card.
+  // Express checkout in the chat: the checkout whose wallets are shown in the bag's card, and
+  // whether one of them is paying (`expressShown`).
   const [express, setExpress] = useState<string>();
+  const expressPaying = useRef(false);
   const expressPriced = useRef("");
   useEffect(() => {
     // The checkout page under the panel waits while the chat pays this checkout.
@@ -483,7 +492,7 @@ export function AskPanel() {
         // A signed-in shopper's checkout becomes the account's first: its contact is known, so
         // the wallet is asked for none.
         if (viewNow.current?.signedIn && !(await claim(checkoutId))) return;
-        return setExpress((open) => expressShown(open, checkoutId));
+        return setExpress((open) => expressShown(open, checkoutId, expressPaying.current));
       }
       // Saving a card or a budget is an account's: a guest goes to the checkout page instead.
       if (!viewNow.current?.signedIn) return showPage(`/checkout/${checkoutId}`);
@@ -533,6 +542,7 @@ export function AskPanel() {
     setTaps([]);
     setNotice(undefined);
     // The wallets belonged to the conversation that showed their bag.
+    expressPaying.current = false;
     setExpress(undefined);
     return undefined;
   }, []);
@@ -683,6 +693,7 @@ export function AskPanel() {
 
   const visible = shownMessages(messages);
   const one = oneWidget(visible, taps);
+  feedNow.current = one?.feed ?? [];
   // The wallets are drawn again, on a new Adyen session, when their bag's lines or total change.
   const pricedNow = express && one ? expressPrice(one.feed, express) : undefined;
   if (pricedNow) expressPriced.current = pricedNow;
@@ -884,10 +895,10 @@ export function AskPanel() {
                   message={message}
                   widget={
                     one?.home === index ? (
-                      // One commerce card: the store's widget, then, once the shopper chose
-                      // Express payment, the wallets in the card itself. No delivery line: the
-                      // wallet's own sheet asks it, and every other choice is the checkout page's
-                      // (owner, 2026-12-03).
+                      // One commerce card: the store's widget, then the express wallets of
+                      // the bag in view, which asks for them by itself (owner, 2026-12-05: no
+                      // button to press first). No delivery line: the wallet's own sheet asks
+                      // it, and every other choice is the checkout page's (owner, 2026-12-03).
                       <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card">
                         <WidgetFrame
                           uri={one.uri}
@@ -899,16 +910,23 @@ export function AskPanel() {
                           onResized={followTap}
                         />
                         {express ? (
-                          <section aria-label="Express payment" className="p-3.5">
+                          <section
+                            aria-label="Express checkout"
+                            className="space-y-3 p-3.5 text-center"
+                          >
+                            <h2 className="eyebrow">Express checkout</h2>
                             <ExpressPay
                               key={express}
                               checkoutId={express}
                               page="minicart"
                               priced={expressPriced.current}
                               onRepriced={() => void refreshCheckout(express)}
-                              onBack={() => setExpress(undefined)}
+                              onPaying={(paying) => {
+                                expressPaying.current = paying;
+                              }}
                               onPaid={() => {
                                 const paid = express;
+                                expressPaying.current = false;
                                 setExpress(undefined);
                                 void refreshCheckout(paid);
                               }}

@@ -6,8 +6,8 @@ tags: [component, landing, static]
 status: stable
 scope: component-landing
 generated:
-  by: aeion-adoption/1.0
-  at: 2026-11-16T00:30:00Z
+  by: claude-code/fable-5.2
+  at: 2026-12-05T18:11:00Z
 sources:
   - id: app
     resource: ../../apps/landing
@@ -78,8 +78,10 @@ One HTML document with:
   the narrow-screen layout;
 - no scripts, forms, cookies or storage.
 
-On Render the static service adds `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and
-`Referrer-Policy: strict-origin-when-cross-origin` to every path. The document itself also carries
+On Render the static service adds `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: strict-origin-when-cross-origin` and a Content-Security-Policy to every path:
+nothing loads but the page's own stylesheet and images, with no script, base, form or framing
+([ADR-035](../decisions/ADR-035-content-security-policy-from-adyens-list.md)). The document itself also carries
 `robots: noindex,nofollow`.
 
 There are no application refusals: a missing path is the static host's `404`, and no route computes

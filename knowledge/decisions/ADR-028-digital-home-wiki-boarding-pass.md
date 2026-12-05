@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, home, gsap, ui]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-29T22:15:00Z
+  at: 2026-12-05T17:45:00Z
 sources:
   - id: pass
     resource: ../../apps/adyen-digital/src/components/home/WikiPass.tsx
@@ -82,6 +82,12 @@ needs to choose.
 - Dashes flowing towards LIVE: tried the same evening, replaced by the crossing plane, which says
   the direction with one moving thing. A straight crossing and a paper plane followed, then gave
   way to the arc and the airliner.
+
+- Amended 2026-12-05 (owner: "rends les dynamiques avec l'heure du browser"): the twelve digits
+  under the strip are the reader's own year, month, day, hour and minute (`passNumberAt`), then
+  the check digit, and change with each minute. The server and the first paint print the fixed
+  2026112900647, since no reader's clock exists there; a year from 2000 to 2999 keeps the number
+  in GS1's 200 to 299 range.
 
 **Consequences.** The front page is taller than the window on a small laptop, so it can scroll.
 The UI policy's motion rule gains an owner exception for this entrance and for the route's loop. The `/` rows of the

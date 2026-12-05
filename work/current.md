@@ -5,6 +5,14 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
+## Next.js 16.5 release, digital UI asks, chat asks, CSP (owner, 2026-12-05) — ACTIVE
+
+- Owner decision: 2026-12-05, in chat: Next.js 16.5 and Eden 1.4.10; the pass's number on the browser's clock; a Postman link in wiki tip 01; a better API-only card form; the chat's bag (Checkout and express wallets at once, "My bag", a working "more" at the rail's end, Apple Pay and Google Pay on one row); a CSP on every app from Adyen's recommended list.
+- State: v0.31.1 (Next 16.5.0, `@elysia/eden` 1.4.10) is LIVE: the owner said "Oui, fusionne" (2026-12-05), PR #58 merged as `main` `85bbb0b`, `main` CI `47555498680` green, tag `v0.31.1` and GitHub release; Render deployments `8314015215` (digital, success 18:45:51 UTC), `8314015209` (agentic, 18:47:14), `8314015232` (styling, 18:45:53), `8314015238` (landing, 18:45:03). Read in prod: digital and styling `/api/health` 200 with next 16.5.0, agentic `/healthz` 200, the four front pages 200 (agentic through its 308 to its own domain), API answers gzip-compressed. No payment run in prod. The owner saw the screenshots and said "Oui, release" (2026-12-05): v0.32.0 is cut on develop from these commits, above `main`, not live yet: `14d98f5` (card form, pass number, Postman link), `72fb808` (chat: the bag starts its checkout and shows the express wallets by itself, Show more in the rail, My bag, Apple Pay and Google Pay on one row), `13add92` (CSP: ADR-035 over ADR-005, the three apps, their APIs, the landing), `939b87a` (the wallets' hold freed when a payment ends or the wallets leave: the two independent reviews' finding). Each seen in the pane on localhost; the CSP with a TEST card through 3D Secure. Not exercised: a wallet payment, Safari with Apple Pay, the widget in ChatGPT, these four commits in production.
+- Next: release v0.32.0 by skill `ship`: review, release PR `develop` to `main`, green CI, merge, tag, Render deploy checks with the `Content-Security-Policy` header read in prod, then this entry's status (who: agent). `sharp`: `bun install` at 19:23 UTC changed nothing; it stays out of `bun.lock`, no app uses `next/image`. Dated: drop the `cross-spawn` release-age exclude on 6 Dec, the Next excludes on 9 Dec.
+- Blocker: none.
+- Evidence: work/handovers/ac0cbd5a-510c-49ed-8f30-7c28aef8e429.md; `.aeion/reviews/f74fa54*.md` and the receipt of develop's head; `.aeion/tmp/check-next165b.log`, `.aeion/tmp/check-paying2.log`; `.aeion/tmp/review-csp*.out`; `.aeion/tmp/shots/chat-*.{jpg,png}`, `digital-api-only-form.jpg`; ADR-035's verified entry.
+
 ## Agentic v0.27: the ChatGPT app rebuilt around a guest — ACTIVE
 
 - Owner decision: 2026-12-03, in chat: "yes go with the plan !" (guest `/mcp`, sign-in at tool level, two payment doors; two releases, v0.27.0 = slices 1-4 and 6, v0.27.1 = 5, 7, 8).
@@ -133,18 +141,10 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 - Blocker: needs the owner's device.
 - Evidence: knowledge/current/digital-status.md (v0.4.0 row); ADR-015.
 
-## Client address on Render: two-client check — WAITING-OWNER
+## Render: two-client check and clean-up after v0.2.0 — WAITING-OWNER
 
-- Owner decision: 2026-11-17, v0.3.1 released (the limits key on `CF-Connecting-IP` first).
-- State: one client is limited whatever `X-Forwarded-For` it forges; seen from one client only.
-- Next: at 429 on agentic `/mcp`, another network still gets 401; or Render's logs (who: owner).
+- Owner decision: 2026-11-15, Bun + Next.js everywhere (v0.2.0); 2026-11-17, v0.3.0 and v0.3.1 (the limits key on `CF-Connecting-IP` first).
+- State: one client is limited whatever `X-Forwarded-For` it forges, seen from one client only; the three apps served v0.3.1 (`main` `7f7a242`) when this was written.
+- Next: at 429 on agentic `/mcp`, another network still gets 401, or Render's logs; delete the `ipp-endless-aisle` service in the Render dashboard; add WEBMCP_ORIGIN_TRIAL_TOKEN to .env.example and Render if wanted (who: owner).
 - Blocker: needs a second network or the Render dashboard.
-- Evidence: knowledge/current/digital-status.md (v0.3.1 deploy row).
-
-## Render clean-up after v0.2.0 — WAITING-OWNER
-
-- Owner decision: 2026-11-15, Bun + Next.js everywhere (v0.2.0); 2026-11-17, v0.3.0 and v0.3.1.
-- State: digital, styling and agentic serve v0.3.1 (`main` `7f7a242`, Next 16.4.6).
-- Next: delete the `ipp-endless-aisle` service in the Render dashboard; add WEBMCP_ORIGIN_TRIAL_TOKEN to .env.example and Render if wanted (who: owner).
-- Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.3.0 and v0.3.1 deploy rows).

@@ -111,52 +111,93 @@ export function detectInitialCountry(flow: Flow): string {
   return MARKETS.some(([code]) => code === guess) ? guess : FALLBACK_COUNTRY;
 }
 
-// Reuses Adyen's own shipped CSS classes (imported globally as adyen.css) for
-// field box sizing/focus states; only the wrapper, status and hint are ours.
+// The API-only card form (owner, 2026-12-05: its own look, no borrowed Drop-in classes). Card
+// number first with the detected network's logo, expiry and security code on one row, then the
+// name. Each data-cse span becomes an Adyen-hosted Secure Field; the wrapper around it is ours and
+// carries the focus, valid and error states (checkout.css, `.card-form`).
+const secureField = (field: string, label: string, extra = "") => `
+      <div class="card-form__field" data-field="${field}">
+        <span class="card-form__label">${label}</span>
+        <div class="card-form__control">
+          <span class="card-form__frame" data-cse="${field}"></span>${extra}
+        </div>
+        <p class="card-form__error" data-role="error"></p>
+      </div>`;
+
 export const CUSTOM_CARD_MARKUP = `
-  <div class="custom-card-form">
-    <div class="adyen-checkout__field">
-      <label class="adyen-checkout__label" for="customCardHolderName">Cardholder name</label>
-      <div class="adyen-checkout__input-wrapper">
+  <div class="card-form" data-state="loading">
+    ${secureField(
+      "encryptedCardNumber",
+      "Card number",
+      '<img class="card-form__brand" data-role="brand" alt="" hidden />',
+    )}
+    <div class="card-form__row">
+      ${secureField("encryptedExpiryDate", "Expiry date")}
+      ${secureField("encryptedSecurityCode", "Security code")}
+    </div>
+    <div class="card-form__field">
+      <label class="card-form__label" for="customCardHolderName">Name on card</label>
+      <div class="card-form__control">
         <input
           id="customCardHolderName"
-          class="adyen-checkout__input"
+          class="card-form__input"
           autocomplete="cc-name"
-          placeholder="John Doe"
+          placeholder="J. Smith"
         />
       </div>
     </div>
-    <div class="adyen-checkout__field">
-      <label class="adyen-checkout__label">Card number</label>
-      <div class="adyen-checkout__input-wrapper">
-        <span class="adyen-checkout__input" data-cse="encryptedCardNumber"></span>
-      </div>
-    </div>
-    <div class="adyen-checkout__field adyen-checkout__field--two-in-one">
-      <div class="adyen-checkout__field">
-        <label class="adyen-checkout__label">Expiry date</label>
-        <div class="adyen-checkout__input-wrapper">
-          <span class="adyen-checkout__input" data-cse="encryptedExpiryDate"></span>
-        </div>
-      </div>
-      <div class="adyen-checkout__field">
-        <label class="adyen-checkout__label">CVC</label>
-        <div class="adyen-checkout__input-wrapper">
-          <span class="adyen-checkout__input" data-cse="encryptedSecurityCode"></span>
-        </div>
-      </div>
-    </div>
-    <p class="custom-card-status" data-role="status" aria-live="polite"></p>
-    <button
-      type="button"
-      class="adyen-checkout__button adyen-checkout__button--pay custom-card-submit"
-      data-role="submit"
-      disabled
-    >
-      Pay now
+    <p class="card-form__status" data-role="status" aria-live="polite"></p>
+    <button type="button" class="card-form__pay" data-role="submit" disabled>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+        <path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+      </svg>
+      <span data-role="submit-label">Pay now</span>
     </button>
   </div>
 `;
+
+/** What the three Secure Fields show while empty. */
+export const CUSTOM_CARD_PLACEHOLDERS = {
+  cardNumber: "1234 5678 9012 3456",
+  expiryDate: "MM/YY",
+  securityCodeThreeDigits: "3 digits",
+  securityCodeFourDigits: "4 digits",
+} as const;
+
+const FALLBACK_FIELD_ERROR = "Check this field.";
+
+/**
+ * A Secure Field's error in the shopper's language, or nothing when it has none. Adyen Web keeps
+ * an entry for a field without error, its `error` empty, so only the words decide.
+ */
+export function fieldErrorWords(error: unknown): string {
+  if (!error || typeof error !== "object") return "";
+  const { error: code, errorI18n, errorMessage } = error as Record<string, unknown>;
+  for (const words of [errorI18n, errorMessage])
+    if (typeof words === "string" && words) return words;
+  return code ? FALLBACK_FIELD_ERROR : "";
+}
+
+/**
+ * The form's Secure Fields take the page's own tokens, read where the form sits: an iframe cannot
+ * see this page's CSS, so the values go in as `styles`, in light and in dark. 16px keeps iOS from
+ * zooming on focus.
+ */
+export function customCardStyles(host: HTMLElement): Record<string, unknown> {
+  const tokens = getComputedStyle(host);
+  const token = (name: string) => tokens.getPropertyValue(name).trim();
+  return {
+    base: {
+      color: token("--color-ink"),
+      caretColor: token("--color-ink"),
+      fontSize: "16px",
+      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      fontSmoothing: "antialiased",
+    },
+    placeholder: { color: token("--color-ink-subtle") },
+    error: { color: token("--color-red") },
+  };
+}
 
 /**
  * Secured fields render inside Adyen's iframes, out of reach of this page's

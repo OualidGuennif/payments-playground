@@ -187,6 +187,24 @@ export function oneWidget(
 }
 export const fedKey = (item: Fed) => `${item.resourceUri}@${item.at}`;
 
+// The widget's "Show more" asks the collection for the page after a cursor and adds it to its
+// rail (owner, 2026-12-05). The panel keeps the same rail, the pages joined with a product
+// listed once, under the newest page's cursor and count: a reload then shows what the shopper
+// had loaded and goes on from there, never the last page alone.
+export function asksNextPage(name: string, args: unknown): boolean {
+  if (name !== "search_catalog" || !record(args) || !record(args.catalog)) return false;
+  const page = args.catalog.pagination;
+  return record(page) && typeof page.cursor === "string" && page.cursor !== "";
+}
+export function joinedCatalog(shown: unknown, page: unknown): unknown {
+  if (!record(shown) || !record(page)) return page;
+  if (!Array.isArray(shown.products) || !Array.isArray(page.products)) return page;
+  const id = (p: unknown) => (record(p) && typeof p.id === "string" ? p.id : undefined);
+  const seen = new Set(shown.products.map(id));
+  const added = page.products.filter((p) => !seen.has(id(p)));
+  return { ...page, products: [...shown.products, ...added] };
+}
+
 // The widget's taps outlive a reload in this tab (owner, 2026-11-30): a bag paid in the chat stays
 // paid, and the site's bag never takes back what was just bought from the older transcript. Only
 // the two widgets' feeds are kept, without the buyer block, which nothing here reads.
@@ -304,9 +322,11 @@ export function chatAction(path: string): ChatAction | undefined {
   if (!action) return undefined;
   return { kind: action[1] as "express" | "save-card", checkoutId: action[2] ?? "" };
 }
-// The express wallets shown in the chat stay on their checkout until the shopper taps Back: a tap
-// on another bag never tears down a wallet payment in flight.
-export const expressShown = (open: string | undefined, asked: string): string => open ?? asked;
+// The express wallets in the chat follow the bag in view, which asks for them by itself (owner,
+// 2026-12-05: no button to press first, so no Back either). One checkout's wallets give way to
+// another's except while their payment is under way: that one is never torn down.
+export const expressShown = (open: string | undefined, asked: string, paying: boolean): string =>
+  open && paying ? open : asked;
 // What those wallets were priced with, as the newest bag says it: an Adyen session is priced once,
 // so the wallets are drawn again, on a new session, when their checkout's lines or total change.
 // Nothing while the newest bag is another checkout's, or theirs is paying, paid or closed: the
@@ -342,9 +362,10 @@ export function storePath(url: unknown, origins: string[]): string | undefined {
 
 // Chromium refuses an opaque-origin frame's requests to a loopback store, so the host hands the
 // widget the store's own pictures as data URLs. `load` gets a path on this page's origin; a picture
-// it cannot load, or one past the cap, keeps its address.
+// it cannot load, or one past the cap, keeps its address. The cap holds a whole collection the
+// shopper loaded with "Show more" (a picture per variant), which a reload feeds in one piece.
 const ART = /^\/api\/art\/[\w-]+\.svg$/;
-export const MAX_INLINE_IMAGES = 64;
+export const MAX_INLINE_IMAGES = 512;
 export async function inlineImages(
   data: unknown,
   storeOrigin: string,

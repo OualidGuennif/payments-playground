@@ -1,8 +1,9 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 "use client";
-// Express payment (owner, 2026-12-02): Apple Pay, Google Pay and PayPal, one under the other and
-// alike (owner, 2026-12-03: two on a row overlapped in Safari and the three looked unrelated),
-// on one Adyen session that lists them alone. One tap pays: the wallet shares the buyer's email, name
+// Express payment (owner, 2026-12-02): Apple Pay, Google Pay and PayPal, alike (owner,
+// 2026-12-03: the three looked unrelated), Apple Pay and Google Pay sharing a row and PayPal on
+// its own (owner, 2026-12-05; each cell clips its wallet, after two on a row ran under each
+// other in Safari on 2026-12-03), on one Adyen session that lists them alone. One tap pays: the wallet shares the buyer's email, name
 // and phone, which go to the store with the claim of the checkout before the payment goes on,
 // and the store places no order without them. Apple Pay's sheet also asks where the order goes
 // (owner, 2026-12-03), as Adyen's Apple Pay express guide sets it: the address in the shipping
@@ -76,14 +77,15 @@ type Props = {
   /** Where the buttons sit, for Adyen's analytics: the bag page or the chat. */
   page: "cart" | "minicart";
   onPaid: (orderId: string) => void;
-  onBack?: () => void;
+  /** A wallet's payment went on to Adyen (true) or came back refused or cancelled (false). */
+  onPaying?: (paying: boolean) => void;
   /** What the page priced the checkout with: the wallets are drawn again when it changes. */
   priced?: string;
   /** The store refused a claim because the price changed: the page reads its own total again. */
   onRepriced?: () => void;
 };
 
-export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onRepriced }: Props) {
+export function ExpressPay({ checkoutId, page, onPaid, onPaying, priced, onRepriced }: Props) {
   const apple = useRef<HTMLDivElement>(null);
   const google = useRef<HTMLDivElement>(null);
   const paypal = useRef<HTMLDivElement>(null);
@@ -101,6 +103,8 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
   paid.current = onPaid;
   const repriced = useRef(onRepriced);
   repriced.current = onRepriced;
+  const paying = useRef(onPaying);
+  paying.current = onPaying;
   // The reason of a repriced refusal stays through the redraws it causes, until the next tap on
   // a wallet; any other message goes when the wallets are drawn again for a new price.
   const explained = useRef(false);
@@ -178,6 +182,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
         };
         // What Adyen Web answered is all the page knows, and it sends none of it to the store.
         const finish = (completed: boolean, result?: { resultCode?: string }) => {
+          if (!completed) paying.current?.(false);
           if (!active) return;
           if (completed) {
             setError(undefined);
@@ -206,6 +211,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
           onPaymentFailed: (data) => finish(false, data as { resultCode?: string }),
           onError: (e) => {
             const message = said();
+            paying.current?.(false);
             if (!active) return;
             if (e.name === "CANCEL") {
               // After PayPal's own teardown: its SDK still talks to the closing lightbox.
@@ -239,6 +245,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
               return actions.reject();
             }
             payPalOpened = payPal;
+            paying.current?.(true);
             actions.resolve({ ...data, sessionData: answer.sessionData } as typeof data);
           },
         });
@@ -511,14 +518,15 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
       {state === "loading" ? (
         <div role="status" aria-label="Loading express payment" className="skeleton h-12" />
       ) : null}
-      {/* One wallet a row, each the row's whole width: nothing can run under its neighbour,
-          whatever width a wallet's own script insists on. A host stays empty until its wallet
-          is mounted and then takes no room. The cell, not the clipped wallet, shows the
-          keyboard's focus (`.express-wallets`). */}
-      <div className="express-wallets grid gap-2 [&>div:empty]:hidden [&>div]:min-w-0 [&>div]:overflow-hidden [&>div]:rounded-full">
-        <div ref={apple} />
-        <div ref={google} />
-        <div ref={paypal} />
+      {/* Apple Pay and Google Pay share a row, PayPal has its own (owner, 2026-12-05); one of
+          the two alone takes the row (`.express-wallet-half`). Each cell clips its wallet, so
+          nothing runs under its neighbour, whatever width a wallet's own script insists on. A
+          host stays empty until its wallet is mounted and then takes no room. The cell, not the
+          clipped wallet, shows the keyboard's focus (`.express-wallets`). */}
+      <div className="express-wallets grid grid-cols-2 gap-2 [&>div:empty]:hidden [&>div]:min-w-0 [&>div]:overflow-hidden [&>div]:rounded-full">
+        <div ref={apple} className="express-wallet-half" />
+        <div ref={google} className="express-wallet-half" />
+        <div ref={paypal} className="col-span-2" />
       </div>
       {state === "none" ? <p className="text-sm text-muted">{NO_WALLET}</p> : null}
       {state === "accepted" ? (
@@ -541,11 +549,6 @@ export function ExpressPay({ checkoutId, page, onPaid, onBack, priced, onReprice
         <p role="alert" className="text-sm text-bad">
           {error}
         </p>
-      ) : null}
-      {onBack && !accepted ? (
-        <button type="button" className="btn-ghost w-full" onClick={onBack}>
-          Back
-        </button>
       ) : null}
     </div>
   );

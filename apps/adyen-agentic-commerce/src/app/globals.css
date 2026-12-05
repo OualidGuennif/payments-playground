@@ -770,6 +770,13 @@ html:has([data-connect]) #main-content {
 .express-pay apple-pay-button {
   --apple-pay-button-border-radius: 24px;
   --apple-pay-button-height: 40px;
+  --apple-pay-button-width: 100%;
+}
+/* Apple Pay and Google Pay share a row (owner, 2026-12-05). Where the browser offers one of the
+   two alone, its host takes the whole row, the other being empty and hidden. */
+.express-wallets > .express-wallet-half:has(+ .express-wallet-half:empty),
+.express-wallets > .express-wallet-half:empty + .express-wallet-half {
+  grid-column: span 2;
 }
 /* The wallets stand a step under the 44 px Checkout button, so the two are never taken for equals
    (owner, 2026-12-03). Apple's height is the variable above, Google's its host's, PayPal's an

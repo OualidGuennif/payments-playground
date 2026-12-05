@@ -7,7 +7,7 @@ status: draft
 scope: component-mcp-apps-widgets
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-04T16:00:00Z
+  at: 2026-12-05T17:55:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -60,12 +60,15 @@ hold no token, no card data and no authority the agent does not already have.
   over every row of the card (owner's screen, 2026-12-01; checked in Firefox 161 and Chrome). The
   price sits at the right of its row; the colours, the sizes and the action each stand a little
   apart from the row above (owner, 2026-12-01). A product's colours and its sizes each sit on one line the shopper swipes sideways, which keeps
-  its place after a tap while the rail shows the same answer; under the rail "More" sits in the
-  middle and the count ("10 of 42 shown") at the right; in the store's own panel the header has
+  its place after a tap while the rail shows the same answer; the rail's last card holds "Show
+  more" while the collection has a next page: its page joins the rail, a product listed once, and
+  the rail stays where the shopper is (`withMore`; owner, 2026-12-05: "More" under the rail
+  replaced what was shown and read as broken); under the rail "My bag (N items)" sits in the
+  middle and opens the bag (`bagLabel`), the count ("20 of 42 shown") at the right; in the store's own panel the header has
   no TEST badge, the page already saying it is a sandbox, while another host shows it (owner,
   2026-11-30). A tap on
   a card (Add to bag, a chip, the stepper) redraws the rail at the same place, so the card tapped
-  stays in view; a new answer (a search, "More", the agent's next carousel) and a return from the
+  stays in view; a new answer (a search, the agent's next carousel) and a return from the
   Bag tab start at the first card (the DOM is not unit-tested; checked in the iOS Simulator). A
   tap on Add to bag keeps the collection in view: the card's button becomes a `−` count `+` stepper for that variant, "Added to bag" shows briefly as a green pill over that
   stepper, where the shopper tapped (owner, 2026-11-30), and the Bag tab carries a
@@ -103,14 +106,15 @@ hold no token, no card data and no authority the agent does not already have.
   the right of its name, with "2 × €119.00" under it past one piece (a paid line reads "Qty 2 ·
   €119.00 each"), the tote reads "Free", and the totals say "Delivery", "Free" at no cost. Every
   action wears the store's ink, black in light and the light ink in dark, in every host (owner,
-  2026-11-30: "go en noir"). The bag's button reads "Checkout · €X". In the store's own panel a guest, or an
-  account with no saved card, then sees two options at once and nothing opens by itself (owner,
-  2026-12-02; `offersExpress`), Checkout first (owner, 2026-12-03): "Checkout" (`continue_url`,
-  the checkout page with every method), a line "OR", and "Express payment", a quieter button
-  (`#velune-express?checkoutId=`: the panel draws Google Pay, Apple Pay and PayPal in the chat,
-  the widget's frame cannot)
-  (`src/widgets/logic.test.ts` "Express payment is offered where no saved card pays in the
-  chat, nowhere else", "each action is an overlay link on the store, never a payment").
+  2026-11-30: "go en noir"). The bag's button reads "Checkout · €X" in another host. In the store's own panel the bag in view
+  takes its next step by itself, each step once (`owedStep`, `takeOwed`; owner, 2026-12-05: no
+  two taps before the express wallets): a bag with pieces becomes a checkout, and for a guest, or
+  an account with no saved card (`offersExpress`), the card shows "Checkout" (`continue_url`, the
+  checkout page with every method) and asks the panel for the express wallets, drawn right under
+  it (`#velune-express?checkoutId=`: the panel draws Google Pay, Apple Pay and PayPal in the chat,
+  the widget's frame cannot); a step the store refused leaves the bag and its own button
+  (`src/widgets/logic.test.ts` "the bag in view takes its next step by itself", "Express payment
+  is offered where no saved card pays in the chat, nowhere else", "each action is an overlay link on the store, never a payment").
 
 ## Outputs
 

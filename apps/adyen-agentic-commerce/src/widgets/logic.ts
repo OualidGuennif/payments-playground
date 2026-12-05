@@ -146,6 +146,22 @@ export function catalogView(data: unknown): CatalogView | undefined {
   };
 }
 
+// The next page joins the rail (owner, 2026-12-05: "More" replaced what was shown, which read as
+// broken): what was shown stays, a product listed twice shows once, and the page's cursor, end
+// and count stand.
+export function withMore(shown: CatalogView | undefined, page: CatalogView): CatalogView {
+  if (!shown) return page;
+  const seen = new Set(shown.products.map((p) => p.id));
+  return {
+    ...page,
+    products: [...shown.products, ...page.products.filter((p) => !seen.has(p.id))],
+  };
+}
+
+// The collection's way to the bag, with what it holds.
+export const bagLabel = (count: number): string =>
+  count > 0 ? `My bag (${count} ${count === 1 ? "item" : "items"})` : "My bag";
+
 // The welcome offer's tote: the store's gift line, never one the bag can change or order again.
 const GIFT_ID = /^velune-welcome-tote-(winter|spring|summer|autumn)$/;
 export const isGift = (variantId: string) => GIFT_ID.test(variantId);
@@ -532,16 +548,41 @@ export function payStep(bag: BagView, v: Velune): PayStep {
   return bag.instruments.length > 0 ? "pay" : "refresh";
 }
 
-// The steps with no card to pay by in the chat: the bag shows "Checkout", OR, "Express payment"
-// (owner, 2026-12-02; Checkout first, 2026-12-03). No payment sheet opens over the chat: the three
+// The steps with no card to pay by in the chat: the bag shows "Checkout" and, right under the
+// card, the panel's express wallets (owner, 2026-12-02; Checkout first, 2026-12-03; the wallets
+// with no button to press first, 2026-12-05). No payment sheet opens over the chat: the three
 // wallets are drawn in the chat itself, every other method is on the checkout page.
 export function offersExpress(step: PayStep): boolean {
   return step === "email" || step === "dropin";
 }
-// Once the shopper chose Express payment the panel draws the wallets in the card itself: the two
-// buttons that led there leave, so the choice is not asked a second time (owner, 2026-12-03).
+// The panel draws the wallets of this checkout under the card: they are asked for once.
 export const expressOpen = (v: Velune | undefined, checkoutId: string): boolean =>
   v?.express === checkoutId;
+
+// What the store's panel does for the shopper as soon as the bag is in view (owner, 2026-12-05:
+// no two taps before the express wallets): a bag with pieces becomes a checkout, and a checkout
+// with no card to pay by in the chat asks the panel for its wallets. `once` names the step, so
+// one the store refused is not asked again by the next draw.
+export type Owed =
+  | { kind: "start"; cartId: string; once: string }
+  | { kind: "express"; link: string; once: string };
+export function owedStep(
+  store: string,
+  bag: BagView | undefined,
+  v: Velune | undefined,
+): Owed | undefined {
+  if (!bag || !v || bag.order || countOf(bag) === 0) return undefined;
+  if (bag.kind === "cart")
+    return {
+      kind: "start",
+      cartId: bag.id,
+      once: `start:${bag.id}:${bag.lines.map((l) => `${l.variantId}x${l.quantity}`).join(",")}`,
+    };
+  const step = payStep(bag, v);
+  const link = chatLink(store, step, bag.id);
+  if (!offersExpress(step) || !link || expressOpen(v, bag.id)) return undefined;
+  return { kind: "express", link, once: `express:${bag.id}` };
+}
 
 // The panel's own action for a step; it never leaves the chat.
 export function chatLink(store: string, step: PayStep, checkoutId: string): string | undefined {

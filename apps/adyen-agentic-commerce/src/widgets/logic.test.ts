@@ -34,6 +34,9 @@ import {
   type Velune,
   veluneContext,
   expressOpen,
+  bagLabel,
+  owedStep,
+  withMore,
 } from "./logic";
 
 const KEY = "11111111-1111-4111-8111-111111111111";
@@ -558,5 +561,95 @@ describe("the card's composition line", () => {
   test("a description that names none, or none at all, draws no line", () => {
     expect(compositionOf(product("A trench."))).toBeUndefined();
     expect(compositionOf(product())).toBeUndefined();
+  });
+});
+
+describe("the collection's next page and its way to the bag (owner, 2026-12-05)", () => {
+  const product = (id: string): UcpProduct => ({ ...TRENCH, id });
+
+  test("Show more adds its page to what the rail shows", () => {
+    const shown = { products: [product("a"), product("b")], cursor: "2", hasNext: true, total: 5 };
+    const page = { products: [product("b"), product("c")], cursor: "4", hasNext: false, total: 5 };
+    const joined = withMore(shown, page);
+    // What was shown stays first, and a product listed twice shows once.
+    expect(joined.products.map((p) => p.id)).toEqual(["a", "b", "c"]);
+    // The page's own cursor, end and count stand: the next tap asks for what follows it.
+    expect(joined.cursor).toBe("4");
+    expect(joined.hasNext).toBe(false);
+    expect(joined.total).toBe(5);
+    expect(withMore(undefined, page)).toBe(page);
+  });
+
+  test("My bag says how many pieces it holds", () => {
+    expect(bagLabel(0)).toBe("My bag");
+    expect(bagLabel(1)).toBe("My bag (1 item)");
+    expect(bagLabel(3)).toBe("My bag (3 items)");
+  });
+});
+
+describe("the bag in view takes its next step by itself in the store's panel (owner, 2026-12-05)", () => {
+  const store = "https://shop.test";
+  const line = { variantId: "trench-sand-s", title: "Trench coat", quantity: 2, amount: 37800 };
+  const bag = (over: Partial<BagView> = {}): BagView => ({
+    kind: "cart",
+    id: "cart_1",
+    status: "active",
+    currency: "EUR",
+    lines: [line],
+    total: 37800,
+    instruments: [],
+    problems: [],
+    codes: [],
+    ...over,
+  });
+  const guest: Velune = { signedIn: false, connected: false, cardCount: 0 };
+  const checkout = { kind: "checkout", id: "chk_1", status: "ready_for_complete" } as const;
+
+  test("a bag with pieces becomes a checkout, once for what it holds", () => {
+    const owed = owedStep(store, bag(), guest);
+    expect(owed).toMatchObject({ kind: "start", cartId: "cart_1" });
+    // The same bag is the same step, so a refusal is not asked again; a changed bag is a new one.
+    expect(owedStep(store, bag(), guest)?.once).toBe(owed?.once);
+    const more = bag({ lines: [{ ...line, quantity: 3 }] });
+    expect(owedStep(store, more, guest)?.once).not.toBe(owed?.once);
+  });
+
+  test("nothing is owed for no bag, an empty, cancelled or paid one, or another host", () => {
+    expect(owedStep(store, undefined, guest)).toBeUndefined();
+    expect(owedStep(store, bag(), undefined)).toBeUndefined();
+    expect(owedStep(store, bag({ lines: [] }), guest)).toBeUndefined();
+    expect(owedStep(store, bag({ status: "canceled" }), guest)).toBeUndefined();
+    expect(owedStep(store, bag({ order: { label: "Order ord_1" } }), guest)).toBeUndefined();
+    expect(owedStep(store, bag({ ...checkout, status: "completed" }), guest)).toBeUndefined();
+  });
+
+  test("a checkout with no card to pay by in the chat asks the panel for its wallets", () => {
+    const link = "https://shop.test/checkout/chk_1#velune-express?checkoutId=chk_1";
+    expect(owedStep(store, bag(checkout), guest)).toEqual({
+      kind: "express",
+      link,
+      once: "express:chk_1",
+    });
+    // A guest with no email yet, and an account with no saved card, see the wallets too.
+    const noEmail = bag({ ...checkout, status: "incomplete", codes: ["missing_buyer_email"] });
+    expect(owedStep(store, noEmail, guest)?.kind).toBe("express");
+    const account: Velune = { signedIn: true, connected: true, cardCount: 0 };
+    expect(owedStep(store, bag(checkout), account)?.kind).toBe("express");
+    // Asked once: the panel says which checkout's wallets it shows.
+    expect(owedStep(store, bag(checkout), { ...guest, express: "chk_1" })).toBeUndefined();
+    expect(owedStep(store, bag(checkout), { ...guest, express: "chk_0" })?.kind).toBe("express");
+  });
+
+  test("a checkout a saved card pays, or one to fix, asks for no wallet", () => {
+    const card = { id: "saved_card:1", label: "Visa •••• 1111" } as BagView["instruments"][number];
+    const connected: Velune = {
+      signedIn: true,
+      connected: true,
+      cardCount: 1,
+      grantRemaining: 50000,
+    };
+    expect(owedStep(store, bag({ ...checkout, instruments: [card] }), connected)).toBeUndefined();
+    const broken = bag({ ...checkout, status: "incomplete", codes: ["out_of_stock"] });
+    expect(owedStep(store, broken, connected)).toBeUndefined();
   });
 });

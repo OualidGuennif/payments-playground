@@ -12,6 +12,15 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 - **Digital: the boarding pass's number follows the reader's clock.** Its twelve digits are the
   browser's date and time to the minute, then the check digit.
 - **Digital wiki: tip 01 links to Adyen's API collection on Postman.**
+- **Ask Lune: the bag shows Checkout and the express wallets at once.** Opening the in-chat bag
+  starts its checkout by itself and draws Express checkout right under the Checkout button, with
+  no second tap and no Back button; the wallets follow the bag in view and are never torn down
+  while one is paying.
+- **Ask Lune: "Show more" at the end of the carousel, "My bag" under it.** The carousel's last
+  card loads the next page into the same rail, which stays where the shopper is and survives a
+  reload; the button under the rail reads "My bag (N items)" and opens the bag. "More" is gone.
+- **Agentic: Apple Pay and Google Pay share one row, PayPal has its own**, in the chat and on the
+  bag page; a wallet alone on its row takes the whole row.
 
 ## [0.31.1] - 2026-12-05
 

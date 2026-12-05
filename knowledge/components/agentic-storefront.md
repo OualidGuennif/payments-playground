@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-04T23:55:00Z
+  at: 2026-12-05T17:55:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -221,9 +221,10 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   and "Express payment", in that order (owner, 2026-12-03); the express wallets sit in a
   rounded, bordered box under that title, centred, 40 px high under the 44 px Checkout, and no
   note stands under either action (owner, 2026-12-03, same day)
-  (`ExpressPay`: Apple Pay, Google Pay and PayPal, one a row, each the row's whole width and
-  clipped to one pill, each with its mark alone (`buttonType: "plain"`); two wallets on one row
-  ran under each other, seen in production 2026-12-03; the cell shows the keyboard's focus,
+  (`ExpressPay`: Apple Pay and Google Pay share a row and PayPal has its own (owner, 2026-12-05);
+  one of the two alone takes the row; each is clipped to one pill in its own cell, since two
+  wallets on one row ran under each other in production on 2026-12-03, and wears its mark alone
+  (`buttonType: "plain"`); the cell shows the keyboard's focus,
   `.express-wallets`; on the bag's own checkout, made or reused
   500 ms after the bag settles and drawn again for each new bag; the contact from the wallet,
   and from Apple Pay's sheet the delivery address too, invariant 17;

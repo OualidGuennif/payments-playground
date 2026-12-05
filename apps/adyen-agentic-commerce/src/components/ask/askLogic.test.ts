@@ -43,7 +43,9 @@ import {
   joinSiteBag,
   chatAction,
   expressPrice,
+  asksNextPage,
   expressShown,
+  joinedCatalog,
   veluneOf,
 } from "./askLogic";
 
@@ -387,11 +389,38 @@ describe("the MCP Apps host", () => {
       expect(chatAction(path)).toBeUndefined();
   });
 
-  test("chat actions: the express wallets stay on their checkout until Back", () => {
-    expect(expressShown(undefined, "chk_a")).toBe("chk_a");
-    // A tap on another bag never replaces wallets that may be mid-payment.
-    expect(expressShown("chk_a", "chk_b")).toBe("chk_a");
-    expect(expressShown("chk_a", "chk_a")).toBe("chk_a");
+  test("Show more: the panel keeps the pages joined, under the newest page's cursor", () => {
+    const next = { catalog: { query: "", pagination: { cursor: "10" } } };
+    expect(asksNextPage("search_catalog", next)).toBe(true);
+    expect(asksNextPage("search_catalog", { catalog: { query: "" } })).toBe(false);
+    expect(asksNextPage("search_catalog", { catalog: { pagination: { cursor: "" } } })).toBe(false);
+    expect(asksNextPage("get_product", next)).toBe(false);
+    expect(asksNextPage("search_catalog", undefined)).toBe(false);
+    const item = (id: string) => ({ id, title: id });
+    const shown = { products: [item("a"), item("b")], pagination: { cursor: "2", total_count: 5 } };
+    const page = {
+      products: [item("b"), item("c")],
+      pagination: { cursor: "4", has_next_page: true, total_count: 5 },
+    };
+    expect(joinedCatalog(shown, page)).toEqual({
+      products: [item("a"), item("b"), item("c")],
+      pagination: page.pagination,
+    });
+    // Nothing shown, or an answer that is no list: the page stands as it came.
+    expect(joinedCatalog(undefined, page)).toBe(page);
+    expect(joinedCatalog({ product: item("a") }, page)).toBe(page);
+    const refused = { messages: [{ type: "error" }] };
+    expect(joinedCatalog(shown, refused)).toBe(refused);
+  });
+
+  test("chat actions: the express wallets follow the bag in view, never mid-payment", () => {
+    expect(expressShown(undefined, "chk_a", false)).toBe("chk_a");
+    expect(expressShown("chk_a", "chk_a", false)).toBe("chk_a");
+    // Another bag came into view: its wallets replace the first bag's.
+    expect(expressShown("chk_a", "chk_b", false)).toBe("chk_b");
+    // A payment under way keeps its wallets, whatever bag asks.
+    expect(expressShown("chk_a", "chk_b", true)).toBe("chk_a");
+    expect(expressShown(undefined, "chk_b", true)).toBe("chk_b");
   });
 
   test("chat actions: the express wallets are priced again when their bag changes", () => {

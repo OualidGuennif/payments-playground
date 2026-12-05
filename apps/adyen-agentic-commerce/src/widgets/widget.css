@@ -311,6 +311,16 @@ input:focus-visible {
 .card > * {
   align-self: start;
 }
+/* The rail's last card holds one button, "Show more", in the middle of the cards' height. */
+.card.more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+}
+.card.more > * {
+  align-self: center;
+}
 .card > * + * {
   margin-top: 4px;
 }
@@ -535,21 +545,6 @@ input:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-.or {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-}
-.or::before,
-.or::after {
-  content: "";
-  flex: 1;
-  border-top: 1px solid var(--line);
 }
 .cards {
   border: 1px solid var(--line);

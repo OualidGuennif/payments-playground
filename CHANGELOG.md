@@ -5,6 +5,14 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Digital: the API-only card form has its own look.** Card number with the detected network's
+  logo, expiry date and security code on one row, then the name on the card; each field shows its
+  focus, a tick once complete and Adyen Web's own error under it, in light and in dark. Card data
+  is still typed into Adyen-hosted Secure Fields only.
+- **Digital: the boarding pass's number follows the reader's clock.** Its twelve digits are the
+  browser's date and time to the minute, then the check digit.
+- **Digital wiki: tip 01 links to Adyen's API collection on Postman.**
+
 ## [0.31.1] - 2026-12-05
 
 - **Next.js 16.5.0 and Eden 1.4.10.** The three apps move from Next.js 16.4.6 to 16.5.0, three

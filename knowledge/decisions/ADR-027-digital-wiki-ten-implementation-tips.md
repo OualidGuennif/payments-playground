@@ -6,7 +6,7 @@ tags: [decision, digital, wiki, gsap, ui]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-29T22:29:00Z
+  at: 2026-12-05T17:45:00Z
 sources:
   - id: tips
     resource: ../../apps/adyen-digital/src/components/wiki/tips.ts
@@ -145,4 +145,7 @@ playground sends.
   unchanged: the playground stays TEST only.
 - The tips link to pages outside Adyen's own sites (OWASP and twelve security news sites). A test
   pins the list of hosts, so a new one is a reviewed change.
+- Amended 2026-12-05 (owner): tip 01 gains a third link, Adyen's API collection on Postman
+  (`www.postman.com/adyendev/adyen-apis`, without the share parameters of the pasted address), and
+  `www.postman.com` joins the pinned hosts.
 - The page's copy is public and signed with the owner's first name at his request.

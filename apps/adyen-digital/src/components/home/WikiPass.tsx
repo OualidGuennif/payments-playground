@@ -10,7 +10,7 @@ import { useAmbienceHidden, useSeason } from "@suite/ui/SeasonalAmbience.tsx";
 import type { SeasonId } from "@suite/ui/seasons.ts";
 import { useRef, useSyncExternalStore } from "react";
 import { gsap, MOTION_OK, useGSAP } from "../wiki/gsap.ts";
-import { PASS_NUMBER, printedDigits } from "./barcode.ts";
+import { PASS_NUMBER, passNumberAt, printedDigits } from "./barcode.ts";
 import { flapRun } from "./flaps.ts";
 
 /** The pass is named after the season the ambience shows (ADR-029), a month ahead like it. */
@@ -41,18 +41,47 @@ const useScriptRuns = () =>
     () => false,
   );
 
-/** The pass's thirteen digits, check digit included. */
-const PRINTED = [...printedDigits(PASS_NUMBER)];
+/** Tells the pass when the reader's clock reaches a new minute, and when the page is looked at
+    again after a timer slept in a hidden tab. */
+function everyMinute(changed: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout>;
+  const arm = () => {
+    timer = setTimeout(
+      () => {
+        changed();
+        arm();
+      },
+      60_000 - (Date.now() % 60_000) + 50,
+    );
+  };
+  arm();
+  document.addEventListener("visibilitychange", changed);
+  return () => {
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", changed);
+  };
+}
+
+/** The twelve digits under the strip: the reader's date and time (owner, 2026-12-05), and the
+    fixed number on the server and while hydrating, where no reader's clock exists. */
+const usePassNumber = () =>
+  useSyncExternalStore(
+    everyMinute,
+    () => passNumberAt(new Date()),
+    () => PASS_NUMBER,
+  );
 
 /** The drawn strip the pass has always had (home.css), its number printed small along its foot:
     the owner kept the strip and asked only for the digits, across its whole width (2026-11-29). */
 function Barcode() {
+  // Thirteen digits, check digit included.
+  const printed = [...printedDigits(usePassNumber())];
   return (
     <span className="home-pass__code" aria-hidden="true">
       <span className="home-pass__barcode" />
       <span className="home-pass__number">
-        {PRINTED.map((digit, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: a digit's place is its identity here.
+        {printed.map((digit, index) => (
+          // A digit's place is its identity here, so its index is its key.
           <span key={index}>{digit}</span>
         ))}
       </span>

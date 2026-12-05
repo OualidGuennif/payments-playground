@@ -1,6 +1,6 @@
 // Spec: knowledge/components/adyen-digital.md
 import { describe, expect, test } from "bun:test";
-import { checkDigit, PASS_NUMBER, printedDigits } from "./barcode.ts";
+import { checkDigit, PASS_NUMBER, passNumberAt, printedDigits } from "./barcode.ts";
 
 describe("the number under the pass's barcode", () => {
   test("computes GS1's check digit", () => {
@@ -16,6 +16,14 @@ describe("the number under the pass's barcode", () => {
     const prefix = Number(PASS_NUMBER.slice(0, 3));
     expect(prefix).toBeGreaterThanOrEqual(200);
     expect(prefix).toBeLessThanOrEqual(299);
+  });
+
+  test("prints the reader's date and time to the minute, in the same range", () => {
+    // Local time on purpose: the pass shows the clock of whoever looks at it.
+    const twelve = passNumberAt(new Date(2026, 11, 5, 18, 7, 42));
+    expect(twelve).toBe("202612051807");
+    expect(printedDigits(twelve)).toBe("2026120518070");
+    expect(passNumberAt(new Date(2027, 0, 3, 4, 5))).toBe("202701030405");
   });
 
   test("refuses anything but twelve digits", () => {

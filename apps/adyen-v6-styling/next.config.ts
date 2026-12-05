@@ -20,8 +20,10 @@ const config: NextConfig = {
   // Off, as the Preact islands effectively were: Strict Mode runs each mount effect twice in dev,
   // and these effects call Adyen (a /sessions order, a single-use redirectResult) more than once.
   reactStrictMode: false,
-  // Next 16.4 otherwise writes an AGENTS.md here; agent instructions live at the repository root.
+  // Next otherwise writes an AGENTS.md here (its rules since 16.4, its upgrade reminders since
+  // 16.5); agent instructions live at the repository root and tech-watch owns the upgrades.
   agentRules: false,
+  experimental: { agentUpgrade: false },
   transpilePackages: ["@suite/platform", "@suite/ui"],
   serverExternalPackages: ["@adyen/api-library"],
   // The pages get the same headers the API answers with (ADR-005: no CSP).

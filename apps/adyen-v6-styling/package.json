@@ -12,7 +12,7 @@
   "dependencies": {
     "@adyen/adyen-web": "catalog:",
     "@adyen/api-library": "catalog:",
-    "@elysiajs/eden": "catalog:",
+    "@elysia/eden": "catalog:",
     "@suite/platform": "workspace:*",
     "@suite/ui": "workspace:*",
     "elysia": "catalog:",

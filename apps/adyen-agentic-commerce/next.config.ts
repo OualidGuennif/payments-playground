@@ -28,8 +28,10 @@ const config: NextConfig = {
   // Local PUBLIC_ORIGIN is 127.0.0.1, which Next's dev server otherwise treats as cross-origin.
   allowedDevOrigins: ["127.0.0.1"],
   poweredByHeader: false,
-  // Next 16.4 otherwise writes an AGENTS.md here; agent instructions live at the repository root.
+  // Next otherwise writes an AGENTS.md here (its rules since 16.4, its upgrade reminders since
+  // 16.5); agent instructions live at the repository root and tech-watch owns the upgrades.
   agentRules: false,
+  experimental: { agentUpgrade: false },
   serverExternalPackages: ["@adyen/api-library"],
   async headers() {
     return [

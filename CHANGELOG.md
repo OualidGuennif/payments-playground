@@ -5,6 +5,16 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Next.js 16.5.0 and Eden 1.4.10.** The three apps move from Next.js 16.4.6 to 16.5.0, three
+  days after its release: its packages sit in `minimumReleaseAgeExcludes` until 2026-12-09. A
+  self-hosted Next server now compresses what the route handlers answer, so every API response
+  travels gzip-compressed (the agentic catalogue: 28,879 bytes down to 3,395); the Ask panel's
+  streamed answer still arrives piece by piece. Eden 1.4.10 exists only under its new npm name,
+  so the catalog, the manifests and the two imports say `@elysia/eden`. `next dev` no longer
+  writes its upgrade reminders into an `AGENTS.md` (`experimental.agentUpgrade: false`). `sharp`
+  left `bun.lock`: the version Next 16.5 asks for was under the week rule, and no app uses
+  `next/image`. The four Pi entries left `minimumReleaseAgeExcludes`.
+
 ## [0.31.0] - 2026-12-04
 
 - **The agentic store no longer asks Adyen for a session's result.** `GET /sessions/{id}` is gone,

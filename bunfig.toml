@@ -6,14 +6,20 @@ exact = true
 # A version must be a week old before an install resolves it: a hijacked release is usually
 # caught and pulled within days (semgrep bun-missing-minimum-release-age).
 minimumReleaseAge = 604800
-# Owner's choice, 2026-11-25, 2026-11-26, then 2026-12-01: Pi 1.7.0 (its four packages, published
-# 2026-11-27) for the Ask agent, pinned exactly by the lockfile. Remove these four lines once it is
-# a week old (4 Dec).
+# Owner's ask, 2026-12-05: Next.js 16.5.0 (published 2026-12-02) with its own packages, three days
+# after its release. Remove the Next lines once it is a week old (9 Dec).
 minimumReleaseAgeExcludes = [
-  "@earendil-works/pi-ai",
-  "@earendil-works/pi-agent-core",
-  "@earendil-works/pi-schema",
-  "@earendil-works/pi-telemetry",
+  "next",
+  "@next/env",
+  "@next/safe-image-optimization",
+  "@next/swc-darwin-arm64",
+  "@next/swc-darwin-x64",
+  "@next/swc-linux-arm64-gnu",
+  "@next/swc-linux-arm64-musl",
+  "@next/swc-linux-x64-gnu",
+  "@next/swc-linux-x64-musl",
+  "@next/swc-win32-arm64-msvc",
+  "@next/swc-win32-x64-msvc",
   # Owner's yes, 2026-12-01: cross-spawn 7.1.2 (2026-11-29) fixes GHSA-ghv9-86vm-4v8m, which
   # failed main's dependency scan. Remove this line once it is a week old (6 Dec).
   "cross-spawn",

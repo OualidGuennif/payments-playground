@@ -78,10 +78,10 @@ the last build. CI runs `check` on pull requests and on `main`.
 | Dependency           | Version | Used for                                          |
 | -------------------- | ------- | ------------------------------------------------- |
 | Bun                  | 1.4.5   | Runtime, package manager, test runner             |
-| Next.js              | 16.4.6  | Pages, route handlers, standalone build           |
+| Next.js              | 16.5.0  | Pages, route handlers, standalone build           |
 | React                | 19.3.1  | Server and client components                      |
 | Elysia               | 1.4.32  | API router behind each app's `/api/*` handler     |
-| Eden                 | 1.4.9   | Typed browser client for that API                 |
+| Eden                 | 1.4.10  | Typed browser client for that API                 |
 | Adyen Web            | 6.48.1  | Client-side components                            |
 | `@adyen/api-library` | 32.3.0  | Server-side calls, over its own node:https client |
 | Checkout API         | v72     | Explicit TEST endpoints                           |

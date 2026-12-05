@@ -1,5 +1,5 @@
 // Spec: knowledge/components/ui-package.md
-import { treaty } from "@elysiajs/eden";
+import { treaty } from "@elysia/eden";
 import type { Elysia } from "elysia";
 
 export function readCookie(name: string): string | undefined {

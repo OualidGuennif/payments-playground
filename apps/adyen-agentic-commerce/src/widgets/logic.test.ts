@@ -15,6 +15,7 @@ import {
   GENERAL_PROBLEM,
   inlineImage,
   offered,
+  bagTab,
   paidHeader,
   payCall,
   productPage,
@@ -418,6 +419,14 @@ describe("in the bag", () => {
     expect(paid?.title).toBe("Payment confirmed");
     expect(paid?.detail).toMatch(/^€.+ paid · Order ord_1$/);
     expect(paid?.detail).not.toContain("TEST");
+  });
+
+  test("the Bag tab is named Order for a paid bag, unless new pieces wait in the site's bag", () => {
+    const paid = cart({ order: { label: "Order ord_1" } });
+    expect(bagTab(paid, 0)).toBe("Order");
+    expect(bagTab(paid, 1)).toBe("Bag");
+    expect(bagTab(cart(), 0)).toBe("Bag");
+    expect(bagTab(undefined, 0)).toBe("Bag");
   });
 });
 

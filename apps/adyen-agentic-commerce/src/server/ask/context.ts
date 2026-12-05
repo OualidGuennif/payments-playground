@@ -2,11 +2,18 @@
 // Stage 2, deterministic context (spec invariant 5), and the session score (invariant 9). Nothing
 // here calls a model: limits, budgets and the mode come from the session's record and the clock.
 import { productById, variantById } from "../catalog/catalog";
-import type { Checkout } from "../commerce/commerce";
+import type { Checkout, Order } from "../commerce/commerce";
 import { database, get } from "../core/db";
 import type { AskLimits } from "./config";
 import { messagesPerMinute } from "./limits";
-import { type AskSession, type EndReason, START_SCORE, type StageVerdict } from "./sessions";
+import {
+  type AskSession,
+  appendMessage,
+  type EndReason,
+  START_SCORE,
+  type StageVerdict,
+  transcript,
+} from "./sessions";
 
 export type Mode = "normal" | "strict" | "locked";
 
@@ -112,7 +119,8 @@ const CHECKOUT_PAGE = /^\/checkout\/(chk_[A-Za-z0-9_-]{1,64})$/;
 /**
  * The shopper's bag as the store names it: catalogue titles, ids and quantities only. On a checkout
  * page it is that checkout's lines (open, and this account's or no account's); elsewhere the site's
- * bag the browser sent, each line checked against the catalogue. Anything else adds nothing.
+ * bag the browser sent, each line checked against the catalogue. A bag sent with no line is said
+ * empty, so the agent does not answer with a bag it remembers; anything else adds nothing.
  */
 export function bagFact(
   page: string | undefined,
@@ -138,6 +146,74 @@ export function bagFact(
     const variant = variantById(l.variantId);
     return variant ? [`${l.quantity} × ${variant.title} (${variant.id})`] : [];
   });
-  if (!named.length) return undefined;
+  if (!named.length) return !onCheckout && Array.isArray(bag) && !bag.length ? "empty" : undefined;
   return `${onCheckout ? `checkout ${onCheckout} holds ` : ""}${named.join(", ")}`;
+}
+
+const MAX_CHECKOUT_FACTS = 3;
+const euros = (minor: number) => `€${(minor / 100).toFixed(2)}`;
+const namedLines = (lines: { variantId: string; quantity: number }[]) =>
+  lines
+    .slice(0, MAX_BAG_LINES)
+    .flatMap((l) => {
+      const variant = variantById(l.variantId);
+      return variant ? [`${l.quantity} × ${variant.title} (${variant.id})`] : [];
+    })
+    .join(", ");
+
+/**
+ * What became of the checkouts this conversation showed, newest first, read from the store at this
+ * message: open with its lines, being paid, paid with its order, or cancelled. The agent's own
+ * get_order reads an order only for a connected account, so a guest who paid in the chat was told
+ * the payment could not be confirmed, and a voiced question got a bag remembered from before the
+ * payment (owner, 2026-12-05). Catalogue titles and the store's own ids and amounts only: no buyer
+ * detail, and another account's checkout adds nothing. `amounts` are the totals named, which the
+ * output filter must know to let the answer say them.
+ */
+export function checkoutsFact(
+  session: Pick<AskSession, "checkouts" | "customerId">,
+  now = Date.now(),
+): {
+  text?: string;
+  amounts: number[];
+} {
+  const amounts: number[] = [];
+  const said = (session.checkouts ?? []).slice(0, MAX_CHECKOUT_FACTS).flatMap((id) => {
+    const checkout = get<Checkout>("checkouts", id);
+    if (!checkout || (checkout.customerId && checkout.customerId !== session.customerId)) return [];
+    if (checkout.phase === "canceled") return [`${id} was cancelled`];
+    if (checkout.phase === "complete_in_progress") return [`${id}: its payment is in progress`];
+    if (checkout.phase === "open") {
+      // The shopper's own payment holds the checkout while Adyen's confirmation is awaited.
+      if (checkout.paying && Date.parse(checkout.paying.until) > now)
+        return [`${id}: a payment is under way, accepted or being checked, not confirmed yet`];
+      const lines = namedLines(checkout.lines);
+      return [`${id} is open and not paid${lines ? `, holds ${lines}` : ""}`];
+    }
+    const order = checkout.orderId ? get<Order>("orders", checkout.orderId) : undefined;
+    if (!order) return [`${id} is completed`];
+    amounts.push(order.total);
+    const lines = namedLines(order.lines);
+    const payment = order.status === "authorised" ? "payment confirmed" : "payment pending";
+    return [
+      `${id} is paid: order ${order.id}, ${payment}, total ${euros(order.total)}, placed ${order.createdAt.slice(0, 10)}${lines ? `, with ${lines}` : ""}, and its pieces are no longer in the bag`,
+    ];
+  });
+  return { text: said.length ? said.join(" | ") : undefined, amounts };
+}
+
+/**
+ * A payment made beside the conversation (a wallet under the bag, the checkout page) reaches its
+ * thread as a note, once per order: the chat then says it is paid, and still does after a reload
+ * (owner, 2026-12-05). The order's label is the one the store's own answers carry.
+ */
+export function notePaid(session: AskSession, at: number): void {
+  for (const id of (session.checkouts ?? []).slice(0, MAX_CHECKOUT_FACTS)) {
+    const checkout = get<Checkout>("checkouts", id);
+    if (checkout?.phase !== "completed" || !checkout.orderId) continue;
+    if (checkout.customerId && checkout.customerId !== session.customerId) continue;
+    const text = `Payment confirmed · Order ${checkout.orderId.slice(4, 12)}`;
+    if (!transcript(session.id).some((m) => m.role === "note" && m.text === text))
+      appendMessage(session, { role: "note", text, at });
+  }
 }

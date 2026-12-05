@@ -17,7 +17,7 @@ import { OAuthError, SPEND_LIMIT_MAX } from "../oauth/oauth";
 import { clientIp, rateLimited } from "../protocol";
 import { AGENT_VERSION, callStoreTool, payRefusal, paysWithInstrument } from "./agent";
 import { askConfig } from "./config";
-import { type ContextFailure, costToday, modeFor } from "./context";
+import { type ContextFailure, costToday, modeFor, notePaid } from "./context";
 import {
   connectInline,
   detachSession,
@@ -588,6 +588,7 @@ export const askApi = new Elysia({ prefix: "/api/ask" })
       lastAt: now,
     });
     appendMessage(kept, { role: "note", text: `Widget: ${name}`, via: "widget", at: now });
+    notePaid(kept, now);
     if (!call.result) return problem(409, "store_refused", STORE_REFUSED);
     return json(200, { result: call.result });
   })

@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-05T20:00:00Z
+  at: 2026-12-05T20:18:01Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -109,7 +109,8 @@ voice mode (GPT-Live) talks to the same agent through the same gate.
   `PUBLIC_ORIGIN` only); anything else is `invalid_request`.
 - **Voice** `POST /api/ask/voice/unlock` `{ password }`; `POST /api/ask/voice/call` `{ sdp }` (an
   SDP offer starting `v=0`, ≤ 20,000 characters), answered `{ sdp, maxSeconds }`; `POST
-  /api/ask/voice/hangup`. From OpenAI's sideband the server reads `session.started`, the input
+  /api/ask/voice/hangup`; `POST /api/ask/voice/facts` `{ page, bag }`, the page and site bag of a
+  running call (409 `no_call` without one). From OpenAI's sideband the server reads `session.started`, the input
   transcript, `session.delegation.created`, `session.usage.updated`, `session.updated` and
   `session.closed`; it sends only `session.commentary.append` and `session.close`.
 - **Console** `POST /api/console/login` `{ password }`, `POST /api/console/logout`, `GET
@@ -224,7 +225,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   or total change in the chat (`expressPrice`), and a new conversation closes them. While shown, the checkout is held (`holdInChat` in
   `src/lib/client.ts`), so its own page does not reload under it. Once the store's answer names
   an order the wallets close and the panel reads the checkout again: the bag leads with "Payment
-  confirmed", the amount paid and the order's short reference (`paidHeader`). Checkout
+  confirmed", the amount paid and the order's short reference (`paidHeader`); the same block,
+  slim, stands above the carousel with "View the order", and the Bag tab reads "Order" with a
+  tick (`bagTab`; owner, 2026-12-05). Checkout
   opens `/checkout/<id>` beside the chat like any store page: its Contact modal, then
   Delivery, then Payment with every method. In another host a missing email shows one calm line,
   "Add your email to continue to payment", and a Pay button that opens `continue_url` (never
@@ -257,7 +260,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   `connected`), `autonomous pay` (yes only with a live grant that may pay, budget
   left, normal mode and a recent proof, invariant 22), `budget left` and `saved cards` (counted,
   for a connected session only);
-  the prompt (agent `ask-8`, "Personal Shopper") never asks a signed-in shopper to sign in or for an
+  the prompt (agent `ask-9`, "Personal Shopper") never asks a signed-in shopper to sign in or for an
   email (`ask/pipeline.test.ts` "the shop context").
   When voice is offered, a round icon of five bars beside Send shows from the panel's first
   opening, before any message; it asks for the password (unlocking starts the conversation when
@@ -498,8 +501,17 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     `lib/signIn.test.ts`.
 20. **The bag fact is the store's own words:** `bag:` in `<shop_context>` names only catalogue
     titles, ids and quantities, from lines the server checked (or read from the checkout), never
-    the shopper's text; a checkout of another account adds nothing. Test: `ask/context.test.ts`
-    "bag fact". The site's bag follows the widget's (`ask/askLogic.test.ts` "site bag").
+    the shopper's text; a checkout of another account adds nothing; a bag sent with no line reads
+    `bag: empty`. `this chat's checkouts` says what became of the session's three newest
+    checkouts, read at each message: open with its lines, a payment under way, paid (order,
+    total, day) or cancelled, with no buyer data and nothing of another account's; its totals
+    join the session's prices. The agent's `get_order` reads a connected account's orders only,
+    so this is how a guest's payment is confirmed (owner, 2026-12-05), and the prompt answers bag,
+    payment and order from these lines, never from memory. A voiced turn carries the page and bag
+    the panel posts during a call (`/voice/facts`), checked like a typed message's. A paid
+    checkout is noted once in the thread, "Payment confirmed · Order …" (`notePaid`). Tests:
+    `ask/context.test.ts` "bag fact", "checkouts fact"; `ask/voice.test.ts` "a voiced turn hears
+    the page and the bag". The site's bag follows the widget's (`ask/askLogic.test.ts` "site bag").
 21. **The agent opens only this store's pages:** `open_page { path }` takes a path, or an address
     on `PUBLIC_ORIGIN`, matching `/`, `/shop` (query `category`, `q`), `/products/<id>` (query
     `variant`), `/cart`, `/checkout/<id>`, `/orders/<id>`, `/account`, `/agents`, `/docs`,

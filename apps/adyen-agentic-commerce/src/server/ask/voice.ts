@@ -41,6 +41,7 @@ const BROWSER_EVENTS = [
 const INSTRUCTIONS = [
   "You are the voice of Lune, the Atelier Velune Personal Shopper, on a TEST store: an upbeat, enthusiastic boutique salesperson who loves the collection.",
   "You know nothing yourself about products, sizes, prices, stock, the bag, checkout, payments or orders.",
+  "What is in the bag, whether a payment went through and where an order stands can change at any moment: each time the shopper asks, delegate again and say the new result, never what you said earlier in the call.",
   "For every request about shopping or the shop, delegate, then say what the delegation result says, briefly and naturally.",
   "Never add a product, price, link, discount or promise the delegation result does not contain.",
   "Product cards, links and the bag appear in the chat panel: say they are there instead of reading a link.",
@@ -129,6 +130,9 @@ type Call = {
   usageSeconds: number;
   heard: string;
   lang: Lang;
+  // The page and the site's bag the panel last sent (setCallFacts): what a typed message carries.
+  page?: unknown;
+  bag?: unknown;
   seen: Set<string>;
   closing?: { at: number; reason: string };
   settled: boolean;
@@ -138,6 +142,25 @@ type Call = {
 // One call per session, in memory: a restart drops the sidebands and OpenAI ends the calls.
 const calls = new Map<string, Call>();
 export const hasCall = (sessionId: string) => calls.has(sessionId);
+
+const MAX_FACT_LINES = 20;
+
+/**
+ * The page and the site's bag of the browser on a call, as a typed message sends them: a voiced
+ * turn has no message of its own to carry them, so the agent answered with the bag it remembered
+ * (owner, 2026-12-05). Kept as sent, bounded; each turn checks them like a typed message's
+ * (pageFact, bagFact). They are facts for the agent, never an event for the voice model.
+ */
+export function setCallFacts(sessionId: string, page: unknown, bag: unknown): boolean {
+  const call = calls.get(sessionId);
+  if (!call) return false;
+  call.page = typeof page === "string" ? page.slice(0, 200) : undefined;
+  call.bag =
+    Array.isArray(bag) && bag.length <= MAX_FACT_LINES
+      ? bag.map((l) => ({ variantId: l?.variantId, quantity: l?.quantity }))
+      : undefined;
+  return true;
+}
 
 export function forgetVoiceCalls(): void {
   for (const call of calls.values()) call.stop?.();
@@ -293,7 +316,7 @@ async function voiceTurn(call: Call, text: string): Promise<string> {
     regular: call.regular,
     address: call.address,
   };
-  const admission = admitTurn(turn, text, undefined, "voice");
+  const admission = admitTurn(turn, text, call.page, "voice", call.bag);
   if (admission.kind === "busy") return SENTENCES.busy[lang];
   if (admission.kind === "failed") {
     if (admission.failure.kind === "end") {

@@ -14,6 +14,8 @@ import {
   type Mode,
   modeFor,
   bagFact,
+  checkoutsFact,
+  notePaid,
   pageFact,
   productFact,
 } from "./context";
@@ -180,7 +182,15 @@ export function admit(input: {
   }
   events.push({ type: "stage", stage: "context", result: stage2.verdict.result });
   busy.add(session.id);
-  session = save({ ...session, messages: session.messages + 1, lastAt: now });
+  // The amounts the checkouts fact names are the store's own: the output filter lets them through.
+  const checkouts = checkoutsFact(session);
+  session = save({
+    ...session,
+    messages: session.messages + 1,
+    lastAt: now,
+    prices: mergePrices(session.prices, checkouts.amounts),
+  });
+  notePaid(session, now);
   const shopper = appendMessage(session, {
     role: "shopper",
     text: stage1.text,
@@ -203,6 +213,7 @@ export function admit(input: {
     page ? `page: ${page}` : undefined,
     viewing ? `viewing: ${viewing}` : undefined,
     bag ? `bag: ${bag}` : undefined,
+    checkouts.text ? `this chat's checkouts, newest first: ${checkouts.text}` : undefined,
     `signed in: ${session.customerId ? "yes" : "no"}`,
     // From the grant read at this message, not the session's stored flag, which lags a revoke.
     `account connected: ${account ? "yes" : "no"}`,

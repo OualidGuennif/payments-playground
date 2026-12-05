@@ -5,6 +5,16 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Ask Lune knows what was paid.** At each message, typed or voiced, the agent now reads from the
+  store what became of the conversation's checkouts: open, a payment under way, paid with its
+  order and total, or cancelled. Before, a guest who paid with a wallet in the chat was told the
+  payment could not be confirmed, and a voice call answered with the bag from before the payment:
+  a voiced turn carried neither the page nor the bag. The panel now sends both during a call
+  (`POST /api/ask/voice/facts`), and an empty bag is said empty. Agent `ask-9`.
+- **A paid order shows in the chat.** The thread gets a note "Payment confirmed · Order …", the
+  carousel leads with the same confirmation and a link to the order, and the Bag tab reads
+  "Order" once the bag in view is paid.
+
 - **Express wallets:** Google Pay's button no longer runs out of its half of the row. For a shopper
   whose Google account holds a card, Google draws another button that is never under 240 px wide;
   it now follows its cell like the plain one. Apple Pay stands on the right of Google Pay, on the

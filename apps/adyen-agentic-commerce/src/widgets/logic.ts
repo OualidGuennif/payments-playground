@@ -482,6 +482,11 @@ export function paidHeader(bag: BagView): { title: string; detail: string } | un
   };
 }
 
+// The Bag tab's name: once the bag in view is a paid order and nothing new waits in the site's
+// bag, the tab says so, so a paid bag is never read as a bag still to pay (owner, 2026-12-05).
+export const bagTab = (bag: BagView | undefined, pieces: number): "Bag" | "Order" =>
+  bag?.order && pieces === 0 ? "Order" : "Bag";
+
 // --- the checkout card in the store's own panel (ADR-021, decision 5) ---------------------------
 
 // Who is shopping, as the store's panel tells it: counts and amounts only.

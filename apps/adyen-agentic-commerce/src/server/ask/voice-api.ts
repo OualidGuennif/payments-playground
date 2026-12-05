@@ -7,7 +7,7 @@ import { clientIp } from "../protocol";
 import { bodyOf, foreign, forbidden, here, liveSession, problem, voiceOffered } from "./api";
 import { costToday } from "./context";
 import { isRegular } from "./sessions";
-import { endCall, hasCall, MAX_SDP_CHARS, startCall, unlockVoice } from "./voice";
+import { endCall, hasCall, MAX_SDP_CHARS, setCallFacts, startCall, unlockVoice } from "./voice";
 
 const unavailable = () =>
   problem(404, "voice_unavailable", "Voice is not available in this conversation.");
@@ -66,6 +66,16 @@ export const voiceApi = new Elysia({ prefix: "/api/ask/voice" })
       return problem(429, "voice_limit", "Voice time is used up for now.");
     if (started.error === "voice_unavailable") return unavailable();
     return problem(502, "voice_failed", "Voice could not start. Please try again.");
+  })
+  // The page and the bag a typed message would carry, for the call's voiced turns.
+  .post("/facts", async ({ request }) => {
+    if (foreign(request)) return forbidden();
+    const body = await bodyOf(request);
+    if (!body) return problem(400, "invalid_request", "Send JSON with the page and the bag.");
+    const live = liveSession(here(request));
+    if (!live || !setCallFacts(live.id, body.page, body.bag))
+      return problem(409, "no_call", "No voice call is running.");
+    return json(200, { kept: true });
   })
   .post("/hangup", ({ request }) => {
     if (foreign(request)) return forbidden();

@@ -165,7 +165,7 @@ export function AskPanel() {
   const [status, setStatus] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [draft, setDraft] = useState("");
-  const { count: bagCount } = useCart();
+  const { count: bagCount, lines: siteLines } = useCart();
   const busy = useRef(false);
   const viewNow = useRef<SessionView>(undefined);
   const panel = useRef<HTMLElement>(null);
@@ -586,6 +586,25 @@ export function AskPanel() {
       void load(true);
     };
   }, [calling, load]);
+
+  // A voiced turn has no typed message to carry the page and the site's bag, so the call is told
+  // them when it starts and each time they change; the call may not be registered yet at the
+  // first try.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: siteLines is the trigger; the bag is read at the time of sending.
+  useEffect(() => {
+    if (!calling) return;
+    let live = true;
+    void (async () => {
+      for (let tries = 0; live && tries < 3; tries += 1) {
+        const answer = await askCall("/voice/facts", { page: pathname, bag: readCart() });
+        if (answer.error !== "no_call") return;
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [calling, pathname, siteLines]);
 
   // One message through the whole pipeline; the answer streams its progress, then one final.
   const send = useCallback(

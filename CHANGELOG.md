@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.32.1] - 2026-12-05
+
 - **The landing page deploys again.** Render installed the workspace's packages for this static
   folder with a Bun that does not read `bun.lock`, and the install stopped on the release-age
   rule, so v0.32.0's landing deploy failed and the page stayed on its previous version, without

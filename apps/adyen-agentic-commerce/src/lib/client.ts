@@ -1,6 +1,6 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 "use client";
-import { treaty } from "@elysiajs/eden";
+import { treaty } from "@elysia/eden";
 import { useCallback, useEffect, useState } from "react";
 import type { App } from "@/server/api";
 import { bagCheckout } from "./bagCheckout";

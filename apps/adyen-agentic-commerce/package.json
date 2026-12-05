@@ -15,7 +15,7 @@
     "@adyen/adyen-web": "catalog:",
     "@adyen/api-library": "catalog:",
     "@earendil-works/pi-ai": "1.7.0",
-    "@elysiajs/eden": "catalog:",
+    "@elysia/eden": "catalog:",
     "@flue/runtime": "2.3.1",
     "@gsap/react": "catalog:",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",

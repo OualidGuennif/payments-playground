@@ -7,7 +7,7 @@ status: stable
 scope: dev-build-pipeline
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-25T10:00:00Z
+  at: 2026-12-05T17:20:00Z
 sources:
   - id: next-config
     resource: ../../apps/adyen-digital/next.config.ts
@@ -28,7 +28,7 @@ sources:
 
 # Dev and build pipeline
 
-Each app is Next.js 16.4.6 run by Bun (`bun --bun next dev|build|start`), so server code has
+Each app is Next.js 16.5.0 run by Bun (`bun --bun next dev|build|start`), so server code has
 `bun:sqlite` and Bun's APIs. `bun run dev:<app>` goes through `tools/dev/bun-app.ts`, which reads
 the app's `.env` with `packages/platform/dotenv.ts` and sets `__NEXT_PROCESSED_ENV=true`: Next's
 own loader expands `$name` inside values and once cut an Adyen key that contained `$`.
@@ -56,7 +56,8 @@ own loader expands `$name` inside values and once cut an Adyen key that containe
 - **Adyen Web in dev** arrives inside Turbopack chunks (`node_modules_@adyen_adyen-web_dist_es_*`);
   no chunk URL contains "analytics", so the Vite-era dev bundle
   ([ADR-006](../decisions/ADR-006-adyen-web-one-bundle-in-dev.md)) is not needed.
-- **`agentRules: false`**: Next 16.4 otherwise writes an `AGENTS.md` into each app.
+- **`agentRules: false` and `experimental.agentUpgrade: false`**: Next otherwise writes an
+  `AGENTS.md` into each app (its rules since 16.4, its upgrade reminders since 16.5).
 
 ## Dev server caveats
 

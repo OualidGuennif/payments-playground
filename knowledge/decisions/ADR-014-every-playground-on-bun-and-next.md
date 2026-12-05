@@ -5,8 +5,8 @@ description: "Deno, Fresh, Hono, Preact and Vite leave the repository: one Bun w
 tags: [decision, bun, nextjs, elysia, eden, workspace]
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-01T09:30:00Z
+  by: claude-code/fable-5.2
+  at: 2026-12-05T17:20:00Z
 sources:
   - id: workspace
     resource: ../../package.json
@@ -98,3 +98,18 @@ every external package that more than one manifest names (Next.js, React, Elysia
 the API library, GSAP, TypeScript and the shared `@types`) now has its version once, in the root
 `package.json`'s `workspaces.catalog`, and each manifest names it as `"catalog:"`; a package only
 one app uses keeps its exact version in that app's manifest.
+
+**Amended 2026-12-05.** On the owner's ask Next.js moves to 16.5.0, published 2026-12-02: `next`,
+`@next/env`, `@next/safe-image-optimization` (new with 16.5) and the eight `@next/swc-*` binaries
+sit in `minimumReleaseAgeExcludes` until 2026-12-09, and the four Pi entries, due on 2026-12-04,
+are gone. Eden moves to 1.4.10, which exists only under its new npm name: the catalog, the
+manifests and the two imports say `@elysia/eden` where they said `@elysiajs/eden` (same
+maintainer and repository; the old name stops at 1.4.9). Next 16.5 asks for `sharp` ^0.35.6, an
+optional package published 2026-11-28 and still under the week rule at install time, so `sharp`
+left `bun.lock`; no app imports `next/image`. Since 16.5 a self-hosted server compresses route
+handler responses: on the built standalone servers the agentic `/api/catalog` went from 28,879 to
+3,395 bytes under `Accept-Encoding: gzip`, with `vary: Accept-Encoding`. The Ask panel's answer
+(`text/event-stream`) is compressed too and still arrives as it is written: on the built server
+its five chunks came at 0, 2.9, 3.9, 5.4 and 5.4 seconds. `next dev` 16.5 also writes upgrade
+reminders into an `AGENTS.md` in each app; `experimental.agentUpgrade: false` joins
+`agentRules: false` in the three `next.config.ts`, since tech-watch owns the upgrades.

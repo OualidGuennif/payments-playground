@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-05T17:55:00Z
+  at: 2026-12-05T22:14:43Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -308,11 +308,13 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   stay in view while its body scrolls (owner, 2026-11-30); fields take focus by themselves only
   with a fine pointer. Escape and the backdrop close it, focus stays inside, 16 px fields on touch
   screens. The checkout page (`CheckoutPay`) reloads when its total or lines move, so its Drop-in
-  is priced right, but never once the checkout is paid, and never while the chat's express wallets
-  hold that checkout (`chatHolds` in `src/lib/client.ts`; owner, 2026-11-30): a reload under an
-  open wallet would end its Adyen session mid-payment. The rule is `refreshOf`
-  (`src/lib/checkoutRefresh.ts`, tested): wait while held, reload an unpaid bag that moved, else
-  show. Over the Personal Shopper its buttons say the shopper stays in the chat ("Sign in &
+  is priced right, but never once the checkout is paid, and never while one of the chat's express
+  wallets is paying that checkout (`chatPays` in `src/lib/client.ts`; owner, 2026-11-30): a reload
+  would end the wallet's Adyen session mid-payment. Wallets that are only shown hold nothing
+  back: they show with every bag, and a page that waited for them kept the old fee and total
+  after a delivery chosen on it (owner, 2026-12-05). The rule is `refreshOf`
+  (`src/lib/checkoutRefresh.ts`, tested): wait while the chat pays, reload an unpaid bag that
+  moved, else show. Over the Personal Shopper its buttons say the shopper stays in the chat ("Sign in &
   return to chat", "Create account & apply 5% off").
   Its backdrop is frosted dark glass (`.velune-scrim`: blur over the scrim at 55 %, 70 % without
   blur; owner, 2026-11-30); the filters sheet's and the Personal Shopper sheet's darken the page

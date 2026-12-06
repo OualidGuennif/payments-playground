@@ -15,6 +15,7 @@ import {
   GENERAL_PROBLEM,
   inlineImage,
   offered,
+  bagTab,
   paidHeader,
   payCall,
   productPage,
@@ -419,6 +420,14 @@ describe("in the bag", () => {
     expect(paid?.detail).toMatch(/^€.+ paid · Order ord_1$/);
     expect(paid?.detail).not.toContain("TEST");
   });
+
+  test("the Bag tab is named Order for a paid bag, unless new pieces wait in the site's bag", () => {
+    const paid = cart({ order: { label: "Order ord_1" } });
+    expect(bagTab(paid, 0)).toBe("Order");
+    expect(bagTab(paid, 1)).toBe("Bag");
+    expect(bagTab(cart(), 0)).toBe("Bag");
+    expect(bagTab(undefined, 0)).toBe("Bag");
+  });
 });
 
 describe("the checkout card in the store's own panel (ADR-021)", () => {
@@ -532,6 +541,12 @@ describe("the checkout card in the store's own panel (ADR-021)", () => {
     expect(siteBagCount(undefined, guest(0))).toBe(0);
     // Another host says nothing about a site: nothing changes there.
     expect(siteBagCount(undefined, undefined)).toBe(0);
+    // A paid bag's lines are a record: pieces added on the site afterwards count again, and the
+    // tab leaves "Order" for "Bag".
+    const paid: BagView = { ...cart(), order: { label: "Order ord_1" } };
+    expect(siteBagCount(paid, guest(2))).toBe(2);
+    expect(bagTab(paid, siteBagCount(paid, guest(2)))).toBe("Bag");
+    expect(bagTab(paid, siteBagCount(paid, guest(0)))).toBe("Order");
     // The cart starts with no line: the store's panel joins the site's, the frame never holds them.
     expect(siteBagCall("k")).toEqual({
       name: "create_cart",

@@ -482,6 +482,11 @@ export function paidHeader(bag: BagView): { title: string; detail: string } | un
   };
 }
 
+// The Bag tab's name: once the bag in view is a paid order and nothing new waits in the site's
+// bag, the tab says so, so a paid bag is never read as a bag still to pay (owner, 2026-12-05).
+export const bagTab = (bag: BagView | undefined, pieces: number): "Bag" | "Order" =>
+  bag?.order && pieces === 0 ? "Order" : "Bag";
+
 // --- the checkout card in the store's own panel (ADR-021, decision 5) ---------------------------
 
 // Who is shopping, as the store's panel tells it: counts and amounts only.
@@ -520,8 +525,9 @@ export function veluneContext(raw: unknown): Velune | undefined {
 // tab said "Your bag is empty"). While the widget has no lines of its own to show, the site's bag
 // is the bag: the tab counts its pieces, and opening it starts the cart from them. The cart starts
 // with no line, the store's panel joins the site's (`joinSiteBag`); the frame never holds them.
+// A paid bag's lines are a record, not a bag: pieces added on the site afterwards count again.
 export const siteBagCount = (bag: BagView | undefined, v: Velune | undefined): number =>
-  !bag || !bag.lines.length ? (v?.bagCount ?? 0) : 0;
+  !bag || !bag.lines.length || bag.order ? (v?.bagCount ?? 0) : 0;
 export function siteBagCall(key = newKey()): Call {
   return { name: "create_cart", arguments: { meta: meta(key), cart: { line_items: [] } } };
 }

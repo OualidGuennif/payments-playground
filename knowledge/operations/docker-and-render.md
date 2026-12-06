@@ -7,7 +7,7 @@ status: stable
 scope: docker-and-render
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-05T19:46:00Z
+  at: 2026-12-06T10:03:00Z
 sources:
   - id: dockerfile
     resource: ../../apps/adyen-digital/Dockerfile
@@ -88,7 +88,12 @@ Render sees the root `bun.lock` and runs `bun install` with the service's defaul
 a service of that age), which does not read this lockfile's version, resolves every package
 afresh and stops on `minimumReleaseAge` when one is younger than a week. That failed the landing
 deploy of v0.32.0 (2026-12-05) and left the page on its previous deploy; the three Docker services
-install with the image's Bun and the lockfile, and were not affected.
+install with the image's Bun and the lockfile, and were not affected. The variable did not stop
+the install on the deploy of v0.32.1 either (same log, same failure), whether the Blueprint did
+not hand it to the service or Render does not read it for Bun. Since v0.33.0 the root
+`.bun-version` names Bun 1.4.5 for Render's native builds
+([Render, Bun version](https://render.com/docs/bun-version), read 2026-12-06): that Bun reads
+`bun.lock`, so an install that still runs resolves nothing afresh. Not yet seen on a deploy.
 
 Per service, set the Adyen TEST values as secret env vars (`sync: false`), let Render generate
 `PROFILE_ENCRYPTION_KEY` and `SESSION_SIGNING_SECRET`, and keep `PUBLIC_ORIGIN` equal to the public

@@ -12,7 +12,7 @@ import { StatusPill } from "@/components/StatusPill";
 import { TestCardList } from "@/components/TestCardList";
 import { ACCEPTED_WAIT_MS, afterAccepted, UNCONFIRMED } from "@/lib/acceptedWait";
 import { linesKey, refreshOf } from "@/lib/checkoutRefresh";
-import { api, BAG_EVENT, type BagChange, bagPaid, chatHolds } from "@/lib/client";
+import { api, BAG_EVENT, type BagChange, bagPaid, chatPays } from "@/lib/client";
 import { type Delivery, METHODS, placesFor, placeText } from "@/lib/delivery";
 import { money } from "@/lib/money";
 import { seasonFor } from "@/lib/seasons";
@@ -86,7 +86,7 @@ export function CheckoutPay({
   const shown = useRef(view);
   // When a fresh read reloads the page, waits or shows: `refreshOf` (src/lib/checkoutRefresh.ts).
   const show = useCallback((next: View, why?: string) => {
-    const what = refreshOf(shown.current, next, chatHolds(next.id));
+    const what = refreshOf(shown.current, next, chatPays(next.id));
     if (what === "wait") return;
     shown.current = next;
     if (what === "reload") {

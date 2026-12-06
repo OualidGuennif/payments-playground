@@ -48,6 +48,7 @@ import {
   variantFor,
   veluneContext,
   bagLabel,
+  bagTab,
   owedStep,
   withMore,
 } from "./logic";
@@ -276,7 +277,14 @@ function header() {
       "nav",
       { class: "tabs", "aria-label": "Store" },
       tab("catalog", "Collection"),
-      tab("bag", "Bag", badge),
+      tab(
+        "bag",
+        bagTab(state.bag, count),
+        badge ??
+          (state.bag?.order
+            ? h("span", { class: "tally paid-tally", "aria-label": "paid" }, "✓")
+            : undefined),
+      ),
     ),
   );
 }
@@ -476,9 +484,33 @@ function catalogScreen() {
       )
     : null;
   const pieces = countOf(state.bag) || sitePieces();
+  // A payment made while the collection is in view says so here too (owner, 2026-12-05): the
+  // shopper is not left to open the Bag tab to learn that the order went through.
+  const paid = state.bag ? paidHeader(state.bag) : undefined;
+  const orderUrl = state.bag?.order?.url;
   return h(
     "section",
     { "aria-label": "Collection" },
+    paid
+      ? h(
+          "div",
+          { class: "paid slim", role: "status" },
+          h("span", { class: "tick", "aria-hidden": "true" }, "✓"),
+          h(
+            "div",
+            {},
+            h("p", { class: "paid-title" }, paid.title),
+            h("p", { class: "muted" }, paid.detail),
+          ),
+          onStore(orderUrl)
+            ? h(
+                "button",
+                { type: "button", class: "btn ghost", onclick: () => void open(orderUrl) },
+                "View the order",
+              )
+            : null,
+        )
+      : null,
     search(),
     view?.products.length
       ? h("ul", { class: "rail" }, ...view.products.map(card), more)

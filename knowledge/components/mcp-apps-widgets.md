@@ -7,7 +7,7 @@ status: draft
 scope: component-mcp-apps-widgets
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-05T17:55:00Z
+  at: 2026-12-05T20:23:31Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -92,7 +92,10 @@ hold no token, no card data and no authority the agent does not already have.
   an order leads with a confirmed header (a 44 px tick, "Payment confirmed", the amount paid and
   the order's label) and clears any older note; there is no "Paid on Adyen TEST" line (owner,
   2026-11-30; `src/widgets/logic.test.ts` "only a bag the store answered with an order leads with
-  Payment confirmed"). A missing email reads "Add
+  Payment confirmed"). While that paid bag is the widget's, the carousel leads with the same
+  header, slim, and "View the order" on the store's own pages, and the Bag tab reads "Order" with
+  a tick until a new piece is added (`bagTab`, `src/widgets/logic.test.ts`; owner, 2026-12-05;
+  not yet seen in a browser). A missing email reads "Add
   your email to continue to payment." in another host and never sits beside "Checkout ready."; in
   any host that Pay opens `continue_url`. When that panel also says who is shopping (`velune` in the host
   context and in `host-context-changed`: signed in, connected, saved-card count, budget left;

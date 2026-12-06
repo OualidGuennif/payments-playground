@@ -5,6 +5,37 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-06
+
+- **The landing page's deploy:** a `.bun-version` file names Bun 1.4.5 for Render's own builds.
+  The static site's deploys of v0.32.0 and v0.32.1 failed because Render installed the workspace
+  with an older Bun that cannot read `bun.lock`; the variable added in v0.32.1 did not stop that
+  install.
+
+- **Ask Lune knows what was paid.** At each message, typed or voiced, the agent now reads from the
+  store what became of the conversation's checkouts: open, a payment under way, paid with its
+  order and total, or cancelled. Before, a guest who paid with a wallet in the chat was told the
+  payment could not be confirmed, and a voice call answered with the bag from before the payment:
+  a voiced turn carried neither the page nor the bag. The panel now sends both during a call
+  (`POST /api/ask/voice/facts`), and an empty bag is said empty. Agent `ask-9`.
+- **A paid order shows in the chat.** The thread gets a note "Payment confirmed · Order …", the
+  carousel leads with the same confirmation and a link to the order, and the Bag tab reads
+  "Order" once the bag in view is paid.
+
+- **Digital, API only: 3D Secure opens in a popup.** The issuer's challenge used to take the card
+  form's place in the page. It now opens in a popup over the form, on a dimmed page: 500 × 600 on
+  a desktop, the whole screen on a phone, with "Confirming with your bank…" while the server
+  answers. The form stays under it, and a refusal or a cancel gives the page back.
+- **A delivery chosen on the checkout page counts again with the chat open.** Since the chat
+  shows its express wallets with every bag, the checkout page under it waited for them and kept
+  the old fee and total: Express was ticked and the price stayed. The page now waits only while a
+  chat wallet is paying, and the chat reads the checkout again, so both show the same total.
+
+- **Express wallets:** Google Pay's button no longer runs out of its half of the row. For a shopper
+  whose Google account holds a card, Google draws another button that is never under 240 px wide;
+  it now follows its cell like the plain one. Apple Pay stands on the right of Google Pay, on the
+  bag page and in the chat.
+
 ## [0.32.1] - 2026-12-05
 
 - **The landing page deploys again.** Render installed the workspace's packages for this static

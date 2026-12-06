@@ -1,6 +1,8 @@
 // Spec: knowledge/components/ask-agent.md
 import { beforeEach, describe, expect, test } from "bun:test";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
+import { type Checkout, createCheckout, type Order } from "../commerce/commerce";
+import { put } from "../core/db";
 import { freshStore, ORIGIN, randomIp } from "../testing/agent";
 import { askLimits, askSession, faux, fauxModels } from "../testing/ask";
 import {
@@ -241,6 +243,36 @@ describe("the shop context", () => {
     expect(shown).toContain("autonomous pay: yes");
     expect(shown).toContain("budget left: €123.45");
     expect(shown).toContain("saved cards: 2");
+  });
+
+  test("names what became of this chat's checkouts and lets a paid total be said", () => {
+    const checkout = createCheckout(
+      { line_items: [{ item: { id: "velune-rib-socks-oat-one-size" }, quantity: 1 }] },
+      undefined,
+      undefined,
+    );
+    const order: Order = {
+      id: "ord_paid_in_chat",
+      checkoutId: checkout.id,
+      lines: [],
+      subtotal: 1_200,
+      fulfillment: 495,
+      total: 1_695,
+      currency: "EUR",
+      status: "authorised",
+      paidBy: "shopper",
+      createdAt: "2026-12-05T18:00:00.000Z",
+    };
+    put<Order>("orders", order.id, order);
+    put<Checkout>("checkouts", checkout.id, { ...checkout, phase: "completed", orderId: order.id });
+    const session = save({ ...askSession().session, checkouts: [checkout.id] });
+    const shown = contextOf({ session, bag: [] });
+    expect(shown).toContain("bag: empty");
+    expect(shown).toContain(
+      `this chat's checkouts, newest first: ${checkout.id} is paid: order ord_paid_in_chat, payment confirmed, total €16.95`,
+    );
+    expect(sessionById(session.id)?.prices).toContain(1_695);
+    expect(contextOf({})).not.toContain("this chat's checkouts");
   });
 
   test("names today and the store's season", () => {

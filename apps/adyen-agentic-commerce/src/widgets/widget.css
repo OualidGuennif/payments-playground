@@ -537,6 +537,27 @@ input:focus-visible {
   font-weight: 700;
   color: var(--ok);
 }
+/* The same block above the collection: one line high, its order link at the right. */
+.paid.slim {
+  padding: 8px 12px;
+}
+.paid.slim .tick {
+  width: 28px;
+  height: 28px;
+  font-size: 15px;
+}
+.paid.slim > div {
+  flex: 1;
+  min-width: 0;
+}
+.paid.slim .btn {
+  flex: none;
+  width: auto;
+}
+.tally.paid-tally {
+  background: var(--ok);
+  color: var(--bg);
+}
 .problems {
   color: var(--bad);
   padding-left: 18px;

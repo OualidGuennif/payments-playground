@@ -772,8 +772,9 @@ html:has([data-connect]) #main-content {
   --apple-pay-button-height: 40px;
   --apple-pay-button-width: 100%;
 }
-/* Apple Pay and Google Pay share a row (owner, 2026-12-05). Where the browser offers one of the
-   two alone, its host takes the whole row, the other being empty and hidden. */
+/* Google Pay and Apple Pay share a row, Apple Pay on the right (owner, 2026-12-05). Where the
+   browser offers one of the two alone, its host takes the whole row, the other being empty and
+   hidden. */
 .express-wallets > .express-wallet-half:has(+ .express-wallet-half:empty),
 .express-wallets > .express-wallet-half:empty + .express-wallet-half {
   grid-column: span 2;
@@ -786,9 +787,14 @@ html:has([data-connect]) #main-content {
   height: 40px;
 }
 /* The three read as one set: Google's button alone draws a hairline inside its edge, which the
-   other two do not have, and may ask for more width than its row. */
+   other two do not have, and may ask for more width than its row. Google has two buttons: the
+   plain one, and for a shopper whose Google account holds a card the "card info" one, never under
+   240 px by Google's own rule. In half a row of 268 px that one ran out of its cell, its mark cut
+   at the edge (seen by the owner, 2026-12-05); both follow their cell. */
 .express-pay .gpay-button-fill,
-.express-pay .gpay-button {
+.express-pay .gpay-button,
+.express-pay .gpay-card-info-container-fill,
+.express-pay .gpay-card-info-container {
   width: 100% !important;
   min-width: 0 !important;
   outline: none !important;

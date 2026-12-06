@@ -200,6 +200,23 @@ export function customCardStyles(host: HTMLElement): Record<string, unknown> {
 }
 
 /**
+ * The 3D Secure popup's size, one of EMV 3DS's fixed windows: 500 × 600 ("03") where it fits with
+ * the popup's 32 px margins, else Adyen's default 390 × 400 ("02"), else the whole screen ("05"),
+ * which is what a phone gets. An unknown screen keeps the default.
+ */
+export function challengeWindowSize(width: number, height: number): "02" | "03" | "05" {
+  if (!Number.isFinite(width) || !Number.isFinite(height)) return "02";
+  if (width >= 564 && height >= 664) return "03";
+  if (width >= 454 && height >= 464) return "02";
+  return "05";
+}
+
+/** After a details answer the popup stays up only for another 3D Secure step. */
+export function staysInThreeDS(result: unknown): boolean {
+  return valueAt(valueAt(result, "action"), "type") === "threeDS2";
+}
+
+/**
  * Secured fields render inside Adyen's iframes, out of reach of this page's
  * CSS: in dark mode their text colours have to be passed in as `styles`.
  */

@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-06
+
 - **Ask Lune knows what was paid.** At each message, typed or voiced, the agent now reads from the
   store what became of the conversation's checkouts: open, a payment under way, paid with its
   order and total, or cancelled. Before, a guest who paid with a wallet in the chat was told the

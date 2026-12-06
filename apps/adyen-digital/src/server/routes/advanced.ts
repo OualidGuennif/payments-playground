@@ -79,7 +79,10 @@ export const advancedRoutes = new Elysia()
       endpoint: "https://checkout-test.adyen.com/v72/payments/details",
       request,
       execute: () => client.paymentDetails(request, crypto.randomUUID()),
-      correlate: (answer) => orderOfAnswer(answer, order)?.id,
+      // Filed under the order the answer names; one that names no order of ours is kept under
+      // its own reference, like an unmatched webhook, and off the timeline the browser named.
+      correlate: (answer) =>
+        orderOfAnswer(answer, order)?.id ?? String(resultField(answer, "merchantReference")),
     });
     // The browser names an order, Adyen's answer names the payment: the answer decides.
     const owner = orderOfAnswer(result, order);

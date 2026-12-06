@@ -350,7 +350,8 @@ and the order and its session row both expire after 25 minutes (`expiresAt`, own
 names (`orderOfAnswer` in `src/server/orders.ts`): the browser names an order, and when the
 answer's `merchantReference` is another digital order's, the call is filed and the attempt
 settled there, the response carries that order's id, and an answer naming no known digital order
-is refused with 409. A webhook item finds its order by payment link id, then by its exact
+is refused with 409, its call filed under the reference it names, like an unmatched webhook, and
+on no order's timeline. A webhook item finds its order by payment link id, then by its exact
 `merchantReference`, then, for a capture, cancel or refund asked here, by the order named in
 the modification's reference (`capture-<order reference>`), and only then by the PSP reference
 (`correlateWebhook` in `src/server/webhook-items.ts`; tests in

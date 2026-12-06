@@ -5,6 +5,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Tests:** the agentic "nothing personal" test no longer fails when a random decision or
+  revision id happens to hold the letters of the shopper's name.
+
 ## [0.33.1] - 2026-12-06
 
 - **API only takes one payment at a time.** Since v0.33.0 the card form stays on the page during

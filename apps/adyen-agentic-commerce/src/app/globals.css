@@ -12,6 +12,8 @@
   --color-bad: #a33a2b;
   /* What a backdrop darkens the page with: ink in light, black in dark (ink turns light there). */
   --color-scrim: #1d1d1f;
+  /* The order's receipt (orders/[id]): paper in both themes, a shade warmer on a dark page. */
+  --color-receipt: #fffdf8;
   --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -47,6 +49,7 @@
   --color-warn: #e0b057;
   --color-bad: #f08a7a;
   --color-scrim: #000000;
+  --color-receipt: #f1eadf;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -60,6 +63,7 @@
     --color-warn: #e0b057;
     --color-bad: #f08a7a;
     --color-scrim: #000000;
+    --color-receipt: #f1eadf;
   }
 }
 
@@ -293,6 +297,48 @@
     --adyen-sdk-border-radius-l: 16px;
     --adyen-sdk-shadow-low: none;
   }
+  /* The order's receipt: a paper strip fed out of a printer's slot. The paper keeps the light
+     palette in both themes, so the pill, the rules and the muted text read on it at AA. */
+  /* Clipped above the slot only, so the paper's shadow still falls on the page. */
+  .receipt-feed {
+    @apply relative px-3 pb-6;
+    clip-path: inset(0 -4rem -4rem -4rem);
+  }
+  .receipt-slot {
+    @apply relative z-10 h-3 rounded-full;
+    background: light-dark(#1d1d1f, #3a3733);
+    box-shadow: inset 0 -3px 4px rgb(0 0 0 / 0.45);
+  }
+  .receipt {
+    color-scheme: light;
+    --color-ink: #1d1d1f;
+    --color-muted: #5f5b54;
+    --color-line: #ddd5c8;
+    --color-accent: #8a4b22;
+    --color-ok: #2f6b3c;
+    --color-warn: #8a5200;
+    --color-bad: #a33a2b;
+    @apply relative -mt-1.5 mx-2 text-ink;
+    filter: drop-shadow(0 18px 24px rgb(0 0 0 / 0.18)) drop-shadow(0 2px 3px rgb(0 0 0 / 0.12));
+    animation: receipt-print 1.1s cubic-bezier(0.22, 0.8, 0.3, 1) both;
+  }
+  /* Saw-tooth ends: a band of teeth at each end, the rest of the strip whole. */
+  .receipt-paper {
+    --tooth: 14px;
+    background: linear-gradient(180deg, rgb(0 0 0 / 0.06), transparent 2.5rem) var(--color-receipt);
+    mask:
+      linear-gradient(#000 0 0) center / 100% calc(100% - var(--tooth)) no-repeat,
+      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom /
+      var(--tooth) calc(var(--tooth) / 2) repeat-x,
+      conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--tooth)
+      calc(var(--tooth) / 2) repeat-x;
+  }
+  .receipt-rule {
+    @apply border-0 border-t-2 border-dashed border-line;
+  }
+  .receipt-total {
+    @apply border-y-[3px] border-double border-ink py-2;
+  }
   .code {
     @apply rounded-md bg-line/60 px-1.5 py-0.5 font-mono text-[0.8em];
   }
@@ -417,6 +463,20 @@
   border-radius: 0.75rem;
   background: color-mix(in oklab, var(--color-line) 55%, transparent);
   animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+/* The receipt comes out of the slot, as a till prints it. */
+@keyframes receipt-print {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .receipt {
+    animation: none;
+  }
 }
 @keyframes skeleton-pulse {
   50% {
@@ -756,9 +816,14 @@ html:has([data-connect]) #main-content {
   border-radius: 9999px;
 }
 /* Apple's button reads its corner from a variable set on the element itself (adyen.css sets it
-   there too, so a wrapper's value would lose). */
+   there too, so a wrapper's value would lose). Its wording fills the button's inner box, so at
+   Adyen's 48 px its capitals stood 17.8 px tall beside Google's 15.3 px, and 12.1 px beside 10.1 px
+   on a phone (seen by the owner, 2026-12-06). Google keeps 15 % of its width on each side; 11 % on
+   Apple's, and 3 px above and below, give the same capitals at every width, the button still 48 px. */
 .dropin-surface apple-pay-button {
   --apple-pay-button-border-radius: 24px;
+  --apple-pay-button-box-sizing: border-box;
+  --apple-pay-button-padding: 3px 11%;
 }
 /* The express wallets (ExpressPay), unlayered like the rules above. PayPal draws its button in a
    frame whose page is light: under the dark theme the browser paints a frame of another scheme

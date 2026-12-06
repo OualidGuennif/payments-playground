@@ -1097,7 +1097,11 @@ describe("two bags at sign-in, for an agent", () => {
       { choice: "merge", label: "Keep both", items_after: 3 },
       { choice: "keep_current", label: "Keep only this bag", items_after: 2 },
     ]);
-    expect(JSON.stringify(cart)).not.toMatch(/ada|example\.com|cus_/i);
+    // The two ids are random hex, checked above: "ada" turns up in one about once in 150 runs.
+    const said = JSON.stringify(cart)
+      .replaceAll(asked.decision_id, "")
+      .replaceAll(asked.revision, "");
+    expect(said).not.toMatch(/ada|example\.com|cus_/i);
     expect(size(cart)).toBeLessThanOrEqual(1500);
     // Reading the question answers nothing.
     expect(readCart()).toEqual([{ variantId: SOCKS, quantity: 2 }]);

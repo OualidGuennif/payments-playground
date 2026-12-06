@@ -211,7 +211,11 @@ describe("a guest, from the bag to a paid order", () => {
     expect(status.body.checkout.status).toBe("payment_confirmed");
     expect(status.body.checkout.step).toBe("done");
     expect(status.body.checkout.order.status).toBe("authorised");
-    expect(get<Order>("orders", status.body.checkout.order.id)!.total).toBe(1695);
+    const order = get<Order>("orders", status.body.checkout.order.id)!;
+    expect(order.total).toBe(1695);
+    // The store's first order is counted first; its link keeps the random id.
+    expect(order.number).toBe("ECFR000000001");
+    expect(order.id).toMatch(/^ord_[\w-]{12}$/);
   });
 
   test("through the page's route, the same steps answer the same way", async () => {

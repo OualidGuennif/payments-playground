@@ -226,7 +226,7 @@ export function AccountView({
               {shown.map((o) => (
                 <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 p-3">
                   <Link href={`/orders/${o.id}`} className="font-mono text-xs underline">
-                    {o.id}
+                    {o.number}
                   </Link>
                   <StatusPill status={o.status} />
                   <span className="ml-auto font-medium tabular-nums">{money(o.total)}</span>

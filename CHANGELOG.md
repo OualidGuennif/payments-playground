@@ -7,6 +7,11 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [0.33.0] - 2026-12-06
 
+- **The landing page's deploy:** a `.bun-version` file names Bun 1.4.5 for Render's own builds.
+  The static site's deploys of v0.32.0 and v0.32.1 failed because Render installed the workspace
+  with an older Bun that cannot read `bun.lock`; the variable added in v0.32.1 did not stop that
+  install.
+
 - **Ask Lune knows what was paid.** At each message, typed or voiced, the agent now reads from the
   store what became of the conversation's checkouts: open, a payment under way, paid with its
   order and total, or cancelled. Before, a guest who paid with a wallet in the chat was told the

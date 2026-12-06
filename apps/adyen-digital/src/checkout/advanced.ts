@@ -114,7 +114,9 @@ export function paymentHandlers(run: AdvancedRun): Record<string, unknown> {
             correlationId: refs.correlation.current,
             ...stateData,
           }),
-        ) as { result: unknown };
+        ) as { correlationId?: string; result: unknown };
+        // The server files the answer under the order Adyen names; the inspector follows it.
+        if (response.correlationId) run.updateCorrelation(response.correlationId);
         refs.lastPayment.current = {
           ...refs.lastPayment.current,
           pspReference:

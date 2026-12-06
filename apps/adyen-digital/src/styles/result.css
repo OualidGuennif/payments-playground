@@ -6,6 +6,13 @@
   gap: 4px;
   padding: 12px 0 4px;
   text-align: center;
+  /* Brought into view when a payment ends (bring-into-view.ts), with its card's top edge. */
+  scroll-margin-top: 48px;
+}
+
+/* Focused by script so a screen reader lands on the result; no key reaches it. */
+.result:focus {
+  outline: none;
 }
 
 .result__icon {

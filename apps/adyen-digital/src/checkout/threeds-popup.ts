@@ -56,7 +56,7 @@ export function threeDSInPopup(checkout: Core, component: unknown): void {
     current?.unmount();
     current = null;
     modal.hidden = true;
-    document.documentElement.classList.remove("threeds-open");
+    document.documentElement.classList.remove("threeds-open", "threeds-full");
   };
   const show = (state: "challenge" | "confirming") => {
     modal.dataset.state = state;
@@ -113,6 +113,9 @@ export function threeDSInPopup(checkout: Core, component: unknown): void {
     if (action.subtype === "fingerprint" || !challengeNode) return element.mount(holder);
     modal.dataset.size = size;
     show("challenge");
+    // A full-screen challenge: the page under it turns into the issuer's white page too. iOS
+    // Safari showed the dark page between the popup and the keyboard (owner, 2026-12-06).
+    document.documentElement.classList.toggle("threeds-full", size === "05");
     const mounted = element.mount(challengeNode);
     card?.focus();
     return mounted;

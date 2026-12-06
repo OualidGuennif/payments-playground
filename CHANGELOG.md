@@ -5,6 +5,22 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.33.1] - 2026-12-06
+
+- **API only takes one payment at a time.** Since v0.33.0 the card form stays on the page during
+  3D Secure, and a second tap on Pay started a second payment: two orders for one purchase, the
+  3D Secure result stored on the wrong one, and a capture whose webhook reached the other order.
+  The form now drops a second submit while a payment is under way and its button reads
+  "Processing…"; the server files a `/payments/details` answer under the order Adyen names; a
+  capture, cancel or refund webhook goes to the order that asked for it.
+- **The Back Office shows an action at once.** A capture, cancel or refund adds its API call to
+  the order's timeline right away, and the timeline follows every refresh.
+- **The result comes to the screen.** After a payment the page scrolls to its result and focuses
+  it, and the guide's demo scrolls to its checkout when "Start a session" is pressed; a phone
+  was left on the inspector.
+- **Full-screen 3D Secure on a phone:** the popup and the page under it are the issuer's white
+  page, so no dark band shows above the keyboard on iOS Safari (not yet seen on an iPhone).
+
 ## [0.33.0] - 2026-12-06
 
 - **The landing page's deploy:** a `.bun-version` file names Bun 1.4.5 for Render's own builds.

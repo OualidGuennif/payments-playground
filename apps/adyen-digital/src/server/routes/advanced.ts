@@ -12,7 +12,13 @@ import {
   countryFrom,
   resultField,
 } from "../input.ts";
-import { recordedCall, resolveAndStore, settleAttempt, RESULT_CODE_FOR_STATE } from "../orders.ts";
+import {
+  orderOfAnswer,
+  recordedCall,
+  resolveAndStore,
+  settleAttempt,
+  RESULT_CODE_FOR_STATE,
+} from "../orders.ts";
 import { createPayment } from "../payments.ts";
 import { attemptForRedirect, earlierRedirectAnswer, reloadedResult } from "../redirect-return.ts";
 import { Elysia } from "elysia";
@@ -73,13 +79,20 @@ export const advancedRoutes = new Elysia()
       endpoint: "https://checkout-test.adyen.com/v72/payments/details",
       request,
       execute: () => client.paymentDetails(request, crypto.randomUUID()),
+      // Filed under the order the answer names; one that names no order of ours is kept under
+      // its own reference, like an unmatched webhook, and off the timeline the browser named.
+      correlate: (answer) =>
+        orderOfAnswer(answer, order)?.id ?? String(resultField(answer, "merchantReference")),
     });
+    // The browser names an order, Adyen's answer names the payment: the answer decides.
+    const owner = orderOfAnswer(result, order);
+    if (!owner) return status(409, { error: "This payment belongs to another order." });
     // The attempt /payments left waiting on 3DS or a redirect.
     const attempt = context.repository
-      .listAttempts(order.id)
+      .listAttempts(owner.id)
       .findLast((item) => item.state === "pending" || item.state === "created");
-    const resolution = attempt ? settleAttempt(order, attempt, result) : undefined;
-    return { correlationId, result, resolution };
+    const resolution = attempt ? settleAttempt(owner, attempt, result) : undefined;
+    return { correlationId: owner.id, result, resolution };
   })
   // A redirect method (iDEAL, Klarna, a 3DS bank page...) sends the shopper
   // back to /result with a redirectResult and nothing else had told this server

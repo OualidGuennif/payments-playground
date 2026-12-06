@@ -81,6 +81,11 @@ body:has(.wk-page) {
   margin-bottom: 16px;
 }
 
+/* Brought into view when the demo starts (bring-into-view.ts). */
+.wk-live__checkout {
+  scroll-margin-top: 16px;
+}
+
 /* The coach and the request are Adyen navy in the dark theme, like the story's stage. By day they
    read like the inspector, white with green accents (owner, 2026-11-28: the navy was hard on the
    eyes in the light theme): their rules keep the stage tokens, mapped here to the page's own. */

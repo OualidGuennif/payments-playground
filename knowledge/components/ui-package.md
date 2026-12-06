@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-05T22:35:00Z
+  at: 2026-12-06T11:05:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -65,7 +65,8 @@ Two boundaries define the package.
   ambience's particles ([ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)). Two
   backdrops dim a page under an overlay: `--backdrop` under a sheet, and the denser
   `--backdrop-strong` under a dialog that must be answered (the digital 3D Secure popup), each
-  with a light and a dark value.
+  with a light and a dark value. `--color-issuer-page` is a card issuer's page in a whole-screen
+  3D Secure challenge: white in both sets.
 - **Adyen Web.** This package configures Adyen Web and never wraps it: card fields are rendered by
   Adyen inside its own iframes, so no PAN or CVC enters this code or the DOM around it. The SDK
   version is pinned exactly once, in the root `package.json`'s `workspaces.catalog`, which every

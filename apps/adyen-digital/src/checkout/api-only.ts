@@ -7,10 +7,14 @@ import {
   CUSTOM_CARD_PLACEHOLDERS,
   customCardStyles,
   fieldErrorWords,
+  singleFlight,
 } from "./flow-helpers.ts";
 import { threeDSInPopup } from "./threeds-popup.ts";
 
 type FormState = { errors?: Record<string, unknown>; valid?: Record<string, boolean> };
+type PayActions = { resolve(result?: unknown): void; reject(reason?: unknown): void };
+type PayHandler = (state: unknown, element: unknown, actions: PayActions) => void;
+type ErrorHandler = (error: unknown, element?: unknown) => void;
 
 /**
  * Bring-your-own-UI: this markup is ours, only the three data-cse spans
@@ -43,8 +47,50 @@ export function mountCustomCard(
     const line = field?.querySelector<HTMLElement>('[data-role="error"]');
     if (line) line.textContent = words;
   };
+  // The page's own handlers, set on the checkout: the form wraps them to keep one payment at a
+  // time. Adyen Web starts a payment on every submit() and this form stays up during 3D Secure.
+  const core = checkout.options as {
+    onSubmit?: PayHandler;
+    onAdditionalDetails?: PayHandler;
+    onError?: ErrorHandler;
+  };
+  const flight = singleFlight();
+  const payLabel = `Pay ${options.amountText}`;
+  const setPaying = (on: boolean) => {
+    if (submitBtn) {
+      submitBtn.disabled = on;
+      submitBtn.setAttribute("aria-busy", String(on));
+    }
+    if (submitLabel) submitLabel.textContent = on ? "Processing…" : payLabel;
+  };
+  // The payment did not start or its 3D Secure step failed: the form takes another try. An
+  // answered payment never comes back here, the page replaces the form with its result.
+  const release = () => {
+    flight.end();
+    setPaying(false);
+  };
+  const releasing = (actions: PayActions): PayActions => ({
+    resolve: actions.resolve,
+    reject: (reason) => {
+      release();
+      actions.reject(reason);
+    },
+  });
   const component = new CustomCard(checkout, {
     type: "card",
+    // Every submit passes here, whatever started it: a second one stops before any request.
+    onSubmit: (state: unknown, element: unknown, actions: PayActions) => {
+      if (!flight.start()) return;
+      setPaying(true);
+      core.onSubmit?.(state, element, releasing(actions));
+    },
+    onAdditionalDetails: (state: unknown, element: unknown, actions: PayActions) => {
+      core.onAdditionalDetails?.(state, element, releasing(actions));
+    },
+    onError: (error: unknown, element?: unknown) => {
+      release();
+      core.onError?.(error, element);
+    },
     autoFocus: true,
     styles: customCardStyles(host),
     placeholders: CUSTOM_CARD_PLACEHOLDERS,
@@ -83,8 +129,14 @@ export function mountCustomCard(
     },
   } as never);
   threeDSInPopup(checkout, component);
-  if (submitLabel) submitLabel.textContent = `Pay ${options.amountText}`;
-  submitBtn?.addEventListener("click", () => component.submit());
+  if (submitLabel) submitLabel.textContent = payLabel;
+  submitBtn?.addEventListener("click", () => {
+    if (flight.busy) return;
+    if (!component.isValid) return component.showValidation();
+    // Disabled at once: on a phone nothing else shows that the tap was taken.
+    setPaying(true);
+    component.submit();
+  });
   // A click on a field's label or padding lands in its Secure Field.
   for (const field of host.querySelectorAll<HTMLElement>("[data-field]")) {
     field.addEventListener("click", () => component.setFocusOn(field.dataset.field));

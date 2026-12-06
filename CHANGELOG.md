@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-06
+
 - **The order page is a till receipt.** A paper strip comes out of a printer's slot: "Your order
   is on its way!" with the day it arrives, then the number, date, payer, status, lines, total,
   address, Adyen reference and a barcode. A payment Adyen has not authorised yet reads "Order

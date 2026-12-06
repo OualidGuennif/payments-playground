@@ -7,7 +7,7 @@ status: stable
 scope: payment-lifecycle
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T10:15:00Z
+  at: 2026-12-06T11:30:00Z
 sources:
   - id: state-machine
     resource: ../../packages/platform/state-machine.ts
@@ -72,7 +72,7 @@ Authorised amounts are summed once per PSP reference.
 | Flow               | Outcome source                                                                                                                                                                                                                                                                                                        |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Sessions           | Adyen Web runs the payment; the workbench only shows the `resultCode` of `onPaymentCompleted`/`onPaymentFailed`. The AUTHORISATION webhook writes the attempt; a redirect return is submitted by Adyen Web through the session (`submitDetails` with the `sessionId` of the return URL), never by this server's `/payments/details` ([ADR-023](../decisions/ADR-023-sessions-redirect-completed-by-adyen-web.md)). `GET /sessions/{id}` is never called: its status is not updated. A spent session (five refusal webhooks naming its `checkoutSessionId`) is renewed on the same order by the server only ([ADR-022](../decisions/ADR-022-sessions-renewal-decided-by-the-server.md)). |
-| Advanced           | `/payments` response through `settleAttempt`. If it returns an action (3DS, redirect), `onAdditionalDetails` posts to `/api/digital/payments/details`, whose response settles the attempt that was left pending. A split payment (gift card, then card) puts one attempt per payment into the order `/orders` opened. |
+| Advanced           | `/payments` response through `settleAttempt`. If it returns an action (3DS, redirect), `onAdditionalDetails` posts to `/api/digital/payments/details`, whose response settles the pending attempt of the order Adyen's answer names (`merchantReference`), not the one the browser named; an answer naming no order of this app gets 409 and settles nothing. A split payment (gift card, then card) puts one attempt per payment into the order `/orders` opened. |
 | API only           | Same as Advanced, after an explicit raw-card-data check, by proxying to `/api/digital/payments`.                                                                                                                                                                                                                      |
 | MIT                | `/payments` with `ContAuth`, through `settleAttempt`.                                                                                                                                                                                                                                                                 |
 | Pay by Link        | `GET /api/digital/payment-links/:orderId` reads the link status; AUTHORISATION webhooks write the attempts.                                                                                                                                                                                                           |
@@ -87,10 +87,12 @@ works without them, so locally a Sessions order without a redirect stays `open`.
 - Every item is HMAC-checked against every profile's `hmacKey`, recorded (deduplicated on
   `pspReference:originalReference:eventCode:success`), and only processed when the HMAC is valid. An
   invalid item makes the whole delivery answer 401 so Adyen retries.
-- Correlation, in order: `additionalData.paymentLinkId`, then `merchantReference` (an order
-  reference), then `originalReference` and `pspReference` through the attempts table. The third step
-  exists because a modification's `merchantReference` is the reference this server gave the
-  modification (`capture-<order reference>`), not the order's.
+- Correlation, in order: `additionalData.paymentLinkId`; `merchantReference` as an order
+  reference; `merchantReference` as the reference this server gave a modification
+  (`capture-`, `cancel-` or `refund-<order reference>`), which names the order that asked for it;
+  then `originalReference` and `pspReference` through the attempts table, for a modification made
+  outside the app. Since 2026-12-06 the asking order comes before the PSP lookup: two orders once
+  held one PSP reference, and a capture's webhook reached the other one.
 - Processing is idempotent (attempt upserts, idempotent payment parts, a pure state derivation), so
   a redelivery changes nothing.
 

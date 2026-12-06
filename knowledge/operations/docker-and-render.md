@@ -7,7 +7,7 @@ status: stable
 scope: docker-and-render
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-06T10:03:00Z
+  at: 2026-12-06T10:25:00Z
 sources:
   - id: dockerfile
     resource: ../../apps/adyen-digital/Dockerfile
@@ -93,7 +93,12 @@ the install on the deploy of v0.32.1 either (same log, same failure), whether th
 not hand it to the service or Render does not read it for Bun. Since v0.33.0 the root
 `.bun-version` names Bun 1.4.5 for Render's native builds
 ([Render, Bun version](https://render.com/docs/bun-version), read 2026-12-06): that Bun reads
-`bun.lock`, so an install that still runs resolves nothing afresh. Not yet seen on a deploy.
+`bun.lock`, so an install that still runs resolves nothing afresh. The deploy of v0.33.0
+(2026-12-06) passed that way: "Using Bun version 1.4.5 via .bun-version", 28 packages from the
+lockfile, the site live. The install still ran, and the landing's answers still lacked the
+Content-Security-Policy header that `render.yaml` gives it since v0.32.0: a setting added to the
+Blueprint does not reach this service until the Blueprint is synced in Render's dashboard
+(Blueprints, the Blueprint, Manual Sync).
 
 Per service, set the Adyen TEST values as secret env vars (`sync: false`), let Render generate
 `PROFILE_ENCRYPTION_KEY` and `SESSION_SIGNING_SECRET`, and keep `PUBLIC_ORIGIN` equal to the public

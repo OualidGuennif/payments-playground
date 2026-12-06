@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.33.1] - 2026-12-06
+
 - **API only takes one payment at a time.** Since v0.33.0 the card form stays on the page during
   3D Secure, and a second tap on Pay started a second payment: two orders for one purchase, the
   3D Secure result stored on the wrong one, and a capture whose webhook reached the other order.

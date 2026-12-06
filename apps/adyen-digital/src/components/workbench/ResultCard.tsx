@@ -1,6 +1,8 @@
 import { useCopy } from "@suite/ui/useCopy.ts";
+import { useEffect, useRef } from "react";
 import type { PaymentOutcome } from "../../checkout/client.ts";
 import type { RetryMode } from "../../checkout/session-renewal.ts";
+import { bringIntoView } from "../../lib/bring-into-view.ts";
 import { resultCodeStatus } from "../../lib/status.ts";
 
 export type { PaymentOutcome, RetryMode };
@@ -42,6 +44,12 @@ export function ResultCard(props: {
   // Only an outcome that is not a payment can be retried.
   const retry = status.tone === "danger" || status.tone === "neutral" ? props.onRetry : undefined;
   const { copied, copy } = useCopy();
+  const root = useRef<HTMLDivElement>(null);
+  // A payment ends here: the result takes the screen and the focus, wherever the page was left.
+  useEffect(() => {
+    bringIntoView(root.current);
+    root.current?.focus({ preventScroll: true });
+  }, []);
   const waiting = props.renewal?.phase === "waiting" ? props.renewal : null;
   const failed = props.renewal?.phase === "failed" ? props.renewal : null;
   const icon =
@@ -53,7 +61,7 @@ export function ResultCard(props: {
           ? "…"
           : "•";
   return (
-    <div className={`result result--${status.tone}`} role="status">
+    <div className={`result result--${status.tone}`} role="status" tabIndex={-1} ref={root}>
       <span className="result__icon" aria-hidden="true">
         {icon}
       </span>

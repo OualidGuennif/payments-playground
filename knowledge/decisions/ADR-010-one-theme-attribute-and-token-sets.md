@@ -6,7 +6,7 @@ tags: [decision, ui, theme, dark-mode]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-05T22:35:00Z
+  at: 2026-12-06T11:05:00Z
 sources:
   - id: theme
     resource: ../../packages/ui/theme.ts
@@ -69,7 +69,9 @@ only.
   Secure Fields the page's tokens read at mount (`customCardStyles`), in light and in dark. The
   same day its challenge moved to a popup over the form: the popup's card is `.keep-light`, white
   in both themes for the issuer's page, and the page under it is dimmed with `--backdrop-strong`,
-  a token with a light and a dark value like every other.
+  a token with a light and a dark value like every other. Amended 2026-12-06: on a phone the
+  challenge is the whole screen, and the popup and the page under it take `--color-issuer-page`,
+  white in both sets, so no dark page shows between the issuer's page and the keyboard.
 - Styling's Drop-in column opts out with `.keep-light` (the light token set) and
   `color-scheme: light`: the checkout and the export look the same in both themes. Everything around
   it is the tool's and follows the switch: toolbar, test data, options panel and the canvas, which

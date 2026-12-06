@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-05T22:35:00Z
+  at: 2026-12-06T11:05:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -206,8 +206,20 @@ back, and closes on the `/payments/details` answer unless it is another 3D Secur
 (`staysInThreeDS`), on an error, and when the form is unmounted; any other action keeps Adyen
 Web's behaviour. Tests: `src/checkout/flow-helpers.test.ts` "the 3D Secure popup"; the DOM is not
 unit-tested (seen in a browser at 1440 px, light and dark, and at 375 px: Authorised, and Refused
-after the simulator's Cancel). The result card replaces the checkout once a payment ends,
-and test cards open in a sheet. Partial payments (a gift card, then a card): `onOrderUpdated` is
+after the simulator's Cancel). The whole-screen window is the issuer's white page
+(`--color-issuer-page`), and while it shows the page under it is white and hidden too
+(`.threeds-full` on `<html>`): iOS Safari showed the dark page as a band between the popup and
+the keyboard (owner, 2026-12-06; not seen on an iPhone since). Because the form stays mounted
+during 3D Secure, it takes one payment at a time (owner, 2026-12-06: a second tap on Pay made a
+second order in production): `api-only.ts` wraps the checkout's `onSubmit`, `onAdditionalDetails`
+and `onError`, a `singleFlight` drops any submit while a payment is under way, and the button is
+disabled and reads "Processing…" from the tap until a rejected request or an error frees the
+form; an answered payment replaces the form with its result. Test: `flow-helpers.test.ts` "one
+payment at a time"; seen in a browser at 375 px and 1440 px (four clicks, one order). The result
+card replaces the checkout once a payment ends, is scrolled to the top of the screen unless it
+already shows, and takes the focus (`src/lib/bring-into-view.ts`, owner, 2026-12-06: a phone was
+left on the inspector); the guide's demo does the same with its checkout when "Start a session"
+is pressed. Test cards open in a sheet. Partial payments (a gift card, then a card): `onOrderUpdated` is
 recorded and, with Components, shows a "Partial payment … paid · … left to pay" banner and mounts
 the card for the rest (Drop-in shows its own); Advanced also implements `onBalanceCheck`,
 `onOrderRequest`, `onOrderCancel` and `onPaymentMethodsRequest`, and sends each payment's share
@@ -242,7 +254,9 @@ events until the reader scrolls up; a burst of events that makes the list taller
 
 `BackOffice` shows metrics (Authorised, Captured, Refused, Not paid), search by reference or PSP
 reference, state filters, orders nobody tried to pay hidden by default, 12 per page with "Show
-more", refresh every 4 s. The detail holds `LifecyclePanel.tsx`: a warning when the account captures
+more", refresh every 4 s; the selected order's timeline is read again with each refresh and
+right after a capture, cancel or refund, whose API call does not change the order's own date
+(owner, 2026-12-06). The detail holds `LifecyclePanel.tsx`: a warning when the account captures
 the method manually, the ledger (authorised, captured, refunded, pending), capture and refund with
 an editable amount where partial is allowed, a disabled "Waiting for the ... webhook" button while
 one is awaited, why the other actions are refused, and every capture, cancel and refund with its
@@ -332,7 +346,16 @@ MIT also an attempt; `/orders` lists each order with its attempts and permission
 
 `resolution` is the derived `{state, paidValue}` of the order; `session` is Adyen's session object,
 and the order and its session row both expire after 25 minutes (`expiresAt`, owner, 2026-10-16).
-`/payments/details` settles the attempt `/payments` left pending, and `/redirect-result` (Advanced
+`/payments/details` settles the attempt `/payments` left pending on the order Adyen's answer
+names (`orderOfAnswer` in `src/server/orders.ts`): the browser names an order, and when the
+answer's `merchantReference` is another digital order's, the call is filed and the attempt
+settled there, the response carries that order's id, and an answer naming no known digital order
+is refused with 409. A webhook item finds its order by payment link id, then by its exact
+`merchantReference`, then, for a capture, cancel or refund asked here, by the order named in
+the modification's reference (`capture-<order reference>`), and only then by the PSP reference
+(`correlateWebhook` in `src/server/webhook-items.ts`; tests in
+`packages/platform/apps.integration.test.ts`, "a capture's webhook goes to the order that asked
+for it" and "a 3D Secure answer is stored on the order Adyen names"). `/redirect-result` (Advanced
 only: a Sessions order is refused, its redirect is Adyen Web's to submit) settles or creates one:
 the attempt `/payments` left waiting, else the one the payment's webhook already stored, else a new
 one. Only a reload of the same `redirectResult` answers `alreadySettled`, from the stored outcome,

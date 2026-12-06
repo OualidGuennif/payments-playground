@@ -140,11 +140,13 @@ export default function BackOffice() {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [merchantAccount, setMerchantAccount] = useState<string | undefined>();
   const [error, setError] = useState<string | null>(null);
+  const [refreshes, setRefreshes] = useState(0);
   const { copied, copy } = useCopy();
 
   async function refresh() {
     const response = unwrap(await api().api.digital.orders.get());
     setOrders(response.orders);
+    setRefreshes((count) => count + 1);
     setSelectedId((current) => {
       if (current) return current;
       const queryId = new URLSearchParams(globalThis.location.search).get("orderId");
@@ -172,8 +174,9 @@ export default function BackOffice() {
   }, []);
 
   const selected = orders?.find((order) => order.id === selectedId);
-  const selectedSignature = selected ? `${selected.id}:${selected.updatedAt}` : "";
-  // biome-ignore lint/correctness/useExhaustiveDependencies: selectedSignature refetches the timeline when the selected order is updated.
+  // The timeline follows every refresh, not the order's own date: a capture or a cancel adds
+  // its API call without touching the order, and it has to show at once (owner, 2026-12-06).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refreshes refetches the timeline with each refresh of the orders.
   useEffect(() => {
     if (!selectedId) return;
     api()
@@ -181,7 +184,7 @@ export default function BackOffice() {
       .get()
       .then((result) => setTimeline(unwrap(result).entries as TimelineEntry[]))
       .catch((cause) => setError(cause instanceof Error ? cause.message : "Timeline failed."));
-  }, [selectedSignature, selectedId]);
+  }, [refreshes, selectedId]);
 
   if (!orders) {
     return error ? (

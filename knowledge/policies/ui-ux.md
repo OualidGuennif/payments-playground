@@ -5,7 +5,7 @@ description: "Sober interfaces: tokens in one file with light and dark sets, AA 
 status: stable
 generated:
   by: aeion-factory/1.0
-  at: 2026-12-05T22:35:00Z
+  at: 2026-12-06T11:05:00Z
 sources:
   - resource: ../../packages/ui/theme.ts
     title: "The theme tokens"
@@ -40,7 +40,9 @@ Sober and exact rather than decorative.
 - Every colour, radius, font size and spacing value is a token in one file, with a light and a dark
   set (system preference and an explicit choice). A hard-coded colour is a dark-mode bug. The dim
   under an overlay is a token too: `--backdrop` under a sheet the visitor may leave,
-  `--backdrop-strong` under a dialog that must be answered (the 3D Secure popup).
+  `--backdrop-strong` under a dialog that must be answered (the 3D Secure popup). A page that is
+  not ours keeps its own colour in both sets: `--color-issuer-page`, the white of a card
+  issuer's page in a whole-screen 3D Secure challenge.
 - Text meets WCAG AA (4.5:1). One primary colour and one accent; amber and red only for meaning.
 - A spacing scale (for example 4, 8, 12, 16, 20, 28, 44 px) and a type scale; tabular figures for
   amounts and times.

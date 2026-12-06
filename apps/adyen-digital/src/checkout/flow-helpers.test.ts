@@ -5,6 +5,7 @@ import {
   CUSTOM_CARD_PLACEHOLDERS,
   challengeWindowSize,
   fieldErrorWords,
+  singleFlight,
   staysInThreeDS,
 } from "./flow-helpers.ts";
 
@@ -88,5 +89,28 @@ describe("the 3D Secure popup", () => {
     expect(staysInThreeDS({ action: "threeDS2" })).toBe(false);
     expect(staysInThreeDS(null)).toBe(false);
     expect(staysInThreeDS(undefined)).toBe(false);
+  });
+});
+
+describe("one payment at a time", () => {
+  test("refuses a second start until the first one ends", () => {
+    const flight = singleFlight();
+    expect(flight.busy).toBe(false);
+    expect(flight.start()).toBe(true);
+    expect(flight.busy).toBe(true);
+    expect(flight.start()).toBe(false);
+    expect(flight.start()).toBe(false);
+    flight.end();
+    expect(flight.busy).toBe(false);
+    expect(flight.start()).toBe(true);
+  });
+
+  test("keeps each form's payment apart", () => {
+    const first = singleFlight();
+    const second = singleFlight();
+    expect(first.start()).toBe(true);
+    expect(second.start()).toBe(true);
+    first.end();
+    expect(second.start()).toBe(false);
   });
 });

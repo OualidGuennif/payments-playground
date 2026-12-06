@@ -467,9 +467,28 @@ body:has(.checkout-page.is-inspecting) {
   max-width: 100%;
 }
 
-/* Window 05 is the whole screen: a phone. */
+/* Window 05 is the whole screen: a phone. The popup is then the issuer's white page, and so is
+   everything under it: iOS Safari shows what lies behind a fixed layer between it and the
+   keyboard, and the dark page made a band there. */
+.threeds-modal[data-size="05"] {
+  background: var(--color-issuer-page);
+}
+
 .threeds-modal[data-size="05"][data-state="challenge"] {
   padding: 0;
+}
+
+.threeds-full,
+.threeds-full body {
+  background: var(--color-issuer-page);
+}
+
+.threeds-full body::before {
+  display: none;
+}
+
+.threeds-full body > :not(.threeds-modal, .threeds-holder) {
+  visibility: hidden;
 }
 
 .threeds-modal[data-size="05"][data-state="challenge"] .threeds-modal__card {

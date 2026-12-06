@@ -217,6 +217,28 @@ export function staysInThreeDS(result: unknown): boolean {
 }
 
 /**
+ * One payment at a time. Adyen Web starts a payment on every submit() it is given, and the
+ * API-only form stays mounted while 3D Secure runs, so a second tap on Pay made a second order
+ * (owner, 2026-12-06). `start` answers false while a payment is under way.
+ */
+export function singleFlight(): { start(): boolean; end(): void; readonly busy: boolean } {
+  let busy = false;
+  return {
+    start() {
+      if (busy) return false;
+      busy = true;
+      return true;
+    },
+    end() {
+      busy = false;
+    },
+    get busy() {
+      return busy;
+    },
+  };
+}
+
+/**
  * Secured fields render inside Adyen's iframes, out of reach of this page's
  * CSS: in dark mode their text colours have to be passed in as `styles`.
  */

@@ -25,6 +25,7 @@ import {
   renewSession,
   sessionExpiry,
 } from "../../checkout/sessions.ts";
+import { bringIntoView } from "../../lib/bring-into-view.ts";
 import { FlowInspector } from "../inspector/FlowInspector.tsx";
 import type { TimelineEntry } from "../inspector/Timeline.tsx";
 import { useTimelinePolling } from "../inspector/useTimeline.ts";
@@ -423,6 +424,11 @@ export function LiveDemo(props: { bootstrap: DemoBootstrap }) {
   );
 
   const view = outcome ? "result" : phase === "idle" ? "launch" : checkoutMounted ? "form" : "wait";
+  // On a phone the steps fold once the demo starts, which left the screen on the inspector: the
+  // checkout comes back under the thumb (owner, 2026-12-06).
+  useEffect(() => {
+    if (view === "wait" || view === "form") bringIntoView(host.current?.closest(".checkout-card"));
+  }, [view]);
   const animatedView = useRef(view);
   useGSAP(
     () => {

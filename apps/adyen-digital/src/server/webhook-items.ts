@@ -17,6 +17,9 @@ export function webhookItems(payload: unknown): StandardWebhookItem[] {
   );
 }
 
+/** The reference routes/back-office.ts gives a modification: its action, then the order's. */
+const MODIFICATION_REFERENCE = /^(?:capture|cancel|refund)-(.+)$/;
+
 export function correlateWebhook(item: StandardWebhookItem): OrderAggregate | undefined {
   const additional = object(item.additionalData);
   const linkId = String(additional.paymentLinkId ?? "");
@@ -30,8 +33,15 @@ export function correlateWebhook(item: StandardWebhookItem): OrderAggregate | un
     if (byReference) return byReference;
   }
   // CAPTURE, CANCELLATION and REFUND carry the reference this server gave the
-  // modification ("capture-<order>"), so their payment is found through the
-  // original PSP reference instead.
+  // modification ("capture-<order>"): it names the order that asked. One PSP reference can sit
+  // on two orders, and the first row found took the webhook of the other (owner, 2026-12-06).
+  const asked = MODIFICATION_REFERENCE.exec(merchantReference)?.[1];
+  if (asked) {
+    const byModification = context.repository.getOrderByReference(asked);
+    if (byModification) return byModification;
+  }
+  // A modification made elsewhere (the Customer Area) has no such reference: its payment is
+  // found through the original PSP reference.
   for (const reference of [item.originalReference, item.pspReference]) {
     if (!reference) continue;
     const byPsp = context.repository.findOrderByPspReference(String(reference));

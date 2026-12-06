@@ -40,6 +40,8 @@
   --backdrop: rgba(0, 17, 44, 0.32);
   /* Under a dialog that must be answered (the 3D Secure popup): the page reads as set aside. */
   --backdrop-strong: rgba(0, 17, 44, 0.56);
+  /* A card issuer's page in a full-screen 3D Secure challenge: white in every theme. */
+  --color-issuer-page: #ffffff;
   /* A season's particles (ADR-029): snow, petals, warm motes, leaves. */
   --color-season-winter: #94a3b8;
   --color-season-spring: #9fae86;
@@ -115,6 +117,7 @@
   --shadow-focus: 0 0 0 3px rgba(110, 168, 255, 0.3);
   --backdrop: rgba(0, 0, 0, 0.55);
   --backdrop-strong: rgba(0, 0, 0, 0.72);
+  --color-issuer-page: #ffffff;
   --color-season-winter: #f1f5f9;
   --color-season-spring: #d6c8c0;
   --color-season-summer: #ecd9a0;

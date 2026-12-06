@@ -2,6 +2,11 @@ import { afterAll, beforeAll, test } from "bun:test";
 import { assertEquals } from "../../testing/assert.ts";
 import { handle as digitalHandle } from "../../apps/adyen-digital/src/server/api.ts";
 import { context as digitalContext } from "../../apps/adyen-digital/src/server/context.ts";
+import { orderOfAnswer } from "../../apps/adyen-digital/src/server/orders.ts";
+import {
+  applyWebhookItem,
+  correlateWebhook,
+} from "../../apps/adyen-digital/src/server/webhook-items.ts";
 import { calculateStandardHmac, type StandardWebhookItem } from "./hmac.ts";
 import { SESSION_MAX_AGE_SECONDS, signedValue } from "./security.ts";
 import { shopperReferenceFor } from "./shopper.ts";
@@ -241,4 +246,61 @@ test("digital gives each visitor their own shopper reference, for 30 days", asyn
   const live = await ask(await cookieFor(minted + 60_000));
   assertEquals(live.reference, await shopperReferenceFor(secret, id));
   assertEquals(live.session, undefined);
+});
+
+// One page once started two payments: both orders then held the first payment's PSP reference,
+// and the capture asked from one order was stored on the other (owner, 2026-12-06).
+test("a capture's webhook goes to the order that asked for it, whoever else holds the PSP", () => {
+  const repository = digitalContext.repository;
+  const amount = { value: 10999, currency: "EUR" };
+  const psp = `SHARED${Date.now()}`;
+  const first = repository.createOrder({ appId: "digital", flow: "api-only-pci", amount });
+  const second = repository.createOrder({ appId: "digital", flow: "api-only-pci", amount });
+  for (const order of [first, second]) {
+    repository.createAttempt({
+      orderId: order.id,
+      amount,
+      state: "authorised",
+      paymentMethod: "scheme",
+      pspReference: psp,
+    });
+  }
+  const capture: StandardWebhookItem = {
+    eventCode: "CAPTURE",
+    merchantAccountCode: "CrumblesTestAccount",
+    merchantReference: `capture-${second.reference}`,
+    originalReference: psp,
+    pspReference: `CAPTURE${Date.now()}`,
+    success: "true",
+    amount,
+  };
+  assertEquals(correlateWebhook(capture)?.id, second.id);
+  // A capture made in the Customer Area names no order: the payment's PSP reference finds one.
+  const elsewhere = correlateWebhook({ ...capture, merchantReference: "made-in-customer-area" });
+  assertEquals([first.id, second.id].includes(elsewhere?.id ?? ""), true);
+  // A reference shaped like ours for an order that does not exist falls back the same way.
+  const unknown = correlateWebhook({ ...capture, merchantReference: "capture-digital-0-none" });
+  assertEquals([first.id, second.id].includes(unknown?.id ?? ""), true);
+
+  applyWebhookItem(capture, true);
+  assertEquals(repository.getOrder(second.id)?.state, "paid");
+  assertEquals(repository.getOrder(first.id)?.state, first.state);
+  const stored = (id: string) =>
+    repository.timeline(id).filter((entry) => entry.kind === "webhook").length;
+  assertEquals([stored(first.id), stored(second.id)], [0, 1]);
+});
+
+test("a 3D Secure answer is stored on the order Adyen names, or nowhere", () => {
+  const repository = digitalContext.repository;
+  const amount = { value: 10999, currency: "EUR" };
+  const named = repository.createOrder({ appId: "digital", flow: "api-only-pci", amount });
+  const other = repository.createOrder({ appId: "digital", flow: "api-only-pci", amount });
+  const foreign = repository.createOrder({ appId: "styling", flow: "sessions-dropin", amount });
+  const answer = (merchantReference?: string) => ({ resultCode: "Authorised", merchantReference });
+  assertEquals(orderOfAnswer(answer(named.reference), named)?.id, named.id);
+  assertEquals(orderOfAnswer(answer(other.reference), named)?.id, other.id);
+  // Another 3D Secure step carries no reference yet: it stays with the order the browser named.
+  assertEquals(orderOfAnswer({ action: { type: "threeDS2" } }, named)?.id, named.id);
+  assertEquals(orderOfAnswer(answer("digital-0-unknown"), named), undefined);
+  assertEquals(orderOfAnswer(answer(foreign.reference), named), undefined);
 });

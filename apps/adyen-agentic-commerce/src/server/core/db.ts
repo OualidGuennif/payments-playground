@@ -67,6 +67,10 @@ create table if not exists seen_jti (
   jti text primary key,
   expires_at integer not null
 );
+create table if not exists counters (
+  name text primary key,
+  value integer not null
+);
 `;
 
 let db: Database | undefined;
@@ -141,6 +145,19 @@ export function count(collection: Collection): number {
       .query<{ n: number }, { c: string }>("select count(*) as n from docs where collection = $c")
       .get({ c: collection })?.n ?? 0
   );
+}
+
+// The next value of a named count, 1 first. One statement reads and moves it, so two orders
+// placed at once never share a number, and a deleted document never frees its number again.
+export function nextCount(name: string): number {
+  const row = database()
+    .query<{ value: number }, { n: string }>(
+      `insert into counters (name, value) values ($n, 1)
+       on conflict (name) do update set value = value + 1 returning value`,
+    )
+    .get({ n: name });
+  if (!row) throw new Error(`Count ${name} did not move`);
+  return row.value;
 }
 
 // Every document whose top-level field equals the value, newest first. A lookup by reference or

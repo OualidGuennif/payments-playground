@@ -6,6 +6,7 @@ import { LogList, stamp, statusTone } from "@/components/back-office/LogList";
 import { Pager } from "@/components/back-office/Pager";
 import { StatusPill } from "@/components/StatusPill";
 import { money } from "@/lib/money";
+import { orderLabel } from "@/lib/orderNumber";
 import { askConfig } from "@/server/ask/config";
 import { consoleSignedIn } from "@/server/ask/console";
 import * as bo from "@/server/back-office/back-office";
@@ -173,7 +174,8 @@ function Orders({ page, open }: { page: number; open?: string }) {
         <section className="panel space-y-4" aria-labelledby="timeline-title">
           <div className="flex flex-wrap items-center gap-3">
             <h2 id="timeline-title" className="font-mono text-base">
-              {timeline.order.id}
+              {orderLabel(timeline.order)}{" "}
+              <span className="text-xs text-muted">{timeline.order.id}</span>
             </h2>
             <StatusPill status={timeline.order.status} />
             <span className="ml-auto font-medium tabular-nums">{money(timeline.order.total)}</span>
@@ -222,7 +224,7 @@ function Orders({ page, open }: { page: number; open?: string }) {
                 href={link({ tab: "orders", page: orders.page, order: o.id })}
                 className="font-mono text-xs underline"
               >
-                {o.id}
+                {orderLabel(o)}
               </a>
               <StatusPill status={o.status} />
               <span className="ml-auto font-medium tabular-nums">{money(o.total)}</span>

@@ -5,6 +5,16 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **The order page is a till receipt.** A paper strip comes out of a printer's slot: "Your order
+  is on its way!" with the day it arrives, then the number, date, payer, status, lines, total,
+  address, Adyen reference and a barcode. A payment Adyen has not authorised yet reads "Order
+  received, payment pending."
+- **Order numbers read ECFR000000001, ECFR000000002 and on**, counted in the store's database, on
+  the order page, the account, the Back Office, the Personal Shopper's note and UCP's order label.
+  The order's link keeps its random id, so a counted number opens no one else's order; orders
+  placed before keep their eight characters.
+- **Apple Pay and Google Pay read the same size** in the agentic store's Drop-in: Apple's
+  "Buy with" stood about 16 % taller than Google's beside it.
 - **Tests:** the agentic "nothing personal" test no longer fails when a random decision or
   revision id happens to hold the letters of the shopper's name.
 

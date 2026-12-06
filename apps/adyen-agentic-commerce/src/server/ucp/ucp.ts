@@ -15,6 +15,7 @@ import { customerById } from "../accounts/customers";
 import { get } from "../core/db";
 import { type Auth, allows, type Grant, liveAuth, type Scope, SCOPES } from "../oauth/oauth";
 import { isRecord } from "../core/util";
+import { orderLabel } from "../../lib/orderNumber";
 
 const SPEC = `https://ucp.dev/${UCP_VERSION}`;
 export const HANDLER_KEY = "com.payments-playground.saved_card";
@@ -525,7 +526,7 @@ export async function renderCheckout(
     order: order
       ? {
           id: order.id,
-          label: `Order ${order.id.slice(4, 12)}`,
+          label: `Order ${orderLabel(order)}`,
           permalink_url: `${origin}/orders/${order.id}`,
         }
       : undefined,

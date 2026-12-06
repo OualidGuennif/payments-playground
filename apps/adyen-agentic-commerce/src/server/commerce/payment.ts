@@ -3,9 +3,10 @@
 // it places.
 import { variantById } from "../catalog/catalog";
 import { DEFAULT_DELIVERY, type Delivery, type ShipTo } from "../../lib/delivery";
+import { orderNumber } from "../../lib/orderNumber";
 import { CURRENCY } from "../core/config";
 import { customerById } from "../accounts/customers";
-import { findBy, get, put } from "../core/db";
+import { findBy, get, nextCount, put } from "../core/db";
 import { allows, type Auth, chargeGrant, liveAuth } from "../oauth/oauth";
 import { trace } from "../core/trace";
 import { isRecord, newId } from "../core/util";
@@ -56,6 +57,7 @@ function placeOrder(
   const p = price(paidLines, delivery, welcomeOffer);
   const order: Order = {
     id: newId("ord"),
+    number: orderNumber(nextCount("orders")),
     checkoutId: checkout.id,
     lines: snapshot(paidLines),
     subtotal: p.subtotal,

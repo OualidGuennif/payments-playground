@@ -14,6 +14,7 @@ import { trace } from "../core/trace";
 import { isRecord, json } from "../core/util";
 import type { BagLine } from "../../lib/bagMerge";
 import { maskEmail } from "../../lib/mask";
+import { orderLabel } from "../../lib/orderNumber";
 
 // Drop-in, card-save and passkey sign-in sessions each open a form or store a challenge; a script
 // testing cards would run through them, so each address gets this many a minute.
@@ -156,6 +157,7 @@ export async function accountView(customer: customers.Customer, refresh = false)
       .slice(0, 50)
       .map((o) => ({
         id: o.id,
+        number: orderLabel(o),
         total: o.total,
         discount: o.discount,
         gift: o.welcomeOffer?.giftTitle,

@@ -4,6 +4,7 @@
 import { productById, variantById } from "../catalog/catalog";
 import type { Checkout, Order } from "../commerce/commerce";
 import { database, get } from "../core/db";
+import { orderLabel } from "../../lib/orderNumber";
 import type { AskLimits } from "./config";
 import { messagesPerMinute } from "./limits";
 import {
@@ -212,7 +213,8 @@ export function notePaid(session: AskSession, at: number): void {
     const checkout = get<Checkout>("checkouts", id);
     if (checkout?.phase !== "completed" || !checkout.orderId) continue;
     if (checkout.customerId && checkout.customerId !== session.customerId) continue;
-    const text = `Payment confirmed · Order ${checkout.orderId.slice(4, 12)}`;
+    const order = get<Order>("orders", checkout.orderId);
+    const text = `Payment confirmed · Order ${order ? orderLabel(order) : checkout.orderId.slice(4, 12)}`;
     if (!transcript(session.id).some((m) => m.role === "note" && m.text === text))
       appendMessage(session, { role: "note", text, at });
   }

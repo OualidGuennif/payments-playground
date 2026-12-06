@@ -6,8 +6,8 @@ tags: [component, agentic, storefront, catalog, feed, gsap, checkout]
 status: draft
 scope: component-agentic-storefront
 generated:
-  by: claude-code/fable-5.2
-  at: 2026-12-05T22:14:43Z
+  by: claude-code/opus-5.5
+  at: 2026-12-06T15:40:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -251,6 +251,13 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   Above Drop-in, a folded "Test cards" lists four Adyen TEST cards
   (`src/lib/testCards.ts`, the values of `packages/ui/testData.ts`) that copy without spaces, and
   the 3-D Secure challenge's TEST password, `password` (owner, 2026-11-27).
+- **Order page** (`/orders/:id`; owner, 2026-12-06): a till receipt fed out of a printer's slot,
+  light paper in both themes: "Your order is on its way!" and the day it arrives by, but "Order
+  received, payment pending." while Adyen has not authorised it; the order number, date, payer,
+  status, lines, total, address, Adyen reference, and a barcode drawn from the number. An order's
+  number is `ECFR` and nine digits from a SQLite count, ECFR000000001 first (`src/lib/orderNumber.ts`,
+  `nextCount` in `src/server/core/db.ts`); older orders keep their eight characters. The number only
+  names the order: its link keeps the random `ord_` id, so counting cannot open another's order.
 - **Drop-in** (`DropinPanel`; owner decision 2026-11-27): an order's session lists the store's
   methods in `allowedPaymentMethods` (`ORDER_PAYMENT_METHODS`, `src/server/payments/adyen.ts`;
   the same list serves a session made in Adyen's hosted mode, which the checkout page never

@@ -6,8 +6,8 @@ tags: [component, agentic, pap, ucp, mcp, checkout, bun]
 status: draft
 scope: component-adyen-agentic-commerce
 generated:
-  by: claude-code/fable-5.2
-  at: 2026-12-04T22:10:00Z
+  by: claude-code/opus-5.5
+  at: 2026-12-06T15:45:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -64,7 +64,8 @@ steps, answers, refusals and invariants are in [its own spec](conversational-che
 Owner decision 2026-12-04 (ADR-033): the one function that writes an order (`placeOrder`) also
 takes that order's lines out of the account's bag when the checkout was made on the site
 (`settleOrder`, `Order.bagSettled`, the checkout's ledger `bagUnits`); the browser settles its
-own copy from `GET /api/checkouts/:id/outcome` ([account bag](account-bag.md)).
+own copy from `GET /api/checkouts/:id/outcome` ([account bag](account-bag.md)). It also numbers
+the order, `ECFR` and a count (`Order.number`), shown on its receipt page ([storefront](agentic-storefront.md)).
 
 ## Data sources
 
@@ -74,7 +75,7 @@ own copy from `GET /api/checkouts/:id/outcome` ([account bag](account-bag.md)).
 | SQLite (`DATABASE_PATH`, `bun:sqlite`)    | Carts, checkouts, orders, OAuth clients/codes/tokens, grants,  | App   | Per request         |
 |                                           | seen JWT ids, idempotency records, protocol trace, webhooks,   |       |                     |
 |                                           | customers, customer sessions, account bags ([spec](account-bag.md)), passkeys, WebAuthn challenges, |       |                     |
-|                                           | the Ask agent's records ([ask-agent](ask-agent.md))            |       |                     |
+|                                           | the Ask agent's records ([ask-agent](ask-agent.md)), the order count (`counters`) |       |                     |
 | Adyen Checkout API v72 TEST               | `/sessions` and the one update that makes an express session   | Adyen | Per call            |
 |                                           | payable or hosted (`mode: hosted`), `/paypal/updateOrder`,     |       |                     |
 |                                           | `/payments` (stored card), stored payment methods; never       |       |                     |

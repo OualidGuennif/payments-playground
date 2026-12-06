@@ -109,6 +109,8 @@ export type Checkout = {
 export type OrderLine = { variantId: string; title: string; quantity: number; unitPrice: number };
 export type Order = {
   id: string;
+  // ECFR and the store's count (lib/orderNumber); none on orders made before it.
+  number?: string;
   checkoutId: string;
   lines: OrderLine[];
   subtotal: number;

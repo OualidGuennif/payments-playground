@@ -7,7 +7,7 @@ scope: component-platform
 tags: [component, platform, server]
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-05T18:05:00Z
+  at: 2026-12-07T15:00:00Z
 sources:
   - resource: ../../packages/platform
     title: "The package, its tests next to each module, and its migrations"
@@ -185,7 +185,8 @@ visitor's stored cards stay listed for 30 days at most, and for that visitor alo
   profile the one in use; preferred 404 on a profile this browser cannot open; delete 404 likewise,
   else the key cookie expires and its waiting webhooks go);
   `/api/callbacks` (400 without `correlationId` and `name`, else 201);
-  `/api/timeline/:correlationId`.
+  `/api/timeline/:correlationId` (in full only for the visitor session `timeline_owners` names as
+  the id's maker, `visitorMade`; anyone else gets `withoutVisitorData` payloads).
 
 ### Refusals
 

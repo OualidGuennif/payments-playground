@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-06T11:05:00Z
+  at: 2026-12-07T15:00:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -332,7 +332,8 @@ theme button stores one: each press turns to the next of auto (the system's them
   `GET /payment-links/:orderId` `{paymentLink, resolution}`; `/gift-card-balance`
   `{correlationId, result}`; `/partial-orders/:id/cancel` `{correlationId, result}`; `/orders`
   `{orders}`; `/orders/:id`
-  `{order, attempts, timeline, ledger, modifications, capabilities, permissions}`; `/config`
+  `{order, attempts, timeline, ledger, modifications, capabilities, permissions}` (the timeline's
+  payloads and each modification's reason in full only for the order's maker); `/config`
   `{countries, paymentMethodRules, capabilities}`; `/webhooks/:correlationId` `{waiting, entries}`.
 - `202`: `/orders/:id/actions/:action` `{actionId, idempotencyKey, result}`; `/webhook`
   `[accepted]`, also when an item for an order made under a stored profile is kept to be verified

@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.34.1] - 2026-12-07
+
 - **Æion Template v4.3.0** through `template-update` (from v4.1.1). A session in closure can now
   commit `Docs-Checked:` trailers alone and stop its own background tasks; a manual `/compact` is
   never refused; a headless Pi run stops at its deadline. From 4.2.x: the UI policy gains

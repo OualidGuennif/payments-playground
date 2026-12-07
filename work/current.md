@@ -5,6 +5,14 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
+## Security fixes from the claude-security scan of 2026-12-06 — ACTIVE
+
+- Owner decision: 2026-12-06 and 07, in chat: patch all 54 findings and ship the first fixes now; no Claude subagents for now, reviews through pi with DeepSeek 4.1 flash, thinking high.
+- State: pushed to develop up to `4123ec4` (pi review OK, `bun run check` exit 0, receipt in `.aeion/reviews/`); release v0.34.1 cut on develop with its PR `develop → main`. The commits: F3 loopback-only pre-consent redirect (`d5cef72`), F7 timelines in full only for their maker (`2ee9da0`, `7dbcbe9`, `2444625`, `2c4f8f5`), F17 a 256 KiB body cap on the agentic store (`4948bb9`), Æion Template v4.3.0 (`4123ec4`, owner). `bun run check` exit 0 on `4948bb9`. The first pi review was NOT OK; its 3 points are fixed in `7dbcbe9`. The second hung and was stopped. Plugin run paused: F3 and F7 earned, F1, F2, F4 to F6 and F8 to F16 declined, F17 shipped by hand, F18 to F20 open, F21 to F54 not started.
+- Next: owner: merge the release PR and deploy; agent: then tag, publish and read prod. The plugin run resumes at F18.
+- Blocker: none.
+- Evidence: `CLAUDE-SECURITY-20261206-172101/.claude-security-run/patch-20261206-214924/progress.md`; `.aeion/tmp/check-f17.log`; `.aeion/tmp/review-f3f7.out`.
+
 ## Next.js 16.5 release, digital UI asks, chat asks, CSP (owner, 2026-12-05) — WAITING-OWNER
 
 - Owner decision: 2026-12-05, in chat: Next.js 16.5 and Eden 1.4.10; the pass's number on the browser's clock; a Postman link in wiki tip 01; a better API-only card form; the chat's bag (Checkout and express wallets at once, "My bag", a working "more" at the rail's end, Apple Pay and Google Pay on one row); a CSP on every app from Adyen's recommended list.
@@ -48,40 +56,32 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 
 ## Digital: the 3DS challenge is unreadable on the dark theme — WAITING-OWNER
 
-- Owner decision: 2026-11-28, in chat, with a screenshot: "c'est une catastrophe la page 3DS sur
-  fond noir" (Sessions, Drop-in, Adyen's TEST Mastercard); "Oui, release" after the screenshots.
-- State: v0.17.0 live (main `1d7f28f`, tag v0.17.0, CI green); the rules are in the served
-  stylesheet; the challenge itself paid locally on TEST only (three flows, 375 px and desktop).
+- Owner decision: 2026-11-28, in chat, with a screenshot: "c'est une catastrophe la page 3DS sur fond noir" (Sessions, Drop-in, Adyen's TEST Mastercard); "Oui, release" after the screenshots.
+- State: v0.17.0 live (main `1d7f28f`, tag v0.17.0, CI green); the rules are in the served stylesheet; the challenge itself paid locally on TEST only (three flows, 375 px and desktop).
 - Next: in prod, dark theme, a challenge on the iPhone and in Safari (who: owner).
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.17.0 deploy row); GitHub release v0.17.0.
 
 ## Page width on large screens, three apps — WAITING-OWNER
 
-- Owner decision: 2026-11-27, in chat: centre and narrow the content like ElevenLabs and Voyage
-  Privé, from UI/UX guidelines and Apple's principles; 2026-11-28 "Oui, go", then "Oui, release".
-- State: v0.16.0 live (main `973785c`, tag v0.16.0, CI green); widths checked in prod at 1710 px
-  in the three apps; other widths, light theme and the docked Shopper checked locally only.
+- Owner decision: 2026-11-27, in chat: centre and narrow the content like ElevenLabs and Voyage Privé, from UI/UX guidelines and Apple's principles; 2026-11-28 "Oui, go", then "Oui, release".
+- State: v0.16.0 live (main `973785c`, tag v0.16.0, CI green); widths checked in prod at 1710 px in the three apps; other widths, light theme and the docked Shopper checked locally only.
 - Next: look at the three apps on the 15-inch MacBook and say if the column feels right (who: owner).
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.16.0 deploy row); GitHub release v0.16.0.
 
 ## Digital v0.18.0: ADR-023 redirect, ADR-024 profiles, ADR-025 wiki, ADR-026 shopper — WAITING-OWNER
 
-- Owner decision: 2026-11-28: Sessions redirect through Adyen Web, Refused only; own TEST
-  credentials sealed, HMAC required; the wiki as three pages ("Oui, vas-y"); "Oui, fusionne".
-- State: v0.18.0 live (main `ef4f65a`, tag v0.18.0, CI green); in prod the guide is served and two
-  visitors get two shopper references; every payment was made locally on TEST only.
+- Owner decision: 2026-11-28: Sessions redirect through Adyen Web, Refused only; own TEST credentials sealed, HMAC required; the wiki as three pages ("Oui, vas-y"); "Oui, fusionne".
+- State: v0.18.0 live (main `ef4f65a`, tag v0.18.0, CI green); in prod the guide is served and two visitors get two shopper references; every payment was made locally on TEST only.
 - Next: in prod, the guide's look and a payment through it (webhook step), a payment under an own profile (add it again), five `DECLINED` on an order (who: owner).
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.18.0 deploy row); GitHub release v0.18.0.
 
 ## v0.14.0: Personal Shopper tone, chat Add to bag, page transitions — WAITING-OWNER
 
-- Owner decision: 2026-11-27, in chat: "yes GO !!!!" to the v0.14.0 plan; a personal question gets
-  only the store's generic line; "Oui, release" after the screenshots.
-- State: v0.14.0 live (main `7a1b274`, tag v0.14.0, CI green); page and picture fades checked in
-  prod; the store line and the chat Add to bag stepper checked locally on TEST.
+- Owner decision: 2026-11-27, in chat: "yes GO !!!!" to the v0.14.0 plan; a personal question gets only the store's generic line; "Oui, release" after the screenshots.
+- State: v0.14.0 live (main `7a1b274`, tag v0.14.0, CI green); page and picture fades checked in prod; the store line and the chat Add to bag stepper checked locally on TEST.
 - Next: in prod, ask the Personal Shopper something personal and tap Add to bag in its card (who: owner).
 - Blocker: none.
 - Evidence: knowledge/current/digital-status.md (v0.14.0 deploy row); GitHub release v0.14.0.

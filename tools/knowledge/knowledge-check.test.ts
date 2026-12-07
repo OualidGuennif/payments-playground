@@ -203,3 +203,45 @@ test("factory caps: description, component sections, verified and work state", (
     ),
   );
 });
+
+test("a component with interface sources and no Interface section warns, never fails", () => {
+  const screen = CONCEPT.replace("type: Architecture", "type: Component")
+    .replace("resource: ../../README.md", "resource: ../../screen.tsx")
+    .replace("# Overview\n", `# Overview\n\n${COMPONENT_BODY}`);
+  const check = (body: string, files: Record<string, string> = {}) => {
+    const root = fixture({
+      "knowledge/architecture/overview.md": body,
+      "screen.tsx": "x\n",
+      ...files,
+    });
+    try {
+      return checkKnowledge(root, NOW);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+  const warned = check(screen);
+  assertEquals(warned.errors, []);
+  assert(warned.warnings.some((warning) => warning.includes("without '## Interface'")));
+  const described = check(
+    screen.replace("## Out of scope", "## Interface\n\nScreens.\n\n## Out of scope"),
+  );
+  assert(!described.warnings.some((warning) => warning.includes("## Interface")));
+  const web = check(
+    screen.replace("resource: ../../screen.tsx", "resource: https://example.com/page.html"),
+  );
+  assert(!web.warnings.some((warning) => warning.includes("## Interface")));
+});
+
+const COMPONENT_BODY = [
+  "## Intent",
+  "## Data sources",
+  "## Inputs",
+  "## Outputs",
+  "## Invariants",
+  "## Determinism",
+  "## Acceptance checks",
+  "## Out of scope",
+]
+  .map((heading) => `${heading}\n\nText.\n`)
+  .join("\n");

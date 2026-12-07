@@ -6,7 +6,7 @@ status: stable
 review_after: 2027-01-29
 generated:
   by: aeion-template/1.0
-  at: 2026-10-20T00:00:00Z
+  at: 2026-12-07T21:00:00Z
 sources:
   - resource: ../../tools/loops/process.py
     title: "process.py, which names this doc as its spec"
@@ -21,6 +21,8 @@ sources:
     title: "The Decisions API client"
   - resource: ../../tools/loops/run
     title: "run, which names this doc as its spec"
+  - resource: ../../.github/workflow-examples/pr-review.yml
+    title: "pr-review.yml, which names this doc as its spec"
 ---
 
 # The loops
@@ -89,3 +91,18 @@ Optional GitHub agent workflows use an explicit turn cap and a job deadline, and
 persisting the token (`persist-credentials: false`), so the agent's git holds no credential. The
 outer loop sets `AEION_LOOP: outer`. They remain disabled until the owner configures them; their
 live dispatch/account/plugin behavior is a separate qualification from local loop fixtures.
+
+The pull-request review in GitHub is an example, `.github/workflow-examples/pr-review.yml`, which
+GitHub does not run from there: an agent that holds a secret and reads text a pull request controls
+is installed by a decision, never by default. To use it, copy it to `.github/workflows/`, add the
+secret `CLAUDE_CODE_OAUTH_TOKEN` and set the repository variable `PR_REVIEW_IN_CI` to `true`. It
+checks out the base branch, so the reviewer's skill, rules and hooks are not the pull request's;
+a step saves the change as `.aeion/tmp/pr.diff`; the agent has `Read`, `Grep`, `Glob` and a
+`Write` under `.aeion/loop-bodies/`, no Bash and no web tool; a last step posts the verdict file
+when its first line is `Review: OK` or `Review: NOT OK`. It skips a fork's pull request and
+authenticates with the workflow's own token, so it asks for no `id-token` permission. Two limits
+remain: a person with write access can change the workflow in their own pull request, and nothing
+cuts the runner's network. Its verdict is advice: CI and a human approval stay the merge gate.
+This repository never enabled it (no secret, no variable; every run of the former
+`.github/workflows/pr-review.yml` was skipped), so the 4.3.0 template update removed that copy
+(2026-12-07). No check parses the example: its first live run is this project's qualification.

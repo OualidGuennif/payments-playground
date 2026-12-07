@@ -41,6 +41,9 @@ const COMPONENT_SECTIONS = [
   "## Acceptance checks",
   "## Out of scope",
 ];
+// The suffixes of files that draw a screen: the same list as INTERFACE_SUFFIXES in
+// .claude/hooks/project_files.py, which the Stop reminder reads.
+const INTERFACE_SUFFIXES = [".tsx", ".jsx", ".vue", ".svelte", ".css", ".scss", ".html"];
 const WORK_MAX_LINES = 150;
 const WORK_ENTRY_MAX_LINES = 10;
 const WORK_FIELDS = ["Owner decision", "State", "Next", "Blocker", "Evidence"];
@@ -193,6 +196,20 @@ function checkConcept(concept: Concept, root: string, report: Report, now: Date)
     }
   }
   const sources = Array.isArray(meta.sources) ? (meta.sources as Record<string, unknown>[]) : [];
+  const isComponent = meta.type === "Component" && !concept.path.endsWith("/_template.md");
+  if (isComponent && !concept.body.includes("## Interface")) {
+    // A component that draws screens says how they are reached and left; advice, so no project is
+    // blocked. A web page cited as a source can end in .html and draws no screen of this project.
+    const screens = sources
+      .map((source) => String(source.resource ?? ""))
+      .filter((resource) => !resource.includes("://"))
+      .filter((resource) => INTERFACE_SUFFIXES.some((suffix) => resource.endsWith(suffix)));
+    if (screens.length > 0) {
+      report.warnings.push(
+        `${where}: lists interface files in sources without '## Interface' (screens, navigation, states; knowledge/policies/specs-first.md)`,
+      );
+    }
+  }
   if (SOURCED_TYPES.has(String(meta.type)) && sources.length === 0) {
     report.errors.push(`${where}: a ${meta.type} concept needs sources`);
   }

@@ -6,7 +6,7 @@ status: stable
 stale_after: 2026-12-31
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-27T11:40:00Z
+  at: 2026-12-07T21:00:00Z
 sources:
   - resource: ../../AGENTS.md
     title: "The merged agent rules and repository map"
@@ -53,6 +53,12 @@ production or Adyen TEST call was made by the adoption itself.
 - 2026-11-27: updated to Æion Template v4.1.1 (`.aeion-template`): a 300k handover notice, reads
   open during closure, a `work/current.md`-only push of `develop` without a review, handover
   pruning; the README, the Bun `knowledge-check` and the AGENTS.md wording stayed the project's.
+- 2026-12-07: updated to Æion Template v4.3.0 (`.aeion-template`): closure admits a commit that
+  carries only `Docs-Checked:` trailers and `TaskStop`/`KillShell`, a manual `/compact` is never
+  refused, headless Pi has a deadline; from 4.2.x the UI and repository-organization policies, the
+  OWASP checklists and the `pr-review` workflow moved to `.github/workflow-examples/` (it was never
+  enabled here, so the active copy was removed). The Bun `knowledge-check` stayed the project's and
+  gained the template's warning for a component with screens but no `## Interface` section.
 
 ## Open
 

@@ -5,7 +5,7 @@ description: "Sober interfaces: tokens in one file with light and dark sets, AA 
 status: stable
 generated:
   by: aeion-factory/1.0
-  at: 2026-12-06T11:05:00Z
+  at: 2026-12-07T21:00:00Z
 sources:
   - resource: ../../packages/ui/theme.ts
     title: "The theme tokens"
@@ -52,6 +52,7 @@ Sober and exact rather than decorative.
 - Phone first: every changed screen checked at 375 px and 1440 px, light and dark. Tables stack into
   cards on small screens; touch targets are at least 44 px; a bottom tab bar on phones when there
   are a few destinations.
+- Every screen has its empty, loading and error states designed, not left to a default.
 - Page width (owner, 2026-11-27): on a wide window the content stays in one centred column, so the
   eye does not cross a 15-inch laptop from edge to edge. The tokens: `--page-max` 1140 px for a
   page, `--page-max-wide` 1240 px for two columns that need it (a checkout beside its inspector, the
@@ -76,6 +77,18 @@ Sober and exact rather than decorative.
   and opacity only, never under reduced motion and only once the page's script runs, and the
   footer's "Hide ambience" stops it, which is its pause.
 - A plain wordmark; no ornament that carries no information; no caption that says nothing.
+
+## Navigation
+
+- Every screen can be reached and left on a phone: a visible way in from the main navigation and
+  a visible way back.
+- One primary navigation, which shows the current place. On a phone it is a bottom tab bar for up
+  to five destinations, otherwise a menu button that opens the full list.
+- Nothing exists only on hover: what a hover reveals also opens by tap and by keyboard.
+- A screen has its own URL, so reload, back and a shared link land on it. Back returns to the
+  previous screen with its state (scroll position, filters, what was typed).
+- No horizontal scroll at 375 px. A wide table stacks into cards or scrolls inside its own frame.
+- Focus follows the reading order; every control is reachable by keyboard with a visible focus.
 
 ## Sources every UI change follows
 
@@ -123,3 +136,6 @@ GSAP is the library for page motion: the agentic store (ADR-019) and the digital
 
 - An unknown or missing value reads "unknown", never "fine"; a blank is not zero.
 - A visual change gets a human's visual yes before it ships.
+- Passing checks are not a rendered page. A report says which it has: code verified, browser
+  verified (the screen opened in a real browser at both widths, its navigation walked) or not
+  observed. A level is never claimed from the one below it.

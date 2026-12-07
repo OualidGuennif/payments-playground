@@ -5,6 +5,14 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Æion Template v4.3.0** through `template-update` (from v4.1.1). A session in closure can now
+  commit `Docs-Checked:` trailers alone and stop its own background tasks; a manual `/compact` is
+  never refused; a headless Pi run stops at its deadline. From 4.2.x: the UI policy gains
+  navigation and rendered-evidence rules, repository organization a layout and growth warnings,
+  security reviews the OWASP checklists. The `pr-review` GitHub workflow, never enabled here, is
+  removed; its hardened example sits in `.github/workflow-examples/`. The Bun `knowledge-check`
+  stays the project's and warns on a component with screens but no `## Interface` section.
+
 - **Security: request bodies are capped at 256 KiB.** The agentic store reads every body once,
   bounded, before any route or parser sees it: a larger one, chunked or not, gets 413 before it is
   held whole. Agents, OAuth clients and webhooks could post bodies of any size before sign-in.

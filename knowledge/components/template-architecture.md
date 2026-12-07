@@ -5,7 +5,7 @@ description: "Complete specification of Æion Template's authority, execution, K
 status: stable
 generated:
   by: aeion-template/3.0
-  at: 2026-11-27T11:32:00Z
+  at: 2026-12-07T21:00:00Z
 verified:
   - at: 2026-11-12
     what: "tools/template-tests and the knowledge, link and health checks passed with no embedded spec engine"
@@ -150,6 +150,7 @@ stateDiagram-v2
     [*] --> RUNNING
     RUNNING --> HANDOVER_REQUIRED: 340k observed
     HANDOVER_REQUIRED --> RECOVERING: verified handover, then compaction
+    HANDOVER_REQUIRED --> RECOVERING: manual /compact, closure still owed
     HANDOVER_REQUIRED --> COMPACT_REQUIRED: 390k observed
     COMPACT_REQUIRED --> RECOVERING: forced compaction, closure still owed
     RECOVERING --> RUNNING: new positive usage
@@ -164,9 +165,10 @@ In the Claude profile, native auto-compaction is enabled at 340k. The state mach
 a 300k notice (once per climb, advisory) asks for the handover while the detail is in context,
 because Claude compacts at the same 340k that raises the alert. Observing 340k latches
 HANDOVER_REQUIRED and emits one alert to user and agent. Code/subtask tools are refused; reads
-(files, background output, plain git reads, browser page reads), closure docs, `work/current.md`, a
-commit of staged docs and fixed check commands remain, at 390k (COMPACT_REQUIRED) too, because the
-checkpoint verifies them. A checkpoint validates handover sections and size, Knowledge, doc links,
+(files, background output, plain git reads, browser page reads), stopping the session's own
+background tasks, closure docs, `work/current.md`, a commit of staged docs (or an empty one carrying
+only `Docs-Checked:` trailers) and fixed check commands remain, at 390k (COMPACT_REQUIRED) too,
+because the checkpoint verifies them. A checkpoint validates handover sections and size, Knowledge, doc links,
 repository health and current task updates, then hashes the tree's bytes (not HEAD, so a commit of
 them keeps it) and the handover's. Any later source or handover change invalidates readiness,
 except that Droid keeps a 340k handover verified inside its closure until its native compaction 15k

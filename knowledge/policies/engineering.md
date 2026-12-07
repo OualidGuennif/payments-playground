@@ -5,7 +5,7 @@ description: "Steps that read top to bottom, comments that say why, no needless 
 status: stable
 generated:
   by: aeion-adoption/1.0
-  at: 2026-11-27T11:32:00Z
+  at: 2026-12-07T21:00:00Z
 sources:
   - resource: ../../tools/git-hooks/pre-push
     title: "pre-push, which names this doc as its spec"
@@ -52,8 +52,11 @@ story goes in the commit message.
 extensionless files that start with a shebang (`#!`), excluding `test_*` files. It reads tracked and
 untracked files alike, ignored ones aside, because local mode keeps the work uncommitted. It also
 counts the unfilled handover skeletons in the ignored `work/handovers/` and warns past 20, without
-failing, since the checkpoint runs it. Its JSON scorecard reports that set and how many files were
-checked. This is a structural scorecard; each project's
+failing, since the checkpoint runs it. Three more warnings never fail either, one line each: a
+source file over 600 lines, a folder with more than 25 source files of its own, and an
+`apps/<name>` or `packages/<name>` without a `README.md`
+([repository organization](repo-organization.md)). Its JSON scorecard reports that set and how many
+files were checked. This is a structural scorecard; each project's
 build, linter and tests provide language-specific validation. Here that is Biome (formatter and
 linter), `tsc --noEmit` per package and app, `bun test`, the three Next.js builds and an SSR
 assertion on each standalone server, all through `bun run check`.

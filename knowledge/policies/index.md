@@ -5,7 +5,7 @@ description: "Durable rules for changing and verifying this repository."
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-10-09T19:30:00Z
+  at: 2026-12-07T21:00:00Z
 ---
 
 # Policies
@@ -16,8 +16,8 @@ generated:
 | [Verification and reporting](verification-and-reporting.md) | stable     | Evidence ladder, statuses, report sections          |
 | [Security](security.md)                                     | stable     | Secrets, input, access boundaries, scans            |
 | [Specs first](specs-first.md)                               | stable     | Eight component sections, doc-to-code links         |
-| [Repository organization](repo-organization.md)             | stable     | Role-named folders, one home per concern            |
-| [UI and UX](ui-ux.md)                                       | stable     | Tokens, contrast, phone first, truthfulness         |
+| [Repository organization](repo-organization.md)             | stable     | Layout first, folders by role, one dependency direction, growth warnings |
+| [UI and UX](ui-ux.md)                                       | stable     | Tokens, one centred column, phone navigation, HIG, rendered evidence, truthfulness |
 | [Bounded intake](bounded-intake.md)                         | stable     | Targeted reads and summary commands                 |
 | [Owner preferences](owner-preferences.md)                   | stable     | Render root, TEST only, scope, toolchain, pi        |
 | [Engineering rules (deprecated)](engineering-rules.md)      | deprecated | Superseded by `engineering.md`                      |

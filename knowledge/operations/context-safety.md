@@ -6,8 +6,10 @@ status: stable
 review_after: 2027-01-29
 generated:
   by: aeion-template/1.1
-  at: 2026-11-27T11:32:00Z
+  at: 2026-12-07T21:00:00Z
 verified:
+  - at: 2026-12-07
+    what: "In this repository on the 4.3.0 update: bun run check exit 0 (1237 tests, template-tests PASS: test_budget.py, test_hooks.py); adapter-check PASS, 32 connectors"
   - at: 2026-11-27
     what: "In this repository on the 4.1.1 update (1c7d558): bun run check exit 0 with tools/template-tests PASS (test_budget.py, test_hooks.py); adapter-check PASS, 32 connectors"
 sources:
@@ -69,7 +71,11 @@ harness set because its own compaction resumed it in closure (Codex, Droid) is t
 `resumed_in_closure` keeps it latched until the handover verifies. PreCompact refuses an absent
 checkpoint, and a stale one whose handover is incomplete; a complete handover that was verified before
 the tree moved still compacts, and owes `closure_owed` until a fresh receipt, because the gate admits
-only the checkpoint command that could refresh it. Only closure work
+only the checkpoint command that could refresh it. A manual `/compact` (`trigger: manual`, which
+only a person types, in Claude and Droid) is never refused: it compacts, says that no receipt exists
+and owes the closure, as the 390k stopgap does, so Stop refuses until a receipt settles it. An
+adopter's checkpoint that could not pass left the owner's `/compact` refused by the same missing
+receipt, with a hand-typed git command as the only way out (2026-12-07). Only closure work
 (reads, docs/task/handover edits and fixed verification commands) remains available. A harness tool that
 acts only through calls the gate judges one by one passes too, when its adapter marks it
 (`closure_safe`): Droid's `Script`, with `WaitForScript` and `TodoWrite`; a subagent (`Task`) stays
@@ -134,8 +140,14 @@ Closure admits edits to any Markdown file in the project, so a project's own doc
 and never a code file. Reads stay open, so the handover can describe live state. That covers Read,
 Grep and Glob, a background task's output (`TaskOutput`, `BashOutput`) and plain `git status`, `log`,
 `show` and `diff`, and the team flow's commit of its docs: `git add` of doc files (Markdown, `work/`,
-the root docs; no flag, glob or folder) and `git commit -m` (or `-q`, `--message`; no `--amend`, `-a`
-or hook skipping) while every staged path is one closure could edit. It also covers the browser reads of the page already open (`find`, `read_page`,
+the root docs; no flag, glob or folder) and `git commit -m` (or `-q`, `--message`; no `--amend`, `-a`,
+`-F` or hook skipping) while every staged path is one closure could edit. A `Docs-Checked:` trailer
+declares a doc that did not change, so there is nothing to stage: `git commit --allow-empty` is
+admitted when every `-m` is exactly one `Docs-Checked: knowledge/<doc>.md -- <why>` line, as
+doc-links reads it. Git writes each `-m` as its own paragraph, so one commit carries every trailer L3
+asks for. Closure also admits `TaskStop` and `KillShell`, which stop only this session's own
+background tasks, so a hung review can be ended and the handover can say so; a plain `kill` stays
+closed. It also covers the browser reads of the page already open (`find`, `read_page`,
 `get_page_text`, `tabs_context`, console and network reads, and `computer` screenshots and zooms). A
 git read that writes a file (`--output`), runs a program (`--ext-diff`) or reads outside the repository
 (`--no-index`) stays closed. So do navigation, clicks and typing. The checkpoint is admitted from any working directory when its path resolves

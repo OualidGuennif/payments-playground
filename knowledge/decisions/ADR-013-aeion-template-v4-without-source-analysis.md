@@ -6,7 +6,7 @@ tags: [decision, template, tooling]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-27T12:25:00Z
+  at: 2026-12-07T21:00:00Z
 sources:
   - id: marker
     resource: ../../.aeion-template
@@ -45,7 +45,8 @@ and Archify entirely and to leave aeion-framework off by default.
 - The git lifecycle is now off unless `aeion.mode` is `team`; the owner sets it in each clone.
 
 Amended 2026-11-27: the project follows v4.1.1, updated the same way (`--ref v4.1.1`); the
-decisions above are unchanged.
+decisions above are unchanged. Amended 2026-12-07: v4.3.0, the same way (`--ref v4.3.0`); the
+decisions above still hold.
 
 ## Consequences
 

@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-v6-styling
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-29T03:10:00Z
+  at: 2026-12-07T15:00:00Z
 sources:
   - id: app
     resource: ../../apps/adyen-v6-styling
@@ -64,7 +64,8 @@ into a real integration. Status: Ready; deployed at `https://styling.payments-pl
 
 It is not an order playground. There is no Back Office and no order UI. It creates one TEST session,
 mounts a Drop-in, and keeps the panel's settings in `localStorage`; the server still writes the
-order, `payment_sessions` and `api_calls` rows it needs to mint and record that session.
+order, `payment_sessions` and `api_calls` rows it needs to mint and record that session, and claims
+the order for the visitor session that asked, so only that session reads its recorded calls in full.
 
 ## Data sources
 

@@ -1,7 +1,18 @@
-// TEST-only configuration, redaction of everything secret, HMAC-checked webhooks, the rate limit
-// and the shopper data a browser page may see.
+// TEST-only configuration, redaction of everything secret, HMAC-checked webhooks, the rate limit,
+// the request body cap and the shopper data a browser page may see.
 // Spec: knowledge/components/adyen-agentic-commerce.md
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  spyOn,
+  test,
+} from "bun:test";
+import fs from "node:fs";
+import { resolve, sep } from "node:path";
 import { hmacValidator } from "@adyen/api-library";
 import { handle } from "./api";
 import * as commerce from "./commerce/commerce";
@@ -10,6 +21,7 @@ import { basicAuthAllows, crossSiteRefused } from "../proxy";
 import { list, put } from "./core/db";
 import { clientIp, rateLimited, trackedRateAddresses } from "./protocol";
 import { recentTrace, redact } from "./core/trace";
+import { JSON_BODY_MAX_BYTES, readJson } from "./core/util";
 import { freshStore, ORIGIN, randomIp, TestAgent } from "./testing/agent";
 import { fake } from "./testing/fake-adyen";
 
@@ -491,6 +503,180 @@ describe("client address", () => {
     // Not limited: the victim's own call is answered (a guest's, since ADR-031).
     const own = await mcp({ "cf-connecting-ip": victim, "x-forwarded-for": victim });
     expect(own.status).toBe(200);
+  });
+});
+
+// Every route reads its body after handle, which reads it once, bounded: one over the cap is refused
+// before it is held whole, by its Content-Length or by counting the bytes that arrive.
+describe("request body cap", () => {
+  const workspace = resolve(import.meta.dir, "../../../..");
+  const outside = (path: unknown) => {
+    const name = path instanceof URL ? path.href : String(path);
+    const full = resolve(name);
+    return name.startsWith("file:") || (full !== workspace && !full.startsWith(workspace + sep));
+  };
+  // A refused body must reach nothing: any connection, or a file opened outside the workspace,
+  // is refused here and fails the test.
+  let touched: string[] = [];
+  let spies: { mockRestore(): void }[] = [];
+  beforeEach(() => {
+    touched = [];
+    spies = [
+      spyOn(globalThis, "fetch").mockImplementation((async (input: unknown) => {
+        touched.push(`connect ${String(input)}`);
+        throw new Error("this test opens no connection");
+      }) as unknown as typeof fetch),
+    ];
+    const opens = [
+      [fs, "openSync"],
+      [fs, "readFileSync"],
+      [fs, "createReadStream"],
+      [fs.promises, "open"],
+      [fs.promises, "readFile"],
+    ] as const;
+    for (const [target, name] of opens) {
+      const host = target as unknown as Record<typeof name, (...args: unknown[]) => unknown>;
+      const original = host[name].bind(target);
+      spies.push(
+        spyOn(host, name).mockImplementation((path: unknown, ...rest: unknown[]) => {
+          if (!outside(path)) return original(path, ...rest);
+          touched.push(`open ${String(path)}`);
+          throw new Error("this test opens no file outside the workspace");
+        }),
+      );
+    }
+  });
+  afterEach(() => {
+    for (const spy of spies) spy.mockRestore();
+    expect(touched).toEqual([]);
+  });
+
+  const post = (body: BodyInit, headers: Record<string, string> = {}) =>
+    new Request(`${ORIGIN}/mcp`, { method: "POST", headers, body });
+  const endless = (chunk: number) => {
+    const seen = { bytes: 0, canceled: false };
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        seen.bytes += chunk;
+        controller.enqueue(new Uint8Array(chunk).fill(0x20));
+      },
+      cancel() {
+        seen.canceled = true;
+      },
+    });
+    return { seen, stream };
+  };
+
+  test("a body up to the cap reads as before; one byte more is refused", async () => {
+    const filler = "x".repeat(JSON_BODY_MAX_BYTES - 8);
+    const full = `{"a":"${filler}"}`;
+    expect(full.length).toBe(JSON_BODY_MAX_BYTES);
+    expect(await readJson(post(full))).toEqual({ a: filler });
+    expect(await readJson(post(`${full} `))).toBeUndefined();
+    expect(await readJson(post(""))).toEqual({});
+    expect(await readJson(post("{"))).toBeUndefined();
+  });
+
+  test("a declared Content-Length over the cap is refused before the body is read", async () => {
+    const { seen, stream } = endless(1024);
+    const declared = post(stream, { "content-length": String(JSON_BODY_MAX_BYTES + 1) });
+    expect(await readJson(declared)).toBeUndefined();
+    expect(declared.bodyUsed).toBe(false);
+    expect(seen.bytes).toBeLessThanOrEqual(1024);
+    expect(await readJson(post("{}", { "content-length": "not a number" }))).toBeUndefined();
+  });
+
+  test("a body with no length is cut off at the cap and its stream canceled", async () => {
+    const chunk = 64 * 1024;
+    const { seen, stream } = endless(chunk);
+    expect(await readJson(post(stream))).toBeUndefined();
+    expect(seen.canceled).toBe(true);
+    expect(seen.bytes).toBeLessThanOrEqual(JSON_BODY_MAX_BYTES + 2 * chunk);
+  });
+
+  test("/mcp and UCP REST answer 413 to a body over the cap and still answer one under it", async () => {
+    const rpc = (pad: number) =>
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+        params: { pad: " ".repeat(pad) },
+      });
+    const mcp = (body: string) =>
+      handle(
+        new Request(`${ORIGIN}/mcp`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-forwarded-for": randomIp() },
+          body,
+        }),
+      );
+    expect((await mcp(rpc(JSON_BODY_MAX_BYTES - 1024))).status).toBe(200);
+    const over = await mcp(rpc(JSON_BODY_MAX_BYTES));
+    expect(over.status).toBe(413);
+    expect((await over.json()).error).toBe("payload_too_large");
+    const rest = await handle(
+      new Request(`${ORIGIN}/ucp/v1/catalog/search`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "ucp-agent": 'profile="https://203.0.113.10/profile.json"',
+          "request-id": crypto.randomUUID(),
+          "x-forwarded-for": randomIp(),
+        },
+        body: JSON.stringify({ query: " ".repeat(JSON_BODY_MAX_BYTES) }),
+      }),
+    );
+    expect(rest.status).toBe(413);
+  });
+
+  test("every other route that reads a body refuses one over the cap before reading it", async () => {
+    const huge = JSON.stringify({ pad: " ".repeat(JSON_BODY_MAX_BYTES) });
+    const routes: [string, Record<string, string>][] = [
+      ["/oauth/register", { "content-type": "application/json" }],
+      ["/oauth/token", { "content-type": "application/x-www-form-urlencoded" }],
+      ["/api/webhooks/adyen", { "content-type": "application/json" }],
+      ["/api/checkouts", { "content-type": "application/json" }],
+      ["/api/ask/messages", { "content-type": "application/json", "x-ask": "1" }],
+      ["/api/session/check-email", { "content-type": "application/json" }],
+    ];
+    for (const [path, headers] of routes) {
+      const sent = await handle(
+        new Request(`${ORIGIN}${path}`, {
+          method: "POST",
+          headers: { ...headers, "x-forwarded-for": randomIp() },
+          body: huge,
+        }),
+      );
+      expect([path, sent.status]).toEqual([path, 413]);
+      const { seen, stream } = endless(1024);
+      const declared = new Request(`${ORIGIN}${path}`, {
+        method: "POST",
+        headers: {
+          ...headers,
+          "content-length": String(JSON_BODY_MAX_BYTES + 1),
+          "x-forwarded-for": randomIp(),
+        },
+        body: stream,
+      });
+      expect([path, (await handle(declared)).status]).toEqual([path, 413]);
+      expect(seen.bytes).toBeLessThanOrEqual(1024);
+    }
+  });
+
+  test("a body under the cap reaches its route unchanged", async () => {
+    const registered = await handle(
+      new Request(`${ORIGIN}/oauth/register`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": randomIp() },
+        body: JSON.stringify({
+          client_name: "Body cap check",
+          redirect_uris: ["http://127.0.0.1:9/callback"],
+          grant_types: ["authorization_code"],
+        }),
+      }),
+    );
+    expect(registered.status).toBe(201);
+    expect((await registered.json()).client_name).toBe("Body cap check");
   });
 });
 

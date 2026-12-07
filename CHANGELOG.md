@@ -5,6 +5,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Security: request bodies are capped at 256 KiB.** The agentic store reads every body once,
+  bounded, before any route or parser sees it: a larger one, chunked or not, gets 413 before it is
+  held whole. Agents, OAuth clients and webhooks could post bodies of any size before sign-in.
 - **Security: a visitor reads only their own timelines.** Each order id or recorded call is bound
   to the browser session that made it. Anyone else sees the same steps, but a recorded value shows
   only under a short list of payment keys (amount, result, PSP reference, method and the like):

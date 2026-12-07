@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-06T15:45:00Z
+  at: 2026-12-07T13:30:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -575,6 +575,7 @@ before, every deploy or restart emptied orders, agents and grants.
 31. A shopper never reads a text written for agents: every code the commerce code raises has a
     plain sentence that names no field, code or state, and an unknown code reads as a general
     sentence (`src/lib/shopper-words.test.ts`; `src/server/browser-words.test.ts`).
+32. Every request body is read once in `handle`, bounded: past 256 KiB, chunked or not, 413 (`src/server/security.test.ts`).
 
 ## Determinism
 

@@ -25,7 +25,7 @@ import { handleFeedback, handleTasks } from "./pap/tasks";
 import { trace } from "./core/trace";
 import { handlerSchema, networkTokenRetired, profile } from "./ucp/ucp";
 import { openApi } from "./ucp/openapi";
-import { isRecord, json, published, safeEqual } from "./core/util";
+import { boundedText, isRecord, json, published, safeEqual } from "./core/util";
 import { DEFAULT_DELIVERY, deliveredTo, parseDelivery } from "../lib/delivery";
 import { maskEmails } from "../lib/mask";
 import { seasonOfGift } from "../lib/seasons";
@@ -883,4 +883,19 @@ const app = new Elysia()
 
 export type App = typeof app;
 
-export const handle = (request: Request) => app.fetch(request);
+// Every route, and Elysia's own body parser, reads the body after this point, so it is read here
+// once, bounded: a body past the cap is refused before any of it is held whole.
+export async function handle(request: Request): Promise<Response> {
+  if (request.body === null) return app.fetch(request);
+  const text = await boundedText(request).catch(() => undefined);
+  if (text === undefined)
+    return json(413, { error: "payload_too_large", message: "The request body is too large." });
+  return app.fetch(
+    new Request(request.url, {
+      method: request.method,
+      headers: request.headers,
+      body: text,
+      signal: request.signal,
+    }),
+  );
+}

@@ -153,6 +153,14 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 CREATE INDEX IF NOT EXISTS audit_log_correlation_idx ON audit_log(correlation_id, occurred_at);
 
+-- The visitor session a correlation id was made for: only it reads that id's recorded calls in
+-- full. Kept like the log rows it guards.
+CREATE TABLE IF NOT EXISTS timeline_owners (
+  correlation_id TEXT PRIMARY KEY,
+  visitor TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 -- The playground no longer calls GET /sessions/{id}: Adyen does not update
 -- the status it returns. Runs at every start, so old rows go everywhere.
 DELETE FROM api_calls WHERE name = 'Checkout API GET /sessions/{id}';

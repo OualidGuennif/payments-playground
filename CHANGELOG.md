@@ -5,6 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Security: a visitor reads only their own timelines.** Each order id or recorded call is bound
+  to the browser session that made it. Anyone else sees the same steps, but a recorded value shows
+  only under a short list of payment keys (amount, result, PSP reference, method and the like):
+  shopper IP, e-mail, IBAN, owner name and session data read `[redacted]`.
 - **Security: no open redirect before consent.** An error in the agentic store's
   `/oauth/authorize` raised before consent redirects only to a loopback callback. Any other
   callback now gets a 400 page on the store instead of a redirect to a client-chosen address.

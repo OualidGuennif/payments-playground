@@ -1,5 +1,6 @@
 // Spec: knowledge/components/adyen-digital.md
 // Advanced partial payments: gift card balance, /orders and /orders/cancel.
+import { claimTimeline, correlationIdFor } from "@suite/platform/base-api.ts";
 import { PAYMENT_METHOD_RULES } from "@suite/platform/payment-methods.ts";
 import { rejectRawCardData } from "@suite/platform/sanitize.ts";
 import { status } from "elysia";
@@ -23,6 +24,7 @@ export const partialPaymentRoutes = new Elysia()
       expiresAt,
       metadata: { profileId },
     });
+    await claimTimeline(context, http, order.id);
     const request = {
       amount,
       reference: order.reference,
@@ -44,7 +46,7 @@ export const partialPaymentRoutes = new Elysia()
     const body = object(rawBody);
     rejectRawCardData(body.paymentMethod);
     const { client, secrets } = await profileClient(http);
-    const correlationId = String(body.correlationId ?? crypto.randomUUID());
+    const correlationId = await correlationIdFor(context, http, body.correlationId);
     const request = {
       merchantAccount: secrets.merchantAccount,
       amount: amountFrom(body.amount),

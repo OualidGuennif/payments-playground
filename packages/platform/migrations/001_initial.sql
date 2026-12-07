@@ -137,3 +137,9 @@ CREATE TABLE audit_log (
   occurred_at TEXT NOT NULL
 );
 
+CREATE TABLE timeline_owners (
+  correlation_id TEXT PRIMARY KEY,
+  visitor TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+

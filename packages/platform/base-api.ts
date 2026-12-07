@@ -1,6 +1,6 @@
 // Spec: knowledge/components/platform-package.md
 import { Elysia, status } from "elysia";
-import type { AppId, ProfileSecrets } from "./types.ts";
+import type { AppId, ProfileSecrets, TimelineEntry } from "./types.ts";
 import { loadServerConfig, type ServerConfig } from "./config.ts";
 import { Repository } from "./storage.ts";
 import { PROFILE_KEY_MAX_AGE_SECONDS, ProfileStore } from "./profiles.ts";
@@ -18,7 +18,7 @@ import {
   writePreferredProfile,
   writeProfileKey,
 } from "./security.ts";
-import { sanitize } from "./sanitize.ts";
+import { sanitize, withoutVisitorData } from "./sanitize.ts";
 import { shopperReferenceFor } from "./shopper.ts";
 
 export interface PlatformContext {
@@ -193,8 +193,8 @@ export function createPlatformApi(context: PlatformContext) {
         });
         return status(201, { id });
       })
-      .get("/api/timeline/:correlationId", ({ params }) => ({
-        entries: context.repository.timeline(params.correlationId),
+      .get("/api/timeline/:correlationId", async ({ params, request }) => ({
+        entries: await visitorTimeline(context, request, params.correlationId),
       }))
   );
 }
@@ -274,6 +274,48 @@ export async function visitorShopperReference(
   const { signingSecret } = context.config;
   const session = await ensureSession(request, cookiesOf(request), signingSecret);
   return shopperReferenceFor(signingSecret, session.id);
+}
+
+type TimelineContext = Pick<PlatformContext, "config" | "repository">;
+
+/** Files a correlation id this server has just minted under the visitor the request comes from. */
+export async function claimTimeline(
+  context: TimelineContext,
+  request: Request,
+  correlationId: string,
+): Promise<void> {
+  context.repository.claimTimeline(correlationId, await visitorShopperReference(context, request));
+}
+
+/**
+ * The correlation id a request body names, else a new one claimed for the requesting visitor. A
+ * named id is never claimed: who may read an id comes from the session that minted it.
+ */
+export async function correlationIdFor(
+  context: TimelineContext,
+  request: Request,
+  named: unknown,
+): Promise<string> {
+  if (named !== undefined && named !== null) return String(named);
+  const correlationId = crypto.randomUUID();
+  await claimTimeline(context, request, correlationId);
+  return correlationId;
+}
+
+/**
+ * A correlation id's recorded calls as the requesting visitor may read them: in full for the
+ * visitor session that made the id, without personal values for anyone else, and for everyone
+ * when no maker was recorded.
+ */
+export async function visitorTimeline(
+  context: TimelineContext,
+  request: Request,
+  correlationId: string,
+): Promise<TimelineEntry[]> {
+  const entries = context.repository.timeline(correlationId);
+  const maker = context.repository.timelineOwner(correlationId);
+  if (maker && maker === (await visitorShopperReference(context, request))) return entries;
+  return entries.map((entry) => ({ ...entry, payload: withoutVisitorData(entry.payload) }));
 }
 
 export async function selectedSecrets(

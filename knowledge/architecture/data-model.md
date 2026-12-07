@@ -1,13 +1,13 @@
 ---
 type: Architecture
-title: "Data model: one SQLite file per app, eleven tables, idempotency by constraint"
-description: "Where each app stores its data, the eleven tables, which unique constraints make redelivery and double clicks harmless, the per-app retention cap, profile encryption, and what the timeline view merges."
+title: "Data model: one SQLite file per app, twelve tables, idempotency by constraint"
+description: "Where each app stores its data, the twelve tables, which unique constraints make redelivery and double clicks harmless, the per-app retention cap, profile encryption, and what the timeline view merges and shows to whom."
 tags: [architecture, sqlite, storage, idempotency]
 status: stable
 scope: data-model
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T16:00:00Z
+  at: 2026-12-07T12:00:00Z
 sources:
   - id: schema
     resource: ../../packages/platform/migrations/001_initial.sql
@@ -44,6 +44,7 @@ directory: `apps/<app>/data/` for the app's dev server, the repository's `data/`
 | `webhooks_awaiting_key` | A stored profile's items, unverified until its browser brings the key; purged with the order | `dedupe_key`        |
 | `lifecycle_actions`  | Capture, cancel and refund requests                                | `idempotency_key`            |
 | `audit_log`          | Session creation, profile changes, unhandled errors                |                              |
+| `timeline_owners`    | The visitor session each server-minted correlation id was made for | `correlation_id`             |
 
 `dedupe_key` (`pspReference:originalReference:eventCode:success`) and `idempotency_key` make a
 redelivered webhook and a double-clicked action harmless by construction. `payment_parts` has no
@@ -63,6 +64,12 @@ webhooks and lifecycle actions for one correlation id, oldest first. The inspect
 2.5 s while open; the Back Office shows it per order. The Advanced flow mints one correlation id for
 `/paymentMethods` and another for the order created by `/payments`, so the inspector polls and
 merges both.
+
+The id of a new order, and an id the server mints for `/paymentMethods` or a gift card balance, is
+claimed for the visitor session that asked for it; an id a request body names is never claimed. That
+session reads the id's timeline in full. Anyone else, and everyone for an id with no claim, gets
+every key but only shared values (amounts, result codes, references, method types); the rest reads
+`[redacted]`.
 
 ## Profiles
 

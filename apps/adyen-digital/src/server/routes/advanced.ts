@@ -1,6 +1,6 @@
 // Spec: knowledge/components/adyen-digital.md
 // Advanced flow: /paymentMethods, /payments, /payments/details and the redirect return.
-import { visitorShopperReference } from "@suite/platform/base-api.ts";
+import { correlationIdFor, visitorShopperReference } from "@suite/platform/base-api.ts";
 import { resolveShopperEmail, splitsCardFundingSources } from "@suite/platform/sessionContext.ts";
 import { status } from "elysia";
 import { context, profileClient } from "../context.ts";
@@ -29,7 +29,7 @@ export const advancedRoutes = new Elysia()
     const amount = amountFrom(body.amount);
     const countryCode = countryFrom(body.countryCode);
     const { client, secrets } = await profileClient(http);
-    const correlationId = String(body.correlationId ?? crypto.randomUUID());
+    const correlationId = await correlationIdFor(context, http, body.correlationId);
     // One id per Advanced-flow checkout, minted here and echoed back so the
     // /payments call that follows can repeat it, that pairing is the whole
     // point of the field, and it is what Adyen's checkout conversion insights

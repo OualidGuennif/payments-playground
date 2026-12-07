@@ -767,6 +767,27 @@ export class Repository {
     return id;
   }
 
+  /**
+   * Records the visitor a correlation id was made for. Only an id this server has just minted is
+   * claimed, and the first claim stays.
+   */
+  claimTimeline(correlationId: string, visitor: string): void {
+    this.database
+      .prepare(
+        "INSERT OR IGNORE INTO timeline_owners (correlation_id, visitor, created_at) VALUES (?, ?, ?)",
+      )
+      .run(correlationId, visitor, new Date().toISOString());
+  }
+
+  /** The visitor a correlation id was made for, when this server recorded one. */
+  timelineOwner(correlationId: string): string | undefined {
+    return this.database
+      .prepare<{ visitor: string }, Bindings>(
+        "SELECT visitor FROM timeline_owners WHERE correlation_id = ?",
+      )
+      .get(correlationId)?.visitor;
+  }
+
   timeline(correlationId: string): TimelineEntry[] {
     const entries: TimelineEntry[] = [];
     const apiRows = this.database

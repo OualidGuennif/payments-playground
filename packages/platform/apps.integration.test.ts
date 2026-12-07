@@ -7,6 +7,7 @@ import {
   applyWebhookItem,
   correlateWebhook,
 } from "../../apps/adyen-digital/src/server/webhook-items.ts";
+import { claimTimeline } from "./base-api.ts";
 import { calculateStandardHmac, type StandardWebhookItem } from "./hmac.ts";
 import { SESSION_MAX_AGE_SECONDS, signedValue } from "./security.ts";
 import { shopperReferenceFor } from "./shopper.ts";
@@ -246,6 +247,67 @@ test("digital gives each visitor their own shopper reference, for 30 days", asyn
   const live = await ask(await cookieFor(minted + 60_000));
   assertEquals(live.reference, await shopperReferenceFor(secret, id));
   assertEquals(live.session, undefined);
+});
+
+test("an order's recorded calls are read in full only by the visitor who made it", async () => {
+  const secret = digitalContext.config.signingSecret;
+  const sessionCookie = async (id: string) =>
+    `adyen_session=${encodeURIComponent(await signedValue(secret, `${id}:${Date.now()}`))}`;
+  const maker = await sessionCookie("3c1d2e4f-0000-4000-8000-00000000a001");
+  const other = await sessionCookie("3c1d2e4f-0000-4000-8000-00000000b002");
+  const order = digitalContext.repository.createOrder({
+    appId: "digital",
+    flow: "advanced-dropin",
+    amount: { value: 1000, currency: "EUR" },
+  });
+  await claimTimeline(
+    digitalContext,
+    new Request("http://127.0.0.1/", { headers: { cookie: maker } }),
+    order.id,
+  );
+  // Made-up values in the shapes /payments and a webhook carry.
+  digitalContext.repository.recordApiCall({
+    appId: "digital",
+    correlationId: order.id,
+    name: "Checkout API /payments",
+    method: "POST",
+    endpoint: "https://checkout-test.adyen.com/v72/payments",
+    status: 200,
+    durationMs: 1,
+    request: {
+      shopperEmail: "someone@example.com",
+      paymentMethod: { type: "sepadirectdebit", "sepa.ownerName": "Ada Example" },
+    },
+    response: { resultCode: "Authorised" },
+  });
+  digitalContext.repository.recordWebhook({
+    appId: "digital",
+    dedupeKey: `AUTHORISATION:OWNED${Date.now()}::true`,
+    correlationId: order.id,
+    eventType: "AUTHORISATION",
+    hmacValid: true,
+    payload: { eventCode: "AUTHORISATION", additionalData: { iban: "NL00TEST0000000000" } },
+  });
+
+  const read = async (path: string, cookie: string) => {
+    const request = new Request(`http://127.0.0.1${path}`, { headers: { cookie } });
+    const response = await digitalHandle(request);
+    assertEquals(response.status, 200);
+    return JSON.stringify(await response.json());
+  };
+  for (const path of [
+    `/api/digital/orders/${order.id}`,
+    `/api/digital/webhooks/${order.id}`,
+    `/api/timeline/${order.id}`,
+  ]) {
+    const own = await read(path, maker);
+    const shared = await read(path, other);
+    assertEquals(own.includes("NL00TEST0000000000"), true, path);
+    assertEquals(shared.includes("AUTHORISATION"), true, path);
+    for (const personal of ["someone@example.com", "Ada Example", "NL00TEST0000000000"]) {
+      assertEquals(shared.includes(personal), false, `${path} ${personal}`);
+    }
+  }
 });
 
 // One page once started two payments: both orders then held the first payment's PSP reference,

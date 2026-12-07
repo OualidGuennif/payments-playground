@@ -1,6 +1,7 @@
 import { test } from "bun:test";
 import { assertEquals, assertThrows } from "../../testing/assert.ts";
-import { rejectRawCardData, sanitize } from "./sanitize.ts";
+import { rejectRawCardData, sanitize, withoutVisitorData } from "./sanitize.ts";
+import type { JsonValue } from "./types.ts";
 
 test("only real infrastructure credentials are redacted before persistence", () => {
   const safe = sanitize({
@@ -22,6 +23,98 @@ test("only real infrastructure credentials are redacted before persistence", () 
   assertEquals((safe.nested as Record<string, unknown>).sessionData, "session-secret");
   assertEquals((safe.nested as Record<string, unknown>).sdkData, "sdk-blob");
   assertEquals((safe.nested as Record<string, unknown>).harmless, "visible");
+});
+
+test("another visitor reads a recorded call's flow, not who paid", () => {
+  // Made-up values in the shapes Adyen and Adyen Web use.
+  const recorded = sanitize({
+    request: {
+      amount: { value: 1250, currency: "EUR" },
+      reference: "digital-1-abcd",
+      merchantAccount: "MadeUpTestAccount",
+      shopperReference: "shopper-00112233445566778899aabbccddeeff",
+      shopperIP: "198.51.100.23",
+      shopperEmail: "someone@example.com",
+      telephoneNumber: "+31600000000",
+      dateOfBirth: "1990-01-01",
+      socialSecurityNumber: "000000000",
+      shopperName: { firstName: "Ada", lastName: "Example" },
+      billingAddress: { street: "Main Street", city: "Amsterdam", country: "NL" },
+      browserInfo: { userAgent: "MadeUpAgent/1.0", javaEnabled: false, screenWidth: 1440 },
+      paymentMethod: {
+        type: "sepadirectdebit",
+        "sepa.ownerName": "Ada Example",
+        "sepa.ibanNumber": "NL00TEST0000000000",
+      },
+      ach: { ownerName: "Ada Example", bankAccountNumber: "000123456789" },
+      encryptedCardNumber: "adyenjs_0_1_25$made-up",
+    },
+    response: {
+      resultCode: "Authorised",
+      pspReference: "MADEUPPSP0000001",
+      id: "CS-made-up",
+      sessionData: "Ab02made-up",
+      storedPaymentMethods: [{ id: "TOKEN-made-up", brand: "visa", holderName: "Ada Example" }],
+    },
+    webhook: {
+      eventCode: "AUTHORISATION",
+      success: "true",
+      reason: "123456:1111:03/2030",
+      additionalData: { ownerName: "Ada Example", iban: "NL00TEST0000000000", bankAccount: "x" },
+    },
+  });
+
+  const shared = withoutVisitorData(recorded) as Record<string, Record<string, JsonValue>>;
+  const at = (path: string) =>
+    path
+      .split("/")
+      .reduce<JsonValue>(
+        (value, key) => (value as Record<string, JsonValue> | JsonValue[])[key as never],
+        shared,
+      );
+
+  for (const hidden of [
+    "request/merchantAccount",
+    "request/shopperReference",
+    "request/shopperIP",
+    "request/shopperEmail",
+    "request/telephoneNumber",
+    "request/dateOfBirth",
+    "request/socialSecurityNumber",
+    "request/shopperName/firstName",
+    "request/billingAddress/street",
+    "request/billingAddress/country",
+    "request/browserInfo/userAgent",
+    "request/browserInfo/javaEnabled",
+    "request/browserInfo/screenWidth",
+    "request/paymentMethod/sepa.ownerName",
+    "request/paymentMethod/sepa.ibanNumber",
+    "request/ach/ownerName",
+    "request/ach/bankAccountNumber",
+    "request/encryptedCardNumber",
+    "response/id",
+    "response/sessionData",
+    "response/storedPaymentMethods/0/id",
+    "response/storedPaymentMethods/0/holderName",
+    "webhook/reason",
+    "webhook/additionalData/ownerName",
+    "webhook/additionalData/iban",
+    "webhook/additionalData/bankAccount",
+  ]) {
+    assertEquals(at(hidden), "[redacted]", hidden);
+  }
+
+  assertEquals(at("request/amount"), { value: 1250, currency: "EUR" });
+  assertEquals(at("request/reference"), "digital-1-abcd");
+  assertEquals(at("request/paymentMethod/type"), "sepadirectdebit");
+  assertEquals(at("response/resultCode"), "Authorised");
+  assertEquals(at("response/pspReference"), "MADEUPPSP0000001");
+  assertEquals(at("response/storedPaymentMethods/0/brand"), "visa");
+  assertEquals(at("webhook/eventCode"), "AUTHORISATION");
+  assertEquals(at("webhook/success"), "true");
+  // A value with no key of its own, such as a bare callback payload, is hidden as well.
+  assertEquals(withoutVisitorData("Ada Example"), "[redacted]");
+  assertEquals(withoutVisitorData(null), null);
 });
 
 test("raw PAN and CVC are rejected while Adyen encrypted fields are accepted", () => {

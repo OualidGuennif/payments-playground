@@ -1,6 +1,7 @@
 // Spec: knowledge/components/adyen-digital.md
 // Back Office: the order list, one order, and its capture, cancel and refund actions.
 import { SUPPORTED_COUNTRY_CODES } from "@suite/platform/addresses.ts";
+import { visitorTimeline } from "@suite/platform/base-api.ts";
 import { lifecycleSourceAttempt, PAYMENT_METHOD_CAPABILITIES } from "@suite/platform/lifecycle.ts";
 import { PAYMENT_METHOD_RULES } from "@suite/platform/payment-methods.ts";
 import type { Amount } from "@suite/platform/types.ts";
@@ -25,14 +26,14 @@ export const backOfficeRoutes = new Elysia()
     });
     return { orders };
   })
-  .get("/api/digital/orders/:id", ({ params }) => {
+  .get("/api/digital/orders/:id", async ({ params, request }) => {
     const order = context.repository.getOrder(params.id);
     if (!order) return status(404, { error: "Order not found." });
     const attempts = context.repository.listAttempts(order.id);
     return {
       order,
       attempts,
-      timeline: context.repository.timeline(order.id),
+      timeline: await visitorTimeline(context, request, order.id),
       ...lifecycleFor(order, attempts),
     };
   })

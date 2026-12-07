@@ -313,9 +313,18 @@ export async function visitorTimeline(
   correlationId: string,
 ): Promise<TimelineEntry[]> {
   const entries = context.repository.timeline(correlationId);
-  const maker = context.repository.timelineOwner(correlationId);
-  if (maker && maker === (await visitorShopperReference(context, request))) return entries;
+  if (await visitorMade(context, request, correlationId)) return entries;
   return entries.map((entry) => ({ ...entry, payload: withoutVisitorData(entry.payload) }));
+}
+
+/** Whether the requesting visitor session is the recorded maker of a correlation id. */
+export async function visitorMade(
+  context: TimelineContext,
+  request: Request,
+  correlationId: string,
+): Promise<boolean> {
+  const maker = context.repository.timelineOwner(correlationId);
+  return maker !== undefined && maker === (await visitorShopperReference(context, request));
 }
 
 export async function selectedSecrets(

@@ -583,6 +583,22 @@ describe("dynamic registration", () => {
           expect(await response.text()).toContain(error);
         }
       }
+      // A loopback callback, over http or https, stays on the shopper's device and gets its error.
+      const loopbacks = ["http://127.0.0.1:43210/cb", "https://127.0.0.1:8443/cb"];
+      const native = await register({ client_name: "Native", redirect_uris: loopbacks });
+      const nativeId = (await native.json()).client_id;
+      for (const uri of loopbacks) {
+        const response = await authorize({
+          client_id: nativeId,
+          redirect_uri: uri,
+          response_type: "token",
+        });
+        expect(response.status).toBe(302);
+        const location = new URL(response.headers.get("location")!);
+        expect(`${location.origin}${location.pathname}`).toBe(uri);
+        expect(location.searchParams.get("error")).toBe("unsupported_response_type");
+        expect(location.searchParams.get("state")).toBe("state-1");
+      }
       // The same client's valid request still reaches the shopper's consent page.
       const valid = await authorize({ redirect_uri: web });
       expect(valid.status).toBe(302);

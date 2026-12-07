@@ -73,7 +73,10 @@ export async function startAuthorization(params: URLSearchParams): Promise<Autho
   // store's address would forward any visitor to the client's page. A loopback callback stays on
   // the shopper's own device (RFC 8252 §7.3), so a native agent still gets its error there.
   const callback = urlOrUndefined(redirectUri);
-  const redirectErrors = callback !== undefined && isLoopback(callback);
+  const redirectErrors =
+    callback !== undefined &&
+    (callback.protocol === "http:" || callback.protocol === "https:") &&
+    isLoopback(new URL(callback.href.replace(/^https:/, "http:")));
   const fail = (error: string, description: string): AuthorizeOutcome =>
     redirectErrors
       ? { kind: "redirect", location: errorRedirect(redirectUri, error, description, state) }

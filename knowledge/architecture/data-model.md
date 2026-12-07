@@ -7,7 +7,7 @@ status: stable
 scope: data-model
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-07T12:00:00Z
+  at: 2026-12-07T14:30:00Z
 sources:
   - id: schema
     resource: ../../packages/platform/migrations/001_initial.sql
@@ -69,7 +69,9 @@ The id of a new order, and an id the server mints for `/paymentMethods` or a gif
 claimed for the visitor session that asked for it; an id a request body names is never claimed. That
 session reads the id's timeline in full. Anyone else, and everyone for an id with no claim, gets
 every key but only shared values (amounts, result codes, references, method types); the rest reads
-`[redacted]`.
+`[redacted]`. A Back Office modification's reason follows the same rule. Orders made before this
+rule have no claim, so their payloads read redacted for everyone: a one-time loss, kept so that no
+past visitor gets a claim they did not make.
 
 ## Profiles
 

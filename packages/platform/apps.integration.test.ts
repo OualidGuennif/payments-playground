@@ -288,6 +288,20 @@ test("an order's recorded calls are read in full only by the visitor who made it
     hmacValid: true,
     payload: { eventCode: "AUTHORISATION", additionalData: { iban: "NL00TEST0000000000" } },
   });
+  // A modification's reason reaches the Back Office's lifecycle, not only the timeline.
+  digitalContext.repository.recordWebhook({
+    appId: "digital",
+    dedupeKey: `REFUND:OWNED${Date.now()}::true`,
+    correlationId: order.id,
+    eventType: "REFUND",
+    hmacValid: true,
+    payload: {
+      eventCode: "REFUND",
+      success: "false",
+      pspReference: "REFUNDOWNED0001",
+      reason: "Made-up reason 123456:1111:03/2030",
+    },
+  });
 
   const read = async (path: string, cookie: string) => {
     const request = new Request(`http://127.0.0.1${path}`, { headers: { cookie } });
@@ -307,6 +321,12 @@ test("an order's recorded calls are read in full only by the visitor who made it
     for (const personal of ["someone@example.com", "Ada Example", "NL00TEST0000000000"]) {
       assertEquals(shared.includes(personal), false, `${path} ${personal}`);
     }
+  }
+  for (const path of ["/api/digital/orders", `/api/digital/orders/${order.id}`]) {
+    assertEquals((await read(path, maker)).includes("Made-up reason"), true, path);
+    const shared = await read(path, other);
+    assertEquals(shared.includes("REFUNDOWNED0001"), true, path);
+    assertEquals(shared.includes("Made-up reason"), false, path);
   }
 });
 

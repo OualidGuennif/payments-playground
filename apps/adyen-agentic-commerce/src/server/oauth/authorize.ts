@@ -68,10 +68,16 @@ export async function startAuthorization(params: URLSearchParams): Promise<Autho
     };
   }
   const state = params.get("state") ?? undefined;
-  const fail = (error: string, description: string): AuthorizeOutcome => ({
-    kind: "redirect",
-    location: errorRedirect(redirectUri, error, description, state),
-  });
+  // RFC 9700 §4.11.2: anyone can register a client and its redirect_uri, so an error found before
+  // the shopper has signed in and seen the consent page is shown here, never redirected, or this
+  // store's address would forward any visitor to the client's page. A loopback callback stays on
+  // the shopper's own device (RFC 8252 §7.3), so a native agent still gets its error there.
+  const callback = urlOrUndefined(redirectUri);
+  const redirectErrors = callback !== undefined && isLoopback(callback);
+  const fail = (error: string, description: string): AuthorizeOutcome =>
+    redirectErrors
+      ? { kind: "redirect", location: errorRedirect(redirectUri, error, description, state) }
+      : { kind: "error", status: 400, error, description };
   if (params.get("response_type") !== "code") return fail("unsupported_response_type", "Only code");
   const challenge = params.get("code_challenge");
   if (!challenge || params.get("code_challenge_method") !== "S256") {

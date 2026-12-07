@@ -5,6 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Security: no open redirect before consent.** An error in the agentic store's
+  `/oauth/authorize` raised before consent redirects only to a loopback callback. Any other
+  callback now gets a 400 page on the store instead of a redirect to a client-chosen address.
+
 ## [0.34.0] - 2026-12-06
 
 - **The order page is a till receipt.** A paper strip comes out of a printer's slot: "Your order

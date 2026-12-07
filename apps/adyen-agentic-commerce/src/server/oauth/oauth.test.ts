@@ -1,7 +1,9 @@
 // OAuth for agents: authorization code with PKCE S256, private_key_jwt client assertions,
 // consent that can only narrow, single-use codes and rotating refresh tokens.
 // Spec: knowledge/components/adyen-agentic-commerce.md
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import dns from "node:dns/promises";
+import fs from "node:fs";
 import { SignJWT, UnsecuredJWT } from "jose";
 import { handle } from "../api";
 import { DEVICE_GRANT, grants, pendingRequest, SPEND_LIMIT_MAX, updateGrant } from "./oauth";
@@ -532,6 +534,63 @@ describe("dynamic registration", () => {
     });
     expect(response.status).toBe(400);
     expect((await response.json()).error).toBe("invalid_redirect_uri");
+  });
+
+  // RFC 9700 §4.11.2: anyone may register, so an error redirect before consent would make the
+  // store's address forward any visitor to the registrant's page or protocol handler.
+  test("an error before consent is shown on the store's page, never redirected off loopback", async () => {
+    const web = "https://203.0.113.7/login";
+    const app = "com.example.agent:/callback";
+    const registered = await register({ client_name: "Somebody", redirect_uris: [web, app] });
+    const clientId = (await registered.json()).client_id;
+    const authorize = (params: Record<string, string>) => {
+      const all: Record<string, string> = {
+        response_type: "code",
+        client_id: clientId,
+        state: "state-1",
+        code_challenge: sha256b64url(VERIFIER),
+        code_challenge_method: "S256",
+        ...params,
+      };
+      const url = new URL(`${ORIGIN}/oauth/authorize`);
+      for (const [k, v] of Object.entries(all)) if (v !== "") url.searchParams.set(k, v);
+      return handle(new Request(url));
+    };
+    const refuse = () => {
+      throw new Error("authorize must not reach the network or the file system");
+    };
+    const spies = [
+      spyOn(dns, "lookup").mockImplementation(refuse as never),
+      spyOn(globalThis, "fetch").mockImplementation(refuse as never),
+      spyOn(fs, "open").mockImplementation(refuse as never),
+      spyOn(fs, "openSync").mockImplementation(refuse as never),
+      spyOn(fs, "readFileSync").mockImplementation(refuse as never),
+      spyOn(fs.promises, "open").mockImplementation(refuse as never),
+      spyOn(fs.promises, "readFile").mockImplementation(refuse as never),
+    ];
+    try {
+      for (const uri of [web, app]) {
+        for (const [params, error] of [
+          [{ response_type: "token" }, "unsupported_response_type"],
+          [{ code_challenge: "" }, "invalid_request"],
+          [{ code_challenge_method: "plain" }, "invalid_request"],
+          [{ scope: "admin" }, "invalid_scope"],
+          [{ resource: "https://203.0.113.7/mcp" }, "invalid_target"],
+        ] as const) {
+          const response = await authorize({ redirect_uri: uri, ...params });
+          expect(response.status).toBe(400);
+          expect(response.headers.get("location")).toBeNull();
+          expect(await response.text()).toContain(error);
+        }
+      }
+      // The same client's valid request still reaches the shopper's consent page.
+      const valid = await authorize({ redirect_uri: web });
+      expect(valid.status).toBe(302);
+      expect(new URL(valid.headers.get("location")!).pathname.startsWith("/consent/")).toBe(true);
+      for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
   });
 
   test("a registered client that asks for no scope is offered the default set", async () => {

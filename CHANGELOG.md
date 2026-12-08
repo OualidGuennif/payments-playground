@@ -19,6 +19,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 - **Security: a few clients can no longer fill the passkey challenge store.** Each requester (an
   address or IPv6 /64 for a sign-in, the account for a registration or a confirmation) keeps at
   most twenty live challenges, its oldest giving way, and the store holds 10,000.
+- **Security: an account's checkout link no longer blocks its payments for hours.** A browser not
+  signed in to the account starts at most three payment holds on its checkout, each ending in 15
+  minutes however often it claims again; then the page asks to sign in.
 - **Security: a browser that switches accounts keeps its one device token.** Each account it
   signs in to gets a row for that token, so switching no longer pushes an account's other
   browsers out of its ten; spent failure counts leave the database when their window ends.

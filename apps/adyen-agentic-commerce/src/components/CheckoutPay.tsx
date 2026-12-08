@@ -167,7 +167,10 @@ export function CheckoutPay({
         reloadWith(why);
         return why;
       }
-      return shopperWords(code === "payment_in_progress" ? code : "payment_unavailable");
+      // An account's checkout paid from a browser signed out of it: after three holds the
+      // account must sign in to pay (F46).
+      if (code === "payment_in_progress" || code === "sign_in_required") return shopperWords(code);
+      return shopperWords("payment_unavailable");
     },
     [view.id],
   );

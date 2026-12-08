@@ -479,6 +479,32 @@ describe("payment lock", () => {
     expect(commerce.payingNow(reload(checkout.id), later)).toBeUndefined();
     expect(commerce.payingNow(reload(checkout.id), at + 1000)).toBeDefined();
   });
+
+  test("a browser signed out of the account starts three holds of its checkout, 15 minutes each at most", async () => {
+    const customer = customerById(grants()[0]?.customerId ?? "");
+    if (!customer) throw new Error("the agent's sign-in made no account");
+    const checkout = commerce.createCheckout({ line_items: items(SOCKS) }, undefined, { customer });
+    const at = Date.now();
+    // Each hold ends unpaid, and the link's holder opens another form.
+    for (let i = 1; i <= commerce.FOREIGN_HOLDS_MAX; i++) {
+      const form = await commerce.startShopperSession(reload(checkout.id));
+      commerce.claimWebPayment(checkout.id, form.id, at);
+      // Claiming again ten minutes later moves the hold's end no further.
+      commerce.claimWebPayment(checkout.id, form.id, at + 10 * 60_000);
+      expect(commerce.payingNow(reload(checkout.id), at + commerce.PAYING_MS + 1)).toBeUndefined();
+      commerce.releasePayment(checkout.id, `${checkout.id}-s${i}`);
+    }
+    const next = await commerce.startShopperSession(reload(checkout.id));
+    expect(codeOf(() => commerce.claimWebPayment(checkout.id, next.id, at))).toBe(
+      "sign_in_required",
+    );
+    expect(reload(checkout.id).paying).toBeUndefined();
+    // The account, signed in, still pays, and its own claims are never counted.
+    expect(codeOf(() => commerce.claimWebPayment(checkout.id, next.id, at, customer.id))).toBe(
+      "passed",
+    );
+    expect(reload(checkout.id).foreignHolds).toBe(commerce.FOREIGN_HOLDS_MAX);
+  });
 });
 
 describe("POST /api/checkouts/:id/pay-intent", () => {

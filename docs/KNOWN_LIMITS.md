@@ -86,7 +86,8 @@ completed), and the extra authorisation is cancelled by hand in the Customer Are
 A checkout's id is its link: whoever holds `continue_url` may pay it (a guest's contact reads
 masked there; an express claim's delivery address is not in that view), and pressing Pay in the
 payment form there holds the checkout, and its account's other payments, for up to 15 minutes, so
-a holder of that link can also delay the account that way. A form that fails in the browser before Adyen
+a holder of that link can also delay the account that way, three times at most: a browser not signed
+in to that account then has to sign in to pay it. A form that fails in the browser before Adyen
 answers does not tell the store; its hold simply runs out. A 3-D Secure challenge that outlasts
 the hold lets an agent, or the form in another tab, pay meanwhile. The store learns of a browser's
 payment only from Adyen's `AUTHORISATION` webhook and never asks for a session's result

@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-08T13:00:00Z
+  at: 2026-12-08T14:00:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -444,7 +444,7 @@ before, every deploy or restart emptied orders, agents and grants.
    payment; the idempotency key is `agent-pay-<checkout id>-a<attempt>`; a refusal opens a new
    attempt, a network error retries its key and record for the same bag and card until refused; a
    completed checkout is immutable; a repeated webhook places one order, none on a mismatch.
-   One payment at a time across channels: a pay-intent holds the checkout 15 min; meanwhile an
+   One payment at a time across channels: a pay-intent holds the checkout 15 min (a browser not signed in to an account's checkout starts at most three holds, its re-claims never moving the end, then 401 `sign_in_required`, F46; `lock.test.ts` "a browser signed out of the account starts three holds of its checkout, 15 minutes each at most"); meanwhile an
    agent's complete sends nothing (`payment_in_progress`), edits and cancels refuse, a new Drop-in
    session (another tab) refuses so the held attempt stays current, and an agent's claim refuses
    pay-intents; one account pays one checkout at a time (an agent's complete or a pay-intent on

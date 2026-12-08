@@ -70,6 +70,12 @@ export {
   startShopperSession,
   updateExpressPayPal,
 } from "./shopper-session";
-export { accountPaying, claimExpressPayment, claimWebPayment, releasePayment } from "./lock";
+export {
+  accountPaying,
+  claimExpressPayment,
+  claimWebPayment,
+  FOREIGN_HOLDS_MAX,
+  releasePayment,
+} from "./lock";
 export { applyNotification } from "./webhooks";
 export { fromBag, lowerLedgers, settlePending } from "./bag-settle";

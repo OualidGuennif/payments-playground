@@ -10,3 +10,5 @@ a241142f70f63ca4936a9730d8061a4ce0d90a4d:packages/platform/shopper.test.ts:gener
 1605c5e65356e67da46c81c0528170267d609e95:packages/platform/apps.integration.test.ts:generic-api-key:89
 # A fixture profile's HMAC key (00112233..EEFF twice), beside "fake-test-api-key": it signs nothing real.
 1605c5e65356e67da46c81c0528170267d609e95:packages/platform/profiles.test.ts:generic-api-key:36
+# Adyen's documented example HMAC key (44782DEF..A056), fixed in a webhook-correlation test: public, it signs nothing real.
+e5bd62301d7b8b9173331c891a2e1719d8ff3444:packages/platform/apps.integration.test.ts:generic-api-key:181

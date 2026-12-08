@@ -54,9 +54,9 @@ had to be kept in step by hand.
 repository health, Biome, `tsc` per package and app, `bun test`, the three builds, an SSR assertion
 on each standalone server and the template suites. Biome 2.6.6 (owner's yes, 2026-11-15) replaces
 `deno fmt` and `deno lint` with the same style; Markdown stays unformatted because Biome's Markdown
-formatter rewrites YAML frontmatter. `bunfig.toml` sets `minimumReleaseAge` to one week, so an
-install never resolves a version published in the last seven days (CI's semgrep asks for it); two
-weeks since 2026-12-08. Docker images build inside the workspace on `oven/bun:1.4.5` (1.4.4 until 2026-12-01) and run
+formatter rewrites YAML frontmatter. `bunfig.toml` sets `minimumReleaseAge` to two weeks (one week until
+2026-12-08), so an install never resolves a version published in the last fourteen days (CI's
+semgrep asks for it). Docker images build inside the workspace on `oven/bun:1.4.5` (1.4.4 until 2026-12-01) and run
 `bun apps/<app>/server.js` as uid 1993. The required CI check "Deno check" became "Bun check".
 
 **Amended 2026-11-17.** The root `bun.lock` gains `@simplewebauthn/server` 14.1.0 and

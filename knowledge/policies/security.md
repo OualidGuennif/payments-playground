@@ -5,7 +5,7 @@ description: "Secrets, untrusted input, SQL and commands, access boundaries, lea
 status: stable
 generated:
   by: aeion-factory/1.0
-  at: 2026-12-08T17:00:00Z
+  at: 2026-12-08T17:30:00Z
 sources:
   - id: owasp
     resource: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
@@ -115,8 +115,6 @@ shell command.
 
 Read through a read-only path (a gateway, a read-only role), never with the application's write
 credentials. Loops never deploy, restart, migrate data or change a setting.
-- Which hash, signature or key a job uses, and how one changes, is [the crypto policy](crypto.md);
-  `tools/security/crypto-check` refuses a forbidden or unjustified algorithm in a change.
 
 ## Scans and reviews
 
@@ -130,6 +128,9 @@ credentials. Loops never deploy, restart, migrate data or change a setting.
   [OWASP checklist](../../.claude/skills/security-scan/references/owasp-checklists.md): one
   question per category of the Top 10 2025, the API Security Top 10 2023 and the Top 10 for LLM
   Applications. A category is a prompt to look, never a finding by its name.
+- Which hash, signature or key a job uses, and how one changes, is [the crypto policy](crypto.md);
+  `tools/security/crypto-check --diff BASE` refuses a forbidden or unjustified algorithm in the
+  lines a change adds. Skill `security-scan` runs it; it is not part of `bun run check`.
 
 ## Read-only loop commands
 

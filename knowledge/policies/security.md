@@ -130,7 +130,7 @@ credentials. Loops never deploy, restart, migrate data or change a setting.
   Applications. A category is a prompt to look, never a finding by its name.
 - Which hash, signature or key a job uses, and how one changes, is [the crypto policy](crypto.md);
   `tools/security/crypto-check --diff BASE` refuses a forbidden or unjustified algorithm in the
-  lines a change adds. Skill `security-scan` runs it; it is not part of `bun run check`.
+  lines a change adds. Skill `security-scan` runs it; `bun run check` runs only its tests (`template:test`).
 
 ## Read-only loop commands
 

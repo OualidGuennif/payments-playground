@@ -185,8 +185,8 @@ Startup and the first prompt allow a native bootstrap before usage exists. All l
 requires a positive native observation. A bounded retry waits for asynchronous transcript writes;
 unavailable usage denies the current tool call (the agent keeps running and may retry it;
 PostToolUse passes; other events stop) without latching STOPPED, so a later valid observation
-can recover. A call closure admits passes at any token count; the bounded-intake guard in
-`.claude/hooks/guard-bash.py` still limits each read ([bounded intake](../policies/bounded-intake.md)). A compaction ends its transcript at its
+can recover. A call closure admits passes at any token count; [bounded intake](../policies/bounded-intake.md) still limits
+each read. A compaction ends its transcript at its
 boundary, so its first answer has persisted no usage yet: in RECOVERING the first 20 tool calls pass
 unmeasured, the first count ends that grace, and a transcript that never records usage is denied
 from the 21st call. A PostToolUse warning from the prompt-defense scan travels in the same assistant

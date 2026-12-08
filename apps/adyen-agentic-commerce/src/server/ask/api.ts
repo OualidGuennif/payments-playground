@@ -767,7 +767,12 @@ export const askApi = new Elysia({ prefix: "/api/ask" })
       return problem(403, "strict_mode", "Paying is paused for this conversation.");
     let confirmedBy: string;
     try {
-      confirmedBy = await customers.confirmIdentity(h.customer, body.confirm, clientIp(request));
+      confirmedBy = await customers.confirmIdentity(
+        h.customer,
+        body.confirm,
+        clientIp(request),
+        request.headers.get("cookie"),
+      );
     } catch (error) {
       if (!(error instanceof customers.CustomerError)) throw error;
       return problem(

@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-08T00:55:00Z
+  at: 2026-12-08T12:00:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -106,7 +106,7 @@ before, every deploy or restart emptied orders, agents and grants.
   /api/passkeys/register/options` and `/register/verify` while signed in, `POST
   /api/passkeys/login/options` and `/login/verify` to sign in, `DELETE /api/passkeys/:id`. The session is
   a cookie, `__Host-velune_session` on https (`velune_session` on a loopback http origin, where browsers
-  keep no `__Host-` cookie), so it holds only on the host that set it: on https every page asked on
+  keep no `__Host-` cookie), so it holds only on the host that set it. Every sign-in (password, passkey or a new account) also sets `__Host-velune_device` (`velune_device` on loopback http): a random token stored as its SHA-256 for the account, 90 days, kept after sign-out, the account's newest ten; on https every page asked on
   another host (the service's `.onrender.com` name) is redirected (308) to the same path on
   `PUBLIC_ORIGIN` (`src/proxy.ts`). Passkeys use the public origin's host as RP ID; WebAuthn takes no IP
   address, so a loopback run uses `localhost` and passkeys work there only at `http://localhost:<port>`.
@@ -405,7 +405,7 @@ before, every deploy or restart emptied orders, agents and grants.
   attempt counted, the checkout unchanged, no sign-in asked first).
   Accounts: `invalid_login` 401 (one answer for an unknown email and a wrong password),
   `email_taken` 409, `weak_password` 400, `sign_in_required` 401 on `/api/account/*` and passkey
-  registration, `too_many_attempts` 429 after ten failed sign-ins (per address and per account),
+  registration, `too_many_attempts` 429 after ten failed sign-ins (per address, and per account from a browser that never signed in to it, else per that browser; a password confirmation counts the same way),
   `rate_limited` 429 past 20 Drop-in and card-save sessions a minute per address (and 20 passkey
   sign-in starts), `invalid_passkey` 401. Raising an agent's limit at `/api/account/grants/:id`
   without a confirmation is `confirmation_required` 401; a wrong password there is
@@ -505,7 +505,7 @@ before, every deploy or restart emptied orders, agents and grants.
     minutes. A sign-in attempt counts per address and per account before the password is checked,
     and a right password takes its count back, so ten failures, a burst included, refuse that address
     or account for 15 minutes; an account's count is in the database, out of reach of a flood of
-    addresses, and an email is never a key in memory (`customers.test.ts`, "session freshness" too).
+    addresses, and an email is never a key in memory. A browser that signed in to the account before (its `velune_device` token) counts apart from it, so strangers' failures never lock the account out of that browser; a password confirmation counts with that browser's sign-ins, or with the account's when the session's browser holds no token (F43; `customers.test.ts` "a browser the account signed in on still signs in once strangers used up its tries", "strangers' failed sign-ins never refuse a password confirmation from a browser the account signed in on", "session freshness" too; `network-token.test.ts` "wrong passwords at the confirmation count toward the account's sign-in limit").
 15. A grant belongs to the customer who approved it, and consent or device approval without a
     signed-in customer grants nothing; a grant without a customer authenticates nothing. A client has
     one live grant per account ([chatgpt-app](chatgpt-app.md), invariant 6), and an account at most 100 (`access_denied` past it). The account page lists every grant of the account, looked up

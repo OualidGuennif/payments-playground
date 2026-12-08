@@ -16,6 +16,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   payment links build their `returnUrl` from the request's `Origin` only when it equals
   `PUBLIC_ORIGIN`; a caller can no longer pair `Origin` with its own `X-Forwarded-Host` to get a
   genuine Adyen payment link that ends on their site. Local runs keep the same-host rule.
+- **Security: strangers' wrong passwords no longer lock an account out.** A store sign-in also
+  gives the browser a token of its own (`velune_device`, stored hashed, 90 days, kept after
+  sign-out); once others' failures use up an account's ten tries, a browser that signed in to it
+  before still signs in, and confirms a password, under a count of its own.
 - **Security: a session's refusals are its own order's.** The digital renewal counts only refused
   AUTHORISATION webhooks filed under the session's order, and a webhook item finds its order by
   its signed fields before the payment link id the HMAC does not cover, so an item signed for a

@@ -149,6 +149,55 @@ function startSession(customer: Customer): string {
   return cookie(token, SESSION_TTL);
 }
 
+// --- known browsers ---------------------------------------------------------------------------
+
+// A browser that signed in to an account keeps a token of its own, stored as its SHA-256: once
+// others' wrong passwords use up the account's tries, that browser still signs in, under a count
+// of its own (F43). Sign-out keeps it, since it marks the browser, not the session.
+type KnownDevice = { id: string; customerId: string; expiresAt: number };
+const DEVICE_TTL = 90 * 24 * 3600;
+const DEVICES_MAX = 10;
+
+export const deviceCookieName = () => (secureOrigin() ? "__Host-velune_device" : "velune_device");
+
+function deviceToken(header: string | null): string | undefined {
+  const name = deviceCookieName();
+  for (const part of (header ?? "").split(";")) {
+    const [key, ...rest] = part.trim().split("=");
+    if (key === name) return rest.join("=") || undefined;
+  }
+  return undefined;
+}
+
+/** The stored id of this browser's token, when a sign-in to this account gave it. */
+function knownDevice(header: string | null, customerId: string): string | undefined {
+  const token = deviceToken(header);
+  const device = token ? get<KnownDevice>("known_devices", sha256(token)) : undefined;
+  return device && device.customerId === customerId && device.expiresAt >= nowSec()
+    ? device.id
+    : undefined;
+}
+
+/** The cookie that marks this browser as one that signed in to the account. */
+export function rememberDevice(customer: Customer, header: string | null): string {
+  removeExpired("known_devices", nowSec());
+  const held = deviceToken(header);
+  const token = held && knownDevice(header, customer.id) ? held : secret();
+  put<KnownDevice>("known_devices", sha256(token), {
+    id: sha256(token),
+    customerId: customer.id,
+    expiresAt: nowSec() + DEVICE_TTL,
+  });
+  // The account's newest ten: each sign-in from a new browser adds one.
+  const devices = findBy<KnownDevice>("known_devices", "customerId", customer.id);
+  for (const old of devices.sort((a, b) => b.expiresAt - a.expiresAt).slice(DEVICES_MAX))
+    remove("known_devices", old.id);
+  const parts = [`${deviceCookieName()}=${token}`, "Path=/", "HttpOnly", "SameSite=Lax"];
+  parts.push(`Max-Age=${DEVICE_TTL}`);
+  if (secureOrigin()) parts.push("Secure");
+  return parts.join("; ");
+}
+
 export function signOut(header: string | null): string {
   const token = tokenFromCookies(header);
   if (token) remove("customer_sessions", sha256(token));
@@ -268,7 +317,7 @@ export const hasAccount = (email: string): boolean =>
 // Unknown emails are checked against this hash too, so both failures take the same time.
 let decoy: Promise<string> | undefined;
 
-export async function signIn(body: unknown, address: string) {
+export async function signIn(body: unknown, address: string, cookies: string | null = null) {
   const email = field(body, "email").trim().toLowerCase();
   const password = field(body, "password");
   // Only a well-formed email names an account (sign-up checks the same), and only an account's
@@ -277,7 +326,15 @@ export async function signIn(body: unknown, address: string) {
     EMAIL.test(email) && email.length <= 254
       ? findBy<Customer>("customers", "email", email)[0]
       : undefined;
-  const keys = [`ip:${address}`, ...(customer ? [`account:${customer.id}`] : [])];
+  // A browser this account signed in on counts apart, so strangers' failures never lock it out;
+  // any other browser shares the account's count (F43). Both live in the database.
+  const device = customer ? knownDevice(cookies, customer.id) : undefined;
+  const keys = [
+    `ip:${address}`,
+    ...(customer
+      ? [device ? `account:${customer.id}:device:${device}` : `account:${customer.id}`]
+      : []),
+  ];
   refuseWhenLimited(keys.map((key) => [key, FAILURES_MAX]));
   // Counted before the hash is checked, with nothing awaited since the limit check: a burst of
   // attempts sent at once meets the limit one by one. A right password takes its count back.
@@ -462,10 +519,20 @@ export async function confirmOptions(customer: Customer) {
   return { challengeId, options };
 }
 
-export async function confirmIdentity(customer: Customer, confirm: unknown, address: string) {
+export async function confirmIdentity(
+  customer: Customer,
+  confirm: unknown,
+  address: string,
+  cookies: string | null = null,
+) {
   if (isRecord(confirm) && typeof confirm.password === "string") {
-    // The sign-in limits apply: a stolen session must not become a way to guess the password.
-    const keys = [`ip:${address}`, `account:${customer.id}`];
+    // The sign-in limits apply, with this browser's count when the account signed in on it (F43):
+    // a stolen session alone must not become a way to guess the password.
+    const device = knownDevice(cookies, customer.id);
+    const keys = [
+      `ip:${address}`,
+      device ? `account:${customer.id}:device:${device}` : `account:${customer.id}`,
+    ];
     refuseWhenLimited(keys.map((key) => [key, FAILURES_MAX]));
     for (const key of keys) countFailure(key);
     const valid = await Bun.password.verify(

@@ -267,6 +267,53 @@ describe("accounts", () => {
     expect((await signIn("ada@example.com", PASSWORD)).status).toBe(429);
   });
 
+  test("a browser the account signed in on still signs in once strangers used up its tries", async () => {
+    await signUpCustomer("ada@example.com");
+    await signUpCustomer("bob@example.com");
+    const deviceOf = (headers: Headers) =>
+      headers
+        .getSetCookie()
+        .map((line) => line.split(";")[0]!)
+        .find((pair) => pair.startsWith("velune_device=")) ?? "";
+    const from = (cookie: string, email: string, password: string) =>
+      call("POST", "/api/session", { body: { email, password }, cookie });
+    const ada = deviceOf((await signIn("ada@example.com", PASSWORD)).headers);
+    const bob = deviceOf((await signIn("bob@example.com", PASSWORD)).headers);
+    expect(ada).not.toBe("");
+    for (let i = 0; i < 10; i++) await signIn("ada@example.com", `wrong ${i} password`);
+    // A new browser meets the account's count, and so does another account's browser.
+    expect((await signIn("ada@example.com", PASSWORD)).status).toBe(429);
+    expect((await from(bob, "ada@example.com", PASSWORD)).status).toBe(429);
+    const known = await from(ada, "ada@example.com", PASSWORD);
+    expect(known.status).toBe(200);
+    // The same token comes back, so the browser keeps its own count.
+    expect(deviceOf(known.headers)).toBe(ada);
+    // That count still holds: ten wrong passwords refuse the known browser too, from any address.
+    for (let i = 0; i < 10; i++) await from(ada, "ada@example.com", `wrong ${i} password`);
+    expect((await from(ada, "ada@example.com", PASSWORD)).status).toBe(429);
+  });
+
+  test("strangers' failed sign-ins never refuse a password confirmation from a browser the account signed in on", async () => {
+    await signUpCustomer("ada@example.com");
+    // The browser keeps both cookies its sign-in set: the session and its own token.
+    const cookies = (await signIn("ada@example.com", PASSWORD)).headers
+      .getSetCookie()
+      .map((line) => line.split(";")[0]!)
+      .join("; ");
+    const session = cookies.split("; ").find((pair) => pair.startsWith("velune_session="))!;
+    for (let i = 0; i < 10; i++) await signIn("ada@example.com", `wrong ${i} password`);
+    expect((await signIn("ada@example.com", PASSWORD)).status).toBe(429);
+    const confirm = (cookie: string, password: string) =>
+      call("POST", "/api/passkeys/register/options", { cookie, body: { confirm: { password } } });
+    expect((await confirm(cookies, PASSWORD)).status).toBe(200);
+    // The session alone, as a thief who took only it would send it, meets the account's count.
+    expect((await confirm(session, PASSWORD)).status).toBe(429);
+    // The browser's own count still holds: ten wrong confirmations refuse its right one.
+    for (let i = 0; i < 10; i++)
+      expect((await confirm(cookies, `wrong ${i} password`)).status).toBe(401);
+    expect((await confirm(cookies, PASSWORD)).status).toBe(429);
+  });
+
   test("sign-out deletes the session; an expired session reads as signed out", async () => {
     const { cookie } = await signUpCustomer();
     expect((await call("GET", "/api/account", { cookie })).status).toBe(200);

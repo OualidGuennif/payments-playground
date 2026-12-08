@@ -121,8 +121,19 @@ const disconnected = () =>
     message: "This agent is disconnected; its limit can no longer change",
   });
 
-const signedIn = (customer: customers.Customer, cookie: string) =>
-  json(200, { customer: { email: customer.email, name: customer.name } }, { "set-cookie": cookie });
+// A sign-in also marks the browser as one this account uses (F43, customers.rememberDevice).
+function signedIn(customer: customers.Customer, cookie: string, request: Request) {
+  const response = json(
+    200,
+    { customer: { email: customer.email, name: customer.name } },
+    { "set-cookie": cookie },
+  );
+  response.headers.append(
+    "set-cookie",
+    customers.rememberDevice(customer, request.headers.get("cookie")),
+  );
+  return response;
+}
 
 export async function accountView(customer: customers.Customer, refresh = false) {
   const cards = await commerce.savedCards(customer.id, refresh);
@@ -183,7 +194,7 @@ export const accountApi = new Elysia({ prefix: "/api" })
         ref: customer.id,
         detail: {},
       });
-      return signedIn(customer, cookie);
+      return signedIn(customer, cookie, request);
     } catch (error) {
       return customerError(error);
     }
@@ -195,8 +206,12 @@ export const accountApi = new Elysia({ prefix: "/api" })
   })
   .post("/session", async ({ request, body }) => {
     try {
-      const { customer, cookie } = await customers.signIn(body, clientIp(request));
-      return signedIn(customer, cookie);
+      const { customer, cookie } = await customers.signIn(
+        body,
+        clientIp(request),
+        request.headers.get("cookie"),
+      );
+      return signedIn(customer, cookie, request);
     } catch (error) {
       return customerError(error);
     }
@@ -215,7 +230,12 @@ export const accountApi = new Elysia({ prefix: "/api" })
       // A new passkey can confirm a raise, so a session alone cannot add one: the shopper proves it
       // with the password, or with a passkey already on the account.
       const confirm = isRecord(body) ? body.confirm : undefined;
-      await customers.confirmIdentity(customer, confirm, clientIp(request));
+      await customers.confirmIdentity(
+        customer,
+        confirm,
+        clientIp(request),
+        request.headers.get("cookie"),
+      );
       customers.touchSessionConfirmation(request.headers.get("cookie"));
       return await customers.registrationOptions(customer);
     } catch (error) {
@@ -241,10 +261,10 @@ export const accountApi = new Elysia({ prefix: "/api" })
       return customerError(error);
     }
   })
-  .post("/passkeys/login/verify", async ({ body }) => {
+  .post("/passkeys/login/verify", async ({ request, body }) => {
     try {
       const { customer, cookie } = await customers.verifyLogin(body);
-      return signedIn(customer, cookie);
+      return signedIn(customer, cookie, request);
     } catch (error) {
       return customerError(error);
     }
@@ -355,7 +375,12 @@ export const accountApi = new Elysia({ prefix: "/api" })
     let confirmedBy: string | undefined;
     if (spendLimit !== undefined && oauth.limitOf(spendLimit) > current.spendLimit) {
       try {
-        confirmedBy = await customers.confirmIdentity(customer, input.confirm, clientIp(request));
+        confirmedBy = await customers.confirmIdentity(
+          customer,
+          input.confirm,
+          clientIp(request),
+          request.headers.get("cookie"),
+        );
         customers.touchSessionConfirmation(request.headers.get("cookie"));
       } catch (error) {
         return customerError(error);

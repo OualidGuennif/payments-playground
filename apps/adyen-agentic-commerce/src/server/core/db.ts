@@ -30,7 +30,8 @@ export type Collection =
   | "ask_sessions"
   | "ask_messages"
   | "console_sessions"
-  | "signin_failures";
+  | "signin_failures"
+  | "known_devices";
 
 const SCHEMA = `
 create table if not exists docs (

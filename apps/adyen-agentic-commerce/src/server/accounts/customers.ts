@@ -68,6 +68,7 @@ export class CustomerError extends Error {
 }
 
 const SESSION_TTL = 7 * 24 * 3600;
+export const SESSIONS_PER_CUSTOMER = 20;
 const CHALLENGE_TTL = 300;
 // Anyone may ask for sign-in options, so the stored challenges are capped, and each requester keeps
 // at most twenty live ones, its oldest giving way: filling the store takes 500 clients, where ten
@@ -145,6 +146,10 @@ export const customerById = (id: string | undefined) =>
 
 function startSession(customer: Customer): string {
   removeExpired("customer_sessions", nowSec());
+  // An account keeps its newest twenty sessions: a script that signs in again and again must not
+  // grow the table without end (F51).
+  const held = findBy<CustomerSession>("customer_sessions", "customerId", customer.id);
+  for (const old of held.slice(SESSIONS_PER_CUSTOMER - 1)) remove("customer_sessions", old.id);
   const token = secret();
   const now = nowSec();
   // A sign-in is a proof: password, passkey or a new account's password (ADR-021).
@@ -225,6 +230,7 @@ export function signOut(header: string | null): string {
 const WINDOW_MS = 15 * 60_000;
 const FAILURES_MAX = 10;
 const SIGNUPS_MAX = 10;
+export const SIGNINS_MAX = 30;
 const TRACKED_MAX = 10_000;
 type Count = { start: number; count: number };
 // Addresses' counters live in memory, bounded; an account's (`account:<id>`) in the database. Any
@@ -357,9 +363,17 @@ export async function signIn(body: unknown, address: string, cookies: string | n
       ? [device ? `account:${customer.id}:device:${device}` : `account:${customer.id}`]
       : []),
   ];
-  refuseWhenLimited(keys.map((key) => [key, FAILURES_MAX]));
+  // Every attempt also counts for its address (an IPv6 /64 is one), the right ones too: each
+  // runs argon2id and a right one stores a session, so an address with an account of its own
+  // must not ask for them without end (F51).
+  const attempts = `signin:${clientKey(address)}`;
+  refuseWhenLimited([
+    [attempts, SIGNINS_MAX],
+    ...keys.map((key): [string, number] => [key, FAILURES_MAX]),
+  ]);
   // Counted before the hash is checked, with nothing awaited since the limit check: a burst of
   // attempts sent at once meets the limit one by one. A right password takes its count back.
+  countFailure(attempts);
   for (const key of keys) countFailure(key);
   decoy ??= Bun.password.hash(secret(), { algorithm: "argon2id" });
   const valid = await Bun.password.verify(

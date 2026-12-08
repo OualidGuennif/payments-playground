@@ -10,6 +10,8 @@ import {
   type Customer,
   customerFromCookies,
   isSessionFresh,
+  SESSIONS_PER_CUSTOMER,
+  SIGNINS_MAX,
   signUp as signUpFrom,
   touchSessionConfirmation,
   trackedFailureKeys,
@@ -238,6 +240,26 @@ describe("accounts", () => {
     expect((await signIn("bob@example.com", PASSWORD)).status).toBe(200);
   });
 
+  test("right passwords count too: thirty sign-ins per address and /64 a quarter hour", async () => {
+    await signUpCustomer("ada@example.com");
+    for (let i = 0; i < SIGNINS_MAX; i++)
+      expect((await signIn("ada@example.com", PASSWORD, `2001:db8:51::${i + 1}`)).status).toBe(200);
+    const refused = await signIn("ada@example.com", PASSWORD, "2001:db8:51::ffff");
+    expect(refused).toMatchObject({ status: 429, body: { error: "too_many_attempts" } });
+    expect(refused.headers.get("set-cookie")).toBeNull();
+    expect((await signIn("ada@example.com", PASSWORD, "2001:db8:52::1")).status).toBe(200);
+  });
+
+  test("an account keeps its twenty newest sessions", async () => {
+    await signUpCustomer("ada@example.com");
+    const cookies: string[] = [];
+    for (let i = 0; i <= SESSIONS_PER_CUSTOMER; i++)
+      cookies.push(cookieOf((await signIn("ada@example.com", PASSWORD)).headers));
+    const signedIn = cookies.filter((cookie) => customerFromCookies(cookie)?.email);
+    expect(signedIn).toEqual(cookies.slice(-SESSIONS_PER_CUSTOMER));
+    expect(customerFromCookies(cookies[0] ?? "")).toBeUndefined();
+  });
+
   test("a sign-in's email is never a key held in memory, however long", async () => {
     await signUpCustomer("ada@example.com");
     const before = trackedFailureKeys();
@@ -248,8 +270,8 @@ describe("accounts", () => {
       "nobody@example.com",
     ])
       expect((await signIn(email, "wrong password here", ip)).status).toBe(401);
-    // The address's own counter, nothing per email.
-    expect(trackedFailureKeys()).toBe(before + 1);
+    // The address's own two counters (its failures, its attempts: F51), nothing per email.
+    expect(trackedFailureKeys()).toBe(before + 2);
   });
 
   test("a flood of new addresses never frees a locked account for more guesses", async () => {

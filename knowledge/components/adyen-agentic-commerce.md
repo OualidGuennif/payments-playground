@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-08T14:00:00Z
+  at: 2026-12-08T15:00:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -405,7 +405,7 @@ before, every deploy or restart emptied orders, agents and grants.
   attempt counted, the checkout unchanged, no sign-in asked first).
   Accounts: `invalid_login` 401 (one answer for an unknown email and a wrong password),
   `email_taken` 409, `weak_password` 400, `sign_in_required` 401 on `/api/account/*` and passkey
-  registration, `too_many_attempts` 429 after ten failed sign-ins (per address, and per account from a browser that never signed in to it, else per that browser; a password confirmation counts the same way),
+  registration, `too_many_attempts` 429 after ten failed sign-ins (per address, and per account from a browser that never signed in to it, else per that browser; a password confirmation counts the same way), and after 30 sign-ins of any outcome per address or IPv6 /64 a quarter hour (F51; `customers.test.ts` "right passwords count too: thirty sign-ins per address and /64 a quarter hour"; an account keeps its twenty newest sessions, "an account keeps its twenty newest sessions"),
   `rate_limited` 429 past 20 Drop-in and card-save sessions a minute per address (and 20 passkey
   sign-in starts), `invalid_passkey` 401. Raising an agent's limit at `/api/account/grants/:id`
   without a confirmation is `confirmation_required` 401; a wrong password there is

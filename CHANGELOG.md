@@ -19,6 +19,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 - **Security: a few clients can no longer fill the passkey challenge store.** Each requester (an
   address or IPv6 /64 for a sign-in, the account for a registration or a confirmation) keeps at
   most twenty live challenges, its oldest giving way, and the store holds 10,000.
+- **Security: right passwords count toward a sign-in limit too.** Thirty sign-ins per address or
+  IPv6 /64 a quarter hour, whatever their outcome, since each runs argon2id; an account keeps its
+  twenty newest sessions.
 - **Security: an account's checkout link no longer blocks its payments for hours.** A browser not
   signed in to the account starts at most three payment holds on its checkout, each ending in 15
   minutes however often it claims again; then the page asks to sign in.

@@ -5,6 +5,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Security: local servers listen on loopback only.** `dev:<app>`, `dev:all` and `start:all` pass
+  `--hostname 127.0.0.1` to Next, since the agentic store trusts loopback callbacks while its origin
+  is loopback; `PLAYGROUND_DEV_HOST=0.0.0.0` opens a run to the network on purpose.
 - **Security: the playground password can no longer be guessed at full speed.** With
   `PLAYGROUND_BASIC_AUTH_*` set, ten wrong passwords from one client (an IPv6 /64 counts as one)
   in fifteen minutes answer 429 until the window ends, on pages and API alike, and the API's rate

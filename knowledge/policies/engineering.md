@@ -5,7 +5,7 @@ description: "Steps that read top to bottom, comments that say why, no needless 
 status: stable
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-07T21:00:00Z
+  at: 2026-12-08T16:00:00Z
 sources:
   - resource: ../../tools/git-hooks/pre-push
     title: "pre-push, which names this doc as its spec"
@@ -112,8 +112,8 @@ contracts unless the task requires changing them. No abstraction is created "for
 - An order's state comes from Adyen's answers and HMAC-valid webhooks, never from the browser. A
   refusal ends an attempt, not an order.
 - Money is an integer in minor units; display goes through `formatMinorAmount`.
-- A dependency is pinned exactly and only once it is a week old: `bunfig.toml`'s
-  `minimumReleaseAge` makes `bun install` refuse anything newer.
+- A dependency is pinned exactly and only once it is two weeks old (one week until 2026-12-08):
+  `bunfig.toml`'s `minimumReleaseAge` makes `bun install` refuse anything newer.
 - Component docs follow [specs first](specs-first.md) and carry its eight sections.
 - The public security model is [SECURITY.md](../../docs/SECURITY.md); the internal rules are
   [security](security.md). Verification levels are

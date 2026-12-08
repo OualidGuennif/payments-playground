@@ -5,6 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **A dependency now waits two weeks.** `bunfig.toml`'s `minimumReleaseAge` goes from one week to
+  fourteen days on the owner's ask; locked versions install as before, and the Next.js and
+  `cross-spawn` exceptions end on 16 and 13 December.
+
 ## [0.34.2] - 2026-12-08
 
 - **Security: local servers listen on loopback only.** `dev:<app>`, `dev:all` and `start:all` pass

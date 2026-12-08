@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.34.2] - 2026-12-08
+
 - **Security: local servers listen on loopback only.** `dev:<app>`, `dev:all` and `start:all` pass
   `--hostname 127.0.0.1` to Next, since the agentic store trusts loopback callbacks while its origin
   is loopback; `PLAYGROUND_DEV_HOST=0.0.0.0` opens a run to the network on purpose.

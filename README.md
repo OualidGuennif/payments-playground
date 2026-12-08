@@ -130,7 +130,7 @@ Storage is SQLite in WAL mode on a persistent disk, for a single instance. The s
 - In the apps: `/wiki` in Digital, `/docs` in the agentic store.
 
 References: [Next.js](https://nextjs.org/docs), [Elysia](https://elysiajs.com),
-[Flue](https://www.npmjs.com/package/%40flue/runtime), [Pi](https://github.com/earendil-works/pi),
+[Flue](https://www.npmjs.com/package/%40flue/runtime), [Pi](https://www.npmjs.com/package/%40earendil-works/pi-ai),
 [Adyen Web](https://www.npmjs.com/package/%40adyen/adyen-web),
 [Node API library](https://www.npmjs.com/package/%40adyen/api-library?activeTab=versions),
 [Checkout API v72](https://docs.adyen.com/api-explorer/Checkout/72/post/sessions),

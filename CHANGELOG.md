@@ -8,7 +8,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 - **A dependency now waits two weeks.** `bunfig.toml`'s `minimumReleaseAge` goes from one week to
   fourteen days on the owner's ask; locked versions install as before, and the Next.js and
   `cross-spawn` exceptions end on 16 and 13 December.
-- **The README's stack names Flue and Pi**, the Ask agent's runtime and model providers.
+- **The README's stack names Flue and Pi**, the Ask agent's runtime (Flue 2.3.1) and model providers
+  (`@earendil-works/pi-ai` 1.7.0).
 
 ## [0.34.2] - 2026-12-08
 

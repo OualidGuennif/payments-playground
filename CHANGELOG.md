@@ -23,8 +23,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   IPv6 /64 a quarter hour, whatever their outcome, since each runs argon2id; an account keeps its
   twenty newest sessions.
 - **Security: an account's checkout link no longer blocks its payments for hours.** A browser not
-  signed in to the account starts at most three payment holds on its checkout, each ending in 15
-  minutes however often it claims again; then the page asks to sign in.
+  signed in to the account starts at most three payment forms and three holds on its checkout,
+  each hold ending in 15 minutes however often it claims again; then the page asks to sign in to
+  that account.
 - **Security: a browser that switches accounts keeps its one device token.** Each account it
   signs in to gets a row for that token, so switching no longer pushes an account's other
   browsers out of its ten; spent failure counts leave the database when their window ends.

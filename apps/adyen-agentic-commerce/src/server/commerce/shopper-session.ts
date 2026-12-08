@@ -20,7 +20,7 @@ import {
   saveCheckout,
 } from "./checkouts";
 import { expressMethod, hasContact, lacksOnlyEmail, requireGuestDetails } from "./guest";
-import { sameLines, ships } from "./lock";
+import { accountSignInRequired, FOREIGN_FORMS_MAX, sameLines, ships } from "./lock";
 
 // Saved cards show in Drop-in only for the checkout's own signed-in account; anyone else, guest or
 // another account, pays as a guest. A checkout no account holds yet becomes the payer's.
@@ -63,7 +63,17 @@ export async function startShopperSession(
   // A guest pays only with a first name, a last name and a phone on the checkout (owner, 2026-12-02).
   if (!express) requireGuestDetails(checkout);
   const attempt = checkout.attempts + 1;
-  saveCheckout({ ...checkout, attempts: attempt });
+  // Each start retires the open form of whoever paid before (a new attempt): a browser not signed
+  // in to the checkout's account starts three at most, or its link alone would keep the account
+  // from ever paying it (F46).
+  const foreign = Boolean(checkout.customerId) && !owner;
+  if (foreign && (checkout.foreignSessions ?? 0) >= FOREIGN_FORMS_MAX)
+    throw accountSignInRequired();
+  saveCheckout({
+    ...checkout,
+    attempts: attempt,
+    foreignSessions: foreign ? (checkout.foreignSessions ?? 0) + 1 : checkout.foreignSessions,
+  });
   const reference = `${checkout.id}-s${attempt}`;
   const claimKey = express ? secret(24) : undefined;
   const session = await adyen.createSession({

@@ -45,6 +45,8 @@ const WORDS: Record<string, string> = {
   welcome_offer_account_only:
     "This bag carries your welcome offer: pay it on the store's checkout, or connect your assistant to your account.",
   sign_in_required: "Sign in to your account first.",
+  account_sign_in_required:
+    "This checkout belongs to an account: sign in to that account on this page to pay.",
   invalid_request: "Something in that request was not right. Refresh the page and try again.",
   invalid_delivery: "Choose a delivery option and an address or pickup point from the list.",
   invalid_delivery_address:

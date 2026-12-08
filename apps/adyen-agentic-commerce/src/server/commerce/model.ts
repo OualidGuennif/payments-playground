@@ -79,7 +79,8 @@ export type Checkout = {
   handedOverAt?: string;
   // The shopper's Drop-in payment that holds this checkout until `until` (lock.ts).
   paying?: { channel: Channel; reference: string; until: string };
-  // How many holds a browser that was not signed in to the checkout's account started (lock.ts).
+  // How many payment forms, and holds, a browser not signed in to the checkout's account started.
+  foreignSessions?: number;
   foreignHolds?: number;
   // The shopper's delivery choice; none means standard to the first address (lib/delivery.ts).
   delivery?: Delivery;

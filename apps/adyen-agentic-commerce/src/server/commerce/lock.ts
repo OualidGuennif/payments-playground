@@ -34,7 +34,11 @@ export const sameLines = (a: Line[] | undefined, b: Line[]) =>
   a.length === b.length &&
   a.every((l, i) => l.variantId === b[i]?.variantId && l.quantity === b[i]?.quantity);
 
-export const FOREIGN_HOLDS_MAX = 3;
+// A browser not signed in to an account's checkout starts at most three payment forms on it and
+// holds it at most three times (F46).
+export const FOREIGN_FORMS_MAX = 3;
+export const accountSignInRequired = () =>
+  err(401, "account_sign_in_required", "Sign in to the account this checkout belongs to");
 
 const sameDelivery = (a: Delivery, b: Delivery) => a.method === b.method && a.placeId === b.placeId;
 
@@ -98,10 +102,11 @@ export function claimWebPayment(
   // Whoever holds an account's checkout link may pay it, but a browser not signed in to that
   // account starts at most three holds, each ending in its own 15 minutes however often it claims
   // again: the link alone must not keep the account from paying for the checkout's six hours
-  // (F46). The account itself, signed in, is never counted.
+  // (F46). The account itself, signed in, is never counted. Session starts are capped the same
+  // way (shopper-session.ts), since each one retires the account's open form.
   const foreign = Boolean(checkout.customerId) && viewerId !== checkout.customerId;
-  if (foreign && !held && (checkout.foreignHolds ?? 0) >= FOREIGN_HOLDS_MAX)
-    throw err(401, "sign_in_required", "Sign in to the account this checkout belongs to");
+  if (foreign && !held && (checkout.foreignHolds ?? 0) >= FOREIGN_FORMS_MAX)
+    throw accountSignInRequired();
   // A form opened before another checkout of the account was paid still holds a discounted
   // session: the offer is checked again here, the last step before Adyen is asked.
   confirmWelcomeOffer(checkout);

@@ -74,7 +74,7 @@ export {
   accountPaying,
   claimExpressPayment,
   claimWebPayment,
-  FOREIGN_HOLDS_MAX,
+  FOREIGN_FORMS_MAX,
   releasePayment,
 } from "./lock";
 export { applyNotification } from "./webhooks";

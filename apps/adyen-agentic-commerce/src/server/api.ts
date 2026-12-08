@@ -19,6 +19,7 @@ import { config, paymentsConfigured, UCP_VERSION } from "./core/config";
 import type { Customer } from "./accounts/customers";
 import { get, list } from "./core/db";
 import * as oauth from "./oauth/oauth";
+import { urlOrUndefined } from "./oauth/clients";
 import { poppyDocument } from "./pap/pap";
 import { clientIp, handleCodeMcp, handleMcp, handleRest, rateLimited } from "./protocol";
 import { handleFeedback, handleTasks } from "./pap/tasks";
@@ -713,7 +714,13 @@ const app = new Elysia()
     withCors(json(200, oauth.protectedResourceMetadata(`${config().publicOrigin}/mcp/code`))),
   )
   .get("/oauth/authorize", async ({ request }) => {
-    const outcome = await oauth.startAuthorization(new URL(request.url).searchParams);
+    // Anyone may call it and each call may store a consent request: the agents' limit too.
+    const limited = agentLimit(request);
+    if (limited) return limited;
+    const outcome = await oauth.startAuthorization(
+      new URL(request.url).searchParams,
+      clientIp(request),
+    );
     if (outcome.kind === "consent")
       return Response.redirect(`${config().publicOrigin}/consent/${outcome.requestId}`, 302);
     if (outcome.kind === "redirect") return Response.redirect(outcome.location, 302);
@@ -837,7 +844,10 @@ const app = new Elysia()
       return oauthError(error);
     }
   })
+  // Every call stores a client, so it shares the limit agents get on UCP and /mcp.
   .post("/oauth/register", async ({ request }) => {
+    const limited = agentLimit(request);
+    if (limited) return limited;
     try {
       const client = oauth.registerClient(await request.json().catch(() => undefined));
       trace({
@@ -847,7 +857,14 @@ const app = new Elysia()
         path: "/oauth/register",
         status: 201,
         ref: client.clientId,
-        detail: { redirect_uris: client.redirectUris, grant_types: client.grantTypes },
+        // The callbacks are the caller's text: a count and their first hosts are enough to read.
+        detail: {
+          redirect_uris: client.redirectUris.length,
+          redirect_hosts: [...new Set(client.redirectUris.map((uri) => urlOrUndefined(uri)?.host))]
+            .filter(Boolean)
+            .slice(0, 3),
+          grant_types: client.grantTypes,
+        },
       });
       const grantTypes = client.grantTypes ?? [];
       return json(201, {

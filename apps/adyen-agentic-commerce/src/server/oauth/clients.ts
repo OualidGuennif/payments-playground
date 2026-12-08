@@ -2,7 +2,7 @@
 // Who a client is: metadata documents, RFC 7591 registration, client keys and private_key_jwt
 // authentication.
 import { createLocalJWKSet, decodeJwt, type JSONWebKeySet, jwtVerify } from "jose";
-import { claimJti, get, put } from "../core/db";
+import { claimJti, database, get, put } from "../core/db";
 import { assertPublicHost, OutboundRefused } from "../core/outbound";
 import { isRecord, newId } from "../core/util";
 import {
@@ -127,7 +127,39 @@ export async function resolveClient(clientId: string): Promise<Client> {
     clientUri: typeof doc.client_uri === "string" ? doc.client_uri : undefined,
     fetchedAt: new Date().toISOString(),
   };
+  makeRoomForClient("metadata-document");
   return put("clients", clientId, client);
+}
+
+// Registration is open to anyone and RFC 7591 bounds nothing, so the store does: a real client
+// sends one or two short callbacks, and only so many registered clients wait unused at once.
+const REDIRECT_URIS_MAX = 10;
+const REDIRECT_URI_MAX_LENGTH = 512;
+// Clients of each kind kept that nothing uses. Naming a client by its metadata document is open to
+// anyone too, and each document stored may be as large as fetchNoRedirect reads.
+export const UNUSED_CLIENTS_MAX = 1000;
+
+// Room for one more client of a kind: the oldest of that kind beyond UNUSED_CLIENTS_MAX - 1 that no
+// active grant names, and no sign-in or device request still open waits on, are dropped. A caller
+// with many addresses can then fill no more than that. A client in use is never dropped; a client
+// whose grants were all revoked is no longer in use. A dropped metadata document is only a cached
+// copy, fetched again the next time its URL is named.
+function makeRoomForClient(kind: "registered" | "metadata-document") {
+  database()
+    .query(
+      `delete from docs where collection = 'clients' and id in (
+         select id from docs where collection = 'clients'
+           and json_extract(data, '$.kind') = $kind
+           and id not in (
+             select json_extract(data, '$.clientId') from docs
+             where collection in ('grants', 'auth_requests', 'device_requests')
+               and json_extract(data, '$.clientId') is not null
+               and (case when collection = 'grants'
+                      then coalesce(json_extract(data, '$.revoked'), 0) = 0
+                      else json_extract(data, '$.expiresAt') >= $now end))
+           order by created_at desc limit -1 offset $keep)`,
+    )
+    .run({ kind, now: nowSec(), keep: UNUSED_CLIENTS_MAX - 1 });
 }
 
 export function registerClient(body: unknown): Client {
@@ -143,7 +175,17 @@ export function registerClient(body: unknown): Client {
   // A device-only client has no browser callback; any other client needs one.
   if (!redirectUris.length && grantTypes.includes("authorization_code"))
     throw new OAuthError("invalid_redirect_uri", "redirect_uris is required");
+  if (redirectUris.length > REDIRECT_URIS_MAX)
+    throw new OAuthError(
+      "invalid_redirect_uri",
+      `redirect_uris may hold at most ${REDIRECT_URIS_MAX} URIs`,
+    );
   for (const uri of redirectUris) {
+    if (uri.length > REDIRECT_URI_MAX_LENGTH)
+      throw new OAuthError(
+        "invalid_redirect_uri",
+        `A redirect URI may be at most ${REDIRECT_URI_MAX_LENGTH} characters`,
+      );
     let r: URL;
     try {
       r = new URL(uri);
@@ -173,6 +215,7 @@ export function registerClient(body: unknown): Client {
     grantTypes,
     fetchedAt: new Date().toISOString(),
   };
+  makeRoomForClient("registered");
   return put("clients", client.clientId, client);
 }
 

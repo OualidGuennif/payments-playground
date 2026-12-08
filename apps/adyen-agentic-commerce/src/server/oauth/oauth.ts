@@ -12,6 +12,9 @@ export {
   SCOPES,
 } from "./scopes";
 export {
+  ACTIVE_GRANTS_PER_ACCOUNT,
+  AUTH_REQUESTS_MAX,
+  AUTH_REQUESTS_PER_ADDRESS,
   type Auth,
   type Client,
   DEVICE_GRANT,

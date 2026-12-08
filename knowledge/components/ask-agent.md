@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-05T22:14:43Z
+  at: 2026-12-07T22:30:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -80,9 +80,10 @@ voice mode (GPT-Live) talks to the same agent through the same gate.
   `{ spendLimit }` (EUR minor units, an integer from 100 to 100,000; else `invalid_budget` 400),
   same checks as connect: the house client's device request is approved at once for the session's
   signed-in shopper with that budget (`decide`, traced as a consent on this path) and redeemed, so
-  the grant is a real one the account page lists and revokes; answered `{ state }`. An account
-  that already has an active house grant keeps it: connect reuses it at its own limit and creates
-  no second one ([ADR-021](../decisions/ADR-021-durable-ask-grant-step-up-and-in-chat-checkout.md)).
+  the grant is a real one the account page lists and revokes; answered `{ state }`; an account at
+  its 100 active agents gets 400 `access_denied`, its consent is declined and no poll is left pending. An account that already
+  has an active house grant keeps it: connect reuses it at its own limit and creates no second one
+  ([ADR-021](../decisions/ADR-021-durable-ask-grant-step-up-and-in-chat-checkout.md)).
 - **Chat-pay confirmation** `POST /api/ask/confirm-pay` `{ confirm: { password } | { challengeId,
   response } }` (same checks as connect: signed in, else 401 `not_signed_in`; a live conversation,
   else 409; normal mode, else 403 `strict_mode`): the account's own step-up (`confirmIdentity`,
@@ -351,7 +352,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
    account's older active house grants, so one stays. A grant the shopper disconnects on the
    account page ends the chat's connection at its next read (the session then reads as not
    connected and may connect again; the check never marks the agent used). Test:
-   `ask/api.test.ts` "one click in the chat connects with the budget picked", "a new conversation
+   `ask/api.test.ts` "one click in the chat connects with the budget picked", "one click at the
+   account's agent cap is access_denied and leaves nothing to poll", "a new conversation
    resumes the account's grant", "a lock in a message turn revokes the account's grant";
    `ask/house.test.ts` "a resumed grant", "one active grant".
    Test: `ask/agent.test.ts` "guest

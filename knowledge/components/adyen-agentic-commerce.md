@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-07T13:30:00Z
+  at: 2026-12-07T21:45:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -393,7 +393,7 @@ before, every deploy or restart emptied orders, agents and grants.
   it ([chatgpt-app](chatgpt-app.md), Outputs), and 429 carries `data.retry_after` with `Retry-After`;
   `invalid_scope`/`invalid_client`/`invalid_grant`/`unauthorized_client`, and for the device
   grant `authorization_pending`, `slow_down`, `access_denied`, `expired_token` (OAuth);
-  `rate_limited` 429 on `/oauth/token` and `/oauth/revoke` past the agents' limit per address;
+  `rate_limited` 429 on `/oauth/authorize`, `/oauth/register`, `/oauth/token` and `/oauth/revoke` past the agents' limit per address;
   `invalid_request` 400 for a feedback report that is not a JSON object with both strings in
   bounds; 409 idempotency key reused with another body, 404 unknown or foreign resource. A 401 or 403 is never stored under its Idempotency-Key: the
   operation did not run, so the same key with a better token runs it. Stored answers belong to
@@ -468,16 +468,16 @@ before, every deploy or restart emptied orders, agents and grants.
    token's account; any other id, a shopper's own order included, is 404. A cart or checkout made
    through a token is likewise visible only to the same client for the same account.
 8. A device code is single use, expires after 600 s, and yields tokens only after the shopper
-   approved its user code on the consent page; polling faster than the interval answers
-   `slow_down` and widens it by 5 s. Wrong user codes are limited per address and in total; only a
-   wrong code is remembered, and at most 1,000 addresses at once. Starting a device sign-in shares
-   the agents' limit of 240 requests a minute per address; since a caller can still hold many
-   addresses (an IPv6 prefix, or any header on a run without Cloudflare), the store also holds at
-   most 1,000 device requests (then `temporarily_unavailable`, 503), each deleted one lifetime
-   after it expires, and the limiter tracks at most 10,000 addresses.
+   approved its user code; polling too fast answers `slow_down` and adds 5 s. Wrong user codes are
+   limited per address and in total (1,000 addresses kept). `/oauth/authorize`, `/oauth/register`
+   and device starts share the agents' 240 a minute per address. Against many addresses the store
+   caps device requests (1,000, deleted a lifetime after expiry), open consent requests (1,000, 20
+   per address or session, S256 `code_challenge`, `state` ≤ 2,048, answered or expired out first;
+   past a cap `temporarily_unavailable`) and clients no active grant or open request uses (1,000
+   registered with ≤ 10 `redirect_uris` of 512 characters, 1,000 cached metadata documents; oldest out).
 9. WebMCP tools never pay, read orders, touch consent and grants or take a credential, and none
    registers on `/account`, `/consent`, `/device` and `/back-office`: [WebMCP](webmcp.md#invariants).
-10. Every per-address limit (UCP, `/mcp`, starting a device sign-in, wrong user codes) counts one
+10. Every per-address limit (UCP, `/mcp`, the OAuth endpoints, wrong user codes) counts one
     client address, `clientIp` in `src/server/protocol.ts`: `CF-Connecting-IP`, which Cloudflare
     in front of every public Render web service writes over any copy the caller sent; without it
     the last `X-Forwarded-For` entry, the one the nearest proxy appended (Next.js sets the
@@ -485,7 +485,7 @@ before, every deploy or restart emptied orders, agents and grants.
     The first entry of a longer chain is the caller's to write and never counts, so a forged one
     neither escapes a limit nor gets another address limited. `packages/platform`'s
     `clientAddress` applies the same rule for Digital and styling (`src/server/security.test.ts`
-    "client address", `src/server/oauth/device.test.ts` the two forged-entry tests).
+    "client address", `src/server/oauth/device.test.ts` the two forged-entry tests); the limiter tracks ≤ 10,000 addresses.
 11. A platform profile is fetched only under the guards above, and only after the rate limit and
     the token check; a profile that cannot be fetched, read or negotiated stops the request before
     any operation runs, and that refusal is never stored under an Idempotency-Key (`src/server/ucp/profile.test.ts`).
@@ -508,7 +508,7 @@ before, every deploy or restart emptied orders, agents and grants.
     "session freshness" too).
 15. A grant belongs to the customer who approved it, and consent or device approval without a
     signed-in customer grants nothing; a grant without a customer authenticates nothing. A client has
-    one live grant per account ([chatgpt-app](chatgpt-app.md), invariant 6). The account page lists every grant of the account, looked up
+    one live grant per account ([chatgpt-app](chatgpt-app.md), invariant 6), and an account at most 100 (`access_denied` past it). The account page lists every grant of the account, looked up
     by account rather than among the newest grants of the store, so each stays revocable
     (`src/server/accounts/customers.test.ts`, "agents act for an account").
 16. No agent brings card data (ADR-032). A body that still carries a network token, alone or

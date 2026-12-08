@@ -4,6 +4,7 @@ import { findBy, get, put } from "../core/db";
 import { trace } from "../core/trace";
 import { newId, secret, sha256 } from "../core/util";
 import {
+  ACTIVE_GRANTS_PER_ACCOUNT,
   type AuthRequest,
   type Client,
   type Code,
@@ -15,9 +16,17 @@ import {
   OAuthError,
   requestedResources,
   requestedScopes,
+  storeAuthRequest,
 } from "./shared";
 import { resolveClient, urlOrUndefined } from "./clients";
 import { pendingDevice } from "./device";
+
+// RFC 7636 §4.2: an S256 challenge is the base64url SHA-256 of the verifier, 43 characters. The
+// token endpoint compares the two, so no other value could ever be redeemed.
+const S256_CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
+// RFC 6749 sets no length for state. Each request is stored until answered or expired, so state is
+// bounded, far above the random value or signed blob a client sends.
+const STATE_MAX = 2048;
 
 export type AuthorizeOutcome =
   | { kind: "consent"; requestId: string }
@@ -45,7 +54,11 @@ function redirectMatches(registered: string, asked: string): boolean {
   return r.href === a.href;
 }
 
-export async function startAuthorization(params: URLSearchParams): Promise<AuthorizeOutcome> {
+// `address` is the caller's client address: its share of the consent requests the store holds.
+export async function startAuthorization(
+  params: URLSearchParams,
+  address: string,
+): Promise<AuthorizeOutcome> {
   const clientId = params.get("client_id") ?? "";
   const redirectUri = params.get("redirect_uri") ?? "";
   let client: Client;
@@ -86,6 +99,10 @@ export async function startAuthorization(params: URLSearchParams): Promise<Autho
   if (!challenge || params.get("code_challenge_method") !== "S256") {
     return fail("invalid_request", "PKCE with S256 is required");
   }
+  if (!S256_CHALLENGE.test(challenge))
+    return fail("invalid_request", "code_challenge is not an S256 challenge");
+  if (state && state.length > STATE_MAX)
+    return fail("invalid_request", `state is over ${STATE_MAX} characters`);
   const scopes = requestedScopes(params.get("scope"), client);
   if (typeof scopes === "string") return fail("invalid_scope", scopes);
   let resources: string[] | undefined;
@@ -105,7 +122,8 @@ export async function startAuthorization(params: URLSearchParams): Promise<Autho
     resources,
     expiresAt: nowSec() + 600,
   };
-  put("auth_requests", request.id, request);
+  if (!storeAuthRequest(request, address))
+    return fail("temporarily_unavailable", "Too many sign-ins in progress; try again later");
   return { kind: "consent", requestId: request.id };
 }
 
@@ -133,13 +151,29 @@ export function decide(input: {
       "invalid_request",
       "This sign-in request expired. Start again from your agent.",
     );
+  // Never grant more than asked: the shopper may only narrow the requested scopes.
+  const scopes = request.scopes.filter((s) => input.scopes.includes(s));
+  const approving = input.approve && scopes.length > 0;
+  const active = approving
+    ? findBy<Grant>("grants", "customerId", input.customerId).filter((g) => !g.revoked)
+    : [];
+  const held = active
+    .filter((g) => g.clientId === request.clientId)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+  // An active grant keeps its client from being dropped (makeRoomForClient), and registering a new
+  // client is open to anyone: one account connects a bounded number of agents at once. Refused
+  // before the request is used, so the same consent works once the shopper disconnects one; a
+  // consent that widens a grant the client already holds is not a new agent.
+  if (approving && !held && active.length >= ACTIVE_GRANTS_PER_ACCOUNT)
+    throw new OAuthError(
+      "access_denied",
+      `This account already connects ${ACTIVE_GRANTS_PER_ACCOUNT} agents. Disconnect one on your account page, then approve again.`,
+    );
   put("auth_requests", request.id, { ...request, expiresAt: 0 });
   const device = request.device ? pendingDevice(request.device) : undefined;
   if (request.device && !device)
     throw new OAuthError("invalid_request", "This code expired. Ask your agent for a new one.");
-  // Never grant more than asked: the shopper may only narrow the requested scopes.
-  const scopes = request.scopes.filter((s) => input.scopes.includes(s));
-  if (!input.approve || !scopes.length) {
+  if (!approving) {
     const why = input.approve ? "No scope approved" : "The shopper declined";
     if (device) {
       put("device_requests", device.id, { ...device, status: "denied" });
@@ -154,9 +188,6 @@ export function decide(input: {
   // payment started earlier no longer moves it (`budgetSince`), so the limit stays the figure the
   // shopper approved. A consent that does not let it pay leaves the budget alone. The code or
   // device answer below still carries this consent's scopes only, never the earlier ones.
-  const held = findBy<Grant>("grants", "customerId", input.customerId)
-    .filter((g) => g.clientId === request.clientId && !g.revoked)
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
   const grant: Grant = held
     ? {
         ...held,

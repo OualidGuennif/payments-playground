@@ -1,21 +1,49 @@
 // OAuth for agents: authorization code with PKCE S256, private_key_jwt client assertions,
 // consent that can only narrow, single-use codes and rotating refresh tokens.
 // Spec: knowledge/components/adyen-agentic-commerce.md
-import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
 import dns from "node:dns/promises";
 import fs from "node:fs";
 import { SignJWT, UnsecuredJWT } from "jose";
 import { handle } from "../api";
-import { DEVICE_GRANT, grants, pendingRequest, SPEND_LIMIT_MAX, updateGrant } from "./oauth";
+import {
+  ACTIVE_GRANTS_PER_ACCOUNT,
+  AUTH_REQUESTS_MAX,
+  AUTH_REQUESTS_PER_ADDRESS,
+  type Client,
+  DEVICE_GRANT,
+  grants,
+  pendingRequest,
+  registerClient,
+  SPEND_LIMIT_MAX,
+  updateGrant,
+} from "./oauth";
+import { UNUSED_CLIENTS_MAX } from "./clients";
+import { customerFromCookies } from "../accounts/customers";
 import { holdReservation, releaseReservation } from "../commerce/payment";
 import type { PaymentRecord } from "../commerce/model";
-import { put } from "../core/db";
+import { count, database, get, put } from "../core/db";
 import { freshStore, MCP, ORIGIN, randomIp, signUpCustomer, TestAgent } from "../testing/agent";
 import { ucpAgent } from "../testing/platform";
 import { recentTrace } from "../core/trace";
 import { sha256b64url } from "../core/util";
 
 const VERIFIER = "verifier-verifier-verifier-verifier-0123456789";
+const clientsOfKind = (kind: Client["kind"]) =>
+  database()
+    .query<{ n: number }, { kind: string }>(
+      "select count(*) as n from docs where collection = 'clients' and json_extract(data, '$.kind') = $kind",
+    )
+    .get({ kind })?.n;
 let agent: TestAgent;
 
 beforeAll(async () => {
@@ -105,9 +133,143 @@ describe("authorize", () => {
     );
     expect(again.status).toBe(400);
   });
+
+  test("a code_challenge that is not an S256 challenge goes back as invalid_request", async () => {
+    const s256 = sha256b64url(VERIFIER);
+    for (const challenge of ["x".repeat(7000), `${s256}=`, s256.slice(1), `${s256.slice(1)}+`]) {
+      const { location, requestId } = await agent.authorize({ code_challenge: challenge });
+      expect(requestId).toBeUndefined();
+      expect(location.searchParams.get("error")).toBe("invalid_request");
+      expect(location.searchParams.get("state")).toBe("state-1");
+    }
+    expect(count("auth_requests")).toBe(0);
+  });
+
+  test("a state of 2048 characters reaches consent; a longer one is invalid_request", async () => {
+    expect((await agent.authorize({ state: "s".repeat(2048) })).requestId).toBeDefined();
+    const { location, requestId } = await agent.authorize({ state: "s".repeat(7000) });
+    expect(requestId).toBeUndefined();
+    expect(location.searchParams.get("error")).toBe("invalid_request");
+    expect(count("auth_requests")).toBe(1);
+  });
+
+  test("the authorization endpoint shares the agents' limit per address", async () => {
+    for (let i = 0; i < 240; i++) expect((await agent.authorize()).response.status).toBe(302);
+    const { response } = await agent.authorize();
+    expect(response.status).toBe(429);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(count("auth_requests")).toBe(AUTH_REQUESTS_PER_ADDRESS);
+  });
+
+  // Under the agents' limit one address could start 2,400 requests in one lifetime and hold the
+  // whole store: each address holds a share, and another address still signs in.
+  test("one address holds at most its share of open consent requests", async () => {
+    const own = agent.ip;
+    try {
+      for (let i = 0; i < AUTH_REQUESTS_PER_ADDRESS; i++)
+        expect((await agent.authorize()).requestId).toBeDefined();
+      const { location, requestId } = await agent.authorize();
+      expect(requestId).toBeUndefined();
+      expect(location.searchParams.get("error")).toBe("temporarily_unavailable");
+      expect(location.searchParams.get("state")).toBe("state-1");
+      agent.ip = randomIp();
+      expect((await agent.authorize()).requestId).toBeDefined();
+      expect(count("auth_requests")).toBe(AUTH_REQUESTS_PER_ADDRESS + 1);
+      // The share counts a hash: no consent request keeps the address itself.
+      const stored = database()
+        .query<{ data: string }, Record<string, never>>(
+          "select data from docs where collection = 'auth_requests'",
+        )
+        .all({});
+      expect(stored.some(({ data }) => data.includes(own) || data.includes(agent.ip))).toBe(false);
+    } finally {
+      agent.ip = own;
+    }
+  });
+
+  test("the store holds a bounded number of consent requests, whatever the addresses", async () => {
+    const live = { expiresAt: Math.floor(Date.now() / 1000) + 600 };
+    for (let i = 0; i < AUTH_REQUESTS_MAX; i++) put("auth_requests", `flood-${i}`, live);
+    const { location, requestId } = await agent.authorize();
+    expect(requestId).toBeUndefined();
+    expect(location.href.startsWith(agent.redirectUri)).toBe(true);
+    expect(location.searchParams.get("error")).toBe("temporarily_unavailable");
+    expect(location.searchParams.get("state")).toBe("state-1");
+    expect(count("auth_requests")).toBe(AUTH_REQUESTS_MAX);
+  });
+
+  test("an expired or answered consent request is deleted when the next one is stored", async () => {
+    try {
+      // Started 11 minutes ago: past its 600 s.
+      setSystemTime(new Date(Date.now() - 11 * 60_000));
+      const { requestId: expired } = await agent.authorize();
+      setSystemTime();
+      const { requestId: answered } = await agent.authorize();
+      await agent.decide(answered!);
+      const { requestId: fresh } = await agent.authorize();
+      expect(get("auth_requests", expired!)).toBeUndefined();
+      expect(get("auth_requests", answered!)).toBeUndefined();
+      expect(pendingRequest(fresh!)).toBeDefined();
+      expect(count("auth_requests")).toBe(1);
+    } finally {
+      setSystemTime();
+    }
+  });
 });
 
 describe("consent", () => {
+  // An active grant keeps its client from being dropped, and registering is open to anyone.
+  test("one account connects at most ACTIVE_GRANTS_PER_ACCOUNT agents at once", async () => {
+    agent.customerCookie = (await signUpCustomer(undefined, agent.ip)).cookie;
+    const customerId = customerFromCookies(agent.customerCookie)!.id;
+    const grant = (id: string, clientId: string, revoked = false) =>
+      put("grants", id, {
+        id,
+        clientId,
+        clientName: "Other",
+        customerId,
+        scopes: ["ucp:checkout"],
+        spendLimit: 0,
+        spent: 0,
+        revoked,
+        createdAt: new Date().toISOString(),
+      });
+    // At the cap: the agent's own grant and 99 others, plus a revoked one that does not count.
+    grant("own", agent.clientId);
+    for (let n = 1; n < ACTIVE_GRANTS_PER_ACCOUNT; n++) grant(`other-${n}`, `mcp_other_${n}`);
+    grant("gone", "mcp_gone", true);
+    const decision = (requestId: string) =>
+      handle(
+        new Request(`${ORIGIN}/oauth/decision`, {
+          method: "POST",
+          headers: { cookie: agent.customerCookie },
+          body: new URLSearchParams({
+            request: requestId,
+            decision: "approve",
+            scope: "ucp:checkout",
+            spend_limit_eur: "0",
+          }),
+        }),
+      );
+    const codeIn = (response: Response) =>
+      new URL(response.headers.get("location") ?? ORIGIN).searchParams.get("code");
+    // A consent that widens a grant the agent already holds is not a new agent.
+    expect(codeIn(await decision((await agent.authorize()).requestId!))).toBeTruthy();
+    const second = await TestAgent.start("Second agent");
+    try {
+      const { requestId } = await second.authorize();
+      const refused = await decision(requestId!);
+      expect((await refused.json()).error).toBe("access_denied");
+      expect(grants().filter((g) => g.clientId === second.clientId)).toEqual([]);
+      // Refused before the request is used: once one is disconnected, the same consent works.
+      expect(pendingRequest(requestId!)).toBeDefined();
+      grant("other-1", "mcp_other_1", true);
+      expect(codeIn(await decision(requestId!))).toBeTruthy();
+    } finally {
+      second.stop();
+    }
+  });
+
   test("the shopper can narrow the scopes", async () => {
     const { status, body } = await exchange(await code({}, { scopes: ["ucp:checkout"] }));
     expect(status).toBe(200);
@@ -655,6 +817,137 @@ describe("dynamic registration", () => {
       token_endpoint_auth_method: "private_key_jwt",
     });
     expect(response.status).toBe(400);
+  });
+
+  test("redirect_uris holds at most 10 URIs of at most 512 characters", async () => {
+    const base = "https://192.0.2.1/";
+    const ten = Array.from({ length: 10 }, (_, n) => `${base}cb/${n}`);
+    const longest = `${base}${"a".repeat(512 - base.length)}`;
+    for (const redirect_uris of [ten, [longest]])
+      expect((await register({ client_name: "Fits", redirect_uris })).status).toBe(201);
+    for (const redirect_uris of [[...ten, `${base}cb/10`], [`${longest}a`]]) {
+      const refused = await register({ client_name: "Too much", redirect_uris });
+      expect([refused.status, (await refused.json()).error]).toEqual([400, "invalid_redirect_uri"]);
+    }
+  });
+
+  test("a registration's trace keeps a count and the first hosts, not the callbacks", async () => {
+    const redirect_uris = Array.from(
+      { length: 10 },
+      (_, n) => `https://h${n % 4}.example/${"p".repeat(400)}`,
+    );
+    const response = await register({ client_name: "Traced", redirect_uris });
+    const clientId = (await response.json()).client_id;
+    const [row] = recentTrace(1, clientId);
+    expect(row?.detail).toEqual({
+      redirect_uris: 10,
+      redirect_hosts: ["h0.example", "h1.example", "h2.example"],
+      grant_types: ["authorization_code", "refresh_token"],
+    });
+  });
+
+  test("registering shares the agents' limit of 240 requests a minute per address", async () => {
+    const ip = randomIp();
+    const from = () =>
+      handle(
+        new Request(`${ORIGIN}/oauth/register`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-forwarded-for": ip },
+          body: JSON.stringify({ client_name: "Terminal agent", grant_types: [DEVICE_GRANT] }),
+        }),
+      );
+    for (let n = 0; n < 240; n++) expect((await from()).status).toBe(201);
+    const refused = await from();
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBeTruthy();
+  });
+
+  // Many addresses get past the per-address limit: the store keeps a bounded number of clients
+  // nothing uses, and drops the oldest of those first.
+  test("a flood of registrations drops the oldest unused clients, never one in use", () => {
+    const registered = (name: string) =>
+      registerClient({ client_name: name, grant_types: [DEVICE_GRANT] }).clientId;
+    const registeredIn = (year: number, name: string) => {
+      const id = registered(name);
+      database()
+        .query("update docs set created_at = $at where collection = 'clients' and id = $id")
+        .run({ at: `${year}-01-01T00:00:00.000Z`, id });
+      return id;
+    };
+    const now = Math.floor(Date.now() / 1000);
+    const granted = registeredIn(2001, "Granted");
+    put("grants", "grant-1", { id: "grant-1", clientId: granted });
+    // A client whose every grant was revoked is no longer in use.
+    const revoked = registeredIn(2000, "Revoked");
+    put("grants", "grant-2", { id: "grant-2", clientId: revoked, revoked: true });
+    const waiting = registeredIn(2001, "Waiting");
+    put("device_requests", "open", { id: "open", clientId: waiting, expiresAt: now + 600 });
+    const lapsed = registeredIn(2002, "Lapsed");
+    put("auth_requests", "lapsed", { id: "lapsed", clientId: lapsed, expiresAt: now - 1 });
+    const unused = registeredIn(2003, "Unused");
+    // A client metadata document is a cached copy the store fetches again, not a registration.
+    const document = "https://192.0.2.1/client.json";
+    put<Client>("clients", document, {
+      clientId: document,
+      kind: "metadata-document",
+      name: "192.0.2.1",
+      redirectUris: [],
+      authMethod: "none",
+      fetchedAt: "2000-01-01T00:00:00.000Z",
+    });
+    // Unused now: revoked, lapsed, unused and the flood, UNUSED_CLIENTS_MAX in all.
+    for (let n = 0; n < UNUSED_CLIENTS_MAX - 3; n++)
+      put<Client>("clients", `mcp_flood_${n}`, {
+        clientId: `mcp_flood_${n}`,
+        kind: "registered",
+        name: "Flood",
+        redirectUris: [],
+        authMethod: "none",
+        grantTypes: [DEVICE_GRANT],
+        fetchedAt: new Date().toISOString(),
+      });
+    const kept = () =>
+      [granted, revoked, waiting, lapsed, unused, document].filter((id) => get("clients", id));
+    const newcomer = registered("Newcomer");
+    expect(kept()).toEqual([granted, waiting, lapsed, unused, document]);
+    registered("Another");
+    expect(kept()).toEqual([granted, waiting, unused, document]);
+    expect(get("clients", newcomer)).toBeDefined();
+    expect(clientsOfKind("registered")).toBe(UNUSED_CLIENTS_MAX + 2);
+  });
+
+  // Naming a client by a URL stores its document: anyone can name new URLs, so the cached
+  // documents nothing uses are bounded the same way, and one in use stays.
+  test("a flood of client metadata documents drops the oldest unused ones, never one in use", async () => {
+    const document = (n: number): Client => ({
+      clientId: `https://192.0.2.1/flood/${n}/client.json`,
+      kind: "metadata-document",
+      name: "192.0.2.1",
+      redirectUris: [],
+      authMethod: "none",
+      fetchedAt: new Date().toISOString(),
+    });
+    for (let n = 0; n <= UNUSED_CLIENTS_MAX; n++) put("clients", document(n).clientId, document(n));
+    database()
+      .query("update docs set created_at = '2001-01-01T00:00:00.000Z' where collection = 'clients'")
+      .run({});
+    // The oldest of all, but a sign-in waits on it.
+    const inUse = document(0).clientId;
+    put("auth_requests", "open", {
+      id: "open",
+      clientId: inUse,
+      expiresAt: Math.floor(Date.now() / 1000) + 600,
+    });
+    const host = await TestAgent.start("URL host", { public: true });
+    try {
+      expect((await host.authorize()).requestId).toBeDefined();
+      expect(get("clients", host.clientId)).toBeDefined();
+      expect(get("clients", inUse)).toBeDefined();
+      // UNUSED_CLIENTS_MAX unused, the host's newest among them, and the one in use.
+      expect(clientsOfKind("metadata-document")).toBe(UNUSED_CLIENTS_MAX + 1);
+    } finally {
+      host.stop();
+    }
   });
 });
 

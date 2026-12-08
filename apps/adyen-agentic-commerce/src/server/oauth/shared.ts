@@ -3,6 +3,8 @@
 // and the resources it serves, the scopes a request asks for, the spending limit.
 import type { JSONWebKeySet } from "jose";
 import { config } from "../core/config";
+import { count, database, put, removeExpired } from "../core/db";
+import { sha256b64url } from "../core/util";
 import { DEFAULT_SCOPES, isScope, type Scope } from "./scopes";
 
 export type Client = {
@@ -51,6 +53,8 @@ export type AuthRequest = {
   codeChallenge?: string;
   resources?: string[];
   expiresAt: number;
+  // A hash of the address or session that started it, never the address itself.
+  from?: string;
 };
 
 export const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
@@ -59,6 +63,13 @@ export const DEVICE_TTL = 600;
 export const DEVICE_INTERVAL = 5;
 // Device requests kept at once, expired ones included until they are pruned.
 export const DEVICE_REQUESTS_MAX = 1000;
+// Consent requests kept at once; expired and answered ones are pruned before each new one.
+export const AUTH_REQUESTS_MAX = 1000;
+// Open consent requests one address or session may hold. Under the agents' limit one address could
+// start 2,400 in a request's 600 s and hold the whole store; a shopper signs in with one or two.
+export const AUTH_REQUESTS_PER_ADDRESS = 20;
+// Agents one account connects at once (grants not revoked); a shopper connects a handful.
+export const ACTIVE_GRANTS_PER_ACCOUNT = 100;
 
 export type DeviceRequest = {
   id: string;
@@ -184,3 +195,23 @@ export function requestedScopes(param: string | null, client: Client): Scope[] |
 // A limit that is not a number reads as no budget: NaN would compare false and never cap.
 export const limitOf = (amount: number) =>
   Number.isFinite(amount) ? Math.max(0, Math.min(Math.round(amount), SPEND_LIMIT_MAX)) : 0;
+
+// Every consent request, from /oauth/authorize or a user code, is kept through here. Anyone can
+// start one, so the expired and answered ones (expiresAt 0) go first. Each address or session
+// holds a small share, so one alone cannot fill the store; a caller with many addresses can, and
+// the cap still bounds the store, at the cost of new sign-ins during that flood. False when the
+// store or the caller's share is full and nothing was kept.
+export function storeAuthRequest(request: AuthRequest, address: string): boolean {
+  removeExpired("auth_requests", nowSec());
+  if (count("auth_requests") >= AUTH_REQUESTS_MAX) return false;
+  const from = sha256b64url(`auth-request:${address}`).slice(0, 22);
+  const held =
+    database()
+      .query<{ n: number }, { from: string }>(
+        "select count(*) as n from docs where collection = 'auth_requests' and json_extract(data, '$.from') = $from",
+      )
+      .get({ from })?.n ?? 0;
+  if (held >= AUTH_REQUESTS_PER_ADDRESS) return false;
+  put("auth_requests", request.id, { ...request, from });
+  return true;
+}

@@ -5,6 +5,19 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Security: sign-in requests no longer pile up.** The agentic store's `GET /oauth/authorize`
+  shares the agents' limit per address, takes only an S256 `code_challenge` and a `state` of at
+  most 2,048 characters, and keeps at most 1,000 open consent requests, 20 per address or session,
+  dropping answered and expired ones as each new one is stored. A full store answers
+  `temporarily_unavailable`. One address could fill the disk, or every slot, on its own.
+- **Security: unused agent clients no longer pile up.** `/oauth/register` shares the agents' limit
+  per address and takes at most 10 `redirect_uris` of 512 characters. The store keeps at most
+  1,000 registered clients and 1,000 cached client metadata documents that no active grant or open
+  sign-in uses, dropping the oldest first; a dropped document is fetched again when its URL is
+  named. A client a shopper approved stays until its grants are revoked, so one account connects
+  at most 100 agents at once; a registration's trace keeps a count and the first hosts of its
+  callbacks, not the callbacks.
+
 ## [0.34.1] - 2026-12-07
 
 - **Æion Template v4.3.0** through `template-update` (from v4.1.1). A session in closure can now

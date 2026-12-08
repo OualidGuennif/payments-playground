@@ -15,6 +15,7 @@ import {
   OAuthError,
   requestedResources,
   requestedScopes,
+  storeAuthRequest,
 } from "./shared";
 import { authenticateClient, clientGrants } from "./clients";
 
@@ -134,7 +135,9 @@ export const forgetCodeMisses = () => codeMisses.clear();
 export function verifyUserCode(
   raw: string,
   address: string,
-): { requestId: string } | { error: "invalid_code" | "too_many_attempts" } {
+):
+  | { requestId: string }
+  | { error: "invalid_code" | "too_many_attempts" | "temporarily_unavailable" } {
   const now = Date.now();
   // Prefixed so that no address can be the "*" total.
   const from = `a:${address.slice(0, 64)}`;
@@ -162,6 +165,7 @@ export function verifyUserCode(
     resources: device.resources,
     expiresAt: device.expiresAt,
   };
-  put("auth_requests", request.id, request);
+  // A right code is not a miss: a full store says so, and the code still works once it drains.
+  if (!storeAuthRequest(request, address)) return { error: "temporarily_unavailable" };
   return { requestId: request.id };
 }

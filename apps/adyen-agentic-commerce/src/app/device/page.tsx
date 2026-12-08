@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 const ERRORS: Record<string, string> = {
   invalid_code: "That code is unknown or expired. Check it, or ask your agent for a new one.",
   too_many_attempts: "Too many wrong codes. Wait ten minutes, then try again.",
+  temporarily_unavailable: "Too many sign-ins are waiting. Try again in a few minutes.",
 };
 
 export default async function Device({

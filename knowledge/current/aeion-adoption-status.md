@@ -6,7 +6,7 @@ status: stable
 stale_after: 2026-12-31
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-07T21:00:00Z
+  at: 2026-12-08T17:00:00Z
 sources:
   - resource: ../../AGENTS.md
     title: "The merged agent rules and repository map"
@@ -59,6 +59,12 @@ production or Adyen TEST call was made by the adoption itself.
   OWASP checklists and the `pr-review` workflow moved to `.github/workflow-examples/` (it was never
   enabled here, so the active copy was removed). The Bun `knowledge-check` stayed the project's and
   gained the template's warning for a component with screens but no `## Interface` section.
+- 2026-12-08: updated to Æion Template v4.4.0 (`.aeion-template`): the crypto policy
+  (`knowledge/policies/crypto.md`) and `tools/security/crypto-check`, which skill `security-scan` runs;
+  closure admits a `git commit --only` trailer commit with code staged and reads quoted operators as
+  text; the first 20 calls after a compaction pass unmeasured; a headless Pi run keeps its session,
+  so a review stopped at its deadline can be reopened. AGENTS.md stayed the project's (the
+  template's crypto line is proposed to the owner).
 
 ## Open
 

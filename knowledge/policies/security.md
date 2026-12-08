@@ -5,7 +5,7 @@ description: "Secrets, untrusted input, SQL and commands, access boundaries, lea
 status: stable
 generated:
   by: aeion-factory/1.0
-  at: 2026-11-27T11:32:00Z
+  at: 2026-12-08T17:00:00Z
 sources:
   - id: owasp
     resource: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
@@ -115,6 +115,8 @@ shell command.
 
 Read through a read-only path (a gateway, a read-only role), never with the application's write
 credentials. Loops never deploy, restart, migrate data or change a setting.
+- Which hash, signature or key a job uses, and how one changes, is [the crypto policy](crypto.md);
+  `tools/security/crypto-check` refuses a forbidden or unjustified algorithm in a change.
 
 ## Scans and reviews
 

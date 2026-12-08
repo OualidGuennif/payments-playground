@@ -6,7 +6,7 @@ status: stable
 review_after: 2027-01-29
 generated:
   by: aeion-template/1.1
-  at: 2026-12-07T21:00:00Z
+  at: 2026-12-08T17:00:00Z
 verified:
   - at: 2026-12-07
     what: "In this repository on the 4.3.0 update: bun run check exit 0 (1237 tests, template-tests PASS: test_budget.py, test_hooks.py); adapter-check PASS, 32 connectors"
@@ -145,12 +145,17 @@ the root docs; no flag, glob or folder) and `git commit -m` (or `-q`, `--message
 declares a doc that did not change, so there is nothing to stage: `git commit --allow-empty` is
 admitted when every `-m` is exactly one `Docs-Checked: knowledge/<doc>.md -- <why>` line, as
 doc-links reads it. Git writes each `-m` as its own paragraph, so one commit carries every trailer L3
-asks for. Closure also admits `TaskStop` and `KillShell`, which stop only this session's own
+asks for. Code staged before the alert would block that commit, and closure can neither commit nor
+unstage code, so `git commit --only --allow-empty` with trailers and no path is admitted whatever is
+staged: git records the trailers alone and leaves the index as it was. Closure also admits `TaskStop` and `KillShell`, which stop only this session's own
 background tasks, so a hung review can be ended and the handover can say so; a plain `kill` stays
 closed. It also covers the browser reads of the page already open (`find`, `read_page`,
 `get_page_text`, `tabs_context`, console and network reads, and `computer` screenshots and zooms). A
 git read that writes a file (`--output`), runs a program (`--ext-diff`) or reads outside the repository
-(`--no-index`) stays closed. So do navigation, clicks and typing. The checkpoint is admitted from any working directory when its path resolves
+(`--no-index`) stays closed. So do navigation, clicks and typing. Operators are read the way the
+shell reads them: inside single quotes they are text (`grep -E 'a|b' file` is one plain read), inside
+double quotes only `$` and a backtick still expand, and a newline or an unclosed quote is never one
+plain command. The checkpoint is admitted from any working directory when its path resolves
 to this root's `budget.py` (relative to the shell's folder, absolute, or after a `cd <root> &&`
 prefix), and a bare `cd <root>` is admitted; any other `cd`, chain or session is denied. The
 handover has the exact lines `## Scope`, `## Completed`, `## Remaining`, `## Constraints` and
@@ -180,7 +185,10 @@ Startup and the first prompt allow a native bootstrap before usage exists. All l
 requires a positive native observation. A bounded retry waits for asynchronous transcript writes;
 unavailable usage denies the current tool call (the agent keeps running and may retry it;
 PostToolUse passes; other events stop) without latching STOPPED, so a later valid observation
-can recover. A PostToolUse warning from the prompt-defense scan travels in the same assistant
+can recover. A call closure admits is open at any size. A compaction ends its transcript at its
+boundary, so its first answer has persisted no usage yet: in RECOVERING the first 20 tool calls pass
+unmeasured, the first count ends that grace, and a transcript that never records usage is denied
+from the 21st call. A PostToolUse warning from the prompt-defense scan travels in the same assistant
 context and changes no budget decision. Invalid complete records remain terminal: that is an
 integrity failure, not a size. A `compact_boundary` or compact SessionStart clears the
 old observation and ends a 340k or 390k closure. Smaller model windows retain

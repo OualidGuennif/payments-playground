@@ -57,7 +57,7 @@ sources:
     title: "OpenCode integration and its live note"
 generated:
   by: aeion-template/1.6
-  at: 2026-12-07T21:00:00Z
+  at: 2026-12-08T17:00:00Z
 verified:
   - at: 2026-11-06
     what: "tools/agents/tests/test_hooks.py: 65 passed; the gate reads signals.json contextTokensUsed, and a large usage.json ledger does not latch"
@@ -95,7 +95,12 @@ copying a directory does not establish loaded hooks or identical runtime guarant
   caller needs the event stream. A headless launch (`-p`, `--print`, `--mode json`) has a whole-run
   deadline, 1800 s like `pi rpc`, changed with `--timeout SECONDS` (which `run` keeps from Pi). On
   overrun, `run` stops Pi's process group and exits 124, so a review that hangs fails closed. A
-  review started that way had written nothing hours later (2026-12-07). The interactive TUI has no
+  review started that way had written nothing hours later (2026-12-07). Print mode prints its answer
+  only at the end, but Pi appends each finished message to its session file as it goes, so `run`
+  starts a headless run with `--session-id <uuid>` unless the caller chose the session (`--session`,
+  `--session-id`, `--continue`, `--resume`, `--no-session`). The overrun message names it:
+  `pi --session <id>` opens it and `tools/agents/run pi --session <id> -p "<ask>"` asks it to
+  finish. A run stopped before its first message has no session. The interactive TUI has no
   deadline. Without `-e`, a headless Pi session runs with no Æion Template hook at all and nothing in
   the transcript says so. The extension sends `before_agent_start` (once per
   session, and again after a compaction) as SessionStart, `tool_call` as PreToolUse

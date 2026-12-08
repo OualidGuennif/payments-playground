@@ -1,6 +1,7 @@
 // Spec: knowledge/components/adyen-digital.md
 // One /payments call, shared by the Advanced and API-only routes.
-import { visitorShopperReference } from "@suite/platform/base-api.ts";
+import { claimTimeline, visitorMade, visitorShopperReference } from "@suite/platform/base-api.ts";
+import type { OrderAggregate } from "@suite/platform/types.ts";
 import { rejectRawCardData } from "@suite/platform/sanitize.ts";
 import { requestOrigin, shopperIp } from "@suite/platform/security.ts";
 import { status } from "elysia";
@@ -8,6 +9,21 @@ import { context, profileClient } from "./context.ts";
 import { object, sanitizePaymentMethod, orderReference, amountFrom } from "./input.ts";
 import { recordedCall, settleAttempt } from "./orders.ts";
 import { buildPaymentRequest } from "./requests.ts";
+
+/**
+ * Whether a payment may go into the order its body names. The only order a browser names is the
+ * one /partial-orders made for a gift card and the rest, so it must be that kind, made by this
+ * visitor under the profile now selected. Anyone else's order, and a Sessions, Pay by Link or MIT
+ * order whose answers come from their own path, is never written to.
+ */
+export function mayContinue(
+  order: OrderAggregate,
+  made: boolean,
+  profileId: string,
+  madeUnder: unknown,
+): boolean {
+  return made && madeUnder === profileId && order.flow === "partial-payment";
+}
 
 /**
  * /payments for the Advanced flow, and for API only once its PCI boundary
@@ -23,7 +39,19 @@ export async function createPayment(
   const amount = amountFrom(body.amount);
   const { client, secrets, id: profileId } = await profileClient(http);
   const existingOrder =
-    typeof body.orderId === "string" ? context.repository.getOrder(body.orderId) : undefined;
+    body.orderId === undefined ? undefined : context.repository.getOrder(String(body.orderId));
+  if (
+    body.orderId !== undefined &&
+    (!existingOrder ||
+      !mayContinue(
+        existingOrder,
+        await visitorMade(context, http, existingOrder.id),
+        profileId,
+        context.repository.orderMetadata(existingOrder.id).profileId,
+      ))
+  ) {
+    return status(404, { error: "Order not found." });
+  }
   const order =
     existingOrder ??
     context.repository.createOrder({
@@ -32,6 +60,8 @@ export async function createPayment(
       amount,
       metadata: { profileId },
     });
+  // An order the body names keeps the maker it has.
+  if (!existingOrder) await claimTimeline(context, http, order.id);
   // A payment into an Adyen order charges its share (a gift card's balance,
   // then the rest), not the whole order, and never more than the order.
   const adyenOrder = orderReference(body.order);

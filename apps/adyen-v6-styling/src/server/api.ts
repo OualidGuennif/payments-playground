@@ -2,6 +2,7 @@
 import { AdyenTestClient } from "@suite/platform/adyen.ts";
 import { buildCheckoutAddresses, normalizeCountryCode } from "@suite/platform/addresses.ts";
 import {
+  claimTimeline,
   createPlatformApi,
   createPlatformContext,
   selectedSecrets,
@@ -86,6 +87,7 @@ const app = createPlatformApi(context)
         currency: currencyForCountry(countryCode),
       },
     });
+    await claimTimeline(context, http, order.id);
     const addresses = buildCheckoutAddresses({ countryCode });
     const request = {
       merchantAccount: selected.secrets.merchantAccount,

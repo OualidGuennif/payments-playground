@@ -6,7 +6,7 @@ tags: [decision, sessions, webhooks, lifecycle]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-27T21:15:00Z
+  at: 2026-12-08T00:50:00Z
 sources:
   - id: route
     resource: ../../apps/adyen-digital/src/server/routes/sessions.ts
@@ -35,7 +35,8 @@ rules out.
 **Decision.**
 
 - `POST /api/digital/orders/:id/sessions` renews the session of an existing Sessions order. The
-  browser only asks; the server answers from what it already knows.
+  browser only asks; the server answers from what it already knows. Only the visitor who made the
+  order may ask: anyone else gets 404, as for an unknown order (2026-12-08, security scan).
 - It counts the refusals Adyen reported itself: HMAC-valid AUTHORISATION webhooks with
   `success=false` whose `additionalData.checkoutSessionId` is the current session's Adyen id, once
   per PSP reference. Seen on TEST: an AUTHORISATION webhook of a Sessions payment carries
@@ -52,7 +53,8 @@ rules out.
 renewal waits and times out
 ([runbook](../operations/webhooks-without-a-tunnel.md)). An expired order is not renewed: it
 expires with its first session (25 minutes) and a new checkout starts, as before. A part-paid order
-(gift card) is not renewed. The webhook dedupe ignores the HMAC verdict (open gap 2 in
-[digital-status](../current/digital-status.md)): a forged delivery stored first would hide the
-valid one from the count, which can only delay a renewal, never grant one. Still to verify on
+(gift card) is not renewed. An unsigned delivery is stored under its own key, so it never hides
+the valid one from the count (2026-12-08). Only refusals filed under the session's own order
+count: the HMAC does not cover `additionalData`, so an item another profile's key verified for
+another order could otherwise name this session and force its renewal. Still to verify on
 Render: that a refused AUTHORISATION webhook carries `checkoutSessionId` too.

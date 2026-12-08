@@ -5,7 +5,7 @@ import { Elysia } from "elysia";
 import { json } from "../core/util";
 import { clientIp } from "../protocol";
 import { bodyOf, foreign, forbidden, here, liveSession, problem, voiceOffered } from "./api";
-import { costToday } from "./context";
+import { CLIENT_SHARE, costToday, costTodayFor } from "./context";
 import { isRegular } from "./sessions";
 import { endCall, hasCall, MAX_SDP_CHARS, setCallFacts, startCall, unlockVoice } from "./voice";
 
@@ -47,7 +47,11 @@ export const voiceApi = new Elysia({ prefix: "/api/ask/voice" })
     if (!voiceOffered(h, live)) return unavailable();
     if (!live.voice.unlocked)
       return problem(403, "voice_locked", "Unlock voice with its password first.");
-    if (costToday() >= h.settings.limits.dailyBudgetUsd)
+    const limits = h.settings.limits;
+    if (
+      costToday() >= limits.dailyBudgetUsd ||
+      costTodayFor(clientIp(request)) >= limits.dailyBudgetUsd * CLIENT_SHARE
+    )
       return problem(
         503,
         "budget_exhausted",

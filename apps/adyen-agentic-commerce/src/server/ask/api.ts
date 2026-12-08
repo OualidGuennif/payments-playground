@@ -17,7 +17,15 @@ import { OAuthError, SPEND_LIMIT_MAX } from "../oauth/oauth";
 import { clientIp, rateLimited } from "../protocol";
 import { AGENT_VERSION, callStoreTool, payRefusal, paysWithInstrument } from "./agent";
 import { askConfig } from "./config";
-import { type ContextFailure, costToday, modeFor, notePaid } from "./context";
+import {
+  CLIENT_SHARE,
+  type ContextFailure,
+  clientKey,
+  costToday,
+  costTodayFor,
+  modeFor,
+  notePaid,
+} from "./context";
 import {
   connectInline,
   detachSession,
@@ -238,14 +246,17 @@ export async function sessionView(h: Here, request: Request) {
 function begin(request: Request, h: Here): { session: AskSession; cookie: string } | Response {
   const { answer: model, guard, limits } = h.settings;
   if (!h.available || !model || !guard) return disabled();
-  if (costToday() >= limits.dailyBudgetUsd)
+  const address = clientIp(request);
+  if (
+    costToday() >= limits.dailyBudgetUsd ||
+    costTodayFor(address) >= limits.dailyBudgetUsd * CLIENT_SHARE
+  )
     return problem(
       503,
       "budget_exhausted",
       "The assistant has used today's budget. Please come back tomorrow.",
     );
-  const address = clientIp(request);
-  const retry = newSessions.hit(`ask:${address}`);
+  const retry = newSessions.hit(`ask:${clientKey(address)}`);
   if (retry)
     return problem(
       429,
@@ -756,7 +767,12 @@ export const askApi = new Elysia({ prefix: "/api/ask" })
       return problem(403, "strict_mode", "Paying is paused for this conversation.");
     let confirmedBy: string;
     try {
-      confirmedBy = await customers.confirmIdentity(h.customer, body.confirm, clientIp(request));
+      confirmedBy = await customers.confirmIdentity(
+        h.customer,
+        body.confirm,
+        clientIp(request),
+        request.headers.get("cookie"),
+      );
     } catch (error) {
       if (!(error instanceof customers.CustomerError)) throw error;
       return problem(

@@ -230,7 +230,7 @@ describe("welcome offer", () => {
     // The claim moves the delivery, the offer is withdrawn under it, and only the delivery goes back.
     const refused = await call("POST", `/api/checkouts/${b}/express-contact`, {
       cookie,
-      body: { sessionId: opened.body.id, delivery: "express" },
+      body: { sessionId: opened.body.id, claimKey: opened.body.claimKey, delivery: "express" },
     });
     expect([refused.status, refused.body.code]).toEqual([409, "welcome_offer_ineligible"]);
     const view = await call("GET", `/api/checkouts/${b}`, { cookie });

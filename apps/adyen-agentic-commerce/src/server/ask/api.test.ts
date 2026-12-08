@@ -22,11 +22,13 @@ import {
   startFauxRuntime,
   streamed,
 } from "../testing/ask";
-import { readAskConfig, resetAskConfig } from "./config";
-import { get, put } from "../core/db";
+import { askConfig, readAskConfig, resetAskConfig } from "./config";
+import { CLIENT_SHARE } from "./context";
+import { get, list, put } from "../core/db";
 import { sha256 } from "../core/util";
 import { recentTrace } from "../core/trace";
 import { grants, updateGrant } from "../oauth/tokens";
+import { ACTIVE_GRANTS_PER_ACCOUNT, nowSec } from "../oauth/shared";
 import { sessionSummary } from "./console";
 import { forgetHouseConnections, HOUSE_CLIENT_NAME, houseAccess, houseToken } from "./house";
 import { forgetAskLimits } from "./limits";
@@ -68,6 +70,19 @@ beforeEach(() => {
 });
 
 describe("the session", () => {
+  test("a client past its share of the day's budget gets no new session; another client does", async () => {
+    const browser = new Browser();
+    expect((await browser.call("POST", "/api/ask/session")).status).toBe(200);
+    const started = recentSessions(1)[0];
+    if (!started) throw new Error("no session");
+    // This address spent a quarter of the day's budget; the store as a whole did not.
+    save({ ...started, costUsd: askConfig().limits.dailyBudgetUsd * CLIENT_SHARE });
+    const refused = await browser.call("POST", "/api/ask/session");
+    expect(refused.status).toBe(503);
+    expect(((await refused.json()) as { error: string }).error).toBe("budget_exhausted");
+    expect((await new Browser().call("POST", "/api/ask/session")).status).toBe(200);
+  });
+
   test("session view fields: nothing about scores, models, costs or keys", async () => {
     const browser = new Browser();
     const none = await browser.view();
@@ -417,6 +432,39 @@ describe("connecting the account", () => {
     const again = await browser.call("POST", "/api/ask/connect/inline", { spendLimit: 30000 });
     expect(((await again.json()) as { state: string }).state).toBe("connected");
     expect(grants(live).filter((g) => g.clientName === HOUSE_CLIENT_NAME)).toHaveLength(1);
+  });
+
+  test("one click at the account's agent cap is access_denied and leaves nothing to poll", async () => {
+    const browser = new Browser();
+    await browser.signUp();
+    await browser.call("POST", "/api/ask/session");
+    const customerId = recentSessions(10).find((s) => s.customerId)?.customerId ?? "";
+    expect(customerId).not.toBe("");
+    for (let n = 0; n < ACTIVE_GRANTS_PER_ACCOUNT; n++)
+      put("grants", `other-${n}`, {
+        id: `other-${n}`,
+        clientId: `mcp_other_${n}`,
+        clientName: "Other",
+        customerId,
+        scopes: ["ucp:checkout"],
+        spendLimit: 0,
+        spent: 0,
+        revoked: false,
+        createdAt: new Date().toISOString(),
+      });
+    const refused = await browser.call("POST", "/api/ask/connect/inline", { spendLimit: 15000 });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toBe("access_denied");
+    const polled = await browser.call("GET", "/api/ask/connect");
+    expect(((await polled.json()) as { state: string }).state).not.toBe("pending");
+    expect(grants(customerId).filter((g) => g.clientName === HOUSE_CLIENT_NAME)).toEqual([]);
+    // Declined like any refused consent: neither request keeps one of the store's slots.
+    const devices = list<{ status: string }>("device_requests", 10_000);
+    expect(devices.length).toBeGreaterThan(0);
+    expect(devices.filter((d) => d.status === "pending")).toEqual([]);
+    expect(
+      list<{ expiresAt: number }>("auth_requests", 10_000).filter((r) => r.expiresAt > nowSec()),
+    ).toEqual([]);
   });
 
   // Invariant 2: a lock in a message turn takes the account's grant, even once a restart emptied

@@ -6,6 +6,7 @@
 import { DEFAULT_DELIVERY, withMethod } from "../../lib/delivery";
 import { findBy, get, put } from "../core/db";
 import { trace } from "../core/trace";
+import { safeEqual, sha256 } from "../core/util";
 import {
   type Checkout,
   type Delivery,
@@ -32,6 +33,12 @@ export const sameLines = (a: Line[] | undefined, b: Line[]) =>
   a !== undefined &&
   a.length === b.length &&
   a.every((l, i) => l.variantId === b[i]?.variantId && l.quantity === b[i]?.quantity);
+
+// A browser not signed in to an account's checkout starts at most three payment forms on it and
+// holds it at most three times (F46).
+export const FOREIGN_FORMS_MAX = 3;
+export const accountSignInRequired = () =>
+  err(401, "account_sign_in_required", "Sign in to the account this checkout belongs to");
 
 const sameDelivery = (a: Delivery, b: Delivery) => a.method === b.method && a.placeId === b.placeId;
 
@@ -92,6 +99,14 @@ export function claimWebPayment(
     });
     throw paymentInProgress();
   }
+  // Whoever holds an account's checkout link may pay it, but a browser not signed in to that
+  // account starts at most three holds, each ending in its own 15 minutes however often it claims
+  // again: the link alone must not keep the account from paying for the checkout's six hours
+  // (F46). The account itself, signed in, is never counted. Session starts are capped the same
+  // way (shopper-session.ts), since each one retires the account's open form.
+  const foreign = Boolean(checkout.customerId) && viewerId !== checkout.customerId;
+  if (foreign && !held && (checkout.foreignHolds ?? 0) >= FOREIGN_FORMS_MAX)
+    throw accountSignInRequired();
   // A form opened before another checkout of the account was paid still holds a discounted
   // session: the offer is checked again here, the last step before Adyen is asked.
   confirmWelcomeOffer(checkout);
@@ -119,11 +134,12 @@ export function claimWebPayment(
   const chosen = checkout.delivery ?? DEFAULT_DELIVERY;
   if (!sameDelivery(record.delivery ?? DEFAULT_DELIVERY, chosen))
     put("payments", record.id, { ...record, delivery: chosen, updatedAt: now() });
-  const until = new Date(at + PAYING_MS).toISOString();
+  const until = foreign && held ? held.until : new Date(at + PAYING_MS).toISOString();
   const payer = viewerId && viewerId !== checkout.customerId ? viewerId : undefined;
   return saveCheckout({
     ...checkout,
     paying: { channel: "web", reference: record.reference, until },
+    foreignHolds: foreign && !held ? (checkout.foreignHolds ?? 0) + 1 : checkout.foreignHolds,
     // The same form claiming again (a retry) keeps the payer its first claim named, or names the
     // shopper who has signed in since.
     payerId: held ? (checkout.payerId ?? payer) : payer,
@@ -158,7 +174,16 @@ export function claimExpressPayment(
           (p) => p.checkoutId === id && p.express === true,
         )
       : undefined;
-  if (!checkout || !record?.sessionId) throw err(404, "not_found", "Unknown express session");
+  // Only the browser that started the session holds its key; anyone else's claim names a session
+  // the store does not know, so it learns nothing and writes no contact or address.
+  const key = typeof input.claimKey === "string" ? input.claimKey : "";
+  if (
+    !checkout ||
+    !record?.sessionId ||
+    !record.claimKeyHash ||
+    !safeEqual(sha256(key), record.claimKeyHash)
+  )
+    throw err(404, "not_found", "Unknown express session");
   if (checkout.phase !== "open")
     throw err(409, "checkout_not_payable", "This checkout cannot be paid now");
   // PayPal's claim says so itself. It is a hint, not a boundary: whatever a browser claims, an

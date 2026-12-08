@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-06T15:45:00Z
+  at: 2026-12-08T15:00:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -106,7 +106,7 @@ before, every deploy or restart emptied orders, agents and grants.
   /api/passkeys/register/options` and `/register/verify` while signed in, `POST
   /api/passkeys/login/options` and `/login/verify` to sign in, `DELETE /api/passkeys/:id`. The session is
   a cookie, `__Host-velune_session` on https (`velune_session` on a loopback http origin, where browsers
-  keep no `__Host-` cookie), so it holds only on the host that set it: on https every page asked on
+  keep no `__Host-` cookie), so it holds only on the host that set it. Every sign-in (password, passkey or a new account) also sets `__Host-velune_device` (`velune_device` on loopback http): a random token stored as its SHA-256 for the account, 90 days, kept after sign-out, the account's newest ten, one token for every account the browser signs in to (only a token this server gave is kept; `customers.test.ts` "a browser that switches accounts keeps one token, and the accounts keep their other browsers"), an account's failure count leaving the database once its 15 minutes end ("an account's failure count leaves the database once its window ends"); on https every page asked on
   another host (the service's `.onrender.com` name) is redirected (308) to the same path on
   `PUBLIC_ORIGIN` (`src/proxy.ts`). Passkeys use the public origin's host as RP ID; WebAuthn takes no IP
   address, so a loopback run uses `localhost` and passkeys work there only at `http://localhost:<port>`.
@@ -160,10 +160,10 @@ before, every deploy or restart emptied orders, agents and grants.
   store's own capabilities). When the header and `meta` both name one, they must be the same URL.
   The URL is https (plain http only on loopback while `PUBLIC_ORIGIN` is loopback), a host name
   rather than an IP literal, without credentials, at most 2,048 characters. The store fetches it
-  without following redirects, within 5 s and 256 KiB, and checks the platform profile shape:
-  `ucp.version` a date, `ucp.services` and `ucp.payment_handlers` registries, capability entries
-  with `version`, `spec` and `schema`, and no private key member in `keys`. A profile is cached
-  per URL for its `Cache-Control` `max-age` (at most an hour; 5 minutes without one; never with
+  without following redirects, within 5 s and 256 KiB as sent (asked uncompressed; a compressed
+  answer is `profile_malformed`, never inflated), and checks the platform profile shape: `ucp.version`
+  a date, `ucp.services` and `ucp.payment_handlers` registries, capability entries with `version`,
+  `spec` and `schema`, no private key member in `keys`. A profile is cached per URL for its `Cache-Control` `max-age` (at most an hour; 5 minutes without one; never with
   `no-store`), at most 1,000 at once; an entry keeps only the profile's version and the
   capabilities it shares with the store, never the profile itself. Its `ucp.version` must be
   2026-08-25. The negotiated capabilities are the store's and the profile's with the same name and
@@ -393,7 +393,7 @@ before, every deploy or restart emptied orders, agents and grants.
   it ([chatgpt-app](chatgpt-app.md), Outputs), and 429 carries `data.retry_after` with `Retry-After`;
   `invalid_scope`/`invalid_client`/`invalid_grant`/`unauthorized_client`, and for the device
   grant `authorization_pending`, `slow_down`, `access_denied`, `expired_token` (OAuth);
-  `rate_limited` 429 on `/oauth/token` and `/oauth/revoke` past the agents' limit per address;
+  `rate_limited` 429 on `/oauth/authorize`, `/oauth/register`, `/oauth/token` and `/oauth/revoke` past the agents' limit per address;
   `invalid_request` 400 for a feedback report that is not a JSON object with both strings in
   bounds; 409 idempotency key reused with another body, 404 unknown or foreign resource. A 401 or 403 is never stored under its Idempotency-Key: the
   operation did not run, so the same key with a better token runs it. Stored answers belong to
@@ -405,7 +405,7 @@ before, every deploy or restart emptied orders, agents and grants.
   attempt counted, the checkout unchanged, no sign-in asked first).
   Accounts: `invalid_login` 401 (one answer for an unknown email and a wrong password),
   `email_taken` 409, `weak_password` 400, `sign_in_required` 401 on `/api/account/*` and passkey
-  registration, `too_many_attempts` 429 after ten failed sign-ins (per address and per account),
+  registration, `too_many_attempts` 429 after ten failed sign-ins (per address, and per account from a browser that never signed in to it, else per that browser; a password confirmation counts the same way), and after 30 sign-ins of any outcome per address or IPv6 /64 a quarter hour (F51; `customers.test.ts` "right passwords count too: thirty sign-ins per address and /64 a quarter hour"; an account keeps its twenty newest sessions, "an account keeps its twenty newest sessions"),
   `rate_limited` 429 past 20 Drop-in and card-save sessions a minute per address (and 20 passkey
   sign-in starts), `invalid_passkey` 401. Raising an agent's limit at `/api/account/grants/:id`
   without a confirmation is `confirmation_required` 401; a wrong password there is
@@ -444,7 +444,7 @@ before, every deploy or restart emptied orders, agents and grants.
    payment; the idempotency key is `agent-pay-<checkout id>-a<attempt>`; a refusal opens a new
    attempt, a network error retries its key and record for the same bag and card until refused; a
    completed checkout is immutable; a repeated webhook places one order, none on a mismatch.
-   One payment at a time across channels: a pay-intent holds the checkout 15 min; meanwhile an
+   One payment at a time across channels: a pay-intent holds the checkout 15 min (a browser not signed in to an account's checkout starts at most three payment forms and three holds on it, its re-claims never moving a hold's end, then 401 `account_sign_in_required`, F46; `lock.test.ts` "a browser signed out of the account starts three forms and three holds on its checkout, 15 minutes each"); meanwhile an
    agent's complete sends nothing (`payment_in_progress`), edits and cancels refuse, a new Drop-in
    session (another tab) refuses so the held attempt stays current, and an agent's claim refuses
    pay-intents; one account pays one checkout at a time (an agent's complete or a pay-intent on
@@ -468,16 +468,16 @@ before, every deploy or restart emptied orders, agents and grants.
    token's account; any other id, a shopper's own order included, is 404. A cart or checkout made
    through a token is likewise visible only to the same client for the same account.
 8. A device code is single use, expires after 600 s, and yields tokens only after the shopper
-   approved its user code on the consent page; polling faster than the interval answers
-   `slow_down` and widens it by 5 s. Wrong user codes are limited per address and in total; only a
-   wrong code is remembered, and at most 1,000 addresses at once. Starting a device sign-in shares
-   the agents' limit of 240 requests a minute per address; since a caller can still hold many
-   addresses (an IPv6 prefix, or any header on a run without Cloudflare), the store also holds at
-   most 1,000 device requests (then `temporarily_unavailable`, 503), each deleted one lifetime
-   after it expires, and the limiter tracks at most 10,000 addresses.
+   approved its user code; polling too fast answers `slow_down` and adds 5 s. Wrong user codes are
+   limited per address and in total (1,000 addresses kept). `/oauth/authorize`, `/oauth/register`
+   and device starts share the agents' 240 a minute per address. Against many addresses the store
+   caps device requests (1,000, deleted a lifetime after expiry), open consent requests (1,000, 20
+   per address or session, S256 `code_challenge`, `state` ≤ 2,048, answered or expired out first;
+   past a cap `temporarily_unavailable`) and clients no active grant or open request uses (1,000
+   registered with ≤ 10 `redirect_uris` of 512 characters, 1,000 cached metadata documents; oldest out).
 9. WebMCP tools never pay, read orders, touch consent and grants or take a credential, and none
    registers on `/account`, `/consent`, `/device` and `/back-office`: [WebMCP](webmcp.md#invariants).
-10. Every per-address limit (UCP, `/mcp`, starting a device sign-in, wrong user codes) counts one
+10. Every per-address limit (UCP, `/mcp`, the OAuth endpoints, wrong user codes) counts one
     client address, `clientIp` in `src/server/protocol.ts`: `CF-Connecting-IP`, which Cloudflare
     in front of every public Render web service writes over any copy the caller sent; without it
     the last `X-Forwarded-For` entry, the one the nearest proxy appended (Next.js sets the
@@ -485,7 +485,7 @@ before, every deploy or restart emptied orders, agents and grants.
     The first entry of a longer chain is the caller's to write and never counts, so a forged one
     neither escapes a limit nor gets another address limited. `packages/platform`'s
     `clientAddress` applies the same rule for Digital and styling (`src/server/security.test.ts`
-    "client address", `src/server/oauth/device.test.ts` the two forged-entry tests).
+    "client address", `src/server/oauth/device.test.ts` the two forged-entry tests); the limiter tracks ≤ 10,000 addresses.
 11. A platform profile is fetched only under the guards above, and only after the rate limit and
     the token check; a profile that cannot be fetched, read or negotiated stops the request before
     any operation runs, and that refusal is never stored under an Idempotency-Key (`src/server/ucp/profile.test.ts`).
@@ -502,13 +502,13 @@ before, every deploy or restart emptied orders, agents and grants.
     passkey proof (`createdAt`, `confirmedAt`: a chat payment needs one under 60 minutes old,
     [ADR-021](../decisions/ADR-021-durable-ask-grant-step-up-and-in-chat-checkout.md)), valid 7 days and deleted at sign-out; a
     password is stored only as an argon2id hash; a passkey's challenge is used once within 5
-    minutes. A sign-in attempt counts per address and per account before the password is checked,
-    and a right password takes its count back, so ten failures, a burst sent at once included,
-    refuse that address or account for 15 minutes (`src/server/accounts/customers.test.ts`,
-    "session freshness" too).
+    minutes, and the store holds 10,000 of them, each requester (an address or IPv6 /64, or the account) at most 20, its oldest giving way (F44; `customers.test.ts` "one client keeps at most twenty passkey sign-in starts; another client still starts one"). A sign-in attempt counts per address and per account before the password is checked,
+    and a right password takes its count back, so ten failures, a burst included, refuse that address
+    or account for 15 minutes; an account's count is in the database, out of reach of a flood of
+    addresses, and an email is never a key in memory. A browser that signed in to the account before (its `velune_device` token) counts apart from it, so strangers' failures never lock the account out of that browser; a password confirmation counts with that browser's sign-ins, or with the account's when the session's browser holds no token (F43; `customers.test.ts` "a browser the account signed in on still signs in once strangers used up its tries", "strangers' failed sign-ins never refuse a password confirmation from a browser the account signed in on", "session freshness" too; `network-token.test.ts` "wrong passwords at the confirmation count toward the account's sign-in limit").
 15. A grant belongs to the customer who approved it, and consent or device approval without a
     signed-in customer grants nothing; a grant without a customer authenticates nothing. A client has
-    one live grant per account ([chatgpt-app](chatgpt-app.md), invariant 6). The account page lists every grant of the account, looked up
+    one live grant per account ([chatgpt-app](chatgpt-app.md), invariant 6), and an account at most 100 (`access_denied` past it). The account page lists every grant of the account, looked up
     by account rather than among the newest grants of the store, so each stays revocable
     (`src/server/accounts/customers.test.ts`, "agents act for an account").
 16. No agent brings card data (ADR-032). A body that still carries a network token, alone or
@@ -575,6 +575,7 @@ before, every deploy or restart emptied orders, agents and grants.
 31. A shopper never reads a text written for agents: every code the commerce code raises has a
     plain sentence that names no field, code or state, and an unknown code reads as a general
     sentence (`src/lib/shopper-words.test.ts`; `src/server/browser-words.test.ts`).
+32. Every request body is read once in `handle`, bounded: past 256 KiB, chunked or not, 413 (`src/server/security.test.ts`).
 
 ## Determinism
 

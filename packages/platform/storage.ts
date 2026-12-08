@@ -325,15 +325,18 @@ export class Repository {
    * The refusals Adyen itself reported for one session: HMAC-valid AUTHORISATION webhooks with
    * success false that name it in additionalData.checkoutSessionId, once per PSP reference.
    */
-  sessionRefusals(adyenSessionId: string): number {
+  sessionRefusals(orderId: string, adyenSessionId: string): number {
+    // Only the session's own order counts: the HMAC does not cover additionalData, so an item a
+    // visitor signed for their own order could name anyone's session (F41). An item is filed
+    // under an order only once that order's profile key verified it.
     const row = this.database
       .prepare<{ refusals: number }, Bindings>(
         `SELECT COUNT(DISTINCT psp_reference) AS refusals FROM webhooks
-         WHERE event_type = 'AUTHORISATION' AND hmac_valid = 1
+         WHERE event_type = 'AUTHORISATION' AND hmac_valid = 1 AND correlation_id = ?
            AND lower(CAST(json_extract(payload, '$.success') AS TEXT)) IN ('false', '0')
            AND json_extract(payload, '$.additionalData.checkoutSessionId') = ?`,
       )
-      .get(adyenSessionId);
+      .get(orderId, adyenSessionId);
     return row?.refusals ?? 0;
   }
 
@@ -537,6 +540,10 @@ export class Repository {
     payload: unknown;
   }): { id: string; duplicate: boolean } {
     const id = crypto.randomUUID();
+    // Anyone can post an unsigned copy of a notification before Adyen delivers it: an item that
+    // failed its HMAC is kept under a key of its own, so it never takes the signed one's place and
+    // the ledger, which reads signed rows only, still gets the real one (F36).
+    const dedupeKey = input.hmacValid ? input.dedupeKey : `${input.dedupeKey}:unverified`;
     const { changes } = this.database
       .prepare(
         `INSERT OR IGNORE INTO webhooks
@@ -547,7 +554,7 @@ export class Repository {
       .run(
         id,
         input.appId,
-        input.dedupeKey,
+        dedupeKey,
         input.correlationId,
         input.eventType,
         input.pspReference ?? null,
@@ -765,6 +772,27 @@ export class Repository {
         new Date().toISOString(),
       );
     return id;
+  }
+
+  /**
+   * Records the visitor a correlation id was made for. Only an id this server has just minted is
+   * claimed, and the first claim stays.
+   */
+  claimTimeline(correlationId: string, visitor: string): void {
+    this.database
+      .prepare(
+        "INSERT OR IGNORE INTO timeline_owners (correlation_id, visitor, created_at) VALUES (?, ?, ?)",
+      )
+      .run(correlationId, visitor, new Date().toISOString());
+  }
+
+  /** The visitor a correlation id was made for, when this server recorded one. */
+  timelineOwner(correlationId: string): string | undefined {
+    return this.database
+      .prepare<{ visitor: string }, Bindings>(
+        "SELECT visitor FROM timeline_owners WHERE correlation_id = ?",
+      )
+      .get(correlationId)?.visitor;
   }
 
   timeline(correlationId: string): TimelineEntry[] {

@@ -1,6 +1,7 @@
 // Spec: knowledge/components/adyen-digital.md
 // Back Office: the order list, one order, and its capture, cancel and refund actions.
 import { SUPPORTED_COUNTRY_CODES } from "@suite/platform/addresses.ts";
+import { visitorMade, visitorTimeline } from "@suite/platform/base-api.ts";
 import { lifecycleSourceAttempt, PAYMENT_METHOD_CAPABILITIES } from "@suite/platform/lifecycle.ts";
 import { PAYMENT_METHOD_RULES } from "@suite/platform/payment-methods.ts";
 import type { Amount } from "@suite/platform/types.ts";
@@ -10,6 +11,23 @@ import { object, resultField } from "../input.ts";
 import { recordedCall, lifecycleFor } from "../orders.ts";
 import { Elysia } from "elysia";
 
+// A modification's reason is copied from Adyen's answer or webhook, so like the recorded payloads it
+// reads in full only for the visitor session that made the order.
+async function lifecycleAs(
+  request: Request,
+  order: Parameters<typeof lifecycleFor>[0],
+  attempts: Parameters<typeof lifecycleFor>[1],
+) {
+  const lifecycle = lifecycleFor(order, attempts);
+  if (await visitorMade(context, request, order.id)) return lifecycle;
+  return {
+    ...lifecycle,
+    modifications: lifecycle.modifications.map((modification) =>
+      modification.reason === undefined ? modification : { ...modification, reason: "[redacted]" },
+    ),
+  };
+}
+
 export const backOfficeRoutes = new Elysia()
   .get("/api/digital/config", () => {
     return {
@@ -18,22 +36,24 @@ export const backOfficeRoutes = new Elysia()
       capabilities: PAYMENT_METHOD_CAPABILITIES,
     };
   })
-  .get("/api/digital/orders", () => {
-    const orders = context.repository.listOrders("digital").map((order) => {
-      const attempts = context.repository.listAttempts(order.id);
-      return { ...order, attempts, ...lifecycleFor(order, attempts) };
-    });
+  .get("/api/digital/orders", async ({ request }) => {
+    const orders = await Promise.all(
+      context.repository.listOrders("digital").map(async (order) => {
+        const attempts = context.repository.listAttempts(order.id);
+        return { ...order, attempts, ...(await lifecycleAs(request, order, attempts)) };
+      }),
+    );
     return { orders };
   })
-  .get("/api/digital/orders/:id", ({ params }) => {
+  .get("/api/digital/orders/:id", async ({ params, request }) => {
     const order = context.repository.getOrder(params.id);
     if (!order) return status(404, { error: "Order not found." });
     const attempts = context.repository.listAttempts(order.id);
     return {
       order,
       attempts,
-      timeline: context.repository.timeline(order.id),
-      ...lifecycleFor(order, attempts),
+      timeline: await visitorTimeline(context, request, order.id),
+      ...(await lifecycleAs(request, order, attempts)),
     };
   })
   .post(
@@ -102,7 +122,8 @@ export const backOfficeRoutes = new Elysia()
         const result = await recordedCall({
           correlationId: order.id,
           name: `Checkout API lifecycle ${action}`,
-          endpoint: `https://checkout-test.adyen.com/v72/payments/${sourceAttempt.pspReference}/${action}s`,
+          // Recorded as sent: the client encodes the reference, which a webhook may have carried.
+          endpoint: `https://checkout-test.adyen.com/v72/payments/${encodeURIComponent(sourceAttempt.pspReference ?? "")}/${action}s`,
           request,
           execute: () => {
             if (action === "capture") {

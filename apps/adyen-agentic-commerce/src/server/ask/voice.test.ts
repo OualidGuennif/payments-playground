@@ -13,6 +13,7 @@ import {
   startFauxRuntime,
 } from "../testing/ask";
 import { askConfig, readAskConfig, resetAskConfig } from "./config";
+import { CLIENT_SHARE } from "./context";
 import { forgetHouseConnections } from "./house";
 import { forgetAskLimits } from "./limits";
 import { refusalText } from "./refusals";
@@ -298,6 +299,16 @@ describe("starting a call", () => {
     expect(failed.status).toBe(502);
     attaches = true;
     expect((await browser.call("POST", "/api/ask/voice/call", { sdp: OFFER })).status).toBe(200);
+  });
+
+  test("a client past its share of the day's budget is refused before OpenAI is called", async () => {
+    const { browser, session } = await unlocked();
+    // This address spent a quarter of the day's budget; the store as a whole did not.
+    save({ ...session, costUsd: askConfig().limits.dailyBudgetUsd * CLIENT_SHARE });
+    const refused = await browser.call("POST", "/api/ask/voice/call", { sdp: OFFER });
+    expect(refused.status).toBe(503);
+    expect(((await refused.json()) as { error: string }).error).toBe("budget_exhausted");
+    expect(requests).toHaveLength(0);
   });
 
   test("voice minutes used up, in the session or today, answer voice_limit", async () => {

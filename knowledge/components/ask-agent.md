@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-05T22:14:43Z
+  at: 2026-12-08T00:30:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -67,8 +67,8 @@ voice mode (GPT-Live) talks to the same agent through the same gate.
 
 - **Shopper message** `POST /api/ask/messages` `{ text: string ≤ 1,000 chars after NFKC, page?:
   store path, bag?: [{ variantId, quantity }] }` (the site's bag: at most 20 lines, catalogue ids,
-  1 to 10 each; anything else is dropped), with the `av_ask` cookie (httpOnly, `SameSite=Lax`, `Secure` on https, path
-  `/api/ask`) naming the session. The customer comes from the store's own session cookie, never
+  1 to 10 each; anything else is dropped), with the `av_ask` cookie (httpOnly, `SameSite=Lax`; on https `__Host-av_ask`, `Secure`, path `/`;
+  on a loopback http run path `/api/ask`; two values are none) naming the session. The customer comes from the store's own session cookie, never
   from the body. A browser's first message starts its session, with the same checks as `POST
   /api/ask/session`. Every Ask POST needs `X-Ask: 1` (a header no other site can send without a
   CORS preflight the store refuses) and, when the browser sends `Sec-Fetch-Site`, `same-origin`.
@@ -80,9 +80,10 @@ voice mode (GPT-Live) talks to the same agent through the same gate.
   `{ spendLimit }` (EUR minor units, an integer from 100 to 100,000; else `invalid_budget` 400),
   same checks as connect: the house client's device request is approved at once for the session's
   signed-in shopper with that budget (`decide`, traced as a consent on this path) and redeemed, so
-  the grant is a real one the account page lists and revokes; answered `{ state }`. An account
-  that already has an active house grant keeps it: connect reuses it at its own limit and creates
-  no second one ([ADR-021](../decisions/ADR-021-durable-ask-grant-step-up-and-in-chat-checkout.md)).
+  the grant is a real one the account page lists and revokes; answered `{ state }`; an account at
+  its 100 active agents gets 400 `access_denied`, its consent is declined and no poll is left pending. An account that already
+  has an active house grant keeps it: connect reuses it at its own limit and creates no second one
+  ([ADR-021](../decisions/ADR-021-durable-ask-grant-step-up-and-in-chat-checkout.md)).
 - **Chat-pay confirmation** `POST /api/ask/confirm-pay` `{ confirm: { password } | { challengeId,
   response } }` (same checks as connect: signed in, else 401 `not_signed_in`; a live conversation,
   else 409; normal mode, else 403 `strict_mode`): the account's own step-up (`confirmIdentity`,
@@ -294,7 +295,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   it stays docked, leaving full screen if it was. The panel's fields use 16 px text on touch
   screens, so Safari on iPhone does not zoom when one takes focus.
 - **Errors** (JSON `{ error, message }`): `ask_disabled` 503 (no answer model with a key, or the
-  switch off), `budget_exhausted` 503 (daily budget spent, until 00:00 UTC), `rate_limited` 429
+  switch off), `budget_exhausted` 503 (the daily budget spent, or a quarter of it by one address or
+  IPv6 /64, which the Ask rates also count as one client; until 00:00 UTC), `rate_limited` 429
   with `retry-after`, `session_ended` 409 with `reason` (`time`, `idle`, `messages`, `budget`,
   `signed_out`, `other_customer`, `ended_by_shopper`, `ended_by_console`), `session_locked` 423,
   `invalid_request` 400, `session_busy` 409 (a message of this session is still being answered),
@@ -351,7 +353,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
    account's older active house grants, so one stays. A grant the shopper disconnects on the
    account page ends the chat's connection at its next read (the session then reads as not
    connected and may connect again; the check never marks the agent used). Test:
-   `ask/api.test.ts` "one click in the chat connects with the budget picked", "a new conversation
+   `ask/api.test.ts` "one click in the chat connects with the budget picked", "one click at the
+   account's agent cap is access_denied and leaves nothing to poll", "a new conversation
    resumes the account's grant", "a lock in a message turn revokes the account's grant";
    `ask/house.test.ts` "a resumed grant", "one active grant".
    Test: `ask/agent.test.ts` "guest
@@ -374,8 +377,9 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
    card number, a mod-97-valid IBAN or a "password: …" value is replaced before any model sees it
    (score −5); the agent prompt's own delimiters in shopper text count as a faked boundary; a
    link to another site scores −5. A refused message is kept for the console with the same values
-   replaced. Test: `ask/gate.test.ts`, one case per rule, normal and refused;
-   `ask/pipeline.test.ts` "no card data is kept".
+   replaced, only within the session's message cap and the address's rate, as stage 2 counts them.
+   Test: `ask/gate.test.ts`, one case per rule, normal and refused; `ask/pipeline.test.ts` "no card
+   data is kept", "a refused message meets the message cap and the address's rate".
 5. **Stage 2 (deterministic context):** the session is active, within its time, idle, message and
    cost limits, the day within budget, the address within its rates; the mode follows the score
    (normal ≥ 70, strict 40–69, locked < 40; a regular, signed in with a paid order, an account
@@ -434,7 +438,7 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     Test: `ask/agent.test.ts` "same prefix across sessions" (the prompt and tool block a
     provider receives, through Pi's faux provider).
 13. **Console:** `CONSOLE_PASSWORD` under 16 characters disables it (404); constant-time compare;
-    5 failures per 15 minutes per address; session cookie `av_console` (random, stored hashed, 8 h,
+    5 failures per 15 minutes per address (an IPv6 /64 is one; the body is read before the count, so parallel tries share it); session cookie `av_console` (random, stored hashed, 8 h,
     httpOnly, `SameSite=Strict`, `Secure` on https, path `/`: the same sign-in opens the Back
     Office page and `GET /api/back-office`, owner 2026-12-03, and any live `av_console` cookie
     sent counts, since one set on the earlier path `/api/console` may sit beside it); POSTs also need the

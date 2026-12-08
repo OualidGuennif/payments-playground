@@ -208,14 +208,21 @@ function sameOriginHost(request: Request, publicOrigin: string, origin: string):
  * 3DS `origin` field. PUBLIC_ORIGIN is right in a deployment, but locally the
  * same app is reached on its documented port, on Next's default 3000 or on a
  * tunnel, and a redirect back to the wrong one lands on a dead page. Only a
- * same-origin Origin header is trusted.
+ * same-origin Origin header is trusted, and in a deployment only PUBLIC_ORIGIN
+ * itself: the Host and X-Forwarded-Host a caller sends could name any site, and
+ * a payment link's returnUrl would send its payers there (ADR-008).
  */
 export function requestOrigin(request: Request, publicOrigin: string): string {
   const origin = request.headers.get("origin");
-  return origin && sameOriginHost(request, publicOrigin, origin)
-    ? new URL(origin).origin
-    : publicOrigin;
+  if (!origin) return publicOrigin;
+  const local = LOOPBACK_HOSTS.has(new URL(publicOrigin).hostname);
+  const trusted = local
+    ? sameOriginHost(request, publicOrigin, origin)
+    : URL.canParse(origin) && new URL(origin).origin === new URL(publicOrigin).origin;
+  return trusted ? new URL(origin).origin : publicOrigin;
 }
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 /**
  * The caller's address as the platform saw it, for the rate limit and
@@ -359,31 +366,61 @@ interface RateBucket {
   resetsAt: number;
 }
 
-/** Per client and path; answers the 429 once a client is over the limit, otherwise undefined. */
+// A bucket's key holds the path, which the caller writes: a segment longer than any id this
+// suite issues (a UUID is 36 characters) counts as one, so long made-up paths do not grow the map
+// by their size (F21). Ids keep their own buckets, since visitors behind one address poll
+// different orders' timelines; the client's own bucket over all its paths is what stops a flood
+// of fresh ids from skipping the limit or growing the map without end (F16). It is fifty times
+// the per-path limit because one office or carrier address can hold a whole workshop: an open
+// inspector polls its timeline about 24 times a minute, so 6,000 leaves room for some 250 of them.
+function routeOf(pathname: string): string {
+  return pathname
+    .split("/")
+    .map((segment) => (segment.length > 64 ? ":long" : segment))
+    .join("/");
+}
+
+/**
+ * Per client and path, and per client over all its paths (fifty times the per-path limit); answers
+ * the 429 once a client is over either, otherwise undefined.
+ */
 export function rateLimiter(
   maxRequests = 120,
   windowMs = 60_000,
 ): (request: Request) => Response | undefined {
   const buckets = new Map<string, RateBucket>();
-  return (request) => {
-    const key = `${clientAddress(request) ?? "local"}:${new URL(request.url).pathname}`;
-    const now = Date.now();
+  let sweptAt = 0;
+  const over = (key: string, limit: number, now: number): Response | undefined => {
     const bucket = buckets.get(key);
     if (!bucket || bucket.resetsAt <= now) {
+      // At 50,000 buckets the oldest goes before a new one is made, so the map never holds more;
+      // dropping one can only hand back allowance.
+      if (!bucket && buckets.size >= 50_000) buckets.delete(buckets.keys().next().value!);
       buckets.set(key, { count: 1, resetsAt: now + windowMs });
-    } else {
-      bucket.count += 1;
-      if (bucket.count > maxRequests) {
-        const retryAfter = String(Math.ceil((bucket.resetsAt - now) / 1000));
-        return json({ error: "Rate limit exceeded." }, 429, { "Retry-After": retryAfter });
-      }
+      return undefined;
     }
-    if (buckets.size > 5_000) {
+    bucket.count += 1;
+    if (bucket.count <= limit) return undefined;
+    const retryAfter = String(Math.ceil((bucket.resetsAt - now) / 1000));
+    return json({ error: "Rate limit exceeded." }, 429, { "Retry-After": retryAfter });
+  };
+  return (request) => {
+    // An IPv6 /64 is one client, as for Basic Auth: one host draws its addresses from a whole /64.
+    const client = clientKey(clientAddress(request) ?? "local");
+    const now = Date.now();
+    // The client's bucket first: a refused request makes no bucket for its path.
+    const refused =
+      over(client, maxRequests * 50, now) ??
+      over(`${client}:${routeOf(new URL(request.url).pathname)}`, maxRequests, now);
+    // Expired buckets go at most once a second, so a map full of live ones is not rescanned on
+    // every request.
+    if (buckets.size > 5_000 && now - sweptAt >= 1_000) {
+      sweptAt = now;
       for (const [bucketKey, value] of buckets) {
         if (value.resetsAt <= now) buckets.delete(bucketKey);
       }
     }
-    return undefined;
+    return refused;
   };
 }
 
@@ -445,19 +482,75 @@ export function applySecurityHeaders(headers: Headers): void {
 }
 
 const BASIC_AUTH_REALM = 'Basic realm="Adyen TEST Playground"';
+const BASIC_AUTH_TRIES = 10;
+const BASIC_AUTH_WINDOW_MS = 15 * 60_000;
+const BASIC_AUTH_CLIENTS = 10_000;
+// Wrong passwords per client, in each runtime that checks one (an app's Next proxy, its API): the
+// limiter alone never saw them, so the shared password could be guessed at full speed (F47).
+const basicAuthFailures = new Map<string, RateBucket>();
+let basicAuthSweptAt = 0;
+
+/**
+ * The key a client's tries count under: its address, or the /64 of an IPv6 one, since a single
+ * host is routinely given a whole /64 to draw addresses from.
+ */
+export function clientKey(address: string): string {
+  if (isIP(address) !== 6) return address;
+  const [head = "", tail] = address.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups =
+    tail === undefined
+      ? left
+      : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.replace(/^0+(?=.)/, ""))
+    .join(":")}::/64`;
+}
+
+function countBasicAuthFailure(client: string, now: number): void {
+  const bucket = basicAuthFailures.get(client);
+  if (bucket && bucket.resetsAt > now) {
+    bucket.count += 1;
+    return;
+  }
+  // Re-inserted, so the map's order stays oldest window first.
+  basicAuthFailures.delete(client);
+  basicAuthFailures.set(client, { count: 1, resetsAt: now + BASIC_AUTH_WINDOW_MS });
+  if (basicAuthFailures.size <= BASIC_AUTH_CLIENTS) return;
+  if (now - basicAuthSweptAt >= 1_000) {
+    basicAuthSweptAt = now;
+    for (const [key, value] of basicAuthFailures)
+      if (value.resetsAt <= now) basicAuthFailures.delete(key);
+  }
+  for (const key of basicAuthFailures.keys()) {
+    if (basicAuthFailures.size <= BASIC_AUTH_CLIENTS) break;
+    basicAuthFailures.delete(key);
+  }
+}
 
 /**
  * The 401 to answer with when PLAYGROUND_BASIC_AUTH_* is set and the request
- * does not carry those credentials, otherwise undefined. Each app's Next
- * proxy runs it before a page renders and base-api.ts before the API, so no
- * page or route is public by omission.
+ * does not carry those credentials, otherwise undefined; the 429 once a
+ * client sent ten wrong ones in fifteen minutes. Each app's Next proxy runs it
+ * before a page renders and base-api.ts before the API, so no page or route is
+ * public by omission.
  */
-export function basicAuthChallenge(request: Request): Response | undefined {
+export function basicAuthChallenge(request: Request, now = Date.now()): Response | undefined {
   const username = process.env.PLAYGROUND_BASIC_AUTH_USER;
   const password = process.env.PLAYGROUND_BASIC_AUTH_PASSWORD;
   if (!username || !password) return undefined;
   const path = new URL(request.url).pathname;
   if (path === "/healthz" || path === "/api/health") return undefined;
+  const client = clientKey(clientAddress(request) ?? "local");
+  const failures = basicAuthFailures.get(client);
+  if (failures && failures.resetsAt > now && failures.count >= BASIC_AUTH_TRIES) {
+    // Refused unread, the right password included: an answer that told them apart would let the
+    // guessing go on at full speed.
+    const retryAfter = String(Math.ceil((failures.resetsAt - now) / 1000));
+    return new Response("Too many tries", { status: 429, headers: { "Retry-After": retryAfter } });
+  }
   const header = request.headers.get("authorization");
   let decoded = "";
   try {
@@ -466,6 +559,8 @@ export function basicAuthChallenge(request: Request): Response | undefined {
     decoded = "";
   }
   if (decoded === `${username}:${password}`) return undefined;
+  // A first visit sends no header: only a wrong password counts as a try.
+  if (header) countBasicAuthFailure(client, now);
   // Sent on every 401, so a browser asks again after a wrong password.
   return new Response(header ? "Invalid authentication" : "Authentication required", {
     status: 401,

@@ -21,6 +21,7 @@ import {
   sessionDetail,
   sessionList,
 } from "./console";
+import { clientKey } from "./context";
 import { consoleFailures } from "./limits";
 import { auditLines, describeSettings, SettingsError, saveSettings } from "./settings";
 
@@ -76,7 +77,11 @@ export const consoleApi = new Elysia({ prefix: "/api/console" })
     const stop = refused(request, { post: true, signedIn: false });
     if (stop) return stop;
     const expected = askConfig().consolePassword ?? "";
-    const key = `console:${clientIp(request)}`;
+    // The body first: the check, the comparison and the count then run in one step, so tries sent
+    // together, or with their bodies held back, all meet the same count. An IPv6 /64 is one client.
+    const body = await bodyOf(request);
+    const typed = typeof body?.password === "string" ? body.password : "";
+    const key = `console:${clientKey(clientIp(request))}`;
     const wait = consoleFailures.blocked(key);
     if (wait)
       return reply(
@@ -84,8 +89,6 @@ export const consoleApi = new Elysia({ prefix: "/api/console" })
         { error: "rate_limited", message: "Too many tries." },
         { "retry-after": String(wait) },
       );
-    const body = await bodyOf(request);
-    const typed = typeof body?.password === "string" ? body.password : "";
     if (!passwordMatches(typed, expected)) {
       consoleFailures.hit(key);
       return reply(401, { error: "invalid_password", message: "Wrong password." });

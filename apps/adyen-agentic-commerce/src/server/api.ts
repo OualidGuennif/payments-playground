@@ -19,13 +19,14 @@ import { config, paymentsConfigured, UCP_VERSION } from "./core/config";
 import type { Customer } from "./accounts/customers";
 import { get, list } from "./core/db";
 import * as oauth from "./oauth/oauth";
+import { urlOrUndefined } from "./oauth/clients";
 import { poppyDocument } from "./pap/pap";
 import { clientIp, handleCodeMcp, handleMcp, handleRest, rateLimited } from "./protocol";
 import { handleFeedback, handleTasks } from "./pap/tasks";
 import { trace } from "./core/trace";
 import { handlerSchema, networkTokenRetired, profile } from "./ucp/ucp";
 import { openApi } from "./ucp/openapi";
-import { isRecord, json, published, safeEqual } from "./core/util";
+import { boundedText, isRecord, json, published, safeEqual } from "./core/util";
 import { DEFAULT_DELIVERY, deliveredTo, parseDelivery } from "../lib/delivery";
 import { maskEmails } from "../lib/mask";
 import { seasonOfGift } from "../lib/seasons";
@@ -713,7 +714,13 @@ const app = new Elysia()
     withCors(json(200, oauth.protectedResourceMetadata(`${config().publicOrigin}/mcp/code`))),
   )
   .get("/oauth/authorize", async ({ request }) => {
-    const outcome = await oauth.startAuthorization(new URL(request.url).searchParams);
+    // Anyone may call it and each call may store a consent request: the agents' limit too.
+    const limited = agentLimit(request);
+    if (limited) return limited;
+    const outcome = await oauth.startAuthorization(
+      new URL(request.url).searchParams,
+      clientIp(request),
+    );
     if (outcome.kind === "consent")
       return Response.redirect(`${config().publicOrigin}/consent/${outcome.requestId}`, 302);
     if (outcome.kind === "redirect") return Response.redirect(outcome.location, 302);
@@ -837,7 +844,10 @@ const app = new Elysia()
       return oauthError(error);
     }
   })
+  // Every call stores a client, so it shares the limit agents get on UCP and /mcp.
   .post("/oauth/register", async ({ request }) => {
+    const limited = agentLimit(request);
+    if (limited) return limited;
     try {
       const client = oauth.registerClient(await request.json().catch(() => undefined));
       trace({
@@ -847,7 +857,14 @@ const app = new Elysia()
         path: "/oauth/register",
         status: 201,
         ref: client.clientId,
-        detail: { redirect_uris: client.redirectUris, grant_types: client.grantTypes },
+        // The callbacks are the caller's text: a count and their first hosts are enough to read.
+        detail: {
+          redirect_uris: client.redirectUris.length,
+          redirect_hosts: [...new Set(client.redirectUris.map((uri) => urlOrUndefined(uri)?.host))]
+            .filter(Boolean)
+            .slice(0, 3),
+          grant_types: client.grantTypes,
+        },
       });
       const grantTypes = client.grantTypes ?? [];
       return json(201, {
@@ -883,4 +900,19 @@ const app = new Elysia()
 
 export type App = typeof app;
 
-export const handle = (request: Request) => app.fetch(request);
+// Every route, and Elysia's own body parser, reads the body after this point, so it is read here
+// once, bounded: a body past the cap is refused before any of it is held whole.
+export async function handle(request: Request): Promise<Response> {
+  if (request.body === null) return app.fetch(request);
+  const text = await boundedText(request).catch(() => undefined);
+  if (text === undefined)
+    return json(413, { error: "payload_too_large", message: "The request body is too large." });
+  return app.fetch(
+    new Request(request.url, {
+      method: request.method,
+      headers: request.headers,
+      body: text,
+      signal: request.signal,
+    }),
+  );
+}

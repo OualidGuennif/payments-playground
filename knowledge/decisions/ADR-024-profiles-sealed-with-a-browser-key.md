@@ -6,7 +6,7 @@ tags: [decision, security, profiles, webhooks, encryption]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T19:00:00Z
+  at: 2026-12-08T01:15:00Z
 sources:
   - id: profiles
     resource: ../../packages/platform/profiles.ts
@@ -45,8 +45,9 @@ and HMAC keys, and that the page recommend OAuth for webhooks in production.
   the environment, even together, do not open a profile; the browser key with another server key
   does not either.
 - For a browser without that cookie the profile does not exist: it is not listed, `X-Profile-Id`
-  naming it falls back to the default profile, choosing it or deleting it answers 404. A browser
-  holds ten profiles at most. The label is an alias the merchant picks; the form asks for a
+  naming it falls back to the default profile, choosing it or deleting it answers 404. A delete
+  whose id is not a UUID answers 404 before any work, and only a delete that removed a profile
+  writes an audit row (2026-12-08, security scan). A browser holds ten profiles at most. The label is an alias the merchant picks; the form asks for a
   pseudonym, because the label is stored in clear.
 - A profile needs a merchant account, an API key, a TEST client key and a hexadecimal webhook HMAC
   key; nothing else from the request body is sealed.

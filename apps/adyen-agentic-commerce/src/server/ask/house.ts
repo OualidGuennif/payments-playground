@@ -173,14 +173,32 @@ export async function connectInline(
     pending.delete(sessionId);
     return "expired";
   }
-  decide({
-    requestId: verified.requestId,
-    customerId,
-    approve: true,
-    scopes: SCOPES,
-    spendLimit,
-    via: INLINE_PATH,
-  });
+  try {
+    decide({
+      requestId: verified.requestId,
+      customerId,
+      approve: true,
+      scopes: SCOPES,
+      spendLimit,
+      via: INLINE_PATH,
+    });
+  } catch (error) {
+    // A refused consent (the account's agents at their cap) is declined, as the shopper would on
+    // the consent page: neither request keeps a slot, and nothing is left to poll for.
+    try {
+      decide({
+        requestId: verified.requestId,
+        customerId,
+        approve: false,
+        scopes: [],
+        spendLimit: 0,
+      });
+    } catch {
+      // Already used or expired: nothing is left to decline.
+    }
+    pending.delete(sessionId);
+    throw error;
+  }
   const request = pending.get(sessionId);
   if (request) request.lastPollAt = now - request.intervalMs;
   return pollConnect(sessionId, customerId, now);

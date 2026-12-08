@@ -479,6 +479,46 @@ describe("payment lock", () => {
     expect(commerce.payingNow(reload(checkout.id), later)).toBeUndefined();
     expect(commerce.payingNow(reload(checkout.id), at + 1000)).toBeDefined();
   });
+
+  test("a browser signed out of the account starts three forms and three holds on its checkout, 15 minutes each", async () => {
+    const customer = customerById(grants()[0]?.customerId ?? "");
+    if (!customer) throw new Error("the agent's sign-in made no account");
+    const checkout = commerce.createCheckout({ line_items: items(SOCKS) }, undefined, { customer });
+    const at = Date.now();
+    // One form held again and again: each hold ends in its own 15 minutes, re-claims included.
+    const form = await commerce.startShopperSession(reload(checkout.id));
+    for (let i = 0; i < commerce.FOREIGN_FORMS_MAX; i++) {
+      const from = at + i * (commerce.PAYING_MS + 1000);
+      commerce.claimWebPayment(checkout.id, form.id, from);
+      commerce.claimWebPayment(checkout.id, form.id, from + 10 * 60_000);
+      expect(
+        commerce.payingNow(reload(checkout.id), from + commerce.PAYING_MS + 1),
+      ).toBeUndefined();
+    }
+    const later = at + commerce.FOREIGN_FORMS_MAX * (commerce.PAYING_MS + 1000);
+    expect(codeOf(() => commerce.claimWebPayment(checkout.id, form.id, later))).toBe(
+      "account_sign_in_required",
+    );
+    // The last hold ends unpaid (its refusal webhook).
+    commerce.releasePayment(checkout.id, `${checkout.id}-s1`);
+    // New forms without a hold: each start retires the account's open form, so they are capped too.
+    for (let i = 1; i < commerce.FOREIGN_FORMS_MAX; i++)
+      await commerce.startShopperSession(reload(checkout.id));
+    const attempts = reload(checkout.id).attempts;
+    await expect(commerce.startShopperSession(reload(checkout.id))).rejects.toThrow(
+      "Sign in to the account",
+    );
+    expect(reload(checkout.id).attempts).toBe(attempts);
+    // The account, signed in, still starts its form and pays; it is never counted.
+    const own = await commerce.startShopperSession(reload(checkout.id), customer);
+    expect(codeOf(() => commerce.claimWebPayment(checkout.id, own.id, later, customer.id))).toBe(
+      "passed",
+    );
+    expect(reload(checkout.id)).toMatchObject({
+      foreignHolds: commerce.FOREIGN_FORMS_MAX,
+      foreignSessions: commerce.FOREIGN_FORMS_MAX,
+    });
+  });
 });
 
 describe("POST /api/checkouts/:id/pay-intent", () => {

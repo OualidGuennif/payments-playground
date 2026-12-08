@@ -39,7 +39,7 @@
     "build": "bun run build:digital && bun run build:agentic && bun run build:styling",
     "ssr:assert": "bun tools/build/assert-built-ssr.ts apps/adyen-digital \"Digital Checkout\" && bun tools/build/assert-built-ssr.ts apps/adyen-agentic-commerce \"Agentic Commerce\" && bun tools/build/assert-built-ssr.ts apps/adyen-v6-styling \"Drop-in Styling\"",
     "types": "tsc -p . && bun run --cwd apps/adyen-digital typecheck && bun run --cwd apps/adyen-agentic-commerce typecheck && bun run --cwd apps/adyen-v6-styling typecheck",
-    "test": "bun test packages apps/adyen-digital apps/adyen-v6-styling tools/knowledge && bun run --cwd apps/adyen-agentic-commerce test",
+    "test": "bun test packages apps/adyen-digital apps/adyen-v6-styling tools/knowledge tools/dev && bun run --cwd apps/adyen-agentic-commerce test",
     "knowledge:check": "bun tools/knowledge/knowledge-check.ts",
     "docs:links": "python3 tools/knowledge/doc-links",
     "repo:health": "python3 tools/repo-health/repo-health",

@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-v6-styling
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-29T03:10:00Z
+  at: 2026-12-08T11:30:00Z
 sources:
   - id: app
     resource: ../../apps/adyen-v6-styling
@@ -64,7 +64,8 @@ into a real integration. Status: Ready; deployed at `https://styling.payments-pl
 
 It is not an order playground. There is no Back Office and no order UI. It creates one TEST session,
 mounts a Drop-in, and keeps the panel's settings in `localStorage`; the server still writes the
-order, `payment_sessions` and `api_calls` rows it needs to mint and record that session.
+order, `payment_sessions` and `api_calls` rows it needs to mint and record that session, and claims
+the order for the visitor session that asked, so only that session reads its recorded calls in full.
 
 ## Data sources
 
@@ -197,7 +198,7 @@ CSS nor the secured styles reach them; only each vendor's options do.
 | `401`  | Optional Basic Auth is configured and the challenge is not answered                                         |
 | `403`  | CSRF token missing/mismatched, or the request's origin is not this app's host                               |
 | `409`  | No merchant account, or `/sessions` without a merchant account and a client key                             |
-| `429`  | More than 120 requests a minute for one client and path                                                     |
+| `429`  | More than 120 requests a minute for one client and path, or 6,000 over all its paths (an IPv6 /64 is one client); ten wrong Basic Auth passwords from one client in fifteen minutes |
 | `500`  | Adyen rejected the call or an unexpected error; Elysia answers `{ "error": string, "correlationId": string }` |
 
 The playground component also shows a configuration error when bootstrap has no client key or the profile is

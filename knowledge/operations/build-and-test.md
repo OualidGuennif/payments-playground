@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-06T10:03:00Z
+  at: 2026-12-08T11:00:00Z
 sources:
   - id: tasks
     resource: ../../package.json
@@ -33,6 +33,8 @@ sources:
     title: The file enumeration shared with doc-links and repo-health
   - resource: ../../tools/dev/bun-app.ts
     title: "The Bun app runner that loads its env file without $ expansion"
+  - resource: ../../tools/dev/listen.ts
+    title: "Where a local run listens: loopback unless PLAYGROUND_DEV_HOST says otherwise"
   - resource: ../../testing/assert.ts
     title: "The @std/assert subset the bun:test suites import"
   - resource: ../../tools/template-tests
@@ -91,7 +93,12 @@ or `plugin/atelier-velune`, since a test compares the recorded hash with the sou
 `dev:<app>` and `dev:all` start Next through `tools/dev/bun-app.ts`, which parses the app's env file
 with the platform's dotenv reader and marks it loaded for Next: Next's own loader expands `$name`
 inside values, which cut an Adyen key containing `$` and gave 401s. `start:all` does the same with
-`next start` on the last build. The agentic store's `bun test` preload sets fixed settings and a fake
+`next start` on the last build. Both listen on 127.0.0.1 only (`tools/dev/listen.ts`): the agentic
+store trusts loopback callbacks while `PUBLIC_ORIGIN` is loopback, so a server open to the network
+would let a neighbour aim its fetches at the developer's own services. `PLAYGROUND_DEV_HOST=0.0.0.0`
+opens a run on purpose, for a phone on the same network. A client that looks `localhost` up as `::1` alone and
+never tries 127.0.0.1 cannot reach such a run: `PLAYGROUND_DEV_HOST=::1` serves it. Bun 1.4.5's
+and Node 26's `fetch` and curl reach a 127.0.0.1-only server at `localhost` (measured 2026-12-08). The containers set `HOSTNAME=0.0.0.0`. The agentic store's `bun test` preload sets fixed settings and a fake
 Adyen client; the root one, `testing/preload.ts`, points both playgrounds at an in-memory database.
 Suites import `testing/assert.ts`, a small `@std/assert`-shaped helper on `bun:test`.
 

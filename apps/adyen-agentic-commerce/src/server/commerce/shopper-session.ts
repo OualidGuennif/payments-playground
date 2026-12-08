@@ -5,7 +5,7 @@ import { config, CURRENCY } from "../core/config";
 import type { Customer } from "../accounts/customers";
 import { findBy, get, put } from "../core/db";
 import { trace } from "../core/trace";
-import { newId } from "../core/util";
+import { newId, secret, sha256 } from "../core/util";
 import * as adyen from "../payments/adyen";
 import { DEFAULT_DELIVERY, METHODS, withMethod } from "../../lib/delivery";
 import { type Checkout, err, now, type PaymentRecord, payingNow, paymentInProgress } from "./model";
@@ -20,7 +20,7 @@ import {
   saveCheckout,
 } from "./checkouts";
 import { expressMethod, hasContact, lacksOnlyEmail, requireGuestDetails } from "./guest";
-import { sameLines, ships } from "./lock";
+import { accountSignInRequired, FOREIGN_FORMS_MAX, sameLines, ships } from "./lock";
 
 // Saved cards show in Drop-in only for the checkout's own signed-in account; anyone else, guest or
 // another account, pays as a guest. A checkout no account holds yet becomes the payer's.
@@ -63,8 +63,19 @@ export async function startShopperSession(
   // A guest pays only with a first name, a last name and a phone on the checkout (owner, 2026-12-02).
   if (!express) requireGuestDetails(checkout);
   const attempt = checkout.attempts + 1;
-  saveCheckout({ ...checkout, attempts: attempt });
+  // Each start retires the open form of whoever paid before (a new attempt): a browser not signed
+  // in to the checkout's account starts three at most, or its link alone would keep the account
+  // from ever paying it (F46).
+  const foreign = Boolean(checkout.customerId) && !owner;
+  if (foreign && (checkout.foreignSessions ?? 0) >= FOREIGN_FORMS_MAX)
+    throw accountSignInRequired();
+  saveCheckout({
+    ...checkout,
+    attempts: attempt,
+    foreignSessions: foreign ? (checkout.foreignSessions ?? 0) + 1 : checkout.foreignSessions,
+  });
   const reference = `${checkout.id}-s${attempt}`;
+  const claimKey = express ? secret(24) : undefined;
   const session = await adyen.createSession({
     amount: assessment.total,
     reference,
@@ -90,6 +101,7 @@ export async function startShopperSession(
     shipTo: !express && ships(checkout.delivery) ? checkout.shipTo : undefined,
     sessionId: session.id,
     express: express || undefined,
+    claimKeyHash: claimKey ? sha256(claimKey) : undefined,
     createdAt: now(),
     updatedAt: now(),
   });
@@ -108,6 +120,8 @@ export async function startShopperSession(
     amount: assessment.total,
     currency: CURRENCY,
     storedCards: Boolean(owner),
+    // Answered to this request alone, never stored: the express claim must carry it.
+    claimKey,
     // Whether the wallet must share an email, a name and a phone before the payment goes on.
     needsContact: !hasContact(checkout),
     // Whether a wallet whose sheet can ask a delivery address should: a pickup point needs none.

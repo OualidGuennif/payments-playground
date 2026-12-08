@@ -79,6 +79,9 @@ export type Checkout = {
   handedOverAt?: string;
   // The shopper's Drop-in payment that holds this checkout until `until` (lock.ts).
   paying?: { channel: Channel; reference: string; until: string };
+  // How many payment forms, and holds, a browser not signed in to the checkout's account started.
+  foreignSessions?: number;
+  foreignHolds?: number;
   // The shopper's delivery choice; none means standard to the first address (lib/delivery.ts).
   delivery?: Delivery;
   // The signed-in account whose browser claimed that hold, when it is not the checkout's own
@@ -98,6 +101,9 @@ export type Checkout = {
   // A saved place an account chose in the conversation (lib/delivery.ts ADDRESSES): a delivery
   // that ships goes there, and a typed address replaces it.
   shipToPlace?: string;
+  // How many contact or typed-address saves the checkout took: part of its revision, so a value
+  // sent again moves the revision as a new one does (conversation.ts).
+  edits?: number;
   // The account's bag units this checkout's order may still take (lib/bagSettle.ts): none means
   // every line it holds. Lowered as the account's bag changes; a bag sent again resets it.
   bagUnits?: { variantId: string; quantity: number }[];
@@ -173,6 +179,10 @@ export type PaymentRecord = {
   hosted?: { url: string; expiresAt: string };
   // An express session: the three wallets only, and the wallet shares the buyer's contact.
   express?: boolean;
+  // The hash of the key only the browser that started an express session was given: its claim
+  // carries the contact and the delivery address, so a link holder who learns the session's id
+  // (the return page's `?ref=`) cannot claim it in the shopper's place (lock.ts).
+  claimKeyHash?: string;
   // The delivery address the wallet's sheet gave with its newest claim (lock.ts). It lives here,
   // not on the checkout: a later payment by another way ships to the place its page shows.
   shipTo?: ShipTo;

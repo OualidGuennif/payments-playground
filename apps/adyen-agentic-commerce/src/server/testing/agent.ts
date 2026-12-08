@@ -147,7 +147,8 @@ export class TestAgent {
       ...params,
     };
     for (const [k, v] of Object.entries(all)) if (v !== "") url.searchParams.set(k, v);
-    const response = await handle(new Request(url));
+    // The authorization endpoint shares the agents' limit: the agent's own address, not "local".
+    const response = await handle(new Request(url, { headers: { "x-forwarded-for": this.ip } }));
     const location = new URL(response.headers.get("location") ?? `${ORIGIN}/`, ORIGIN);
     return {
       response,

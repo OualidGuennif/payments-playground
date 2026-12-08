@@ -8,7 +8,7 @@ scope: digital-status
 stale_after: 2026-12-15
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-04T15:00:00Z
+  at: 2026-12-08T01:05:00Z
 sources:
   - id: api
     resource: ../../apps/adyen-digital/src/server/api.ts
@@ -133,8 +133,8 @@ after these changes.
 1. **Capabilities are only as fresh as their last review.** `PAYMENT_METHOD_CAPABILITIES` follows
    Adyen's table (checked 2026-10-10); a method outside it falls back to the card profile, and the
    table must be re-checked every three months (a test fails after 92 days).
-2. **Webhook dedupe ignores the HMAC verdict.** If a delivery with a bad signature is recorded
-   first, the row for a later valid delivery is not stored (it is still processed).
+2. **Closed 2026-12-08: webhook dedupe ignored the HMAC verdict.** An unsigned delivery is now
+   stored under its own key, so a valid one recorded later keeps its row (`storage.test.ts`).
 3. **`/api/digital/payment-methods` trusts a client-sent `correlationId`.**
 4. **API only's "encrypted value" check is a heuristic** (any string longer than 12 characters
    passes); `rejectRawCardData` is the real guard.

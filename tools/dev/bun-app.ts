@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseDotenv } from "../../packages/platform/dotenv.ts";
+import { hostArgs } from "./listen.ts";
 
 const [directory, script, ...rest] = process.argv.slice(2);
 if (!directory || !script) {
@@ -26,7 +27,7 @@ const env: Record<string, string | undefined> = {
   ...process.env,
   __NEXT_PROCESSED_ENV: "true",
 };
-const child = Bun.spawn(["bun", "run", script, ...rest], {
+const child = Bun.spawn(["bun", "run", script, ...rest, ...hostArgs(script, rest, env)], {
   cwd,
   env,
   stdout: "inherit",

@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-06T15:40:00Z
+  at: 2026-12-07T23:30:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -471,7 +471,10 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
     on one Sessions session that lists those three alone and may start without the buyer's
     email (`POST /api/checkouts/:id/express-session`). When a wallet authorises, its email, name
     and phone and the claim of the checkout reach the store in one step, for that session only
-    (`/express-contact`, `claimExpressPayment`): the contact is checked like a guest's and never
+    (`/express-contact`, `claimExpressPayment`), with the session's claim key, which the
+    express-session answer gives that browser alone and the store keeps only hashed: the
+    session's id, which a link holder can read from a return URL, claims nothing (404
+    `not_found`, no contact or address written). The contact is checked like a guest's and never
     replaces one already given, a contact the store refuses claims nothing, and a claim it
     refuses (another payment, a bag or a price that changed, a session a newer one replaced)
     saves no contact. Nothing is claimed earlier, so a wallet that stops (PayPal shares no

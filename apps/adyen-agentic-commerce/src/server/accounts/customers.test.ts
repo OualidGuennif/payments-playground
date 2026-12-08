@@ -1,7 +1,7 @@
 // Customer accounts (ADR-015): password and passkey sign-in, the session cookie, the limits on
 // failures, agents that act for the account that approved them, and the web channel.
 // Spec: knowledge/components/adyen-agentic-commerce.md
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { backOfficeView, handle } from "../api";
 import { SESSIONS_PER_MINUTE } from "./account-api";
 import { type Checkout, sessionIdForReference } from "../commerce/commerce";
@@ -10,7 +10,11 @@ import {
   type Customer,
   customerFromCookies,
   isSessionFresh,
+  SESSIONS_PER_CUSTOMER,
+  SIGNINS_MAX,
+  signUp as signUpFrom,
   touchSessionConfirmation,
+  trackedFailureKeys,
 } from "./customers";
 import { database, get, list, put } from "../core/db";
 import { grants } from "../oauth/oauth";
@@ -236,6 +240,150 @@ describe("accounts", () => {
     expect((await signIn("bob@example.com", PASSWORD)).status).toBe(200);
   });
 
+  test("right passwords count too: thirty sign-ins per address and /64 a quarter hour", async () => {
+    await signUpCustomer("ada@example.com");
+    for (let i = 0; i < SIGNINS_MAX; i++)
+      expect((await signIn("ada@example.com", PASSWORD, `2001:db8:51::${i + 1}`)).status).toBe(200);
+    const refused = await signIn("ada@example.com", PASSWORD, "2001:db8:51::ffff");
+    expect(refused).toMatchObject({ status: 429, body: { error: "too_many_attempts" } });
+    expect(refused.headers.get("set-cookie")).toBeNull();
+    expect((await signIn("ada@example.com", PASSWORD, "2001:db8:52::1")).status).toBe(200);
+  });
+
+  test("an account keeps its twenty newest sessions", async () => {
+    await signUpCustomer("ada@example.com");
+    const cookies: string[] = [];
+    for (let i = 0; i <= SESSIONS_PER_CUSTOMER; i++)
+      cookies.push(cookieOf((await signIn("ada@example.com", PASSWORD)).headers));
+    const signedIn = cookies.filter((cookie) => customerFromCookies(cookie)?.email);
+    expect(signedIn).toEqual(cookies.slice(-SESSIONS_PER_CUSTOMER));
+    expect(customerFromCookies(cookies[0] ?? "")).toBeUndefined();
+  });
+
+  test("a sign-in's email is never a key held in memory, however long", async () => {
+    await signUpCustomer("ada@example.com");
+    const before = trackedFailureKeys();
+    const ip = randomIp();
+    for (const email of [
+      "x".repeat(200_000),
+      `${"y".repeat(300)}@example.com`,
+      "nobody@example.com",
+    ])
+      expect((await signIn(email, "wrong password here", ip)).status).toBe(401);
+    // The address's own two counters (its failures, its attempts: F51), nothing per email.
+    expect(trackedFailureKeys()).toBe(before + 2);
+  });
+
+  test("a flood of new addresses never frees a locked account for more guesses", async () => {
+    await signUpCustomer("ada@example.com");
+    for (let i = 0; i < 10; i++) await signIn("ada@example.com", `wrong ${i} password`);
+    expect((await signIn("ada@example.com", PASSWORD)).status).toBe(429);
+    // A taken email's sign-up hashes nothing and answers 409 at once: each new address only adds
+    // its own counter, until the memory's 10,000 are full and the oldest give way.
+    for (let i = 0; i < 10_050; i++)
+      await signUpFrom(
+        { email: "ada@example.com", password: PASSWORD },
+        `10.${i >> 16}.${(i >> 8) & 255}.${i & 255}`,
+      ).catch(() => undefined);
+    expect(trackedFailureKeys()).toBeLessThanOrEqual(10_000);
+    expect((await signIn("ada@example.com", PASSWORD)).status).toBe(429);
+  });
+
+  test("a browser the account signed in on still signs in once strangers used up its tries", async () => {
+    await signUpCustomer("ada@example.com");
+    await signUpCustomer("bob@example.com");
+    const deviceOf = (headers: Headers) =>
+      headers
+        .getSetCookie()
+        .map((line) => line.split(";")[0]!)
+        .find((pair) => pair.startsWith("velune_device=")) ?? "";
+    const from = (cookie: string, email: string, password: string) =>
+      call("POST", "/api/session", { body: { email, password }, cookie });
+    const ada = deviceOf((await signIn("ada@example.com", PASSWORD)).headers);
+    const bob = deviceOf((await signIn("bob@example.com", PASSWORD)).headers);
+    expect(ada).not.toBe("");
+    for (let i = 0; i < 10; i++) await signIn("ada@example.com", `wrong ${i} password`);
+    // A new browser meets the account's count, and so does another account's browser.
+    expect((await signIn("ada@example.com", PASSWORD)).status).toBe(429);
+    expect((await from(bob, "ada@example.com", PASSWORD)).status).toBe(429);
+    const known = await from(ada, "ada@example.com", PASSWORD);
+    expect(known.status).toBe(200);
+    // The same token comes back, so the browser keeps its own count.
+    expect(deviceOf(known.headers)).toBe(ada);
+    // That count still holds: ten wrong passwords refuse the known browser too, from any address.
+    for (let i = 0; i < 10; i++) await from(ada, "ada@example.com", `wrong ${i} password`);
+    expect((await from(ada, "ada@example.com", PASSWORD)).status).toBe(429);
+  });
+
+  test("a browser that switches accounts keeps one token, and the accounts keep their other browsers", async () => {
+    await signUpCustomer("ada@example.com");
+    await signUpCustomer("bob@example.com");
+    const deviceOf = (headers: Headers) =>
+      headers
+        .getSetCookie()
+        .map((line) => line.split(";")[0] ?? "")
+        .find((pair) => pair.startsWith("velune_device=")) ?? "";
+    const from = (cookie: string, email: string, password: string) =>
+      call("POST", "/api/session", { body: { email, password }, cookie });
+    const phone = deviceOf((await signIn("ada@example.com", PASSWORD)).headers);
+    const laptop = deviceOf((await signIn("ada@example.com", PASSWORD)).headers);
+    expect(laptop).not.toBe(phone);
+    // More switches than an account keeps browsers: each must reuse the laptop's one token.
+    for (let i = 0; i < 12; i++) {
+      expect(deviceOf((await from(laptop, "bob@example.com", PASSWORD)).headers)).toBe(laptop);
+      expect(deviceOf((await from(laptop, "ada@example.com", PASSWORD)).headers)).toBe(laptop);
+    }
+    // A token this server never gave is replaced, not taken as a known browser.
+    expect(
+      deviceOf((await from("velune_device=made-up", "ada@example.com", PASSWORD)).headers),
+    ).not.toBe("velune_device=made-up");
+    for (let i = 0; i < 10; i++) await signIn("ada@example.com", `wrong ${i} password`);
+    expect((await signIn("ada@example.com", PASSWORD)).status).toBe(429);
+    expect((await from(phone, "ada@example.com", PASSWORD)).status).toBe(200);
+    expect((await from(laptop, "ada@example.com", PASSWORD)).status).toBe(200);
+    expect((await from(laptop, "bob@example.com", PASSWORD)).status).toBe(200);
+  });
+
+  test("an account's failure count leaves the database once its window ends", async () => {
+    await signUpCustomer("ada@example.com");
+    await signUpCustomer("bob@example.com");
+    const idOf = (email: string) =>
+      list<{ id: string; email: string }>("customers").find((c) => c.email === email)?.id ?? "";
+    const ada = `account:${idOf("ada@example.com")}`;
+    await signIn("ada@example.com", "wrong password one");
+    expect(get("signin_failures", ada)).toBeDefined();
+    try {
+      setSystemTime(new Date(Date.now() + 16 * 60_000));
+      // Any later count clears those whose window ended.
+      await signIn("bob@example.com", "wrong password one");
+      expect(get("signin_failures", ada)).toBeUndefined();
+      expect(get("signin_failures", `account:${idOf("bob@example.com")}`)).toBeDefined();
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  test("strangers' failed sign-ins never refuse a password confirmation from a browser the account signed in on", async () => {
+    await signUpCustomer("ada@example.com");
+    // The browser keeps both cookies its sign-in set: the session and its own token.
+    const cookies = (await signIn("ada@example.com", PASSWORD)).headers
+      .getSetCookie()
+      .map((line) => line.split(";")[0]!)
+      .join("; ");
+    const session = cookies.split("; ").find((pair) => pair.startsWith("velune_session="))!;
+    for (let i = 0; i < 10; i++) await signIn("ada@example.com", `wrong ${i} password`);
+    expect((await signIn("ada@example.com", PASSWORD)).status).toBe(429);
+    const confirm = (cookie: string, password: string) =>
+      call("POST", "/api/passkeys/register/options", { cookie, body: { confirm: { password } } });
+    expect((await confirm(cookies, PASSWORD)).status).toBe(200);
+    // The session alone, as a thief who took only it would send it, meets the account's count.
+    expect((await confirm(session, PASSWORD)).status).toBe(429);
+    // The browser's own count still holds: ten wrong confirmations refuse its right one.
+    for (let i = 0; i < 10; i++)
+      expect((await confirm(cookies, `wrong ${i} password`)).status).toBe(401);
+    expect((await confirm(cookies, PASSWORD)).status).toBe(429);
+  });
+
   test("sign-out deletes the session; an expired session reads as signed out", async () => {
     const { cookie } = await signUpCustomer();
     expect((await call("GET", "/api/account", { cookie })).status).toBe(200);
@@ -343,6 +491,28 @@ describe("passkeys", () => {
     });
     expect([wrong.status, wrong.body.error]).toEqual([401, "invalid_passkey"]);
     expect(list("passkeys")).toHaveLength(0);
+  });
+
+  test("one client keeps at most twenty passkey sign-in starts; another client still starts one", async () => {
+    // Thirty addresses of one IPv6 /64, each within its own rate: one client to the store (F44).
+    const starts: string[] = [];
+    for (let i = 1; i <= 30; i++) {
+      const start = await call("POST", "/api/passkeys/login/options", {
+        ip: `2001:db8:7:7::${i.toString(16)}`,
+      });
+      expect(start.status).toBe(200);
+      starts.push(start.body.challengeId);
+    }
+    const stored = new Set(list<{ id: string }>("webauthn_challenges").map((row) => row.id));
+    expect(starts.filter((id) => stored.has(id))).toEqual(starts.slice(10));
+    // The oldest gave way: its sign-in is refused as expired, the newest are kept.
+    const gone = await call("POST", "/api/passkeys/login/verify", {
+      body: { challengeId: starts[0], response: {} },
+    });
+    expect([gone.status, gone.body.error]).toEqual([401, "invalid_passkey"]);
+    expect(
+      (await call("POST", "/api/passkeys/login/options", { ip: "198.51.100.20" })).status,
+    ).toBe(200);
   });
 
   test("a key signed for another site, or unknown here, signs no one in", async () => {

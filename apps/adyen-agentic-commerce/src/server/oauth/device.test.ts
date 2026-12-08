@@ -7,6 +7,7 @@ import { accountView, handle } from "../api";
 import { customerFromCookies } from "../accounts/customers";
 import { count, get, put } from "../core/db";
 import {
+  AUTH_REQUESTS_MAX,
   DEVICE_GRANT,
   DEVICE_REQUESTS_MAX,
   grants,
@@ -367,6 +368,18 @@ describe("the codes", () => {
     expect(refused.status).toBe(503);
     expect(refused.body.error).toBe("temporarily_unavailable");
     expect(count("device_requests")).toBe(DEVICE_REQUESTS_MAX);
+  });
+
+  test("a right code waits while the consent requests are at their cap, and is no miss", async () => {
+    const { body: started } = await start(tv);
+    const live = { expiresAt: Math.floor(Date.now() / 1000) + 600 };
+    for (let i = 0; i < AUTH_REQUESTS_MAX; i++) put("auth_requests", `flood-${i}`, live);
+    const before = trackedMissAddresses();
+    const refused = new URL((await verify(started.user_code)).headers.get("location")!);
+    expect(refused.pathname).toBe("/device");
+    expect(refused.searchParams.get("error")).toBe("temporarily_unavailable");
+    expect(trackedMissAddresses()).toBe(before);
+    expect(count("auth_requests")).toBe(AUTH_REQUESTS_MAX);
   });
 
   test("a device request is forgotten one lifetime after it expires", async () => {

@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-06T11:05:00Z
+  at: 2026-12-08T11:30:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -69,7 +69,7 @@ in the [README](../../README.md) since 2026-10-10 (commit `8678cc9`); what is ve
 | `/sessions`, `/advanced`, `/api-only`, `/mit`, `/pay-by-link` | the flow id in the path; `?integration=dropin` (default) or `component` on the two flows that offer both; any other flow is 404 |
 | `/back-office`                                                | `?orderId=<order id>`, which selects that order in the list                                                                     |
 | `/settings`, `/wiki`, `/wiki/tips`, `/disclaimer`              | nothing; `/wiki/payments` and `/wiki/technical` answer a 307 to `/wiki/tips` (`next.config.ts`, [ADR-027](../decisions/ADR-027-digital-wiki-ten-implementation-tips.md)) |
-| `/result`                                                     | `?orderId=<order id>` and optionally `?redirectResult=...` (Sessions: also Adyen's `?sessionId=...`); the `returnUrl` of every payment |
+| `/result`                                                     | `?orderId=<order id>` (a UUID, else no order: `lib/order-id.ts`) and optionally `?redirectResult=...` (Sessions: also `?sessionId=...`); the `returnUrl` of every payment |
 
 **API requests.** Shared routes from `packages/platform/base-api.ts`: `GET /api/health`,
 `GET /healthz`, `GET /api/bootstrap`, `GET /api/profiles`, `POST /api/profiles`
@@ -332,7 +332,8 @@ theme button stores one: each press turns to the next of auto (the system's them
   `GET /payment-links/:orderId` `{paymentLink, resolution}`; `/gift-card-balance`
   `{correlationId, result}`; `/partial-orders/:id/cancel` `{correlationId, result}`; `/orders`
   `{orders}`; `/orders/:id`
-  `{order, attempts, timeline, ledger, modifications, capabilities, permissions}`; `/config`
+  `{order, attempts, timeline, ledger, modifications, capabilities, permissions}` (the timeline's
+  payloads and each modification's reason in full only for the order's maker); `/config`
   `{countries, paymentMethodRules, capabilities}`; `/webhooks/:correlationId` `{waiting, entries}`.
 - `202`: `/orders/:id/actions/:action` `{actionId, idempotencyKey, result}`; `/webhook`
   `[accepted]`, also when an item for an order made under a stored profile is kept to be verified
@@ -341,7 +342,7 @@ theme button stores one: each press turns to the next of auto (the system's them
 
 `/sessions` creates the order and its session row; `/orders/:id/sessions` adds a session row to the
 order and marks the previous one `replaced` (one order, many sessions, one in use); `/payments` creates an order unless `orderId`
-names one, and always an attempt; `/payment-links`, `/partial-orders` and `/mit` create an order,
+names one, and always an attempt; a named order must be a `/partial-orders` order this visitor made under the selected profile, else 404 "Order not found."; `/payment-links`, `/partial-orders` and `/mit` create an order,
 MIT also an attempt; `/orders` lists each order with its attempts and permissions.
 
 `resolution` is the derived `{state, paidValue}` of the order; `session` is Adyen's session object,
@@ -351,12 +352,15 @@ names (`orderOfAnswer` in `src/server/orders.ts`): the browser names an order, a
 answer's `merchantReference` is another digital order's, the call is filed and the attempt
 settled there, the response carries that order's id, and an answer naming no known digital order
 is refused with 409, its call filed under the reference it names, like an unmatched webhook, and
-on no order's timeline. A webhook item finds its order by payment link id, then by its exact
-`merchantReference`, then, for a capture, cancel or refund asked here, by the order named in
-the modification's reference (`capture-<order reference>`), and only then by the PSP reference
-(`correlateWebhook` in `src/server/webhook-items.ts`; tests in
-`packages/platform/apps.integration.test.ts`, "a capture's webhook goes to the order that asked
-for it" and "a 3D Secure answer is stored on the order Adyen names"). `/redirect-result` (Advanced
+on no order's timeline. A webhook item finds its order by its exact `merchantReference`, then,
+for a capture, cancel or refund asked here, by the order named in the modification's reference
+(`capture-<order reference>`), then by the PSP reference, and by payment link id only when none
+of those signed fields names an order: the HMAC does not cover `additionalData`, so a signed item
+sent again with another order's link id stays on its own order (`correlateWebhook` in
+`src/server/webhook-items.ts`; tests in `packages/platform/apps.integration.test.ts`, "a
+capture's webhook goes to the order that asked for it", "a 3D Secure answer is stored on the
+order Adyen names" and "a signed item sent again with another order's link id stays on its own
+order"). `/redirect-result` (Advanced
 only: a Sessions order is refused, its redirect is Adyen Web's to submit) settles or creates one:
 the attempt `/payments` left waiting, else the one the payment's webhook already stored, else a new
 one. Only a reload of the same `redirectResult` answers `alreadySettled`, from the stored outcome,
@@ -364,7 +368,8 @@ without resubmitting; the order's older settled attempts never answer for a new 
 (`src/server/redirect-return.test.ts`). A `GET /payment-links/:orderId` re-derives the order from the link status.
 `/partial-orders` is Advanced's `onOrderRequest`: it creates the server order every payment of the
 split goes into. `/partial-orders/:id/cancel` is Advanced's `onOrderCancel` (Drop-in's "Supprimer"
-on a paid gift card).
+on a paid gift card); like a payment into an order, it answers 404 to anyone but the visitor who made
+the order.
 
 **Refusals.** 400 for a bad amount or currency, an unsupported action, an amount outside the
 permission, a partial amount on a method that takes only the full one, raw card data, a missing
@@ -376,12 +381,14 @@ for an unknown order, correlation id or payment link, and for an unknown flow pa
 duplicate action still in flight, no authorised payment, a refused permission (the reason is in
 `error`), a redirect that belongs to another order or to a Sessions order, and a session renewal for an order that is not
 a Sessions order, was made under another profile, has no session, or is paid, pending, part paid,
-cancelled or expired. 429 above 120 requests per minute. 500 is
+cancelled or expired. 429 above 120 requests a minute on one path or 6,000 on all of a client's (an IPv6 /64 is one), and for
+fifteen minutes after ten wrong Basic Auth passwords from one client. 500 is
 `{error, correlationId}` and writes an audit row.
 
 **Persisted rows.** `orders` (reference `digital-<epoch ms>-<id prefix>`), `payment_sessions`,
 `attempts`, `payment_parts`, `api_calls`, `frontend_callbacks`, `webhooks` (deduplicated on
-`pspReference:originalReference:eventCode:success`), `lifecycle_actions` (unique `idempotency_key`)
+`pspReference:originalReference:eventCode:success`, an unsigned item under a key of its own),
+`lifecycle_actions` (unique `idempotency_key`)
 and `audit_log`. Each app keeps its 70 most recently updated orders; older ones are purged on the
 next order creation ([data model](../architecture/data-model.md)).
 
@@ -396,7 +403,10 @@ first event, HTTP status, duration and result, with filters and counts, search o
 payloads, Copy all, Export (JSON file) and Clear. The detail has Request/Response (API; Response
 opens first), each in its own colour (request blue, response green, red on an error) with a header
 naming the direction and HTTP status, Changes/Payload (`onChange`), coloured JSON with long values
-folded, Copy JSON and Copy cURL (`curl.ts`, API key left to `$ADYEN_API_KEY`). `onChangeDiff.ts`,
+folded, Copy JSON and Copy cURL (`curl.ts`, API key left to `$ADYEN_API_KEY`, endpoint and body
+single-quoted, a lifecycle endpoint recorded with its PSP reference encoded). `POST /api/callbacks`
+stores any payload, so a row it cannot read says "unreadable payload" (`rowOf`), and a detail that
+cannot be drawn says so on its own; neither takes the page down. `onChangeDiff.ts`,
 `curl.ts` and `read.ts` are the pure parts, with tests. `Sheet.tsx`, `ResultCard.tsx`,
 `TestData.tsx`, `FlowIcon.tsx` (one icon per flow, for the checkout badge) and `flows.ts` complete
 the set. Markets are 36 countries with their own currency, locale and default amount
@@ -440,7 +450,11 @@ the set. Markets are 36 countries with their own currency, locale and default am
 8. **A capture, cancel or refund is idempotent per key, and a request awaiting its webhook blocks
    another of its kind.** `packages/platform/lifecycle.test.ts` ("a received capture blocks the next
    one until its webhook arrives"); `apps/adyen-digital/src/server/routes/back-office.ts` returns 409 or the stored request.
-9. **A partial payment never exceeds its order.** `createPayment` in `apps/adyen-digital/src/server/payments.ts` refuses it with 400;
+9. **A partial payment never exceeds its order, and goes only into the visitor's own.** `createPayment` in `apps/adyen-digital/src/server/payments.ts` refuses it with 400,
+   and answers 404 for an `orderId` that `mayContinue` refuses: not a `partial-payment` order, not
+   made by this visitor, or made under another profile (`apps/adyen-digital/src/server/payments.test.ts`;
+   `packages/platform/apps.integration.test.ts` "a payment, a renewed session or a cancel goes only
+   into an order its own visitor made", which also pins that a refused one asks Adyen nothing);
    `apps/adyen-digital/src/checkout/partial.test.ts` ("a gift card pays what its balance covers,
    anything else pays the rest") and `packages/platform/state-machine.test.ts` ("partial tender
    remains open for the balance").
@@ -461,7 +475,9 @@ the set. Markets are 36 countries with their own currency, locale and default am
     refused AUTHORISATION webhooks of that session, once per PSP reference", "a session is claimed
     for renewal once, and the newest session is the one in use");
     `packages/platform/apps.integration.test.ts` ("digital refuses to renew the session of an
-    unknown order"). The browser's wait ends in an error, never a session, after 60 s —
+    unknown order"; "a payment, a renewed session or a cancel goes only into an order its own
+    visitor made":
+    anyone but the order's maker gets 404). The browser's wait ends in an error, never a session, after 60 s —
     `apps/adyen-digital/src/checkout/session-renewal.test.ts`, which also pins that only a
     `Refused` `onPaymentFailed` counts and when the one button renews or starts over.
 

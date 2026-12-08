@@ -174,6 +174,34 @@ describe("the five stages", () => {
     expect(result.final?.text).toBe(refusalText("guard_unavailable", "en"));
   });
 
+  test("a refused message meets the message cap and the address's rate before it is kept", () => {
+    const address = randomIp();
+    const refuse = (session: AskSession) =>
+      admit({
+        session,
+        text: 42,
+        via: "text",
+        limits: askLimits(),
+        regular: false,
+        address,
+        storeHost: HOST,
+      });
+    const { session } = askSession();
+    const answers = Array.from({ length: 12 }, () => refuse(sessionById(session.id)!).kind);
+    // Ten a minute per address, refusals included; the rest write nothing.
+    expect(answers.filter((kind) => kind === "refused")).toHaveLength(10);
+    expect(answers.slice(10)).toEqual(["failed", "failed"]);
+    expect(transcript(session.id)).toHaveLength(20);
+    // At the session's cap a refusal ends it, as any other message would.
+    const full = save({ ...askSession().session, messages: askLimits().maxMessages });
+    expect(admitText(full, 42)).toEqual({
+      kind: "failed",
+      failure: { kind: "end", reason: "messages" },
+    });
+    expect(sessionById(full.id)?.state).not.toBe("active");
+    expect(transcript(full.id)).toHaveLength(0);
+  });
+
   test("a context failure ends the session before any model", () => {
     const locked = save({ ...askSession().session, score: 0 });
     const before = faux.state.callCount;

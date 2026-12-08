@@ -5,6 +5,123 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.34.2] - 2026-12-08
+
+- **Security: local servers listen on loopback only.** `dev:<app>`, `dev:all` and `start:all` pass
+  `--hostname 127.0.0.1` to Next, since the agentic store trusts loopback callbacks while its origin
+  is loopback; `PLAYGROUND_DEV_HOST=0.0.0.0` opens a run to the network on purpose.
+- **Security: the playground password can no longer be guessed at full speed.** With
+  `PLAYGROUND_BASIC_AUTH_*` set, ten wrong passwords from one client (an IPv6 /64 counts as one)
+  in fifteen minutes answer 429 until the window ends, on pages and API alike, and the API's rate
+  limit now also counts requests that carry no password.
+- **Security: a deployment sends shoppers back to its own origin only.** Sessions, payments and
+  payment links build their `returnUrl` from the request's `Origin` only when it equals
+  `PUBLIC_ORIGIN`; a caller can no longer pair `Origin` with its own `X-Forwarded-Host` to get a
+  genuine Adyen payment link that ends on their site. Local runs keep the same-host rule.
+- **Security: a few clients can no longer fill the passkey challenge store.** Each requester (an
+  address or IPv6 /64 for a sign-in, the account for a registration or a confirmation) keeps at
+  most twenty live challenges, its oldest giving way, and the store holds 10,000.
+- **Security: right passwords count toward a sign-in limit too.** Thirty sign-ins per address or
+  IPv6 /64 a quarter hour, whatever their outcome, since each runs argon2id; an account keeps its
+  twenty newest sessions.
+- **Security: an account's checkout link no longer blocks its payments for hours.** A browser not
+  signed in to the account starts at most three payment forms and three holds on its checkout,
+  each hold ending in 15 minutes however often it claims again; then the page asks to sign in to
+  that account.
+- **Security: a browser that switches accounts keeps its one device token.** Each account it
+  signs in to gets a row for that token, so switching no longer pushes an account's other
+  browsers out of its ten; spent failure counts leave the database when their window ends.
+- **Security: strangers' wrong passwords no longer lock an account out.** A store sign-in also
+  gives the browser a token of its own (`velune_device`, stored hashed, 90 days, kept after
+  sign-out); once others' failures use up an account's ten tries, a browser that signed in to it
+  before still signs in, and confirms a password, under a count of its own.
+- **Security: a session's refusals are its own order's.** The digital renewal counts only refused
+  AUTHORISATION webhooks filed under the session's order, and a webhook item finds its order by
+  its signed fields before the payment link id the HMAC does not cover, so an item signed for a
+  visitor's own order can no longer name another order's link or session and force its renewal.
+- **Security: made-up paths no longer skip the rate limit.** Each client also has one bucket over
+  all its paths, fifty times the per-path limit (an office or carrier address still holds a
+  workshop's inspectors); an IPv6 /64 is one client for both limits; the limiter sweeps expired
+  buckets at most once a second and never holds more than 50,000.
+- **Security: only an order's maker renews its session or cancels it.**
+  `POST /api/digital/orders/:id/sessions` and `POST /api/digital/partial-orders/:id/cancel` answer
+  404 to anyone but the visitor who made the order; anyone holding its id could get a fresh Adyen
+  session for it, or file an `/orders/cancel` call in its timeline.
+- **Security: a payment goes only into the visitor's own order.** Digital `/payments` answers 404 to
+  an `orderId` that is not a gift-card order this visitor made under the selected profile; any
+  order id was written to before.
+- **`/result` takes only an order id.** A `?orderId=` that is not a UUID shows no order.
+- **Security: copied cURL commands are quoted.** The Back Office quotes the endpoint and the body in
+  single quotes and takes only an uppercase method, and a recorded endpoint encodes its PSP
+  reference, so no value from a webhook runs in the shell it is pasted into.
+- **The Back Office timeline survives odd payloads.** An entry whose payload cannot be read shows
+  "unreadable payload" or "This entry cannot be shown." instead of breaking the page.
+- **Security: an unsigned webhook never takes a signed one's place.** An unverified copy is stored
+  under its own key, so posting it first no longer turns Adyen's signed webhook into a duplicate.
+- **Security: a profile delete checks its id first.** `DELETE /api/profiles/:id` answers 404 to an
+  id that is not a UUID before any work and writes an audit row only when a profile was deleted. The
+  rate limiter folds path segments over 64 characters, so long ids no longer mint fresh keys.
+- **Security: the Ask session cookie is host-only.** On https it is `__Host-av_ask`, so a sibling
+  subdomain can no longer plant a session in a guest's browser, and a request carrying two Ask
+  session cookies is read as having none. Open Ask conversations start again once after the update.
+- **Security: console sign-in tries meet one count.** The console reads the body before it checks
+  and counts a try, so tries sent together, or with their bodies held back, no longer slip past the
+  5 per 15 minutes; an IPv6 /64 counts as one client.
+- **Security: UCP platform profiles are read as sent.** The agentic store asks for a profile
+  uncompressed and never inflates one: a compressed answer is `profile_malformed`, so the 256 KiB
+  bound counts the bytes that arrive.
+- **Security: a guest's contact and street cannot be guessed.** In the agentic store's conversation
+  checkout, `set_checkout_contact` and a typed `set_checkout_destination` check the revision first
+  and always save with a new revision, so whoever holds a checkout's id, and so its current
+  revision, can no longer tell a right guess of a name, email, phone or street from a wrong one.
+- **Security: refused Ask messages count.** A message the first check refuses still counts toward
+  the conversation's message cap and the per-minute rate.
+- **Security: one visitor no longer spends the Ask agent's whole day.** A client, an IPv4 address or
+  an IPv6 /64, may use a quarter of the daily model budget; past it, new chat and voice sessions
+  answer `budget_exhausted`. Addresses of one IPv6 /64 share their message rate.
+- **Security: sign-in lockouts hold.** The agentic store counts failed sign-ins per address and per
+  existing account, the account's count in the database. The email typed is never a key in memory,
+  and a flood of new addresses no longer pushes a locked account's count out.
+- **Security: an express checkout is claimed only by its own page.** The agentic store answers a
+  one-time claim key to the page that opened the express session and keeps only its hash; a claim
+  without that key answers 404. Anyone who learned a session id could take the payment over.
+- **Security: sign-in requests no longer pile up.** The agentic store's `GET /oauth/authorize`
+  shares the agents' limit per address, takes only an S256 `code_challenge` and a `state` of at
+  most 2,048 characters, and keeps at most 1,000 open consent requests, 20 per address or session,
+  dropping answered and expired ones as each new one is stored. A full store answers
+  `temporarily_unavailable`. One address could fill the disk, or every slot, on its own.
+- **Security: unused agent clients no longer pile up.** `/oauth/register` shares the agents' limit
+  per address and takes at most 10 `redirect_uris` of 512 characters. The store keeps at most
+  1,000 registered clients and 1,000 cached client metadata documents that no active grant or open
+  sign-in uses, dropping the oldest first; a dropped document is fetched again when its URL is
+  named. A client a shopper approved stays until its grants are revoked, so one account connects
+  at most 100 agents at once; a registration's trace keeps a count and the first hosts of its
+  callbacks, not the callbacks.
+
+## [0.34.1] - 2026-12-07
+
+- **Æion Template v4.3.0** through `template-update` (from v4.1.1). A session in closure can now
+  commit `Docs-Checked:` trailers alone and stop its own background tasks; a manual `/compact` is
+  never refused; a headless Pi run stops at its deadline. From 4.2.x: the UI policy gains
+  navigation and rendered-evidence rules, repository organization a layout and growth warnings,
+  security reviews the OWASP checklists. The `pr-review` GitHub workflow, never enabled here, is
+  removed; its hardened example sits in `.github/workflow-examples/`. The Bun `knowledge-check`
+  stays the project's and warns on a component with screens but no `## Interface` section.
+
+- **Security: request bodies are capped at 256 KiB.** The agentic store reads every body once,
+  bounded, before any route or parser sees it: a larger one, chunked or not, gets 413 before it is
+  held whole. Agents, OAuth clients and webhooks could post bodies of any size before sign-in.
+- **Security: a visitor reads only their own timelines.** Each order id or recorded call is bound
+  to the browser session that made it. Anyone else sees the same steps, but a recorded value shows
+  only under a short list of payment keys (amount, result, PSP reference, method and the like):
+  shopper IP, e-mail, IBAN, owner name and session data read `[redacted]`, as does a Back Office
+  modification's reason. Orders made before this release have no recorded maker, so their payloads
+  read redacted for everyone.
+- **Security: no open redirect before consent.** An error in the agentic store's
+  `/oauth/authorize` raised before consent redirects only to a loopback callback, http or https.
+  Any other callback now gets a 400 page on the store instead of a redirect to a client-chosen
+  address.
+
 ## [0.34.0] - 2026-12-06
 
 - **The order page is a till receipt.** A paper strip comes out of a printer's slot: "Your order

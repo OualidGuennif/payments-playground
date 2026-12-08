@@ -1,5 +1,6 @@
 // Spec: knowledge/components/adyen-digital.md
 // Adyen's standard webhooks in, and what arrived for an order out.
+import { visitorTimeline } from "@suite/platform/base-api.ts";
 import { verifyStandardHmac } from "@suite/platform/hmac.ts";
 import type { JsonValue } from "@suite/platform/types.ts";
 import { status } from "elysia";
@@ -57,10 +58,10 @@ export const webhookRoutes = new Elysia()
     },
     { parse: "json" },
   )
-  .get("/api/digital/webhooks/:correlationId", ({ params }) => {
-    const entries = context.repository
-      .timeline(params.correlationId)
-      .filter((entry) => entry.kind === "webhook");
+  .get("/api/digital/webhooks/:correlationId", async ({ params, request }) => {
+    const entries = (await visitorTimeline(context, request, params.correlationId)).filter(
+      (entry) => entry.kind === "webhook",
+    );
     return {
       waiting: entries.length === 0,
       entries: entries as unknown as JsonValue,

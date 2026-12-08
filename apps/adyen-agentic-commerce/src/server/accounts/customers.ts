@@ -10,7 +10,7 @@ import {
 } from "@simplewebauthn/server";
 import { config } from "../core/config";
 import { count, findBy, get, put, remove, removeExpired } from "../core/db";
-import { isRecord, newId, secret, sha256 } from "../core/util";
+import { clientKey, isRecord, newId, secret, sha256 } from "../core/util";
 
 export type Customer = {
   id: string;
@@ -47,6 +47,12 @@ type Challenge = {
   challenge: string;
   purpose: "register" | "login" | "confirm";
   customerId?: string;
+  // Who asked: the account for a registration or a confirmation, else the SHA-256 of the
+  // requester's client key (an address, or an IPv6 /64). None on challenges stored before it.
+  owner?: string;
+  // When it was made, in microseconds and never twice the same in a process, so an owner's oldest
+  // is the one that gives way even when several share a second.
+  issued?: number;
   expiresAt: number;
 };
 
@@ -62,9 +68,13 @@ export class CustomerError extends Error {
 }
 
 const SESSION_TTL = 7 * 24 * 3600;
+export const SESSIONS_PER_CUSTOMER = 20;
 const CHALLENGE_TTL = 300;
-// Anyone may ask for sign-in options, so the stored challenges are capped like device requests.
-export const CHALLENGES_MAX = 1000;
+// Anyone may ask for sign-in options, so the stored challenges are capped, and each requester keeps
+// at most twenty live ones, its oldest giving way: filling the store takes 500 clients, where ten
+// did before (F44). Twenty is the per-minute rate of sign-in starts an address already has.
+export const CHALLENGES_MAX = 10_000;
+export const CHALLENGES_PER_OWNER = 20;
 const PASSKEYS_MAX = 10;
 const PASSWORD_MIN = 12;
 const PASSWORD_MAX = 128;
@@ -136,6 +146,10 @@ export const customerById = (id: string | undefined) =>
 
 function startSession(customer: Customer): string {
   removeExpired("customer_sessions", nowSec());
+  // An account keeps its newest twenty sessions: a script that signs in again and again must not
+  // grow the table without end (F51).
+  const held = findBy<CustomerSession>("customer_sessions", "customerId", customer.id);
+  for (const old of held.slice(SESSIONS_PER_CUSTOMER - 1)) remove("customer_sessions", old.id);
   const token = secret();
   const now = nowSec();
   // A sign-in is a proof: password, passkey or a new account's password (ADR-021).
@@ -149,6 +163,62 @@ function startSession(customer: Customer): string {
   return cookie(token, SESSION_TTL);
 }
 
+// --- known browsers ---------------------------------------------------------------------------
+
+// A browser that signed in to an account keeps a token of its own, stored as its SHA-256: once
+// others' wrong passwords use up the account's tries, that browser still signs in, under a count
+// of its own (F43). Sign-out keeps it, since it marks the browser, not the session. One token
+// serves every account the browser signs in to, each with a row of its own: a browser that
+// switches accounts must not mint a token per switch and push the account's other browsers out.
+type KnownDevice = { id: string; customerId: string; browser: string; expiresAt: number };
+const DEVICE_TTL = 90 * 24 * 3600;
+const DEVICES_MAX = 10;
+const deviceId = (token: string, customerId: string) => sha256(`${customerId}:${token}`);
+
+export const deviceCookieName = () => (secureOrigin() ? "__Host-velune_device" : "velune_device");
+
+function deviceToken(header: string | null): string | undefined {
+  const name = deviceCookieName();
+  for (const part of (header ?? "").split(";")) {
+    const [key, ...rest] = part.trim().split("=");
+    if (key === name) return rest.join("=") || undefined;
+  }
+  return undefined;
+}
+
+/** The stored id of this browser's token, when a sign-in to this account gave it. */
+function knownDevice(header: string | null, customerId: string): string | undefined {
+  const token = deviceToken(header);
+  const device = token ? get<KnownDevice>("known_devices", deviceId(token, customerId)) : undefined;
+  return device && device.customerId === customerId && device.expiresAt >= nowSec()
+    ? device.id
+    : undefined;
+}
+
+/** The cookie that marks this browser as one that signed in to the account. */
+export function rememberDevice(customer: Customer, header: string | null): string {
+  removeExpired("known_devices", nowSec());
+  // Only a token this server gave on a sign-in is kept: any other value is replaced.
+  const held = deviceToken(header);
+  const issued = held && findBy<KnownDevice>("known_devices", "browser", sha256(held)).length > 0;
+  const token = held && issued ? held : secret();
+  const id = deviceId(token, customer.id);
+  put<KnownDevice>("known_devices", id, {
+    id,
+    customerId: customer.id,
+    browser: sha256(token),
+    expiresAt: nowSec() + DEVICE_TTL,
+  });
+  // The account's newest ten: each sign-in from a new browser adds one.
+  const devices = findBy<KnownDevice>("known_devices", "customerId", customer.id);
+  for (const old of devices.sort((a, b) => b.expiresAt - a.expiresAt).slice(DEVICES_MAX))
+    remove("known_devices", old.id);
+  const parts = [`${deviceCookieName()}=${token}`, "Path=/", "HttpOnly", "SameSite=Lax"];
+  parts.push(`Max-Age=${DEVICE_TTL}`);
+  if (secureOrigin()) parts.push("Secure");
+  return parts.join("; ");
+}
+
 export function signOut(header: string | null): string {
   const token = tokenFromCookies(header);
   if (token) remove("customer_sessions", sha256(token));
@@ -160,30 +230,60 @@ export function signOut(header: string | null): string {
 const WINDOW_MS = 15 * 60_000;
 const FAILURES_MAX = 10;
 const SIGNUPS_MAX = 10;
+export const SIGNINS_MAX = 30;
 const TRACKED_MAX = 10_000;
-const failures = new Map<string, { start: number; count: number }>();
+type Count = { start: number; count: number };
+// Addresses' counters live in memory, bounded; an account's (`account:<id>`) in the database. Any
+// caller can add address keys, so a full map drops some: never an account's guess counter, or a
+// flood of new addresses would give an attacker ten more guesses each time (F24).
+const failures = new Map<string, Count>();
+const ACCOUNT_FAILURES = "signin_failures";
+
+function entryOf(key: string): Count | undefined {
+  return key.startsWith("account:") ? get<Count>(ACCOUNT_FAILURES, key) : failures.get(key);
+}
+
+function saveEntry(key: string, entry: Count): void {
+  if (key.startsWith("account:")) {
+    // A count lives one window: each known browser adds a key, so spent ones must go.
+    removeExpired(ACCOUNT_FAILURES, nowSec());
+    put(ACCOUNT_FAILURES, key, {
+      id: key,
+      ...entry,
+      expiresAt: Math.ceil((entry.start + WINDOW_MS) / 1000),
+    });
+    return;
+  }
+  if (!failures.has(key) && failures.size >= TRACKED_MAX) {
+    const now = Date.now();
+    for (const [tracked, { start }] of failures)
+      if (now - start > WINDOW_MS) failures.delete(tracked);
+    if (failures.size >= TRACKED_MAX) failures.delete(failures.keys().next().value!);
+  }
+  failures.set(key, entry);
+}
 
 function tooMany(key: string, max: number): number | undefined {
-  const entry = failures.get(key);
+  const entry = entryOf(key);
   if (!entry || Date.now() - entry.start > WINDOW_MS || entry.count < max) return undefined;
   return Math.ceil((entry.start + WINDOW_MS - Date.now()) / 1000);
 }
 
 function countFailure(key: string): void {
-  const entry = failures.get(key);
-  if (entry && Date.now() - entry.start <= WINDOW_MS) {
-    entry.count += 1;
-    return;
-  }
-  if (!entry && failures.size >= TRACKED_MAX) failures.delete(failures.keys().next().value!);
-  failures.set(key, { start: Date.now(), count: 1 });
+  const entry = entryOf(key);
+  const live = entry !== undefined && Date.now() - entry.start <= WINDOW_MS;
+  saveEntry(
+    key,
+    live ? { start: entry.start, count: entry.count + 1 } : { start: Date.now(), count: 1 },
+  );
 }
 
 function uncountFailure(key: string): void {
-  const entry = failures.get(key);
-  if (entry && entry.count > 0) entry.count -= 1;
+  const entry = entryOf(key);
+  if (entry && entry.count > 0) saveEntry(key, { start: entry.start, count: entry.count - 1 });
 }
 
+export const trackedFailureKeys = () => failures.size;
 export const forgetFailures = () => failures.clear();
 
 function refuseWhenLimited(keys: [string, number][]): void {
@@ -245,15 +345,36 @@ export const hasAccount = (email: string): boolean =>
 // Unknown emails are checked against this hash too, so both failures take the same time.
 let decoy: Promise<string> | undefined;
 
-export async function signIn(body: unknown, address: string) {
+export async function signIn(body: unknown, address: string, cookies: string | null = null) {
   const email = field(body, "email").trim().toLowerCase();
   const password = field(body, "password");
-  const keys = [`ip:${address}`, `email:${email}`];
-  refuseWhenLimited(keys.map((key) => [key, FAILURES_MAX]));
+  // Only a well-formed email names an account (sign-up checks the same), and only an account's
+  // failures are counted by account: a caller-chosen email is never a key held in memory (F23).
+  const customer =
+    EMAIL.test(email) && email.length <= 254
+      ? findBy<Customer>("customers", "email", email)[0]
+      : undefined;
+  // A browser this account signed in on counts apart, so strangers' failures never lock it out;
+  // any other browser shares the account's count (F43). Both live in the database.
+  const device = customer ? knownDevice(cookies, customer.id) : undefined;
+  const keys = [
+    `ip:${address}`,
+    ...(customer
+      ? [device ? `account:${customer.id}:device:${device}` : `account:${customer.id}`]
+      : []),
+  ];
+  // Every attempt also counts for its address (an IPv6 /64 is one), the right ones too: each
+  // runs argon2id and a right one stores a session, so an address with an account of its own
+  // must not ask for them without end (F51).
+  const attempts = `signin:${clientKey(address)}`;
+  refuseWhenLimited([
+    [attempts, SIGNINS_MAX],
+    ...keys.map((key): [string, number] => [key, FAILURES_MAX]),
+  ]);
   // Counted before the hash is checked, with nothing awaited since the limit check: a burst of
   // attempts sent at once meets the limit one by one. A right password takes its count back.
+  countFailure(attempts);
   for (const key of keys) countFailure(key);
-  const customer = findBy<Customer>("customers", "email", email)[0];
   decoy ??= Bun.password.hash(secret(), { algorithm: "argon2id" });
   const valid = await Bun.password.verify(
     password.slice(0, PASSWORD_MAX),
@@ -277,14 +398,28 @@ const rp = () => {
 export const passkeysOf = (customerId: string) =>
   findBy<Passkey>("passkeys", "customerId", customerId);
 
-function storeChallenge(challenge: Omit<Challenge, "id" | "expiresAt">): string {
+let lastIssued = 0;
+
+function storeChallenge(
+  challenge: Omit<Challenge, "id" | "expiresAt" | "owner">,
+  owner: string,
+): string {
   removeExpired("webauthn_challenges", nowSec());
+  const held = findBy<Challenge>("webauthn_challenges", "owner", owner).sort(
+    (a, b) => (a.issued ?? 0) - (b.issued ?? 0),
+  );
+  for (const old of held.slice(0, Math.max(0, held.length - CHALLENGES_PER_OWNER + 1)))
+    remove("webauthn_challenges", old.id);
   if (count("webauthn_challenges") >= CHALLENGES_MAX)
     throw new CustomerError(503, "temporarily_unavailable", "Too many sign-ins at once; retry");
   const id = newId("wch");
+  // Microseconds that only grow: two challenges of one millisecond still give way oldest first.
+  lastIssued = Math.max(Date.now() * 1000, lastIssued + 1);
   put<Challenge>("webauthn_challenges", id, {
     ...challenge,
     id,
+    owner,
+    issued: lastIssued,
     expiresAt: nowSec() + CHALLENGE_TTL,
   });
   return id;
@@ -313,11 +448,10 @@ export async function registrationOptions(customer: Customer) {
     excludeCredentials: existing.map((p) => ({ id: p.id, transports: p.transports })),
     authenticatorSelection: { residentKey: "required", userVerification: "preferred" },
   });
-  const challengeId = storeChallenge({
-    challenge: options.challenge,
-    purpose: "register",
-    customerId: customer.id,
-  });
+  const challengeId = storeChallenge(
+    { challenge: options.challenge, purpose: "register", customerId: customer.id },
+    `customer:${customer.id}`,
+  );
   return { challengeId, options };
 }
 
@@ -353,12 +487,15 @@ export async function verifyRegistration(customer: Customer, body: unknown) {
   });
 }
 
-export async function loginOptions() {
+export async function loginOptions(address: string) {
   const options = await generateAuthenticationOptions({
     rpID: rp().id,
     userVerification: "preferred",
   });
-  const challengeId = storeChallenge({ challenge: options.challenge, purpose: "login" });
+  const challengeId = storeChallenge(
+    { challenge: options.challenge, purpose: "login" },
+    `client:${sha256(clientKey(address))}`,
+  );
   return { challengeId, options };
 }
 
@@ -426,18 +563,27 @@ export async function confirmOptions(customer: Customer) {
     allowCredentials: passkeys.map((p) => ({ id: p.id, transports: p.transports })),
     userVerification: "required",
   });
-  const challengeId = storeChallenge({
-    challenge: options.challenge,
-    purpose: "confirm",
-    customerId: customer.id,
-  });
+  const challengeId = storeChallenge(
+    { challenge: options.challenge, purpose: "confirm", customerId: customer.id },
+    `customer:${customer.id}`,
+  );
   return { challengeId, options };
 }
 
-export async function confirmIdentity(customer: Customer, confirm: unknown, address: string) {
+export async function confirmIdentity(
+  customer: Customer,
+  confirm: unknown,
+  address: string,
+  cookies: string | null = null,
+) {
   if (isRecord(confirm) && typeof confirm.password === "string") {
-    // The sign-in limits apply: a stolen session must not become a way to guess the password.
-    const keys = [`ip:${address}`, `email:${customer.email}`];
+    // The sign-in limits apply, with this browser's count when the account signed in on it (F43):
+    // a stolen session alone must not become a way to guess the password.
+    const device = knownDevice(cookies, customer.id);
+    const keys = [
+      `ip:${address}`,
+      device ? `account:${customer.id}:device:${device}` : `account:${customer.id}`,
+    ];
     refuseWhenLimited(keys.map((key) => [key, FAILURES_MAX]));
     for (const key of keys) countFailure(key);
     const valid = await Bun.password.verify(

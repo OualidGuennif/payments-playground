@@ -67,14 +67,34 @@ describe("express checkout", () => {
     const session = await commerce.startShopperSession(checkout, undefined, { express: true });
     const full = commerce.createCheckout({ line_items: items(), buyer: GUEST });
     const other = await commerce.startShopperSession(full);
+    const { claimKey } = session;
+    const elsewhere = commerce.createCheckout({ line_items: items() });
+    const another = await commerce.startShopperSession(elsewhere, undefined, { express: true });
+    expect(claimKey).toBeString();
+    // Nothing stored or traced carries the key itself, only its hash.
+    expect(JSON.stringify(list("payments"))).not.toContain(claimKey!);
+    expect(JSON.stringify(recentTrace(1000))).not.toContain(claimKey!);
     for (const [body, status, code] of [
       [{ ...CONTACT }, 404, "not_found"],
+      // The session's id alone, which a link holder can learn, claims nothing (F22).
+      [{ ...CONTACT, sessionId: session.id }, 404, "not_found"],
+      [{ ...CONTACT, sessionId: session.id, claimKey: "x" }, 404, "not_found"],
+      [{ ...CONTACT, sessionId: session.id, claimKey: another.claimKey }, 404, "not_found"],
+      [{ ...CONTACT, sessionId: session.id, claimKey: 7 }, 404, "not_found"],
       [{ ...CONTACT, sessionId: "CS_unknown" }, 404, "not_found"],
       // A session of the full form, or of another checkout, shares no contact here.
       [{ ...CONTACT, sessionId: other.id }, 404, "not_found"],
-      [{ ...CONTACT, sessionId: session.id, email: "not an email" }, 400, "invalid_email"],
-      [{ ...CONTACT, sessionId: session.id, phone: "" }, 400, "invalid_buyer_details"],
-      [{ ...CONTACT, sessionId: session.id, lastName: undefined }, 400, "invalid_buyer_details"],
+      [
+        { ...CONTACT, sessionId: session.id, claimKey, email: "not an email" },
+        400,
+        "invalid_email",
+      ],
+      [{ ...CONTACT, sessionId: session.id, claimKey, phone: "" }, 400, "invalid_buyer_details"],
+      [
+        { ...CONTACT, sessionId: session.id, claimKey, lastName: undefined },
+        400,
+        "invalid_buyer_details",
+      ],
     ] as const) {
       const refused = await call(path, body);
       expect([refused.status, refused.body.code]).toEqual([status, code]);
@@ -82,7 +102,7 @@ describe("express checkout", () => {
     // A refused contact claimed nothing and saved nothing.
     expect(reload(checkout.id).buyer).toBeUndefined();
     expect(reload(checkout.id).paying).toBeUndefined();
-    const set = await call(path, { ...CONTACT, sessionId: session.id });
+    const set = await call(path, { ...CONTACT, sessionId: session.id, claimKey: session.claimKey });
     expect([set.status, set.body.held]).toEqual([200, true]);
     const held = reload(checkout.id);
     expect(held.paying?.reference).toBe(`${checkout.id}-s1`);
@@ -93,7 +113,12 @@ describe("express checkout", () => {
       phone_number: "+33612345678",
     });
     // Given once: a second wallet answer never replaces it.
-    await call(path, { ...CONTACT, sessionId: session.id, email: "other@example.com" });
+    await call(path, {
+      ...CONTACT,
+      sessionId: session.id,
+      claimKey: session.claimKey,
+      email: "other@example.com",
+    });
     expect(reload(checkout.id).buyer?.email).toBe("wallet@example.com");
   });
 
@@ -109,11 +134,11 @@ describe("express checkout", () => {
     commerce.updateCheckout(reload(changed.id), {
       line_items: [{ item: { id: SOCKS }, quantity: 2 }],
     });
-    for (const [id, sessionId] of [
-      [replaced.id, old.id],
-      [changed.id, priced.id],
+    for (const [id, { id: sessionId, claimKey }] of [
+      [replaced.id, old],
+      [changed.id, priced],
     ] as const) {
-      const refused = await call(path(id), { ...CONTACT, sessionId });
+      const refused = await call(path(id), { ...CONTACT, sessionId, claimKey });
       expect([refused.status, refused.body.code]).toEqual([409, "checkout_changed"]);
       expect(reload(id).buyer).toBeUndefined();
       expect(reload(id).paying).toBeUndefined();
@@ -133,6 +158,7 @@ describe("express checkout", () => {
     expect(session.id).not.toBe(again.id);
     const claim = await call(`/api/checkouts/${checkout.id}/express-contact`, {
       sessionId: again.id,
+      claimKey: again.claimKey,
     });
     expect([claim.status, claim.body.held]).toEqual([200, true]);
     const blocked = await call(`/api/checkouts/${checkout.id}/session`);
@@ -142,7 +168,10 @@ describe("express checkout", () => {
   test("an authorised express payment with the wallet's contact places the guest's order", async () => {
     const checkout = commerce.createCheckout({ line_items: items() });
     const session = await commerce.startShopperSession(checkout, undefined, { express: true });
-    commerce.claimExpressPayment(checkout.id, session.id, CONTACT);
+    commerce.claimExpressPayment(checkout.id, session.id, {
+      ...CONTACT,
+      claimKey: session.claimKey,
+    });
     sessionWebhook(session.id, "PSPEXPRESS");
     const [order] = list<commerce.Order>("orders");
     expect(order).toMatchObject({
@@ -169,6 +198,7 @@ describe("express checkout", () => {
     const late = await call(`/api/checkouts/${checkout.id}/express-contact`, {
       ...CONTACT,
       sessionId: session.id,
+      claimKey: session.claimKey,
     });
     expect([late.status, late.body.code]).toEqual([409, "checkout_not_payable"]);
     expect(list("orders")).toHaveLength(0);
@@ -180,6 +210,7 @@ describe("express checkout", () => {
     const session = await call(`/api/checkouts/${checkout.id}/express-session`);
     expect(session.body.needsAddress).toBe(true);
     const sessionId = session.body.id;
+    const claimKey = session.body.claimKey;
     for (const address of [
       "12 rue de la Roquette",
       [ADDRESS],
@@ -195,7 +226,7 @@ describe("express checkout", () => {
       { ...ADDRESS, city: "x".repeat(61) },
       { ...ADDRESS, name: undefined },
     ]) {
-      const refused = await call(path, { ...CONTACT, sessionId, address });
+      const refused = await call(path, { ...CONTACT, sessionId, claimKey, address });
       expect([refused.status, refused.body.code]).toEqual([400, "invalid_delivery_address"]);
     }
     // A refused address claimed nothing and saved nothing, the contact included.
@@ -205,6 +236,7 @@ describe("express checkout", () => {
     const claim = await call(path, {
       ...CONTACT,
       sessionId,
+      claimKey,
       address: { ...ADDRESS, street: "  12  rue de la Roquette ", door: "dropped" },
     });
     expect([claim.status, claim.body.held]).toEqual([200, true]);
@@ -229,6 +261,7 @@ describe("express checkout", () => {
     const refused = await call(path(changed.id), {
       ...CONTACT,
       sessionId: priced.id,
+      claimKey: priced.claimKey,
       address: ADDRESS,
     });
     expect(refused.body.code).toBe("checkout_changed");
@@ -240,16 +273,26 @@ describe("express checkout", () => {
     });
     const collect = await call(`/api/checkouts/${pickup.id}/express-session`);
     expect(collect.body).toMatchObject({ amount: 1200, needsAddress: false });
-    await call(path(pickup.id), { ...CONTACT, sessionId: collect.body.id, address: ADDRESS });
+    await call(path(pickup.id), {
+      ...CONTACT,
+      sessionId: collect.body.id,
+      claimKey: collect.body.claimKey,
+      address: ADDRESS,
+    });
     expect(reload(pickup.id).paying).toBeDefined();
     expect(record(pickup.id)?.shipTo).toBeUndefined();
     // Apple Pay gave an address and was refused by the bank; Google Pay then pays on the same
     // session and gives none: the order goes to the checkout's own place.
     const twice = commerce.createCheckout({ line_items: items() });
     const session = await commerce.startShopperSession(twice, undefined, { express: true });
-    await call(path(twice.id), { ...CONTACT, sessionId: session.id, address: ADDRESS });
+    await call(path(twice.id), {
+      ...CONTACT,
+      sessionId: session.id,
+      claimKey: session.claimKey,
+      address: ADDRESS,
+    });
     expect(record(twice.id)?.shipTo).toEqual(ADDRESS);
-    await call(path(twice.id), { ...CONTACT, sessionId: session.id });
+    await call(path(twice.id), { ...CONTACT, sessionId: session.id, claimKey: session.claimKey });
     expect(record(twice.id)?.shipTo).toBeUndefined();
     sessionWebhook(session.id, "PSPNOADDRESS");
     const order = list<commerce.Order>("orders").find((o) => o.checkoutId === twice.id);
@@ -284,6 +327,7 @@ describe("express checkout", () => {
       const refused = await call(path(checkout.id), {
         ...CONTACT,
         sessionId: session.body.id,
+        claimKey: session.body.claimKey,
         address,
       });
       expect([refused.status, refused.body.code]).toEqual([409, "checkout_changed"]);
@@ -298,7 +342,12 @@ describe("express checkout", () => {
     const kept = commerce.createCheckout({ line_items: lines });
     const open = await commerce.startShopperSession(kept, undefined, { express: true });
     commerce.setDelivery(reload(kept.id), { method: "standard", placeId: "office" });
-    const claim = await call(path(kept.id), { ...CONTACT, sessionId: open.id, address: ADDRESS });
+    const claim = await call(path(kept.id), {
+      ...CONTACT,
+      sessionId: open.id,
+      claimKey: open.claimKey,
+      address: ADDRESS,
+    });
     expect([claim.status, claim.body.held]).toEqual([200, true]);
     expect(record(kept.id)).toMatchObject({ delivery: { placeId: "office" }, shipTo: ADDRESS });
   });
@@ -309,6 +358,7 @@ describe("express checkout", () => {
     await call(`/api/checkouts/${checkout.id}/express-contact`, {
       ...CONTACT,
       sessionId: session.id,
+      claimKey: session.claimKey,
       address: ADDRESS,
     });
     sessionWebhook(session.id, "PSPMASKED");
@@ -335,6 +385,7 @@ describe("express checkout", () => {
     const claim = await call(`/api/checkouts/${made.body.id}/express-contact`, {
       ...CONTACT,
       sessionId: session.body.id,
+      claimKey: session.body.claimKey,
     });
     expect([claim.status, claim.body.held]).toEqual([200, true]);
     expect(reload(made.body.id).buyer?.email).not.toBe(CONTACT.email);
@@ -383,6 +434,7 @@ describe("express checkout: the delivery chosen in the wallet's sheet", () => {
     const claim = await call(contact(checkout.id), {
       ...CONTACT,
       sessionId: session.id,
+      claimKey: session.claimKey,
       address: ADDRESS,
       delivery: "express",
     });
@@ -437,6 +489,7 @@ describe("express checkout: the delivery chosen in the wallet's sheet", () => {
       const claim = await call(contact(checkout.id), {
         ...CONTACT,
         sessionId: session.id,
+        claimKey: session.claimKey,
         address,
       });
       expect([claim.status, claim.body.held]).toEqual([200, true]);
@@ -451,6 +504,7 @@ describe("express checkout: the delivery chosen in the wallet's sheet", () => {
       const refused = await call(contact(checkout.id), {
         ...CONTACT,
         sessionId: session.id,
+        claimKey: session.claimKey,
         delivery,
       });
       expect([refused.status, refused.body.code]).toEqual([400, "invalid_delivery"]);
@@ -463,6 +517,7 @@ describe("express checkout: the delivery chosen in the wallet's sheet", () => {
     const stale = await call(contact(checkout.id), {
       ...CONTACT,
       sessionId: session.id,
+      claimKey: session.claimKey,
       delivery: "express",
     });
     expect([stale.status, stale.body.code]).toEqual([409, "checkout_changed"]);
@@ -474,6 +529,7 @@ describe("express checkout: the delivery chosen in the wallet's sheet", () => {
     const kept = await call(contact(same.checkout.id), {
       ...CONTACT,
       sessionId: same.session.id,
+      claimKey: same.session.claimKey,
       delivery: "standard",
     });
     expect([kept.status, kept.body.held]).toEqual([200, true]);
@@ -495,11 +551,16 @@ describe("express checkout: the delivery chosen in the wallet's sheet", () => {
     const moved = await call(contact(checkout.id), {
       ...CONTACT,
       sessionId: session.id,
+      claimKey: session.claimKey,
       delivery: "express",
     });
     expect([moved.status, moved.body.code]).toEqual([409, "checkout_changed"]);
     expect(reload(checkout.id).delivery?.method ?? "standard").toBe("standard");
-    const claim = await call(contact(checkout.id), { ...CONTACT, sessionId: session.id });
+    const claim = await call(contact(checkout.id), {
+      ...CONTACT,
+      sessionId: session.id,
+      claimKey: session.claimKey,
+    });
     expect([claim.status, claim.body.held]).toEqual([200, true]);
   });
 
@@ -555,6 +616,7 @@ describe("express checkout: the delivery chosen in the wallet's sheet", () => {
       racing = call(contact(checkout.id), {
         ...CONTACT,
         sessionId: session.id,
+        claimKey: session.claimKey,
         delivery: "express",
       });
       await racing;
@@ -581,7 +643,13 @@ describe("express checkout: PayPal's lightbox", () => {
 
   test("PayPal's claim alone may come without a phone, and its order is placed", async () => {
     const { checkout, session } = await express();
-    const body = { ...NO_PHONE, phone: "", sessionId: session.id, address: ADDRESS };
+    const body = {
+      ...NO_PHONE,
+      phone: "",
+      sessionId: session.id,
+      claimKey: session.claimKey,
+      address: ADDRESS,
+    };
     // Any other wallet still owes the phone, and PayPal still owes the name.
     for (const refusedBody of [body, { ...body, wallet: "googlepay" }]) {
       const refused = await call(contact(checkout.id), refusedBody);
@@ -615,6 +683,7 @@ describe("express checkout: PayPal's lightbox", () => {
     const claim = await call(contact(checkout.id), {
       ...CONTACT,
       sessionId: session.id,
+      claimKey: session.claimKey,
       address: ADDRESS,
       wallet: "paypal",
     });
@@ -628,6 +697,7 @@ describe("express checkout: PayPal's lightbox", () => {
     await call(contact(checkout.id), {
       ...NO_PHONE,
       sessionId: session.id,
+      claimKey: session.claimKey,
       address: ADDRESS,
       wallet: "paypal",
     });
@@ -678,6 +748,7 @@ describe("express checkout: PayPal's lightbox", () => {
     const claim = await call(contact(checkout.id), {
       ...CONTACT,
       sessionId: session.id,
+      claimKey: session.claimKey,
       address: ADDRESS,
     });
     expect([claim.status, claim.body.code]).toEqual([409, "checkout_changed"]);
@@ -825,6 +896,7 @@ describe("express checkout: PayPal's lightbox", () => {
     const claim = await call(contact(checkout.id), {
       ...NO_PHONE,
       sessionId: session.id,
+      claimKey: session.claimKey,
       address: ADDRESS,
       delivery: "standard",
       wallet: "paypal",
@@ -849,6 +921,7 @@ describe("express checkout: PayPal's lightbox", () => {
     const claim = await call(contact(checkout.id), {
       ...NO_PHONE,
       sessionId: session.id,
+      claimKey: session.claimKey,
       address: ADDRESS,
       wallet: "paypal",
     });
@@ -866,6 +939,7 @@ describe("express checkout: PayPal's lightbox", () => {
     const claim = await call(contact(checkout.id), {
       ...NO_PHONE,
       sessionId: session.id,
+      claimKey: session.claimKey,
       address: ADDRESS,
       wallet: "paypal",
     });
@@ -884,6 +958,7 @@ describe("express checkout: PayPal's lightbox", () => {
     await call(contact(checkout.id), {
       ...NO_PHONE,
       sessionId: session.id,
+      claimKey: session.claimKey,
       address: ADDRESS,
       wallet: "paypal",
     });
@@ -899,6 +974,7 @@ describe("express checkout: PayPal's lightbox", () => {
     const claim = await call(contact(checkout.id), {
       ...CONTACT,
       sessionId: session.id,
+      claimKey: session.claimKey,
       address: ADDRESS,
       delivery: "express",
       wallet: "paypal",
@@ -917,6 +993,7 @@ describe("express checkout: PayPal's lightbox", () => {
       const refused = await call(contact(other.checkout.id), {
         ...CONTACT,
         sessionId: other.session.id,
+        claimKey: other.session.claimKey,
         address: ADDRESS,
         delivery,
       });

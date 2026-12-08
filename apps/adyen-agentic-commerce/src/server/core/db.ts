@@ -29,7 +29,9 @@ export type Collection =
   | "ask_audit"
   | "ask_sessions"
   | "ask_messages"
-  | "console_sessions";
+  | "console_sessions"
+  | "signin_failures"
+  | "known_devices";
 
 const SCHEMA = `
 create table if not exists docs (

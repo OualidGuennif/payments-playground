@@ -105,6 +105,8 @@ export function revisionOf(checkout: Checkout): string {
     attempts: checkout.attempts,
     hold: checkout.paying?.reference ?? null,
     order: checkout.orderId ?? null,
+    // Only once there is one, so a checkout saved before the counter keeps its revision.
+    ...(checkout.edits ? { edits: checkout.edits } : {}),
   });
   return `rev_${digest.slice(0, 16)}`;
 }
@@ -505,11 +507,17 @@ function contact(caller: Caller, input: Record<string, unknown>): Checkout {
       fields: problems,
       checkout,
     });
-  // Sent again after an answer was lost: already so, whatever the revision.
-  if (same(next, checkout.buyer ?? {})) return checkout;
+  // Checked first, and saved even when nothing changes: any holder of the id reads the current
+  // revision, so a right guess of a name, email or phone must answer as a wrong one does, with a
+  // new revision (F33). A retry after a lost answer reads the checkout again.
   editable(checkout);
   sameRevision(checkout, input.revision);
-  return saveCheckout({ ...checkout, buyer: next, lastMessage: undefined });
+  return saveCheckout({
+    ...checkout,
+    buyer: next,
+    edits: (checkout.edits ?? 0) + 1,
+    lastMessage: undefined,
+  });
 }
 
 const ADDRESS = ["name", "street", "postal_code", "city", "country"] as const;
@@ -575,11 +583,12 @@ function destination(caller: Caller, input: Record<string, unknown>): Checkout {
       checkout,
     });
   const shipTo = address as ShipTo;
-  if (same(shipTo, checkout.shipTo)) return checkout;
+  // Like a contact: checked first and always saved, so the answer never confirms a guessed street.
   editable(checkout);
   sameRevision(checkout, input.revision);
   return saveCheckout({
     ...checkout,
+    edits: (checkout.edits ?? 0) + 1,
     shipTo,
     shipToEmail: emailKey(checkout.buyer?.email),
     shipToPlace: undefined,

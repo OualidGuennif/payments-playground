@@ -7,7 +7,7 @@ scope: component-platform
 tags: [component, platform, server]
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-05T18:05:00Z
+  at: 2026-12-08T11:30:00Z
 sources:
   - resource: ../../packages/platform
     title: "The package, its tests next to each module, and its migrations"
@@ -94,8 +94,8 @@ database nor the environment opens them
 returns lazy `config`, `repository` and `profiles` (opened on first use, so `next build` workers
 never open the database together). `createPlatformApi(context)` returns an Elysia instance with the
 shared routes; each app chains its own and exports the result's type for Eden.
-`serveSecurely(app, context)` is the fetch handler the route files export: Basic Auth, the rate
-limit, then on `/api/*` the CSRF check and the session cookie, and the security headers on every
+`serveSecurely(app, context)` is the fetch handler the route files export: the rate limit, Basic
+Auth, then on `/api/*` the CSRF check and the session cookie, and the security headers on every
 answer. `SECURITY_HEADERS` includes the Content-Security-Policy `contentSecurityPolicy` builds
 ([ADR-035](../decisions/ADR-035-content-security-policy-from-adyens-list.md)): Adyen's recommended
 list plus what the pages need, `'unsafe-eval'` in `next dev` only; each app's `next.config.ts`
@@ -109,8 +109,8 @@ sends the same headers on its pages (`security.test.ts` "the Content-Security-Po
 | `base-api.ts`                                     | `createPlatformContext(appId)`; `selectedSecrets(context, request)` reads the non-secret `X-Profile-Id` header and opens that profile with the request's browser key, falling back to `default`, and returns `{ id, secrets }`; `cookiesOf(request)`.                                                                                                                                                                                                                                                          |
 | `config.ts`                                       | `loadServerConfig(appId)`; `unquoteEnvValue(value)`. Required fields: `apiKey`, `merchantAccount`, `clientKey`. A client key must start with `test_`.                                                                                                                                                                                                                                            |
 | `profiles.ts`                                     | `ProfileStore.save(label, secrets)` returns `{ profile, key }`; `listFor(keys)`, `getSecrets(id, keys)`, `getPublic(id, keys)`, `exists(id)`, `delete(id, keys)`, where `keys` maps a profile id to the browser key a request carried. A label is trimmed to 2–80 characters; a profile needs `apiKey`, `merchantAccount`, a `test_` `clientKey` and a hexadecimal `hmacKey`, and only those four are sealed. `PROFILE_KEY_MAX_AGE_SECONDS` is 400 days.                                                                  |
-| `storage.ts`, `migrations.ts`, `migrations/`      | `Repository(path)` (`":memory:"` allowed) and its methods: order, session, attempt, payment part, API call, callback, webhook, action, audit and timeline writers, plus the matching readers. For a session renewal: `latestSession(orderId)`, `claimSession(id, from, to)` (true only for the request that moved it), `sessionRefusals(adyenSessionId)` (HMAC-valid refused AUTHORISATION webhooks naming it in `additionalData.checkoutSessionId`, once per PSP reference) and `orderMetadata(id)`. For a stored profile's webhooks: `awaitProfileKey(input)` (false at 200 waiting), `awaitingWebhooks(profileId)`, `settleAwaitingWebhook(id, apply)` (takes the item and applies it in one transaction: true once; a throw puts it back) and `forgetAwaitingWebhooks(profileId)`. |
-| `security.ts`                                     | `ensureSession(request, jar, signingSecret)`; `ensureCsrfToken(request, jar)` (also used by each app's proxy on page responses). Request cookies `adyen_session`, `adyen_csrf`, `adyen_profile_<appId>`, `adyen_key_<appId>_<profileId>` (`readProfileKeys(jar, appId)` reads ten at most, `MAX_PROFILES_PER_BROWSER`; `writeProfileKey`, `forgetProfileKey`); headers `X-CSRF-Token`, `Origin`, `CF-Connecting-IP`, `X-Forwarded-For`, `Authorization`. `clientAddress(request, remoteAddress?)`, also `shopperIp`; `rateLimiter(maxRequests = 120, windowMs = 60_000)`, keyed by it; `basicAuthChallenge(request)` reads `PLAYGROUND_BASIC_AUTH_USER` and `PLAYGROUND_BASIC_AUTH_PASSWORD`.                                                                                                             |
+| `storage.ts`, `migrations.ts`, `migrations/`      | `Repository(path)` (`":memory:"` allowed) and its methods: order, session, attempt, payment part, API call, callback, webhook, action, audit and timeline writers, plus the matching readers. For a session renewal: `latestSession(orderId)`, `claimSession(id, from, to)` (true only for the request that moved it), `sessionRefusals(orderId, adyenSessionId)` (HMAC-valid refused AUTHORISATION webhooks filed under that order and naming the session in `additionalData.checkoutSessionId`, once per PSP reference) and `orderMetadata(id)`. For a stored profile's webhooks: `awaitProfileKey(input)` (false at 200 waiting), `awaitingWebhooks(profileId)`, `settleAwaitingWebhook(id, apply)` (takes the item and applies it in one transaction: true once; a throw puts it back) and `forgetAwaitingWebhooks(profileId)`. |
+| `security.ts`                                     | `ensureSession(request, jar, signingSecret)`; `ensureCsrfToken(request, jar)` (also used by each app's proxy on page responses). Request cookies `adyen_session`, `adyen_csrf`, `adyen_profile_<appId>`, `adyen_key_<appId>_<profileId>` (`readProfileKeys(jar, appId)` reads ten at most, `MAX_PROFILES_PER_BROWSER`; `writeProfileKey`, `forgetProfileKey`); headers `X-CSRF-Token`, `Origin`, `CF-Connecting-IP`, `X-Forwarded-For`, `Authorization`. `clientAddress(request, remoteAddress?)`, also `shopperIp`; `rateLimiter(maxRequests = 120, windowMs = 60_000)`, keyed by it; `basicAuthChallenge(request, now?)` reads `PLAYGROUND_BASIC_AUTH_USER` and `PLAYGROUND_BASIC_AUTH_PASSWORD` and counts wrong ones per `clientKey` (the address, or its IPv6 /64).                                                                                                             |
 | `hmac.ts`                                         | `standardWebhookSigningString(item)`, `calculateStandardHmac(item, keyHex)`, `verifyStandardHmac(item, keyHex?)`, `verifyHeaderHmac(rawBody, signature, keyHex?)`. Keys are hex; signatures are Base64.                                                                                                                                                                                                                                                                                                          |
 | `sanitize.ts`                                     | `sanitize(value)`, `mask(value)`, `rejectRawCardData(value)`.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `state-machine.ts`                                | `mapAdyenResultCode(resultCode)` and `resolveOrder(input, now = new Date())`, both below.                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -183,9 +183,11 @@ visitor's stored cards stay listed for 30 days at most, and for that visitor alo
   publishable `test_` client key, origin, webhook URL, whether an HMAC key exists);
   `/api/profiles` (list for this browser; create 201, which sets the key cookie and makes the
   profile the one in use; preferred 404 on a profile this browser cannot open; delete 404 likewise,
-  else the key cookie expires and its waiting webhooks go);
+  and at once, unaudited, for an id that is no UUID; else the key cookie expires, its waiting
+  webhooks go and one `profile.delete` audit row is written, never for a miss);
   `/api/callbacks` (400 without `correlationId` and `name`, else 201);
-  `/api/timeline/:correlationId`.
+  `/api/timeline/:correlationId` (in full only for the visitor session `timeline_owners` names as
+  the id's maker, `visitorMade`; anyone else gets `withoutVisitorData` payloads).
 
 ### Refusals
 
@@ -193,8 +195,10 @@ visitor's stored cards stay listed for 30 days at most, and for that visitor alo
 | ------------------------------------------------------------ | ---------------------------------------------------------------- |
 | Mutating `/api/*` without matching CSRF cookie and header    | 403 `CSRF validation failed.`                                    |
 | Mutating `/api/*` with a foreign `Origin`                    | 403 `Cross-origin request rejected.`                             |
-| More than 120 requests a minute for one client and path      | 429 `Rate limit exceeded.` with `Retry-After`                    |
+| More than 120 requests a minute for one client and path (a path segment over 64 characters counts as one) | 429 `Rate limit exceeded.` with `Retry-After` |
+| More than 6,000 requests a minute for one client over all its paths (an IPv6 /64 is one client, for both limits) | 429 `Rate limit exceeded.` with `Retry-After` |
 | Missing or wrong Basic Auth credentials, any path but health | 401 with `WWW-Authenticate: Basic realm="Adyen TEST Playground"` |
+| Ten wrong Basic Auth passwords from one client (an IPv6 /64 is one) in fifteen minutes | 429 `Too many tries` with `Retry-After` until the window ends, the right password included |
 | A LIVE-looking endpoint, client key or secret                | `Error`, before any request leaves the process                   |
 | `PROFILE_ENCRYPTION_KEY` absent on a hosted deployment       | `Error` when a custom profile is saved                           |
 | Deleting the environment-backed default profile              | `Error`                                                          |
@@ -246,17 +250,21 @@ visitor's stored cards stay listed for 30 days at most, and for that visitor alo
     `packages/platform/security.test.ts` "CSRF still rejects a cross-origin POST that carries a
     valid token" and "a rejected POST issues no cookies, so it cannot replace bootstrap's CSRF
     token".
-12. Basic Auth, when configured, challenges every path except `/healthz` and `/api/health` —
+12. Basic Auth, when configured, challenges every path except `/healthz` and `/api/health`; ten
+    wrong passwords from one client in fifteen minutes refuse it unread, and the API counts a
+    request without the password against the rate limit (F47) —
     `packages/platform/security.test.ts` "Basic Auth, when configured, challenges every path but the
-    health checks".
-13. `requestOrigin` follows only a same-host Origin. The client address (`clientAddress`, which is
+    health checks", "ten wrong Basic Auth passwords refuse the client, its right one included, for
+    fifteen minutes" and "the API counts requests without the password against the rate limit".
+13. `requestOrigin` follows an Origin only when it equals `PUBLIC_ORIGIN`; a loopback
+    `PUBLIC_ORIGIN` (a local run) also follows a same-host Origin. The client address (`clientAddress`, which is
     also `shopperIp` and the key of `rateLimiter`) is `CF-Connecting-IP`, which Cloudflare in front
     of every public Render web service writes over any copy the caller sent; without it the last
     `X-Forwarded-For` entry, the one the nearest proxy appended (Next.js sets the socket's address
     when none came); then the connection. The first entry of a longer chain, which the caller
     writes, never counts, nor does a value that is not an address. The agentic store's `clientIp`
-    applies the same rule — `packages/platform/security.test.ts` the two `requestOrigin` tests,
-    the four `shopperIp` tests and the three rate limit tests.
+    applies the same rule — `packages/platform/security.test.ts` the three `requestOrigin` tests,
+    the four `shopperIp` tests and the three rate limit tests that name the caller.
 14. A redelivered webhook and a double-clicked action are harmless by constraint, one PSP reference
     records one payment part, the 70 most recent orders per app are kept, and the timeline carries
     each API call's method and endpoint — `packages/platform/storage.test.ts` "webhooks and

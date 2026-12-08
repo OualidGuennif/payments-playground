@@ -50,6 +50,54 @@ export function sanitize(value: unknown): JsonValue {
   return sanitizeInternal(value, new WeakSet());
 }
 
+// What a recorded call shows to a visitor who did not make it: the fields that tell how a payment
+// went, none that tell who paid or let anyone resume the checkout. An allowlist, because the
+// payloads carry fields no list of personal ones would name (SEPA and ACH owners and IBANs,
+// webhook additionalData).
+const SHARED_KEYS = new Set([
+  "value",
+  "currency",
+  "resultcode",
+  "refusalreason",
+  "refusalreasoncode",
+  "pspreference",
+  "originalreference",
+  "merchantreference",
+  "reference",
+  "eventcode",
+  "success",
+  "live",
+  "type",
+  "brand",
+  "paymentmethod",
+  "channel",
+  "countrycode",
+  "shopperlocale",
+  "shopperinteraction",
+  "recurringprocessingmodel",
+  "status",
+  "expiresat",
+  "errorcode",
+  "errortype",
+  "isvalid",
+]);
+
+/**
+ * A recorded payload as another visitor reads it: every key stays, so the flow still reads, and a
+ * value stays only under a shared key. The whole key is matched, so a dotted one such as
+ * `sepa.ownerName` is hidden.
+ */
+export function withoutVisitorData(value: JsonValue, key?: string): JsonValue {
+  if (value === null) return null;
+  if (Array.isArray(value)) return value.map((entry) => withoutVisitorData(entry, key));
+  if (typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([name, entry]) => [name, withoutVisitorData(entry, name)]),
+    );
+  }
+  return key !== undefined && SHARED_KEYS.has(normalizedKey(key)) ? value : "[redacted]";
+}
+
 export function rejectRawCardData(value: unknown): void {
   if (!value || typeof value !== "object") return;
   const queue: unknown[] = [value];

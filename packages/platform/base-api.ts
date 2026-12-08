@@ -1,6 +1,6 @@
 // Spec: knowledge/components/platform-package.md
 import { Elysia, status } from "elysia";
-import type { AppId, ProfileSecrets } from "./types.ts";
+import type { AppId, ProfileSecrets, TimelineEntry } from "./types.ts";
 import { loadServerConfig, type ServerConfig } from "./config.ts";
 import { Repository } from "./storage.ts";
 import { PROFILE_KEY_MAX_AGE_SECONDS, ProfileStore } from "./profiles.ts";
@@ -18,7 +18,7 @@ import {
   writePreferredProfile,
   writeProfileKey,
 } from "./security.ts";
-import { sanitize } from "./sanitize.ts";
+import { sanitize, withoutVisitorData } from "./sanitize.ts";
 import { shopperReferenceFor } from "./shopper.ts";
 
 export interface PlatformContext {
@@ -31,6 +31,8 @@ export interface PlatformContext {
 // One jar per request, shared by the security pass in serveSecurely and the route handlers, so a
 // cookie a handler sets reaches the response the same way the session cookies do.
 const jars = new WeakMap<Request, CookieJar>();
+// `crypto.randomUUID()` in profiles.ts.
+const PROFILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function cookiesOf(request: Request): CookieJar {
   let jar = jars.get(request);
@@ -162,20 +164,25 @@ export function createPlatformApi(context: PlatformContext) {
       })
       .delete("/api/profiles/:id", async ({ params, request }) => {
         const id = params.id;
+        // A saved profile's id is a random UUID (profiles.ts): anything else names none, and is
+        // answered before any work. The path is any caller's to choose, so only a delete that
+        // removed a profile is audited; a miss writes nothing (F21).
+        if (!PROFILE_ID.test(id)) return status(404, { error: "Profile not found." });
         const jar = cookiesOf(request);
         const deleted = await context.profiles.delete(id, readProfileKeys(jar, appId));
         if (deleted) {
           forgetProfileKey(request, jar, appId, id);
           context.repository.forgetAwaitingWebhooks(id);
         }
+        if (!deleted) return status(404, { error: "Profile not found." });
         context.repository.audit({
           appId,
           correlationId: id,
           action: "profile.delete",
-          outcome: deleted ? "success" : "not_found",
+          outcome: "success",
           payload: { profileId: id },
         });
-        return deleted ? { deleted: true } : status(404, { error: "Profile not found." });
+        return { deleted: true };
       })
       .post("/api/callbacks", ({ body }) => {
         const input = body as RequestBody;
@@ -193,8 +200,8 @@ export function createPlatformApi(context: PlatformContext) {
         });
         return status(201, { id });
       })
-      .get("/api/timeline/:correlationId", ({ params }) => ({
-        entries: context.repository.timeline(params.correlationId),
+      .get("/api/timeline/:correlationId", async ({ params, request }) => ({
+        entries: await visitorTimeline(context, request, params.correlationId),
       }))
   );
 }
@@ -232,7 +239,7 @@ interface Handles {
 }
 
 /**
- * The fetch handler every Next route file exports: Basic Auth, the rate limit
+ * The fetch handler every Next route file exports: the rate limit, Basic Auth
  * and, on /api/*, CSRF and the session run before Elysia routes the request;
  * the cookies issued and the security headers are added to whatever it answers.
  */
@@ -242,7 +249,8 @@ export function serveSecurely(
 ): (request: Request) => Promise<Response> {
   const limit = rateLimiter();
   return async (request) => {
-    const early = basicAuthChallenge(request) ?? limit(request);
+    // The limit first, so a request without the password counts too.
+    const early = limit(request) ?? basicAuthChallenge(request);
     if (early) return finish(early, []);
     const jar = cookiesOf(request);
     if (new URL(request.url).pathname.startsWith("/api/")) {
@@ -274,6 +282,57 @@ export async function visitorShopperReference(
   const { signingSecret } = context.config;
   const session = await ensureSession(request, cookiesOf(request), signingSecret);
   return shopperReferenceFor(signingSecret, session.id);
+}
+
+type TimelineContext = Pick<PlatformContext, "config" | "repository">;
+
+/** Files a correlation id this server has just minted under the visitor the request comes from. */
+export async function claimTimeline(
+  context: TimelineContext,
+  request: Request,
+  correlationId: string,
+): Promise<void> {
+  context.repository.claimTimeline(correlationId, await visitorShopperReference(context, request));
+}
+
+/**
+ * The correlation id a request body names, else a new one claimed for the requesting visitor. A
+ * named id is never claimed: who may read an id comes from the session that minted it.
+ */
+export async function correlationIdFor(
+  context: TimelineContext,
+  request: Request,
+  named: unknown,
+): Promise<string> {
+  if (named !== undefined && named !== null) return String(named);
+  const correlationId = crypto.randomUUID();
+  await claimTimeline(context, request, correlationId);
+  return correlationId;
+}
+
+/**
+ * A correlation id's recorded calls as the requesting visitor may read them: in full for the
+ * visitor session that made the id, without personal values for anyone else, and for everyone
+ * when no maker was recorded.
+ */
+export async function visitorTimeline(
+  context: TimelineContext,
+  request: Request,
+  correlationId: string,
+): Promise<TimelineEntry[]> {
+  const entries = context.repository.timeline(correlationId);
+  if (await visitorMade(context, request, correlationId)) return entries;
+  return entries.map((entry) => ({ ...entry, payload: withoutVisitorData(entry.payload) }));
+}
+
+/** Whether the requesting visitor session is the recorded maker of a correlation id. */
+export async function visitorMade(
+  context: TimelineContext,
+  request: Request,
+  correlationId: string,
+): Promise<boolean> {
+  const maker = context.repository.timelineOwner(correlationId);
+  return maker !== undefined && maker === (await visitorShopperReference(context, request));
 }
 
 export async function selectedSecrets(

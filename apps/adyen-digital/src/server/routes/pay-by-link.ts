@@ -1,5 +1,6 @@
 // Spec: knowledge/components/adyen-digital.md
 // Pay by Link: create a link and read it back.
+import { claimTimeline } from "@suite/platform/base-api.ts";
 import { PAYMENT_METHOD_RULES } from "@suite/platform/payment-methods.ts";
 import { requestOrigin } from "@suite/platform/security.ts";
 import { status } from "elysia";
@@ -26,6 +27,7 @@ export const payByLinkRoutes = new Elysia()
       expiresAt,
       metadata: { profileId, validityHours },
     });
+    await claimTimeline(context, http, order.id);
     const origin = requestOrigin(http, context.config.publicOrigin);
     const request = {
       ...requestBase({ body, secrets, order, origin, context: "paymentLinks" }),

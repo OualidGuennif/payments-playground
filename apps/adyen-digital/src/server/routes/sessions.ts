@@ -1,7 +1,7 @@
 // Spec: knowledge/components/adyen-digital.md
 // Sessions flow: the server creates the session, and decides alone when an order gets a new one
 // (ADR-022); Adyen Web does the rest.
-import { visitorShopperReference } from "@suite/platform/base-api.ts";
+import { claimTimeline, visitorMade, visitorShopperReference } from "@suite/platform/base-api.ts";
 import { requestOrigin } from "@suite/platform/security.ts";
 import { status } from "elysia";
 import { context, profileClient } from "../context.ts";
@@ -27,6 +27,7 @@ export const sessionsRoutes = new Elysia()
       expiresAt,
       metadata: { profileId },
     });
+    await claimTimeline(context, http, order.id);
     const idempotencyKey = crypto.randomUUID();
     const origin = requestOrigin(http, context.config.publicOrigin);
     const request = buildSessionRequest({
@@ -66,14 +67,18 @@ export const sessionsRoutes = new Elysia()
   })
   .post("/api/digital/orders/:id/sessions", async ({ params, body: rawBody, request: http }) => {
     const order = context.repository.getOrder(params.id);
-    if (!order) return status(404, { error: "Order not found." });
+    // Only the visitor who made the order renews its session: anyone else holding its id would
+    // get a fresh Adyen session for it, under their own shopper reference.
+    if (!order || !(await visitorMade(context, http, order.id))) {
+      return status(404, { error: "Order not found." });
+    }
     const body = object(rawBody);
     const { client, secrets, id: profileId } = await profileClient(http);
     const session = context.repository.latestSession(order.id);
     // The browser says nothing here that counts: the refusals are the ones Adyen's own webhooks
     // reported for this session, and the order's state is derived again from Adyen's answers.
     const refusals = session?.adyenSessionId
-      ? context.repository.sessionRefusals(session.adyenSessionId)
+      ? context.repository.sessionRefusals(order.id, session.adyenSessionId)
       : 0;
     const decision = renewalDecision({
       flow: order.flow,

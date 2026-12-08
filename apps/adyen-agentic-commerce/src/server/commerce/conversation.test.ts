@@ -440,6 +440,48 @@ describe("what a step refuses", () => {
     expect(JSON.stringify(stored(id))).toBe(kept);
   });
 
+  test("with the current revision too, a right guess answers as a wrong one with the same mask", async () => {
+    // Two guest checkouts that hold the same contact and street; a holder of each id reads its
+    // revision, then sends the right value to one and a wrong one with the same mask to the other.
+    const made = async () => {
+      const begun = await mcp("begin_checkout", { mode: "guest", line_items: items });
+      const id = begun.body.checkout.checkout_id;
+      const contact = await mcp("set_checkout_contact", {
+        checkout_id: id,
+        revision: begun.body.checkout.revision,
+        ...CONTACT,
+      });
+      await mcp("set_checkout_destination", {
+        checkout_id: id,
+        revision: contact.body.checkout.revision,
+        address: ADDRESS,
+      });
+      return id;
+    };
+    const guess = async (id: string, name: string, args: Record<string, unknown>) => {
+      const read = await mcp("get_checkout_status", { checkout_id: id });
+      const before = read.body.checkout.revision;
+      const reply = await mcp(name, { checkout_id: id, revision: before, ...args });
+      const { checkout_id: _id, revision, expires_at: _at, ...rest } = reply.body.checkout;
+      return { status: reply.status, moved: revision !== before, view: rest };
+    };
+    const right = await made();
+    const wrong = await made();
+    expect(await guess(right, "set_checkout_contact", { first_name: CONTACT.first_name })).toEqual(
+      await guess(wrong, "set_checkout_contact", { first_name: "Amy" }),
+    );
+    expect(await guess(right, "set_checkout_contact", { email: CONTACT.email })).toEqual(
+      await guess(wrong, "set_checkout_contact", { email: "a.other@example.com" }),
+    );
+    const sameRight = await guess(right, "set_checkout_destination", { address: ADDRESS });
+    expect(sameRight.moved).toBe(true);
+    expect(sameRight).toEqual(
+      await guess(wrong, "set_checkout_destination", {
+        address: { ...ADDRESS, street: "1 rue de Rivoli" },
+      }),
+    );
+  });
+
   test("an option the store does not offer, a country it does not deliver to", async () => {
     const begun = await mcp("begin_checkout", { mode: "guest", line_items: items });
     const id = begun.body.checkout.checkout_id;

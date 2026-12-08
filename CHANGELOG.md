@@ -51,9 +51,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   uncompressed and never inflates one: a compressed answer is `profile_malformed`, so the 256 KiB
   bound counts the bytes that arrive.
 - **Security: a guest's contact and street cannot be guessed.** In the agentic store's conversation
-  checkout, `set_checkout_contact` and a typed `set_checkout_destination` check the revision before
-  answering "already so", so whoever holds a checkout's id can no longer confirm a guessed name,
-  email, phone or street one field at a time.
+  checkout, `set_checkout_contact` and a typed `set_checkout_destination` check the revision first
+  and always save with a new revision, so whoever holds a checkout's id, and so its current
+  revision, can no longer tell a right guess of a name, email, phone or street from a wrong one.
 - **Security: refused Ask messages count.** A message the first check refuses still counts toward
   the conversation's message cap and the per-minute rate.
 - **Security: one visitor no longer spends the Ask agent's whole day.** A client, an IPv4 address or

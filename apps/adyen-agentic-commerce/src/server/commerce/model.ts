@@ -98,6 +98,9 @@ export type Checkout = {
   // A saved place an account chose in the conversation (lib/delivery.ts ADDRESSES): a delivery
   // that ships goes there, and a typed address replaces it.
   shipToPlace?: string;
+  // How many contact or typed-address saves the checkout took: part of its revision, so a value
+  // sent again moves the revision as a new one does (conversation.ts).
+  edits?: number;
   // The account's bag units this checkout's order may still take (lib/bagSettle.ts): none means
   // every line it holds. Lowered as the account's bag changes; a bag sent again resets it.
   bagUnits?: { variantId: string; quantity: number }[];

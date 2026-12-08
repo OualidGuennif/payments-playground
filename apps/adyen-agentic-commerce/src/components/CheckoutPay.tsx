@@ -62,6 +62,10 @@ export function CheckoutPay({
 
   const createSession = useCallback(async (): Promise<SessionInfo> => {
     const { data, error } = await api().checkouts({ id: view.id }).session.post();
+    // A browser not signed in to the checkout's account that started its three forms is told to
+    // sign in to it, not that the form failed (F46).
+    if ((error?.value as { code?: unknown } | undefined)?.code === "account_sign_in_required")
+      throw new Error(shopperWords("account_sign_in_required"));
     if (error || !data || "error" in data) throw new Error("The payment form could not be loaded.");
     return data as SessionInfo;
   }, [view.id]);

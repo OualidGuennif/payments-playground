@@ -47,6 +47,24 @@ test("requestOrigin falls back to PUBLIC_ORIGIN for a foreign or missing Origin"
   );
 });
 
+test("a deployment sends the shopper back to PUBLIC_ORIGIN only, whatever host the caller names", () => {
+  const deployed = "https://digital.example";
+  const asked = (origin: string, headers: Record<string, string> = {}) =>
+    requestOrigin(
+      new Request("http://10.0.0.5:8000/api/digital/payment-links", {
+        method: "POST",
+        headers: { origin, ...headers },
+      }),
+      deployed,
+    );
+  assertEquals(asked(deployed), deployed);
+  // A caller's own pair of Origin and X-Forwarded-Host, or Host, names no trusted site.
+  assertEquals(asked("https://evil.example", { "x-forwarded-host": "evil.example" }), deployed);
+  assertEquals(asked("https://evil.example", { host: "evil.example" }), deployed);
+  assertEquals(asked("http://digital.example"), deployed);
+  assertEquals(asked("null"), deployed);
+});
+
 // The connection's address, as a server that knows it passes it.
 function connection(hostname: string): string {
   return hostname;
@@ -56,10 +74,14 @@ function forwardedFor(value: string): Request {
   return new Request("http://localhost:5173/api/x", { headers: { "x-forwarded-for": value } });
 }
 
-function behindCloudflare(address: string, forwarded?: string): Request {
+function behindCloudflare(
+  address: string,
+  forwarded?: string,
+  url = "http://localhost:5173/api/x",
+): Request {
   const headers: Record<string, string> = { "cf-connecting-ip": address };
   if (forwarded) headers["x-forwarded-for"] = forwarded;
-  return new Request("http://localhost:5173/api/x", { headers });
+  return new Request(url, { headers });
 }
 
 // On Render, Cloudflare writes CF-Connecting-IP over any copy the caller sent and appends to
@@ -174,6 +196,64 @@ test("Basic Auth, when configured, challenges every path but the health checks",
     delete process.env.PLAYGROUND_BASIC_AUTH_PASSWORD;
   }
   assertEquals(basicAuthChallenge(new Request("http://localhost/back-office")), undefined);
+});
+
+test("ten wrong Basic Auth passwords refuse the client, its right one included, for fifteen minutes", () => {
+  process.env.PLAYGROUND_BASIC_AUTH_USER = "user";
+  process.env.PLAYGROUND_BASIC_AUTH_PASSWORD = "pass";
+  const now = Date.now();
+  const from = (address: string, password?: string) =>
+    new Request("http://localhost/api/bootstrap", {
+      headers: {
+        "cf-connecting-ip": address,
+        ...(password === undefined ? {} : { authorization: `Basic ${btoa(`user:${password}`)}` }),
+      },
+    });
+  try {
+    // A first visit sends no header, which is no try.
+    for (let n = 0; n < 20; n++)
+      assertEquals(basicAuthChallenge(from("203.0.113.9"), now)?.status, 401);
+    assertEquals(basicAuthChallenge(from("203.0.113.9", "pass"), now), undefined);
+    // One host's IPv6 addresses share a /64, so drawing a fresh one per guess changes nothing.
+    for (let n = 1; n <= 10; n++) {
+      assertEquals(
+        basicAuthChallenge(from(`2001:db8:1:2::${n.toString(16)}`, `guess${n}`), now)?.status,
+        401,
+      );
+    }
+    const refused = basicAuthChallenge(from("2001:db8:1:2:ffff::1", "pass"), now);
+    assertEquals(refused?.status, 429);
+    assertEquals(refused?.headers.get("retry-after"), "900");
+    assertEquals(basicAuthChallenge(from("2001:db8:1:3::1", "pass"), now), undefined);
+    assertEquals(basicAuthChallenge(from("2001:db8:1:2::1", "pass"), now + 15 * 60_000), undefined);
+  } finally {
+    delete process.env.PLAYGROUND_BASIC_AUTH_USER;
+    delete process.env.PLAYGROUND_BASIC_AUTH_PASSWORD;
+  }
+});
+
+test("the API counts requests without the password against the rate limit", async () => {
+  process.env.PLAYGROUND_BASIC_AUTH_USER = "user";
+  process.env.PLAYGROUND_BASIC_AUTH_PASSWORD = "pass";
+  try {
+    const handle = serveSecurely(
+      new Elysia().get("/api/x", () => "ok"),
+      OPTIONS,
+    );
+    const statuses = new Set<number>();
+    for (let n = 0; n < 121; n++) {
+      const answer = await handle(
+        new Request("http://127.0.0.1:8001/api/x", {
+          headers: { "cf-connecting-ip": "198.51.100.40" },
+        }),
+      );
+      statuses.add(answer.status);
+    }
+    assertEquals([...statuses].sort(), [401, 429]);
+  } finally {
+    delete process.env.PLAYGROUND_BASIC_AUTH_USER;
+    delete process.env.PLAYGROUND_BASIC_AUTH_PASSWORD;
+  }
 });
 
 test("a rejected POST issues no cookies, so it cannot replace bootstrap's CSRF token", async () => {
@@ -337,4 +417,26 @@ test("only next dev may evaluate code, and every answer carries the policy", () 
 test("the agentic app, which builds without this package, sends the same policy", () => {
   assertEquals(agenticPolicy(false), contentSecurityPolicy(false));
   assertEquals(agenticPolicy(true), contentSecurityPolicy(true));
+});
+
+test("the rate limit counts a long made-up path segment as one path", () => {
+  const limit = rateLimiter(3);
+  const at = (path: string) =>
+    behindCloudflare("198.51.100.6", undefined, `http://localhost/api/profiles/${path}`);
+  for (let i = 0; i < 3; i += 1) assertEquals(limit(at(String(i).padStart(70, "x"))), undefined);
+  assertEquals(limit(at("y".repeat(5000)))?.status, 429);
+  // Ids of the suite's own shape keep their own buckets.
+  assertEquals(limit(at(crypto.randomUUID())), undefined);
+});
+
+test("fresh made-up ids under the length cap never skip the limit: the client's own bucket stops them", () => {
+  const limit = rateLimiter(3);
+  const at = (address: string, path: string) =>
+    behindCloudflare(address, undefined, `http://localhost/api/profiles/${path}`);
+  const fresh = () => Math.random().toString(36).slice(2).padEnd(40, "z");
+  // Fifty times the per-path limit over all of a client's paths, each path new.
+  for (let i = 0; i < 150; i += 1) assertEquals(limit(at("198.51.100.7", fresh())), undefined);
+  assertEquals(limit(at("198.51.100.7", fresh()))?.status, 429);
+  // Another client is not touched.
+  assertEquals(limit(at("198.51.100.8", fresh())), undefined);
 });

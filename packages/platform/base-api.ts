@@ -31,6 +31,8 @@ export interface PlatformContext {
 // One jar per request, shared by the security pass in serveSecurely and the route handlers, so a
 // cookie a handler sets reaches the response the same way the session cookies do.
 const jars = new WeakMap<Request, CookieJar>();
+// `crypto.randomUUID()` in profiles.ts.
+const PROFILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function cookiesOf(request: Request): CookieJar {
   let jar = jars.get(request);
@@ -162,20 +164,25 @@ export function createPlatformApi(context: PlatformContext) {
       })
       .delete("/api/profiles/:id", async ({ params, request }) => {
         const id = params.id;
+        // A saved profile's id is a random UUID (profiles.ts): anything else names none, and is
+        // answered before any work. The path is any caller's to choose, so only a delete that
+        // removed a profile is audited; a miss writes nothing (F21).
+        if (!PROFILE_ID.test(id)) return status(404, { error: "Profile not found." });
         const jar = cookiesOf(request);
         const deleted = await context.profiles.delete(id, readProfileKeys(jar, appId));
         if (deleted) {
           forgetProfileKey(request, jar, appId, id);
           context.repository.forgetAwaitingWebhooks(id);
         }
+        if (!deleted) return status(404, { error: "Profile not found." });
         context.repository.audit({
           appId,
           correlationId: id,
           action: "profile.delete",
-          outcome: deleted ? "success" : "not_found",
+          outcome: "success",
           payload: { profileId: id },
         });
-        return deleted ? { deleted: true } : status(404, { error: "Profile not found." });
+        return { deleted: true };
       })
       .post("/api/callbacks", ({ body }) => {
         const input = body as RequestBody;
@@ -232,7 +239,7 @@ interface Handles {
 }
 
 /**
- * The fetch handler every Next route file exports: Basic Auth, the rate limit
+ * The fetch handler every Next route file exports: the rate limit, Basic Auth
  * and, on /api/*, CSRF and the session run before Elysia routes the request;
  * the cookies issued and the security headers are added to whatever it answers.
  */
@@ -242,7 +249,8 @@ export function serveSecurely(
 ): (request: Request) => Promise<Response> {
   const limit = rateLimiter();
   return async (request) => {
-    const early = basicAuthChallenge(request) ?? limit(request);
+    // The limit first, so a request without the password counts too.
+    const early = limit(request) ?? basicAuthChallenge(request);
     if (early) return finish(early, []);
     const jar = cookiesOf(request);
     if (new URL(request.url).pathname.startsWith("/api/")) {

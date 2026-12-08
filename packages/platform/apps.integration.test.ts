@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, test } from "bun:test";
+import { afterAll, beforeAll, spyOn, test } from "bun:test";
 import { assertEquals } from "../../testing/assert.ts";
 import { handle as digitalHandle } from "../../apps/adyen-digital/src/server/api.ts";
 import { context as digitalContext } from "../../apps/adyen-digital/src/server/context.ts";
@@ -7,6 +7,7 @@ import {
   applyWebhookItem,
   correlateWebhook,
 } from "../../apps/adyen-digital/src/server/webhook-items.ts";
+import { AdyenTestClient } from "./adyen.ts";
 import { claimTimeline } from "./base-api.ts";
 import { calculateStandardHmac, type StandardWebhookItem } from "./hmac.ts";
 import { SESSION_MAX_AGE_SECONDS, signedValue } from "./security.ts";
@@ -156,6 +157,23 @@ test("an alias is listed, chosen and deleted only by the browser holding its key
   );
 });
 
+test("a profile delete that removes nothing writes no audit row", async () => {
+  const audited = () =>
+    (
+      digitalContext.repository.database
+        .prepare("SELECT count(*) AS n FROM audit_log WHERE action = 'profile.delete'")
+        .get() as { n: number }
+    ).n;
+  const before = audited();
+  // Any caller writes the path: a made-up id, long or not, and an unknown UUID cost no row (F21).
+  for (const id of ["x".repeat(8000), "default", crypto.randomUUID()])
+    assertEquals((await deleteAlias(id, "")).status, 404);
+  assertEquals(audited(), before);
+  const { id, cookie } = await saveAlias();
+  assertEquals((await deleteAlias(id, cookie)).status, 200);
+  assertEquals(audited(), before + 1);
+});
+
 test("an alias's webhook waits, unapplied, until its browser brings the key", async () => {
   const { id, cookie } = await saveAlias();
   const order = digitalContext.repository.createOrder({
@@ -247,6 +265,111 @@ test("digital gives each visitor their own shopper reference, for 30 days", asyn
   const live = await ask(await cookieFor(minted + 60_000));
   assertEquals(live.reference, await shopperReferenceFor(secret, id));
   assertEquals(live.session, undefined);
+});
+
+test("a payment, a renewed session or a cancel goes only into an order its own visitor made", async () => {
+  const secret = digitalContext.config.signingSecret;
+  const session = async (id: string) =>
+    `adyen_session=${encodeURIComponent(await signedValue(secret, `${id}:${Date.now()}`))}`;
+  const { id: profile, cookie: key } = await saveAlias();
+  const as = async (visitor: string) => ({
+    ...CSRF,
+    "content-type": "application/json",
+    "x-profile-id": profile,
+    cookie: `${CSRF.cookie}; ${key}; ${await session(visitor)}`,
+  });
+  const maker = await as("5d2e3f40-0000-4000-8000-00000000a001");
+  const other = await as("5d2e3f40-0000-4000-8000-00000000b002");
+  const amount = { value: 1000, currency: "EUR" };
+  const made = async (flow: string, profileId: string) => {
+    const order = digitalContext.repository.createOrder({
+      appId: "digital",
+      flow,
+      amount,
+      metadata: { profileId },
+    });
+    await claimTimeline(
+      digitalContext,
+      new Request("http://127.0.0.1/", { headers: maker }),
+      order.id,
+    );
+    return order.id;
+  };
+  const post = (path: string, headers: Record<string, string>, body: unknown) =>
+    digitalHandle(
+      new Request(`http://localhost${path}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      }),
+    );
+  // Adyen is never asked by a refused call; the ones let through get made-up answers.
+  const spies = {
+    createOrder: spyOn(AdyenTestClient.prototype, "createOrder").mockResolvedValue({
+      pspReference: "PSPOWNORDER0000",
+      orderData: "order-data",
+      resultCode: "Success",
+    }),
+    payments: spyOn(AdyenTestClient.prototype, "payments").mockResolvedValue({
+      resultCode: "Authorised",
+      pspReference: "PSPOWNORDER0001",
+    }),
+    sessions: spyOn(AdyenTestClient.prototype, "sessions").mockResolvedValue({
+      id: "CS-OWN",
+      sessionData: "x",
+    }),
+    cancelOrder: spyOn(AdyenTestClient.prototype, "cancelOrder").mockResolvedValue({
+      resultCode: "Received",
+    }),
+  };
+  const calls = () => Object.values(spies).reduce((sum, spy) => sum + spy.mock.calls.length, 0);
+  try {
+    // The gift card's order is made by the route, so the route's own claim is what lets its maker in.
+    const opened = await post("/api/digital/partial-orders", maker, { amount });
+    assertEquals(opened.status, 201);
+    const giftCard = ((await opened.json()) as { correlationId: string }).correlationId;
+    const sessions = await made("sessions-dropin", profile);
+    const otherProfile = await made("partial-payment", "default");
+    const pay = (headers: Record<string, string>, orderId: unknown) =>
+      post("/api/digital/payments", headers, {
+        orderId,
+        amount,
+        paymentMethod: { type: "scheme" },
+      });
+    const before = calls();
+    for (const [headers, orderId] of [
+      [other, giftCard],
+      [maker, sessions],
+      [maker, otherProfile],
+      [maker, "order-unknown"],
+      [maker, 42],
+    ] as const) {
+      const orders = digitalContext.repository.listOrders("digital", 10_000).length;
+      assertEquals((await pay(headers, orderId)).status, 404);
+      assertEquals(digitalContext.repository.listOrders("digital", 10_000).length, orders);
+    }
+    const cancel = { order: { pspReference: "PSPOWNORDER0000", orderData: "order-data" } };
+    assertEquals(
+      (await post(`/api/digital/partial-orders/${giftCard}/cancel`, other, cancel)).status,
+      404,
+    );
+    assertEquals((await post(`/api/digital/orders/${sessions}/sessions`, other, {})).status, 404);
+    // Its maker reaches the renewal decision: no session yet, so refused, not hidden.
+    assertEquals((await post(`/api/digital/orders/${sessions}/sessions`, maker, {})).status, 409);
+    assertEquals(digitalContext.repository.listAttempts(giftCard).length, 0);
+    assertEquals(calls(), before);
+    // The gift card's rest, paid by the browser that made its order, which can also cancel it.
+    assertEquals((await pay(maker, giftCard)).status, 201);
+    assertEquals(digitalContext.repository.listAttempts(giftCard).length, 1);
+    assertEquals(spies.payments.mock.calls.length, 1);
+    assertEquals(
+      (await post(`/api/digital/partial-orders/${giftCard}/cancel`, maker, cancel)).status,
+      200,
+    );
+    assertEquals(spies.cancelOrder.mock.calls.length, 1);
+  } finally {
+    for (const spy of Object.values(spies)) spy.mockRestore();
+  }
 });
 
 test("an order's recorded calls are read in full only by the visitor who made it", async () => {

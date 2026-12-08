@@ -38,6 +38,31 @@ test("webhooks and lifecycle actions are deduplicated idempotently", () => {
   }
 });
 
+test("an unsigned copy posted first never takes the signed webhook's place", () => {
+  const repository = new Repository(":memory:");
+  try {
+    const item = (hmacValid: boolean) => ({
+      appId: "digital" as const,
+      dedupeKey: "CAP-1:PSP-1:CAPTURE:true",
+      correlationId: "order-1",
+      eventType: "CAPTURE",
+      pspReference: "CAP-1",
+      hmacValid,
+      payload: { pspReference: "CAP-1", originalReference: "PSP-1", eventCode: "CAPTURE" },
+    });
+    assertEquals(repository.recordWebhook(item(false)).duplicate, false);
+    assertEquals(repository.recordWebhook(item(false)).duplicate, true);
+    assertEquals(repository.recordWebhook(item(true)).duplicate, false);
+    assertEquals(repository.recordWebhook(item(true)).duplicate, true);
+    assertEquals(
+      repository.modificationEvents("order-1").map((event) => event.eventCode),
+      ["CAPTURE"],
+    );
+  } finally {
+    repository.close();
+  }
+});
+
 test("modification requests and their webhooks read back for reconciliation", () => {
   const repository = new Repository(":memory:");
   try {
@@ -180,12 +205,12 @@ test("session refusals count only HMAC-valid refused AUTHORISATION webhooks of t
     const webhook = (
       key: string,
       payload: Record<string, unknown>,
-      overrides: { eventType?: string; hmacValid?: boolean } = {},
+      overrides: { eventType?: string; hmacValid?: boolean; correlationId?: string } = {},
     ) =>
       repository.recordWebhook({
         appId: "digital",
         dedupeKey: key,
-        correlationId: "order-1",
+        correlationId: overrides.correlationId ?? "order-1",
         eventType: overrides.eventType ?? "AUTHORISATION",
         pspReference: String(payload.pspReference),
         hmacValid: overrides.hmacValid ?? true,
@@ -205,10 +230,13 @@ test("session refusals count only HMAC-valid refused AUTHORISATION webhooks of t
     webhook("e", refused("PSP-5", "CS1"), { eventType: "CANCELLATION" });
     webhook("f", refused("PSP-6", "CS2"));
     webhook("g", refused("PSP-7"));
+    // Signed for another order (its own profile's key), naming this order's session: not counted.
+    webhook("h", refused("PSP-8", "CS1"), { correlationId: "order-2" });
 
-    assertEquals(repository.sessionRefusals("CS1"), 2);
-    assertEquals(repository.sessionRefusals("CS2"), 1);
-    assertEquals(repository.sessionRefusals("CS-unknown"), 0);
+    assertEquals(repository.sessionRefusals("order-1", "CS1"), 2);
+    assertEquals(repository.sessionRefusals("order-1", "CS2"), 1);
+    assertEquals(repository.sessionRefusals("order-1", "CS-unknown"), 0);
+    assertEquals(repository.sessionRefusals("order-2", "CS1"), 1);
   } finally {
     repository.close();
   }

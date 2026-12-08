@@ -7,7 +7,7 @@ status: stable
 scope: system-overview
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-01T09:30:00Z
+  at: 2026-12-08T09:30:00Z
 sources:
   - id: architecture-doc
     resource: git-history:docs/ARCHITECTURE.md
@@ -59,7 +59,7 @@ is the one lockfile. The root `overrides` raises one transitive package past a v
 | ---------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `src/proxy.ts`                     | Next's proxy: optional Basic Auth, then the CSRF cookie on page responses. Reads no config.      |
 | `src/server/api.ts`                | The Elysia app; exports `App` and `handle`. Digital composes it from one plugin per flow in `src/server/routes/`, with request bodies, order recording and webhook reading in `src/server/*.ts`. |
-| `src/app/api/[[...slugs]]/route.ts` | Hands `/api/*` to `handle` (`serveSecurely`: Basic Auth, rate limit, CSRF, session, headers).   |
+| `src/app/api/[[...slugs]]/route.ts` | Hands `/api/*` to `handle` (`serveSecurely`: rate limit, Basic Auth, CSRF, session, headers).   |
 | `src/app/healthz`, `src/app/webhook` | Route handlers for the paths outside `/api`.                                                   |
 | `src/app/**/page.tsx`              | Pages, server-rendered; `layout.tsx` is the shell with the theme script and stylesheets.         |
 | `src/components/`                  | Client components (`"use client"`), where Adyen Web is mounted, and presentational pieces.       |

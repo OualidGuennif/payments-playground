@@ -7,7 +7,7 @@ status: stable
 scope: data-model
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-07T14:30:00Z
+  at: 2026-12-08T00:40:00Z
 sources:
   - id: schema
     resource: ../../packages/platform/migrations/001_initial.sql
@@ -47,7 +47,9 @@ directory: `apps/<app>/data/` for the app's dev server, the repository's `data/`
 | `timeline_owners`    | The visitor session each server-minted correlation id was made for | `correlation_id`             |
 
 `dedupe_key` (`pspReference:originalReference:eventCode:success`) and `idempotency_key` make a
-redelivered webhook and a double-clicked action harmless by construction. `payment_parts` has no
+redelivered webhook and a double-clicked action harmless by construction; an item that failed its
+HMAC gets the key with `:unverified` added, so a forged copy posted first never shadows Adyen's
+signed one, which the ledger reads (`storage.test.ts`). `payment_parts` has no
 constraint, so `recordPaymentPart` returns the existing row for the same order, PSP reference and
 state.
 

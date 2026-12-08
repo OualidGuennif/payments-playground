@@ -22,3 +22,29 @@ test("a GET sends no body", () => {
   assertStringIncludes(command, "/paymentLinks/PL123'");
   assertEquals(command.includes(" -d "), false);
 });
+
+test("a quote in a recorded endpoint cannot end the quoting and run a command", () => {
+  const endpoint = "https://checkout-test.adyen.com/v72/payments/X'$(touch pwned)'/cancels";
+  const command = asCurl("POST", endpoint, {});
+  assertEquals(
+    command.split(" \\\n")[0],
+    "curl -X POST 'https://checkout-test.adyen.com/v72/payments/X'\\''$(touch pwned)'\\''/cancels'",
+  );
+});
+
+test("the shell reads the copied endpoint back unchanged and runs nothing", () => {
+  const endpoint =
+    "https://checkout-test.adyen.com/v72/payments/X'$(echo ran)`echo ran`;echo ran'/cancels";
+  const quoted = asCurl("GET", endpoint, {})
+    .split(" \\\n")[0]
+    .replace(/^curl -X GET /, "");
+  const shell = Bun.spawnSync(["sh", "-c", `printf %s ${quoted}`]);
+  assertEquals(shell.stdout.toString(), endpoint);
+});
+
+test("a method that is not a plain verb is replaced, never pasted", () => {
+  assertEquals(
+    asCurl("POST;id", "https://x.test/", {}).split(" \\\n")[0],
+    "curl -X POST 'https://x.test/'",
+  );
+});

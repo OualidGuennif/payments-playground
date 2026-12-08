@@ -2,7 +2,7 @@
 import { formatMinorAmount, prettyJson } from "@suite/ui/client.ts";
 import { useCopy } from "@suite/ui/useCopy.ts";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { Component, useState } from "react";
 import { type Change, diff, onChangeSummary, plain } from "./onChangeDiff.ts";
 import { asCurl } from "./curl.ts";
 import { clip, field, text } from "../../lib/read.ts";
@@ -166,6 +166,40 @@ function formatAmount(value: unknown): string | undefined {
   return formatMinorAmount(minor, currency);
 }
 
+// The brands a BIN lookup named, as text; anything but a list is not a list of brands.
+function brands(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.map(text).filter((part): part is string => Boolean(part));
+}
+
+// A recorded payload the detail cannot draw costs that entry's detail, never the whole page: the
+// digital app has no other error boundary.
+class EntryBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <p className="tl-empty">This entry cannot be shown.</p>
+    ) : (
+      this.props.children
+    );
+  }
+}
+
+/**
+ * One entry's row, never a throw: `POST /api/callbacks` stores whatever payload a visitor sends,
+ * and every visitor's Back Office draws that order's timeline.
+ */
+export function rowOf(entry: TimelineEntry, source: Source, changes: Change[] | null): Row {
+  try {
+    return describe(entry, source, changes);
+  } catch {
+    return { source, title: String(entry.name), tone: "neutral", summary: ["unreadable payload"] };
+  }
+}
+
 function describe(entry: TimelineEntry, source: Source, changes: Change[] | null): Row {
   if (source === "api") {
     const api = entry.payload as { response?: unknown; error?: string };
@@ -225,11 +259,8 @@ function describe(entry: TimelineEntry, source: Source, changes: Change[] | null
       ].filter((part): part is string => Boolean(part));
       break;
     case "onBinLookup":
-      summary = [
-        ...((field(payload, "detectedBrands") ??
-          field(payload, "supportedBrands") ??
-          []) as string[]),
-      ].map(String);
+      summary =
+        brands(field(payload, "detectedBrands")) ?? brands(field(payload, "supportedBrands")) ?? [];
       break;
     default:
       summary = [
@@ -553,10 +584,14 @@ export function Timeline(props: { entries: TimelineEntry[]; empty: string }) {
     if (!source) continue;
     let changes: Change[] | null = null;
     if (source === "sdk" && entry.name === "onChange") {
-      changes = previousChange === undefined ? null : diff(previousChange, entry.payload);
+      try {
+        changes = previousChange === undefined ? null : diff(previousChange, entry.payload);
+      } catch {
+        changes = null;
+      }
       previousChange = entry.payload;
     }
-    items.push({ entry, source, changes, row: describe(entry, source, changes) });
+    items.push({ entry, source, changes, row: rowOf(entry, source, changes) });
   }
   const live = clearedAt ? items.filter((item) => item.entry.occurredAt > clearedAt) : items;
   const hidden = items.length - live.length;
@@ -700,7 +735,11 @@ export function Timeline(props: { entries: TimelineEntry[]; empty: string }) {
                     </span>
                   ) : null}
                 </button>
-                {expanded ? <EntryDetail entry={entry} source={source} changes={changes} /> : null}
+                {expanded ? (
+                  <EntryBoundary>
+                    <EntryDetail entry={entry} source={source} changes={changes} />
+                  </EntryBoundary>
+                ) : null}
               </li>
             );
           })}

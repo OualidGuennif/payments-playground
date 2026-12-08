@@ -1,5 +1,6 @@
 import { DigitalLayout } from "@/components/Layout.tsx";
 import RedirectReturn from "@/components/workbench/RedirectReturn.tsx";
+import { orderIdFrom } from "@/lib/order-id.ts";
 
 type Query = Record<string, string | string[] | undefined>;
 
@@ -15,7 +16,8 @@ function first(value: string | string[] | undefined): string | null {
  */
 export default async function ResultPage({ searchParams }: { searchParams: Promise<Query> }) {
   const query = await searchParams;
-  const orderId = first(query.orderId);
+  // A link anyone can send: only a well-formed order id reaches the API path.
+  const orderId = orderIdFrom(first(query.orderId));
   return (
     <DigitalLayout path="/result">
       <div className="return-page">

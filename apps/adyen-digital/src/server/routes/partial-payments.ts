@@ -1,6 +1,6 @@
 // Spec: knowledge/components/adyen-digital.md
 // Advanced partial payments: gift card balance, /orders and /orders/cancel.
-import { claimTimeline, correlationIdFor } from "@suite/platform/base-api.ts";
+import { claimTimeline, correlationIdFor, visitorMade } from "@suite/platform/base-api.ts";
 import { PAYMENT_METHOD_RULES } from "@suite/platform/payment-methods.ts";
 import { rejectRawCardData } from "@suite/platform/sanitize.ts";
 import { status } from "elysia";
@@ -68,7 +68,11 @@ export const partialPaymentRoutes = new Elysia()
     "/api/digital/partial-orders/:id/cancel",
     async ({ params, body: rawBody, request: http }) => {
       const order = context.repository.getOrder(params.id);
-      if (!order) return status(404, { error: "Order not found." });
+      // Only the browser that made the order cancels it: anyone else holding its id (a returnUrl
+      // carries it) would file an /orders/cancel call and its answer in that visitor's timeline.
+      if (!order || !(await visitorMade(context, http, order.id))) {
+        return status(404, { error: "Order not found." });
+      }
       const adyenOrder = orderReference(object(rawBody).order);
       if (!adyenOrder) return status(400, { error: "orderData and pspReference are required." });
       const { client, secrets } = await profileClient(http);

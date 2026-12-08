@@ -122,7 +122,8 @@ export const backOfficeRoutes = new Elysia()
         const result = await recordedCall({
           correlationId: order.id,
           name: `Checkout API lifecycle ${action}`,
-          endpoint: `https://checkout-test.adyen.com/v72/payments/${sourceAttempt.pspReference}/${action}s`,
+          // Recorded as sent: the client encodes the reference, which a webhook may have carried.
+          endpoint: `https://checkout-test.adyen.com/v72/payments/${encodeURIComponent(sourceAttempt.pspReference ?? "")}/${action}s`,
           request,
           execute: () => {
             if (action === "capture") {

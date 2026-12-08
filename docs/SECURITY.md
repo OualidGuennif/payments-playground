@@ -68,7 +68,8 @@ stored or logged. That is a backstop for a mistake, not a licence to send card d
 
 - signed, HttpOnly session cookie (`SameSite=Strict`, `Secure` over HTTPS)
 - double-submit CSRF token on every `/api/*` mutation, with a same-host origin check
-- optional Basic Auth over the whole playground
+- optional Basic Auth over the whole playground; ten wrong passwords from one address (an IPv6 /64)
+  refuse it for fifteen minutes
 - in-memory rate limiter
 - security headers on every response, with a Content-Security-Policy built from Adyen's
   recommended configuration: scripts, styles and fonts from listed hosts only, frames, images,

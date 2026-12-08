@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-v6-styling
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-07T15:00:00Z
+  at: 2026-12-08T09:30:00Z
 sources:
   - id: app
     resource: ../../apps/adyen-v6-styling
@@ -198,7 +198,7 @@ CSS nor the secured styles reach them; only each vendor's options do.
 | `401`  | Optional Basic Auth is configured and the challenge is not answered                                         |
 | `403`  | CSRF token missing/mismatched, or the request's origin is not this app's host                               |
 | `409`  | No merchant account, or `/sessions` without a merchant account and a client key                             |
-| `429`  | More than 120 requests a minute for one client and path                                                     |
+| `429`  | More than 120 requests a minute for one client and path, or 6,000 over all its paths; ten wrong Basic Auth passwords from one client in fifteen minutes |
 | `500`  | Adyen rejected the call or an unexpected error; Elysia answers `{ "error": string, "correlationId": string }` |
 
 The playground component also shows a configuration error when bootstrap has no client key or the profile is

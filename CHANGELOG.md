@@ -5,6 +5,39 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Security: the playground password can no longer be guessed at full speed.** With
+  `PLAYGROUND_BASIC_AUTH_*` set, ten wrong passwords from one client (an IPv6 /64 counts as one)
+  in fifteen minutes answer 429 until the window ends, on pages and API alike, and the API's rate
+  limit now also counts requests that carry no password.
+- **Security: a deployment sends shoppers back to its own origin only.** Sessions, payments and
+  payment links build their `returnUrl` from the request's `Origin` only when it equals
+  `PUBLIC_ORIGIN`; a caller can no longer pair `Origin` with its own `X-Forwarded-Host` to get a
+  genuine Adyen payment link that ends on their site. Local runs keep the same-host rule.
+- **Security: a session's refusals are its own order's.** The digital renewal counts only refused
+  AUTHORISATION webhooks filed under the session's order, so an item a visitor signed for their own
+  order can no longer name another order's session and force its renewal.
+- **Security: made-up paths no longer skip the rate limit.** Each client also has one bucket over
+  all its paths, fifty times the per-path limit (an office or carrier address still holds a
+  workshop's inspectors), and the limiter sweeps expired buckets at most once
+  a second and keeps at most 50,000.
+- **Security: only an order's maker renews its session or cancels it.**
+  `POST /api/digital/orders/:id/sessions` and `POST /api/digital/partial-orders/:id/cancel` answer
+  404 to anyone but the visitor who made the order; anyone holding its id could get a fresh Adyen
+  session for it, or file an `/orders/cancel` call in its timeline.
+- **Security: a payment goes only into the visitor's own order.** Digital `/payments` answers 404 to
+  an `orderId` that is not a gift-card order this visitor made under the selected profile; any
+  order id was written to before.
+- **`/result` takes only an order id.** A `?orderId=` that is not a UUID shows no order.
+- **Security: copied cURL commands are quoted.** The Back Office quotes the endpoint and the body in
+  single quotes and takes only an uppercase method, and a recorded endpoint encodes its PSP
+  reference, so no value from a webhook runs in the shell it is pasted into.
+- **The Back Office timeline survives odd payloads.** An entry whose payload cannot be read shows
+  "unreadable payload" or "This entry cannot be shown." instead of breaking the page.
+- **Security: an unsigned webhook never takes a signed one's place.** An unverified copy is stored
+  under its own key, so posting it first no longer turns Adyen's signed webhook into a duplicate.
+- **Security: a profile delete checks its id first.** `DELETE /api/profiles/:id` answers 404 to an
+  id that is not a UUID before any work and writes an audit row only when a profile was deleted. The
+  rate limiter folds path segments over 64 characters, so long ids no longer mint fresh keys.
 - **Security: the Ask session cookie is host-only.** On https it is `__Host-av_ask`, so a sibling
   subdomain can no longer plant a session in a guest's browser, and a request carrying two Ask
   session cookies is read as having none. Open Ask conversations start again once after the update.

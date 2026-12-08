@@ -22,8 +22,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   visitor's own order can no longer name another order's link or session and force its renewal.
 - **Security: made-up paths no longer skip the rate limit.** Each client also has one bucket over
   all its paths, fifty times the per-path limit (an office or carrier address still holds a
-  workshop's inspectors), and the limiter sweeps expired buckets at most once
-  a second and keeps at most 50,000.
+  workshop's inspectors); an IPv6 /64 is one client for both limits; the limiter sweeps expired
+  buckets at most once a second and never holds more than 50,000.
 - **Security: only an order's maker renews its session or cancels it.**
   `POST /api/digital/orders/:id/sessions` and `POST /api/digital/partial-orders/:id/cancel` answer
   404 to anyone but the visitor who made the order; anyone holding its id could get a fresh Adyen

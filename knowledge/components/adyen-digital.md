@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-08T11:00:00Z
+  at: 2026-12-08T11:30:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -381,7 +381,7 @@ for an unknown order, correlation id or payment link, and for an unknown flow pa
 duplicate action still in flight, no authorised payment, a refused permission (the reason is in
 `error`), a redirect that belongs to another order or to a Sessions order, and a session renewal for an order that is not
 a Sessions order, was made under another profile, has no session, or is paid, pending, part paid,
-cancelled or expired. 429 above 120 requests a minute on one path or 6,000 on all of a client's, and for
+cancelled or expired. 429 above 120 requests a minute on one path or 6,000 on all of a client's (an IPv6 /64 is one), and for
 fifteen minutes after ten wrong Basic Auth passwords from one client. 500 is
 `{error, correlationId}` and writes an audit row.
 

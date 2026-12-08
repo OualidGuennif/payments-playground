@@ -440,3 +440,19 @@ test("fresh made-up ids under the length cap never skip the limit: the client's 
   // Another client is not touched.
   assertEquals(limit(at("198.51.100.8", fresh())), undefined);
 });
+
+test("the rate limit counts an IPv6 /64 as one client, on one path and over all of them", () => {
+  const limit = rateLimiter(3);
+  const at = (address: string, path: string) =>
+    behindCloudflare(address, undefined, `http://localhost/api/profiles/${path}`);
+  // One host drawing a new address from its /64 for each request meets the same buckets.
+  for (let i = 1; i <= 3; i += 1) assertEquals(limit(at(`2001:db8:1:2::${i}`, "same")), undefined);
+  assertEquals(limit(at("2001:db8:1:2::ffff", "same"))?.status, 429);
+  const fresh = () => Math.random().toString(36).slice(2).padEnd(40, "z");
+  // The refused try counted too: 146 more new paths reach the client's 150.
+  for (let i = 5; i <= 150; i += 1)
+    assertEquals(limit(at(`2001:db8:1:2:${i.toString(16)}::1`, fresh())), undefined);
+  assertEquals(limit(at("2001:db8:1:2:abcd::9", fresh()))?.status, 429);
+  // The next /64 is another client.
+  assertEquals(limit(at("2001:db8:1:3::1", "same")), undefined);
+});

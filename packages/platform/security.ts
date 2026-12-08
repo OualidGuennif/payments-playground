@@ -393,6 +393,9 @@ export function rateLimiter(
   const over = (key: string, limit: number, now: number): Response | undefined => {
     const bucket = buckets.get(key);
     if (!bucket || bucket.resetsAt <= now) {
+      // At 50,000 buckets the oldest goes before a new one is made, so the map never holds more;
+      // dropping one can only hand back allowance.
+      if (!bucket && buckets.size >= 50_000) buckets.delete(buckets.keys().next().value!);
       buckets.set(key, { count: 1, resetsAt: now + windowMs });
       return undefined;
     }
@@ -402,22 +405,19 @@ export function rateLimiter(
     return json({ error: "Rate limit exceeded." }, 429, { "Retry-After": retryAfter });
   };
   return (request) => {
-    const client = clientAddress(request) ?? "local";
+    // An IPv6 /64 is one client, as for Basic Auth: one host draws its addresses from a whole /64.
+    const client = clientKey(clientAddress(request) ?? "local");
     const now = Date.now();
     // The client's bucket first: a refused request makes no bucket for its path.
     const refused =
       over(client, maxRequests * 50, now) ??
       over(`${client}:${routeOf(new URL(request.url).pathname)}`, maxRequests, now);
     // Expired buckets go at most once a second, so a map full of live ones is not rescanned on
-    // every request; past 50,000 live ones the oldest go, which can only hand back allowance.
+    // every request.
     if (buckets.size > 5_000 && now - sweptAt >= 1_000) {
       sweptAt = now;
       for (const [bucketKey, value] of buckets) {
         if (value.resetsAt <= now) buckets.delete(bucketKey);
-      }
-      for (const bucketKey of buckets.keys()) {
-        if (buckets.size <= 50_000) break;
-        buckets.delete(bucketKey);
       }
     }
     return refused;

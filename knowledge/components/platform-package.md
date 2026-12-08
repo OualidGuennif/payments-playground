@@ -7,7 +7,7 @@ scope: component-platform
 tags: [component, platform, server]
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-08T11:00:00Z
+  at: 2026-12-08T11:30:00Z
 sources:
   - resource: ../../packages/platform
     title: "The package, its tests next to each module, and its migrations"
@@ -196,7 +196,7 @@ visitor's stored cards stay listed for 30 days at most, and for that visitor alo
 | Mutating `/api/*` without matching CSRF cookie and header    | 403 `CSRF validation failed.`                                    |
 | Mutating `/api/*` with a foreign `Origin`                    | 403 `Cross-origin request rejected.`                             |
 | More than 120 requests a minute for one client and path (a path segment over 64 characters counts as one) | 429 `Rate limit exceeded.` with `Retry-After` |
-| More than 6,000 requests a minute for one client over all its paths | 429 `Rate limit exceeded.` with `Retry-After` |
+| More than 6,000 requests a minute for one client over all its paths (an IPv6 /64 is one client, for both limits) | 429 `Rate limit exceeded.` with `Retry-After` |
 | Missing or wrong Basic Auth credentials, any path but health | 401 with `WWW-Authenticate: Basic realm="Adyen TEST Playground"` |
 | Ten wrong Basic Auth passwords from one client (an IPv6 /64 is one) in fifteen minutes | 429 `Too many tries` with `Retry-After` until the window ends, the right password included |
 | A LIVE-looking endpoint, client key or secret                | `Error`, before any request leaves the process                   |

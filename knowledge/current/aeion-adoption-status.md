@@ -63,8 +63,8 @@ production or Adyen TEST call was made by the adoption itself.
   (`knowledge/policies/crypto.md`) and `tools/security/crypto-check`, which skill `security-scan` runs;
   closure admits a `git commit --only` trailer commit with code staged and reads quoted operators as
   text; the first 20 calls after a compaction pass unmeasured; a headless Pi run keeps its session,
-  so a review stopped at its deadline can be reopened. AGENTS.md stayed the project's (the
-  template's crypto line is proposed to the owner).
+  so a review stopped at its deadline can be reopened. AGENTS.md kept its wording and, on the
+  owner's yes, gained a row pointing hashes, signatures and keys to the crypto policy.
 
 ## Open
 

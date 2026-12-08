@@ -53,6 +53,7 @@ CI repeats the checks on pull requests and `main`. Runbooks:
 | A bug or a failing check    | [debug](.claude/skills/debug/SKILL.md), then [test](.claude/skills/test/SKILL.md)                  |
 | Finishing a task            | [sign-off](.claude/skills/sign-off/SKILL.md)                                                       |
 | Security-sensitive code     | [security](knowledge/policies/security.md); [security-scan](.claude/skills/security-scan/SKILL.md) |
+| Hashes, signatures, keys    | [crypto policy](knowledge/policies/crypto.md); `tools/security/crypto-check --diff BASE`           |
 | A user interface            | [UI and UX](knowledge/policies/ui-ux.md)                                                           |
 | Context limits and handover | [Context safety](knowledge/operations/context-safety.md)                                           |
 | The loops or the commands   | [Loops](knowledge/operations/loops.md); [command.md](command.md)                                   |

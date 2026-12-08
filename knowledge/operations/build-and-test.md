@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-08T01:00:00Z
+  at: 2026-12-08T11:00:00Z
 sources:
   - id: tasks
     resource: ../../package.json
@@ -96,7 +96,9 @@ inside values, which cut an Adyen key containing `$` and gave 401s. `start:all` 
 `next start` on the last build. Both listen on 127.0.0.1 only (`tools/dev/listen.ts`): the agentic
 store trusts loopback callbacks while `PUBLIC_ORIGIN` is loopback, so a server open to the network
 would let a neighbour aim its fetches at the developer's own services. `PLAYGROUND_DEV_HOST=0.0.0.0`
-opens a run on purpose, for a phone on the same network. The containers set `HOSTNAME=0.0.0.0`. The agentic store's `bun test` preload sets fixed settings and a fake
+opens a run on purpose, for a phone on the same network. A client that looks `localhost` up as `::1` alone and
+never tries 127.0.0.1 cannot reach such a run: `PLAYGROUND_DEV_HOST=::1` serves it. Bun 1.4.5's
+and Node 26's `fetch` and curl reach a 127.0.0.1-only server at `localhost` (measured 2026-12-08). The containers set `HOSTNAME=0.0.0.0`. The agentic store's `bun test` preload sets fixed settings and a fake
 Adyen client; the root one, `testing/preload.ts`, points both playgrounds at an in-memory database.
 Suites import `testing/assert.ts`, a small `@std/assert`-shaped helper on `bun:test`.
 

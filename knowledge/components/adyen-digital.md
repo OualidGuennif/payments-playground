@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-08T09:30:00Z
+  at: 2026-12-08T11:00:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -352,12 +352,15 @@ names (`orderOfAnswer` in `src/server/orders.ts`): the browser names an order, a
 answer's `merchantReference` is another digital order's, the call is filed and the attempt
 settled there, the response carries that order's id, and an answer naming no known digital order
 is refused with 409, its call filed under the reference it names, like an unmatched webhook, and
-on no order's timeline. A webhook item finds its order by payment link id, then by its exact
-`merchantReference`, then, for a capture, cancel or refund asked here, by the order named in
-the modification's reference (`capture-<order reference>`), and only then by the PSP reference
-(`correlateWebhook` in `src/server/webhook-items.ts`; tests in
-`packages/platform/apps.integration.test.ts`, "a capture's webhook goes to the order that asked
-for it" and "a 3D Secure answer is stored on the order Adyen names"). `/redirect-result` (Advanced
+on no order's timeline. A webhook item finds its order by its exact `merchantReference`, then,
+for a capture, cancel or refund asked here, by the order named in the modification's reference
+(`capture-<order reference>`), then by the PSP reference, and by payment link id only when none
+of those signed fields names an order: the HMAC does not cover `additionalData`, so a signed item
+sent again with another order's link id stays on its own order (`correlateWebhook` in
+`src/server/webhook-items.ts`; tests in `packages/platform/apps.integration.test.ts`, "a
+capture's webhook goes to the order that asked for it", "a 3D Secure answer is stored on the
+order Adyen names" and "a signed item sent again with another order's link id stays on its own
+order"). `/redirect-result` (Advanced
 only: a Sessions order is refused, its redirect is Adyen Web's to submit) settles or creates one:
 the attempt `/payments` left waiting, else the one the payment's webhook already stored, else a new
 one. Only a reload of the same `redirectResult` answers `alreadySettled`, from the stored outcome,
@@ -450,8 +453,8 @@ the set. Markets are 36 countries with their own currency, locale and default am
 9. **A partial payment never exceeds its order, and goes only into the visitor's own.** `createPayment` in `apps/adyen-digital/src/server/payments.ts` refuses it with 400,
    and answers 404 for an `orderId` that `mayContinue` refuses: not a `partial-payment` order, not
    made by this visitor, or made under another profile (`apps/adyen-digital/src/server/payments.test.ts`;
-   `packages/platform/apps.integration.test.ts` "a payment or a renewed session goes only into an
-   order its own visitor made", which also pins that a refused one asks Adyen nothing);
+   `packages/platform/apps.integration.test.ts` "a payment, a renewed session or a cancel goes only
+   into an order its own visitor made", which also pins that a refused one asks Adyen nothing);
    `apps/adyen-digital/src/checkout/partial.test.ts` ("a gift card pays what its balance covers,
    anything else pays the rest") and `packages/platform/state-machine.test.ts` ("partial tender
    remains open for the balance").
@@ -472,7 +475,8 @@ the set. Markets are 36 countries with their own currency, locale and default am
     refused AUTHORISATION webhooks of that session, once per PSP reference", "a session is claimed
     for renewal once, and the newest session is the one in use");
     `packages/platform/apps.integration.test.ts` ("digital refuses to renew the session of an
-    unknown order"; "a payment or a renewed session goes only into an order its own visitor made":
+    unknown order"; "a payment, a renewed session or a cancel goes only into an order its own
+    visitor made":
     anyone but the order's maker gets 404). The browser's wait ends in an error, never a session, after 60 s —
     `apps/adyen-digital/src/checkout/session-renewal.test.ts`, which also pins that only a
     `Refused` `onPaymentFailed` counts and when the one button renews or starts over.

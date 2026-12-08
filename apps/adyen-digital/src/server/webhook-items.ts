@@ -21,12 +21,6 @@ export function webhookItems(payload: unknown): StandardWebhookItem[] {
 const MODIFICATION_REFERENCE = /^(?:capture|cancel|refund)-(.+)$/;
 
 export function correlateWebhook(item: StandardWebhookItem): OrderAggregate | undefined {
-  const additional = object(item.additionalData);
-  const linkId = String(additional.paymentLinkId ?? "");
-  if (linkId) {
-    const byLink = context.repository.findOrderByPaymentLinkId(linkId);
-    if (byLink) return byLink;
-  }
   const merchantReference = String(item.merchantReference ?? "");
   if (merchantReference) {
     const byReference = context.repository.getOrderByReference(merchantReference);
@@ -47,7 +41,11 @@ export function correlateWebhook(item: StandardWebhookItem): OrderAggregate | un
     const byPsp = context.repository.findOrderByPspReference(String(reference));
     if (byPsp) return byPsp;
   }
-  return undefined;
+  // The HMAC does not cover additionalData: a visitor who reads their own signed item on their
+  // timeline could put another order's link id in it and send it again. So the link id is asked
+  // only when no signed field names an order, as each item of an order made here does.
+  const linkId = String(object(item.additionalData).paymentLinkId ?? "");
+  return linkId ? context.repository.findOrderByPaymentLinkId(linkId) : undefined;
 }
 
 export const MODIFICATION_EVENTS: Record<string, "capture" | "cancel"> = {

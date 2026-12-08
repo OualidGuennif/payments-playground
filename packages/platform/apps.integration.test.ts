@@ -174,6 +174,77 @@ test("a profile delete that removes nothing writes no audit row", async () => {
   assertEquals(audited(), before + 1);
 });
 
+test("a signed item sent again with another order's link id stays on its own order", async () => {
+  const secrets = digitalContext.config.defaultSecrets;
+  const savedKey = secrets.hmacKey;
+  // A fixed key, so the test does not depend on the developer's environment.
+  secrets.hmacKey = "44782DEF547AAA06C910C43932B1EB0C71FC68D9D0C057550C48EC2ACF6BA056";
+  try {
+    const linked = digitalContext.repository.createOrder({
+      appId: "digital",
+      flow: "pay-by-link",
+      amount: { value: 1000, currency: "EUR" },
+      paymentLinkId: `PLLINKED${Date.now()}`,
+    });
+    const own = digitalContext.repository.createOrder({
+      appId: "digital",
+      flow: "sessions-dropin",
+      amount: { value: 1000, currency: "EUR" },
+    });
+    const post = (item: StandardWebhookItem) =>
+      digitalHandle(
+        new Request("http://localhost/webhook", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            live: "false",
+            notificationItems: [{ NotificationRequestItem: item }],
+          }),
+        }),
+      );
+    const signed = async (merchantReference: string, pspReference: string, success: string) => {
+      const item: StandardWebhookItem = {
+        eventCode: "AUTHORISATION",
+        merchantAccountCode: "CrumblesTestAccount",
+        merchantReference,
+        pspReference,
+        success,
+        amount: { value: 1000, currency: "EUR" },
+      };
+      // The HMAC leaves additionalData out, so link and session ids added after signing keep the
+      // signature valid: what a visitor can do with the item their own timeline shows.
+      item.additionalData = {
+        hmacSignature: await calculateStandardHmac(item, secrets.hmacKey ?? ""),
+        paymentLinkId: linked.paymentLinkId ?? "",
+        checkoutSessionId: "CSLINKED",
+      };
+      return item;
+    };
+
+    for (const success of ["true", "false"]) {
+      const item = await signed(own.reference, `REPOINT${Date.now()}${success}`, success);
+      assertEquals((await post(item)).status, 202);
+    }
+    assertEquals(digitalContext.repository.listAttempts(linked.id), []);
+    assertEquals(digitalContext.repository.listAttempts(own.id).length, 2);
+    assertEquals(
+      digitalContext.repository.timeline(linked.id).some((entry) => entry.kind === "webhook"),
+      false,
+    );
+    assertEquals(digitalContext.repository.sessionRefusals(linked.id, "CSLINKED"), 0);
+
+    // An item no signed field ties to an order made here still finds its link by the link id.
+    const elsewhere = await signed(`elsewhere-${Date.now()}`, `LINK${Date.now()}`, "false");
+    assertEquals((await post(elsewhere)).status, 202);
+    assertEquals(
+      digitalContext.repository.listAttempts(linked.id).map((attempt) => attempt.state),
+      ["refused"],
+    );
+  } finally {
+    secrets.hmacKey = savedKey;
+  }
+});
+
 test("an alias's webhook waits, unapplied, until its browser brings the key", async () => {
   const { id, cookie } = await saveAlias();
   const order = digitalContext.repository.createOrder({

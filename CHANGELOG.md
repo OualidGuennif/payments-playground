@@ -17,8 +17,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   `PUBLIC_ORIGIN`; a caller can no longer pair `Origin` with its own `X-Forwarded-Host` to get a
   genuine Adyen payment link that ends on their site. Local runs keep the same-host rule.
 - **Security: a session's refusals are its own order's.** The digital renewal counts only refused
-  AUTHORISATION webhooks filed under the session's order, so an item a visitor signed for their own
-  order can no longer name another order's session and force its renewal.
+  AUTHORISATION webhooks filed under the session's order, and a webhook item finds its order by
+  its signed fields before the payment link id the HMAC does not cover, so an item signed for a
+  visitor's own order can no longer name another order's link or session and force its renewal.
 - **Security: made-up paths no longer skip the rate limit.** Each client also has one bucket over
   all its paths, fifty times the per-path limit (an office or carrier address still holds a
   workshop's inspectors), and the limiter sweeps expired buckets at most once

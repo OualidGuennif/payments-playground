@@ -6,7 +6,7 @@ import dns from "node:dns/promises";
 import { handle } from "../api";
 import { cachedProfile } from "./profile";
 import { freshStore, ORIGIN, randomIp, TestAgent } from "../testing/agent";
-import { fetchesOf, PLATFORM, PROFILE, ucpAgent } from "../testing/platform";
+import { encodingAskedFor, fetchesOf, PLATFORM, PROFILE, ucpAgent } from "../testing/platform";
 import { OP_CAPABILITY, OPERATIONS, STORE_CAPABILITIES } from "./ucp";
 
 let agent: TestAgent;
@@ -134,6 +134,14 @@ describe("fetching the profile", () => {
       expect(status).toBe(422);
       expect(code(body)).toBe("profile_malformed");
     }
+  });
+
+  test("a profile is fetched as sent, never inflated: a compressed one is profile_malformed", async () => {
+    const { status, body } = await search(ucpAgent(`${PLATFORM}/gzipped.json`));
+    expect([status, code(body)]).toEqual([422, "profile_malformed"]);
+    expect(encodingAskedFor("/gzipped.json")).toBe("identity");
+    expect((await search()).status).toBe(200);
+    expect(encodingAskedFor("/profile.json")).toBe("identity");
   });
 
   test("a profile is cached for its max-age; a no-store one is fetched every time", async () => {

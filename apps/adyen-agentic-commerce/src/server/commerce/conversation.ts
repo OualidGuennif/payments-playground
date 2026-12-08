@@ -505,10 +505,11 @@ function contact(caller: Caller, input: Record<string, unknown>): Checkout {
       fields: problems,
       checkout,
     });
-  // Sent again after an answer was lost: already so, whatever the revision.
-  if (same(next, checkout.buyer ?? {})) return checkout;
+  // Checked before "already so": answered to any revision, it let any holder of the id confirm a
+  // guessed name, email or phone, field by field. A retry after a lost answer reads it again.
   editable(checkout);
   sameRevision(checkout, input.revision);
+  if (same(next, checkout.buyer ?? {})) return checkout;
   return saveCheckout({ ...checkout, buyer: next, lastMessage: undefined });
 }
 
@@ -575,9 +576,10 @@ function destination(caller: Caller, input: Record<string, unknown>): Checkout {
       checkout,
     });
   const shipTo = address as ShipTo;
-  if (same(shipTo, checkout.shipTo)) return checkout;
+  // Checked before "already so", like a contact: the answer must not confirm a guessed street.
   editable(checkout);
   sameRevision(checkout, input.revision);
+  if (same(shipTo, checkout.shipTo)) return checkout;
   return saveCheckout({
     ...checkout,
     shipTo,

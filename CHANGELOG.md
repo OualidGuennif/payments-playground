@@ -5,6 +5,30 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Security: the Ask session cookie is host-only.** On https it is `__Host-av_ask`, so a sibling
+  subdomain can no longer plant a session in a guest's browser, and a request carrying two Ask
+  session cookies is read as having none. Open Ask conversations start again once after the update.
+- **Security: console sign-in tries meet one count.** The console reads the body before it checks
+  and counts a try, so tries sent together, or with their bodies held back, no longer slip past the
+  5 per 15 minutes; an IPv6 /64 counts as one client.
+- **Security: UCP platform profiles are read as sent.** The agentic store asks for a profile
+  uncompressed and never inflates one: a compressed answer is `profile_malformed`, so the 256 KiB
+  bound counts the bytes that arrive.
+- **Security: a guest's contact and street cannot be guessed.** In the agentic store's conversation
+  checkout, `set_checkout_contact` and a typed `set_checkout_destination` check the revision before
+  answering "already so", so whoever holds a checkout's id can no longer confirm a guessed name,
+  email, phone or street one field at a time.
+- **Security: refused Ask messages count.** A message the first check refuses still counts toward
+  the conversation's message cap and the per-minute rate.
+- **Security: one visitor no longer spends the Ask agent's whole day.** A client, an IPv4 address or
+  an IPv6 /64, may use a quarter of the daily model budget; past it, new chat and voice sessions
+  answer `budget_exhausted`. Addresses of one IPv6 /64 share their message rate.
+- **Security: sign-in lockouts hold.** The agentic store counts failed sign-ins per address and per
+  existing account, the account's count in the database. The email typed is never a key in memory,
+  and a flood of new addresses no longer pushes a locked account's count out.
+- **Security: an express checkout is claimed only by its own page.** The agentic store answers a
+  one-time claim key to the page that opened the express session and keeps only its hash; a claim
+  without that key answers 404. Anyone who learned a session id could take the payment over.
 - **Security: sign-in requests no longer pile up.** The agentic store's `GET /oauth/authorize`
   shares the agents' limit per address, takes only an S256 `code_challenge` and a `state` of at
   most 2,048 characters, and keeps at most 1,000 open consent requests, 20 per address or session,

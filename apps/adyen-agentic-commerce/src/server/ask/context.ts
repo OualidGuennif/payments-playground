@@ -3,6 +3,7 @@
 // here calls a model: limits, budgets and the mode come from the session's record and the clock.
 import { productById, variantById } from "../catalog/catalog";
 import type { Checkout, Order } from "../commerce/commerce";
+import { isIPv6 } from "node:net";
 import { database, get } from "../core/db";
 import { orderLabel } from "../../lib/orderNumber";
 import type { AskLimits } from "./config";
@@ -48,6 +49,41 @@ const startOfDayUtc = (now: number) => {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 };
 
+// One client's share of the day's budget: one address, or one IPv6 /64 (a caller holds a whole
+// prefix), never spends more than a quarter of what every visitor shares (F25).
+export const CLIENT_SHARE = 0.25;
+
+// The key the Ask limits count a caller by: its address, or for IPv6 the /64 it belongs to.
+export function clientKey(address: string): string {
+  if (!isIPv6(address)) return address;
+  const [head = "", tail] = address.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups =
+    tail === undefined
+      ? left
+      : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.replace(/^0+(?=.)/, ""))
+    .join(":")}::/64`;
+}
+
+// What the sessions of one client (`clientKey`) that were active today cost, in USD.
+export function costTodayFor(address: string, now = Date.now()): number {
+  const key = clientKey(address);
+  const rows = database()
+    .query<{ address: string | null; cost: number | null }, { from: number }>(
+      `select json_extract(data, '$.address') as address, json_extract(data, '$.costUsd') as cost
+       from docs where collection = 'ask_sessions' and json_extract(data, '$.lastAt') >= $from`,
+    )
+    .all({ from: startOfDayUtc(now) });
+  return rows.reduce(
+    (sum, row) => sum + (row.address && clientKey(row.address) === key ? (row.cost ?? 0) : 0),
+    0,
+  );
+}
+
 // What every Ask message (and voice minute) cost today, in USD.
 export function costToday(now = Date.now()): number {
   const row = database()
@@ -92,7 +128,9 @@ export function checkContext(input: {
     return fail({ kind: "end", reason: "budget" }, "session_budget");
   if ((input.spentToday ?? costToday(now)) >= limits.dailyBudgetUsd)
     return fail({ kind: "budget_exhausted" }, "daily_budget");
-  const retry = messagesPerMinute.hit(`ask:${input.address}`, now);
+  if (costTodayFor(input.address, now) >= limits.dailyBudgetUsd * CLIENT_SHARE)
+    return fail({ kind: "budget_exhausted" }, "client_budget");
+  const retry = messagesPerMinute.hit(`ask:${clientKey(input.address)}`, now);
   if (retry) return fail({ kind: "rate_limited", retryAfter: retry }, "rate_limited");
   const mode = modeFor(session.score, input.regular);
   if (mode === "locked") return fail({ kind: "end", reason: "locked" }, "locked");

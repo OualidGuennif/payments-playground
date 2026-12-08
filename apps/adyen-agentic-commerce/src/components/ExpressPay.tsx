@@ -50,6 +50,8 @@ type ExpressSession = {
   currency: string;
   needsContact: boolean;
   needsAddress: boolean;
+  /** Given to this page alone: the claim below proves it started the session. */
+  claimKey?: string;
   /** Standard and express at the store's prices, when the order ships. */
   delivery?: ExpressDelivery;
 };
@@ -283,6 +285,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onPaying, priced, onRepri
             const delivery = asked ? readMethod?.(data.authorizedEvent) : undefined;
             const claim = await checkouts()["express-contact"].post({
               sessionId: session.id,
+              claimKey: session.claimKey,
               ...contact,
               ...(address ? { address } : {}),
               ...(delivery ? { delivery } : {}),
@@ -292,6 +295,9 @@ export function ExpressPay({ checkoutId, page, onPaid, onPaying, priced, onRepri
             if (claim.error || !claim.data || "error" in claim.data) {
               // The reason shows and nothing is paid.
               redrawIfRepriced(codeOf(claim.error));
+              // A session this page holds no key for (drawn before a deploy that added the key)
+              // is drawn again, so the next tap claims a session of its own.
+              if (codeOf(claim.error) === "not_found") setRound((n) => n + 1);
               return stop(wordsOf(claim.error, shopperWords("payment_unavailable")), actions);
             }
             setError(undefined);

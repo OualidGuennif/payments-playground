@@ -7,7 +7,7 @@ status: draft
 scope: component-conversational-checkout
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-04T23:55:00Z
+  at: 2026-12-08T00:40:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -296,8 +296,11 @@ way, once: the agent reads the cart again and never removes the paid lines itsel
    the hold, whatever it carries", "an authorised amount other than the record's is held, never
    ordered", "the webhook places the order, and a replay places no second one".
 6. A mutation carries the revision it was decided on: another one is `stale_revision`, unless
-   the checkout already is what the call asks (a retry). Test: "a stale revision changes nothing;
-   the same call sent again is already so".
+   the checkout already is what the call asks (a retry). A contact or a typed address is the
+   exception: it is checked against the revision first, so a holder of the id without it cannot
+   confirm a guessed name, email, phone or street. Tests: "a stale revision changes nothing, the
+   same contact sent again included", "another holder of a guest checkout's id cannot tell a right
+   guess of its buyer or street from a wrong one".
 7. No personal value and no secret in a refusal, a trace or a URL: traces name the fields set,
    never their values, and an idempotency record's hash holds no contact. Tests: "a refused
    contact names the field and the problem, never the value", "a step sent again under its

@@ -6,6 +6,7 @@
 import { DEFAULT_DELIVERY, withMethod } from "../../lib/delivery";
 import { findBy, get, put } from "../core/db";
 import { trace } from "../core/trace";
+import { safeEqual, sha256 } from "../core/util";
 import {
   type Checkout,
   type Delivery,
@@ -158,7 +159,16 @@ export function claimExpressPayment(
           (p) => p.checkoutId === id && p.express === true,
         )
       : undefined;
-  if (!checkout || !record?.sessionId) throw err(404, "not_found", "Unknown express session");
+  // Only the browser that started the session holds its key; anyone else's claim names a session
+  // the store does not know, so it learns nothing and writes no contact or address.
+  const key = typeof input.claimKey === "string" ? input.claimKey : "";
+  if (
+    !checkout ||
+    !record?.sessionId ||
+    !record.claimKeyHash ||
+    !safeEqual(sha256(key), record.claimKeyHash)
+  )
+    throw err(404, "not_found", "Unknown express session");
   if (checkout.phase !== "open")
     throw err(409, "checkout_not_payable", "This checkout cannot be paid now");
   // PayPal's claim says so itself. It is a hint, not a boundary: whatever a browser claims, an

@@ -5,7 +5,7 @@ import { config, CURRENCY } from "../core/config";
 import type { Customer } from "../accounts/customers";
 import { findBy, get, put } from "../core/db";
 import { trace } from "../core/trace";
-import { newId } from "../core/util";
+import { newId, secret, sha256 } from "../core/util";
 import * as adyen from "../payments/adyen";
 import { DEFAULT_DELIVERY, METHODS, withMethod } from "../../lib/delivery";
 import { type Checkout, err, now, type PaymentRecord, payingNow, paymentInProgress } from "./model";
@@ -65,6 +65,7 @@ export async function startShopperSession(
   const attempt = checkout.attempts + 1;
   saveCheckout({ ...checkout, attempts: attempt });
   const reference = `${checkout.id}-s${attempt}`;
+  const claimKey = express ? secret(24) : undefined;
   const session = await adyen.createSession({
     amount: assessment.total,
     reference,
@@ -90,6 +91,7 @@ export async function startShopperSession(
     shipTo: !express && ships(checkout.delivery) ? checkout.shipTo : undefined,
     sessionId: session.id,
     express: express || undefined,
+    claimKeyHash: claimKey ? sha256(claimKey) : undefined,
     createdAt: now(),
     updatedAt: now(),
   });
@@ -108,6 +110,8 @@ export async function startShopperSession(
     amount: assessment.total,
     currency: CURRENCY,
     storedCards: Boolean(owner),
+    // Answered to this request alone, never stored: the express claim must carry it.
+    claimKey,
     // Whether the wallet must share an email, a name and a phone before the payment goes on.
     needsContact: !hasContact(checkout),
     // Whether a wallet whose sheet can ask a delivery address should: a pickup point needs none.

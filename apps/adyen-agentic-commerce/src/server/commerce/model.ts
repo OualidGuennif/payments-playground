@@ -173,6 +173,10 @@ export type PaymentRecord = {
   hosted?: { url: string; expiresAt: string };
   // An express session: the three wallets only, and the wallet shares the buyer's contact.
   express?: boolean;
+  // The hash of the key only the browser that started an express session was given: its claim
+  // carries the contact and the delivery address, so a link holder who learns the session's id
+  // (the return page's `?ref=`) cannot claim it in the shopper's place (lock.ts).
+  claimKeyHash?: string;
   // The delivery address the wallet's sheet gave with its newest claim (lock.ts). It lives here,
   // not on the checkout: a later payment by another way ships to the place its page shows.
   shipTo?: ShipTo;

@@ -161,29 +161,52 @@ const WINDOW_MS = 15 * 60_000;
 const FAILURES_MAX = 10;
 const SIGNUPS_MAX = 10;
 const TRACKED_MAX = 10_000;
-const failures = new Map<string, { start: number; count: number }>();
+type Count = { start: number; count: number };
+// Addresses' counters live in memory, bounded; an account's (`account:<id>`) in the database. Any
+// caller can add address keys, so a full map drops some: never an account's guess counter, or a
+// flood of new addresses would give an attacker ten more guesses each time (F24).
+const failures = new Map<string, Count>();
+const ACCOUNT_FAILURES = "signin_failures";
+
+function entryOf(key: string): Count | undefined {
+  return key.startsWith("account:") ? get<Count>(ACCOUNT_FAILURES, key) : failures.get(key);
+}
+
+function saveEntry(key: string, entry: Count): void {
+  if (key.startsWith("account:")) {
+    put(ACCOUNT_FAILURES, key, { id: key, ...entry });
+    return;
+  }
+  if (!failures.has(key) && failures.size >= TRACKED_MAX) {
+    const now = Date.now();
+    for (const [tracked, { start }] of failures)
+      if (now - start > WINDOW_MS) failures.delete(tracked);
+    if (failures.size >= TRACKED_MAX) failures.delete(failures.keys().next().value!);
+  }
+  failures.set(key, entry);
+}
 
 function tooMany(key: string, max: number): number | undefined {
-  const entry = failures.get(key);
+  const entry = entryOf(key);
   if (!entry || Date.now() - entry.start > WINDOW_MS || entry.count < max) return undefined;
   return Math.ceil((entry.start + WINDOW_MS - Date.now()) / 1000);
 }
 
 function countFailure(key: string): void {
-  const entry = failures.get(key);
-  if (entry && Date.now() - entry.start <= WINDOW_MS) {
-    entry.count += 1;
-    return;
-  }
-  if (!entry && failures.size >= TRACKED_MAX) failures.delete(failures.keys().next().value!);
-  failures.set(key, { start: Date.now(), count: 1 });
+  const entry = entryOf(key);
+  const live = entry !== undefined && Date.now() - entry.start <= WINDOW_MS;
+  saveEntry(
+    key,
+    live ? { start: entry.start, count: entry.count + 1 } : { start: Date.now(), count: 1 },
+  );
 }
 
 function uncountFailure(key: string): void {
-  const entry = failures.get(key);
-  if (entry && entry.count > 0) entry.count -= 1;
+  const entry = entryOf(key);
+  if (entry && entry.count > 0) saveEntry(key, { start: entry.start, count: entry.count - 1 });
 }
 
+export const trackedFailureKeys = () => failures.size;
 export const forgetFailures = () => failures.clear();
 
 function refuseWhenLimited(keys: [string, number][]): void {
@@ -248,12 +271,17 @@ let decoy: Promise<string> | undefined;
 export async function signIn(body: unknown, address: string) {
   const email = field(body, "email").trim().toLowerCase();
   const password = field(body, "password");
-  const keys = [`ip:${address}`, `email:${email}`];
+  // Only a well-formed email names an account (sign-up checks the same), and only an account's
+  // failures are counted by account: a caller-chosen email is never a key held in memory (F23).
+  const customer =
+    EMAIL.test(email) && email.length <= 254
+      ? findBy<Customer>("customers", "email", email)[0]
+      : undefined;
+  const keys = [`ip:${address}`, ...(customer ? [`account:${customer.id}`] : [])];
   refuseWhenLimited(keys.map((key) => [key, FAILURES_MAX]));
   // Counted before the hash is checked, with nothing awaited since the limit check: a burst of
   // attempts sent at once meets the limit one by one. A right password takes its count back.
   for (const key of keys) countFailure(key);
-  const customer = findBy<Customer>("customers", "email", email)[0];
   decoy ??= Bun.password.hash(secret(), { algorithm: "argon2id" });
   const valid = await Bun.password.verify(
     password.slice(0, PASSWORD_MAX),
@@ -437,7 +465,7 @@ export async function confirmOptions(customer: Customer) {
 export async function confirmIdentity(customer: Customer, confirm: unknown, address: string) {
   if (isRecord(confirm) && typeof confirm.password === "string") {
     // The sign-in limits apply: a stolen session must not become a way to guess the password.
-    const keys = [`ip:${address}`, `email:${customer.email}`];
+    const keys = [`ip:${address}`, `account:${customer.id}`];
     refuseWhenLimited(keys.map((key) => [key, FAILURES_MAX]));
     for (const key of keys) countFailure(key);
     const valid = await Bun.password.verify(

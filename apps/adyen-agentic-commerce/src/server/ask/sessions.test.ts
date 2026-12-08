@@ -50,6 +50,24 @@ beforeEach(() => {
 });
 
 describe("ask sessions", () => {
+  test("on https the cookie is __Host-, host-only on Path=/; a second value means none is taken", () => {
+    const token = "A".repeat(22);
+    const cookie = sessionCookie(token, 60, true);
+    expect(cookie).toStartWith(`__Host-av_ask=${token}; Path=/;`);
+    expect(cookie).toContain("Secure");
+    expect(cookie).not.toContain("Domain");
+    expect(tokenFromCookies(`__Host-av_ask=${token}`, true)).toBe(token);
+    // A plain av_ask, which a sibling subdomain could set for the whole domain, is not read.
+    expect(tokenFromCookies(`av_ask=${token}`, true)).toBeUndefined();
+    expect(
+      tokenFromCookies(`__Host-av_ask=${token}; __Host-av_ask=${"B".repeat(22)}`, true),
+    ).toBeUndefined();
+    expect(tokenFromCookies(`av_ask=${token}; av_ask=${"B".repeat(22)}`, false)).toBeUndefined();
+    // A loopback http run keeps the plain name on its own path.
+    expect(sessionCookie(token, 60, false)).toStartWith(`av_ask=${token}; Path=/api/ask;`);
+    expect(tokenFromCookies(`av_ask=${token}`, false)).toBe(token);
+  });
+
   test("the cookie holds 128 random bits and the database only their hash", () => {
     const { token, session } = start();
     expect(Buffer.from(token, "base64url")).toHaveLength(16);

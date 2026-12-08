@@ -22,7 +22,8 @@ import {
   startFauxRuntime,
   streamed,
 } from "../testing/ask";
-import { readAskConfig, resetAskConfig } from "./config";
+import { askConfig, readAskConfig, resetAskConfig } from "./config";
+import { CLIENT_SHARE } from "./context";
 import { get, list, put } from "../core/db";
 import { sha256 } from "../core/util";
 import { recentTrace } from "../core/trace";
@@ -69,6 +70,19 @@ beforeEach(() => {
 });
 
 describe("the session", () => {
+  test("a client past its share of the day's budget gets no new session; another client does", async () => {
+    const browser = new Browser();
+    expect((await browser.call("POST", "/api/ask/session")).status).toBe(200);
+    const started = recentSessions(1)[0];
+    if (!started) throw new Error("no session");
+    // This address spent a quarter of the day's budget; the store as a whole did not.
+    save({ ...started, costUsd: askConfig().limits.dailyBudgetUsd * CLIENT_SHARE });
+    const refused = await browser.call("POST", "/api/ask/session");
+    expect(refused.status).toBe(503);
+    expect(((await refused.json()) as { error: string }).error).toBe("budget_exhausted");
+    expect((await new Browser().call("POST", "/api/ask/session")).status).toBe(200);
+  });
+
   test("session view fields: nothing about scores, models, costs or keys", async () => {
     const browser = new Browser();
     const none = await browser.view();

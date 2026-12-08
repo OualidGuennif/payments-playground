@@ -86,6 +86,12 @@ function ttlOf(cacheControl: string | null): number {
 }
 
 async function readBounded(response: Response): Promise<string> {
+  // The bound counts bytes as sent: an inflated chunk would be allocated before it was counted.
+  const encoding = response.headers.get("content-encoding")?.trim().toLowerCase();
+  if (encoding && encoding !== "identity") {
+    await response.body?.cancel();
+    throw new ProfileError("profile_malformed", "The profile must be sent uncompressed");
+  }
   const declared = Number(response.headers.get("content-length") ?? "0");
   if (declared > MAX_BYTES)
     throw new ProfileError("profile_malformed", "The profile is over 256 KiB");
@@ -119,7 +125,8 @@ async function fetchProfile(url: URL): Promise<{ doc: unknown; ttl: number }> {
   try {
     response = await fetch(url, {
       redirect: "manual",
-      headers: { accept: "application/json" },
+      decompress: false,
+      headers: { accept: "application/json", "accept-encoding": "identity" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {

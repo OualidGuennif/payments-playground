@@ -374,7 +374,7 @@ describe("what a step refuses", () => {
     expect(view.destination).toEqual({ postal_code: "75002", city: "Paris", country: "FR" });
   });
 
-  test("a stale revision changes nothing; the same call sent again is already so", async () => {
+  test("a stale revision changes nothing, the same contact sent again included", async () => {
     const begun = await mcp("begin_checkout", { mode: "guest", line_items: items });
     const id = begun.body.checkout.checkout_id;
     const first = await mcp("set_checkout_contact", {
@@ -382,12 +382,13 @@ describe("what a step refuses", () => {
       revision: begun.body.checkout.revision,
       ...CONTACT,
     });
-    // A retry of the same call after a lost answer, under the old revision.
+    // A retry of the same call after a lost answer, under the old revision: read it again.
     const retry = await mcp("set_checkout_contact", {
       checkout_id: id,
       revision: begun.body.checkout.revision,
       ...CONTACT,
     });
+    expect(retry.body.error.code).toBe("stale_revision");
     expect(retry.body.checkout.revision).toBe(first.body.checkout.revision);
     const stale = await mcp("select_delivery_option", {
       checkout_id: id,
@@ -397,6 +398,46 @@ describe("what a step refuses", () => {
     expect(stale.body.error.code).toBe("stale_revision");
     expect(stale.body.checkout.revision).toBe(first.body.checkout.revision);
     expect(stored(id).delivery).toBeUndefined();
+  });
+
+  test("another holder of a guest checkout's id cannot tell a right guess of its buyer or street from a wrong one", async () => {
+    const begun = await mcp("begin_checkout", { mode: "guest", line_items: items });
+    const id = begun.body.checkout.checkout_id;
+    const contact = await mcp("set_checkout_contact", {
+      checkout_id: id,
+      revision: begun.body.checkout.revision,
+      ...CONTACT,
+    });
+    const placed = await mcp("set_checkout_destination", {
+      checkout_id: id,
+      revision: contact.body.checkout.revision,
+      address: ADDRESS,
+    });
+    // What a guess aims at is there: the typed contact and street.
+    expect(placed.status).toBe(200);
+    expect([stored(id).buyer?.first_name, stored(id).shipTo?.street]).toEqual([
+      CONTACT.first_name,
+      ADDRESS.street,
+    ]);
+    const kept = JSON.stringify(stored(id));
+    const answer = async (name: string, args: Record<string, unknown>) => {
+      const reply = await mcp(name, { checkout_id: id, revision: "guess", ...args });
+      return [reply.status, reply.body.error?.code];
+    };
+    const refused = [200, "stale_revision"];
+    expect(await answer("set_checkout_contact", { first_name: CONTACT.first_name })).toEqual(
+      refused,
+    );
+    expect(await answer("set_checkout_contact", { first_name: "Grace" })).toEqual(refused);
+    expect(await answer("set_checkout_contact", { email: CONTACT.email })).toEqual(refused);
+    expect(await answer("set_checkout_contact", { email: "grace@example.com" })).toEqual(refused);
+    expect(await answer("set_checkout_destination", { address: ADDRESS })).toEqual(refused);
+    expect(
+      await answer("set_checkout_destination", {
+        address: { ...ADDRESS, street: "1 rue de Rivoli" },
+      }),
+    ).toEqual(refused);
+    expect(JSON.stringify(stored(id))).toBe(kept);
   });
 
   test("an option the store does not offer, a country it does not deliver to", async () => {

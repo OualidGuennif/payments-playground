@@ -76,24 +76,44 @@ export type AskMessage = {
 
 const secureOrigin = () => config().publicOrigin.startsWith("https://");
 
-export function sessionCookie(token: string, maxAgeSeconds: number): string {
-  const parts = [`${COOKIE}=${token}`, `Path=${COOKIE_PATH}`, "HttpOnly", "SameSite=Lax"];
+// On https the name carries __Host-: the browser then keeps it only from this host, Secure and
+// with Path=/, so a sibling subdomain cannot plant a Domain-wide one in a guest's browser. A
+// loopback http run cannot keep such a cookie and keeps the plain name, as the store's sign-in does.
+export const sessionCookieName = (secure = secureOrigin()) =>
+  secure ? `__Host-${COOKIE}` : COOKIE;
+
+export function sessionCookie(
+  token: string,
+  maxAgeSeconds: number,
+  secure = secureOrigin(),
+): string {
+  const parts = [
+    `${sessionCookieName(secure)}=${token}`,
+    `Path=${secure ? "/" : COOKIE_PATH}`,
+    "HttpOnly",
+    "SameSite=Lax",
+  ];
   parts.push(`Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}`);
-  if (secureOrigin()) parts.push("Secure");
+  if (secure) parts.push("Secure");
   return parts.join("; ");
 }
 
 export const clearedSessionCookie = () => sessionCookie("", 0);
 
-export function tokenFromCookies(header: string | null): string | undefined {
-  for (const part of (header ?? "").split(";")) {
-    const [key, ...rest] = part.trim().split("=");
-    if (key === COOKIE) {
-      const value = rest.join("=");
-      return /^[A-Za-z0-9_-]{22,64}$/.test(value) ? value : undefined;
-    }
-  }
-  return undefined;
+export function tokenFromCookies(
+  header: string | null,
+  secure = secureOrigin(),
+): string | undefined {
+  const name = sessionCookieName(secure);
+  const values = (header ?? "")
+    .split(";")
+    .map((part) => part.trim().split("="))
+    .filter(([key]) => key === name)
+    .map(([, ...rest]) => rest.join("="));
+  // Two values mean one of them was planted: neither is taken.
+  const [value] = values;
+  if (values.length !== 1 || value === undefined) return undefined;
+  return /^[A-Za-z0-9_-]{22,64}$/.test(value) ? value : undefined;
 }
 
 const byToken = (token: string) =>

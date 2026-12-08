@@ -106,7 +106,7 @@ controls:
 | The agent is talked into a payment                       | Payment tools exist only for a connected, signed-in shopper in normal mode; the grant's budget and step-up apply |
 | The answer leaks the prompt or sends shoppers elsewhere  | Canary check, off-site links removed, unknown amounts masked                               |
 | Someone reads another shopper's conversation             | Random session id in an httpOnly cookie, stored hashed; sign-out ends the session          |
-| Guessing the console or voice password                   | 5 tries per 15 minutes per address; the console needs a 16-character password              |
+| Guessing the console or voice password                   | 5 tries per 15 minutes per address (console: per IPv6 /64); the console needs a 16-character password |
 | A voice call runs up costs                               | Minutes cap per session and per day; the password `adyentic` is a demo gate, not protection |
 
 Not covered: a provider's own retention of prompts, and a determined attacker spreading requests

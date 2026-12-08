@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-07T21:45:00Z
+  at: 2026-12-08T00:55:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -160,10 +160,10 @@ before, every deploy or restart emptied orders, agents and grants.
   store's own capabilities). When the header and `meta` both name one, they must be the same URL.
   The URL is https (plain http only on loopback while `PUBLIC_ORIGIN` is loopback), a host name
   rather than an IP literal, without credentials, at most 2,048 characters. The store fetches it
-  without following redirects, within 5 s and 256 KiB, and checks the platform profile shape:
-  `ucp.version` a date, `ucp.services` and `ucp.payment_handlers` registries, capability entries
-  with `version`, `spec` and `schema`, and no private key member in `keys`. A profile is cached
-  per URL for its `Cache-Control` `max-age` (at most an hour; 5 minutes without one; never with
+  without following redirects, within 5 s and 256 KiB as sent (asked uncompressed; a compressed
+  answer is `profile_malformed`, never inflated), and checks the platform profile shape: `ucp.version`
+  a date, `ucp.services` and `ucp.payment_handlers` registries, capability entries with `version`,
+  `spec` and `schema`, no private key member in `keys`. A profile is cached per URL for its `Cache-Control` `max-age` (at most an hour; 5 minutes without one; never with
   `no-store`), at most 1,000 at once; an entry keeps only the profile's version and the
   capabilities it shares with the store, never the profile itself. Its `ucp.version` must be
   2026-08-25. The negotiated capabilities are the store's and the profile's with the same name and
@@ -503,9 +503,9 @@ before, every deploy or restart emptied orders, agents and grants.
     [ADR-021](../decisions/ADR-021-durable-ask-grant-step-up-and-in-chat-checkout.md)), valid 7 days and deleted at sign-out; a
     password is stored only as an argon2id hash; a passkey's challenge is used once within 5
     minutes. A sign-in attempt counts per address and per account before the password is checked,
-    and a right password takes its count back, so ten failures, a burst sent at once included,
-    refuse that address or account for 15 minutes (`src/server/accounts/customers.test.ts`,
-    "session freshness" too).
+    and a right password takes its count back, so ten failures, a burst included, refuse that address
+    or account for 15 minutes; an account's count is in the database, out of reach of a flood of
+    addresses, and an email is never a key in memory (`customers.test.ts`, "session freshness" too).
 15. A grant belongs to the customer who approved it, and consent or device approval without a
     signed-in customer grants nothing; a grant without a customer authenticates nothing. A client has
     one live grant per account ([chatgpt-app](chatgpt-app.md), invariant 6), and an account at most 100 (`access_denied` past it). The account page lists every grant of the account, looked up

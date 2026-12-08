@@ -11,6 +11,7 @@ import {
   CLEAN_BONUS,
   type ContextFailure,
   checkContext,
+  clientKey,
   type Mode,
   modeFor,
   bagFact,
@@ -22,6 +23,7 @@ import {
 import { gate, type RefusalReason, redactSecrets } from "./gate";
 import { runGuard } from "./guard";
 import { amountsIn, filterOutput, mergePrices } from "./output";
+import { messagesPerMinute } from "./limits";
 import { languageOf, refusalText } from "./refusals";
 import {
   type AskMessage,
@@ -150,6 +152,14 @@ export function admit(input: {
   const stage1 = gate(input.text, input.storeHost);
   events.push({ type: "stage", stage: "gate", result: stage1.verdict.result });
   if (!stage1.ok) {
+    // A refused message is kept too: the session's message cap and the address's rate hold before
+    // it is written, as stage 2 holds them for any other, or a refusal would write without end.
+    if (session.messages >= input.limits.maxMessages) {
+      endSession(session, "messages", now);
+      return { kind: "failed", failure: { kind: "end", reason: "messages" } };
+    }
+    const retry = messagesPerMinute.hit(`ask:${clientKey(input.address)}`, now);
+    if (retry) return { kind: "failed", failure: { kind: "rate_limited", retryAfter: retry } };
     const repeated = stage1.reason === "injection_signature" && attacksSoFar(session.id) > 0;
     const score = applyScore(session.score, stage1.scoreDelta);
     session = save({ ...session, score, messages: session.messages + 1, lastAt: now });

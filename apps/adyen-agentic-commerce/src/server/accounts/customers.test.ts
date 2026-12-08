@@ -10,7 +10,9 @@ import {
   type Customer,
   customerFromCookies,
   isSessionFresh,
+  signUp as signUpFrom,
   touchSessionConfirmation,
+  trackedFailureKeys,
 } from "./customers";
 import { database, get, list, put } from "../core/db";
 import { grants } from "../oauth/oauth";
@@ -234,6 +236,35 @@ describe("accounts", () => {
     for (let i = 0; i < 10; i++) await signIn("ada@example.com", `wrong ${i} password`);
     expect((await signIn("ada@example.com", PASSWORD)).status).toBe(429);
     expect((await signIn("bob@example.com", PASSWORD)).status).toBe(200);
+  });
+
+  test("a sign-in's email is never a key held in memory, however long", async () => {
+    await signUpCustomer("ada@example.com");
+    const before = trackedFailureKeys();
+    const ip = randomIp();
+    for (const email of [
+      "x".repeat(200_000),
+      `${"y".repeat(300)}@example.com`,
+      "nobody@example.com",
+    ])
+      expect((await signIn(email, "wrong password here", ip)).status).toBe(401);
+    // The address's own counter, nothing per email.
+    expect(trackedFailureKeys()).toBe(before + 1);
+  });
+
+  test("a flood of new addresses never frees a locked account for more guesses", async () => {
+    await signUpCustomer("ada@example.com");
+    for (let i = 0; i < 10; i++) await signIn("ada@example.com", `wrong ${i} password`);
+    expect((await signIn("ada@example.com", PASSWORD)).status).toBe(429);
+    // A taken email's sign-up hashes nothing and answers 409 at once: each new address only adds
+    // its own counter, until the memory's 10,000 are full and the oldest give way.
+    for (let i = 0; i < 10_050; i++)
+      await signUpFrom(
+        { email: "ada@example.com", password: PASSWORD },
+        `10.${i >> 16}.${(i >> 8) & 255}.${i & 255}`,
+      ).catch(() => undefined);
+    expect(trackedFailureKeys()).toBeLessThanOrEqual(10_000);
+    expect((await signIn("ada@example.com", PASSWORD)).status).toBe(429);
   });
 
   test("sign-out deletes the session; an expired session reads as signed out", async () => {

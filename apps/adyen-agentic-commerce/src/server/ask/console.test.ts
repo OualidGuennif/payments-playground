@@ -94,6 +94,21 @@ describe("signing in", () => {
     expect((await owner.signIn()).status).toBe(429);
   });
 
+  test("tries sent together meet one count, and an IPv6 /64 is one client", async () => {
+    const owner = new Owner();
+    const answers = await Promise.all(
+      Array.from({ length: 6 }, () => owner.signIn("wrong-password-0000000")),
+    );
+    expect(answers.map((a) => a.status).sort()).toEqual([401, 401, 401, 401, 401, 429]);
+    const first = new Owner();
+    first.ip = "2001:db8:7:7::1";
+    for (let i = 0; i < 5; i++)
+      expect((await first.signIn("wrong-password-0000000")).status).toBe(401);
+    const neighbour = new Owner();
+    neighbour.ip = "2001:db8:7:7::2";
+    expect((await neighbour.signIn()).status).toBe(429);
+  });
+
   test("the cookie is httpOnly, SameSite=Strict, and reaches the Back Office page too", async () => {
     const owner = new Owner();
     const response = await owner.signIn();

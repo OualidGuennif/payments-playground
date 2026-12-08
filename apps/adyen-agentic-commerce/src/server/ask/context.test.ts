@@ -7,8 +7,10 @@ import { type Checkout, createCheckout, type Order } from "../commerce/commerce"
 import {
   applyScore,
   bagFact,
+  CLIENT_SHARE,
   checkContext,
   checkoutsFact,
+  clientKey,
   costToday,
   notePaid,
   modeFor,
@@ -113,6 +115,36 @@ describe("stage 2: deterministic context", () => {
     for (let i = 0; i < 10; i++) expect(check(s).ok).toBe(true);
     expect(check(s)).toMatchObject({ ok: false, failure: { kind: "rate_limited" } });
     expect(check(s, { address: "198.51.100.1" }).ok).toBe(true);
+  });
+
+  test("one client spends at most its share of the day's budget, an IPv6 /64 counted as one", () => {
+    const share = limits.dailyBudgetUsd * CLIENT_SHARE;
+    save({ ...session(), address: "2001:db8:1:2::7", costUsd: share / 2 });
+    save({ ...session(), address: "2001:0db8:0001:0002:ffff::1", costUsd: share / 2 });
+    // Yesterday's spending is yesterday's.
+    save({
+      ...session(),
+      address: "2001:db8:1:2::9",
+      costUsd: share,
+      lastAt: Date.now() - 86_400_000,
+    });
+    for (const neighbour of ["2001:db8:1:2::7", "2001:db8:1:2:abcd::5"])
+      expect(check(session(), { address: neighbour })).toMatchObject({
+        ok: false,
+        failure: { kind: "budget_exhausted" },
+        verdict: { result: "client_budget" },
+      });
+    expect(check(session(), { address: "2001:db8:1:3::7" }).ok).toBe(true);
+    expect(check(session(), { address: "198.51.100.1" }).ok).toBe(true);
+  });
+
+  test("a client is its IPv4 address, or its IPv6 /64 whatever the spelling", () => {
+    expect(clientKey("203.0.113.7")).toBe("203.0.113.7");
+    expect(clientKey("2001:db8:1:2::7")).toBe("2001:db8:1:2::/64");
+    expect(clientKey("2001:0DB8:0001:0002:ffff:0:0:1")).toBe("2001:db8:1:2::/64");
+    expect(clientKey("2001:db8::")).toBe("2001:db8:0:0::/64");
+    expect(clientKey("::1")).toBe("0:0:0:0::/64");
+    expect(clientKey("local")).toBe("local");
   });
 
   test("today's cost sums the messages' costs", () => {

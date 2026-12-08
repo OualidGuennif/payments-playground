@@ -84,6 +84,11 @@ const DOCS: Record<string, () => Response> = {
       keys: [{ kid: "k1", kty: "EC", crv: "P-256", x: "x", y: "y", d: "secret" }],
     }),
   "/huge.json": () => Response.json({ ...platformProfile(), padding: "x".repeat(300 * 1024) }),
+  // A valid profile, compressed: the store asks for it as sent and never inflates it.
+  "/gzipped.json": () =>
+    new Response(Bun.gzipSync(JSON.stringify(platformProfile())), {
+      headers: { "content-type": "application/json", "content-encoding": "gzip" },
+    }),
   // Valid and just under 256 KiB: thousands of capability entries the store does not use.
   "/padded.json": () => {
     const doc = platformProfile();
@@ -97,6 +102,7 @@ const DOCS: Record<string, () => Response> = {
 };
 
 const fetched = new Map<string, number>();
+const encodings = new Map<string, string>();
 
 const server = Bun.serve({
   hostname: "127.0.0.1",
@@ -104,6 +110,7 @@ const server = Bun.serve({
   fetch(request) {
     const path = new URL(request.url).pathname;
     fetched.set(path, (fetched.get(path) ?? 0) + 1);
+    encodings.set(path, request.headers.get("accept-encoding") ?? "");
     return DOCS[path]?.() ?? new Response("Not found", { status: 404 });
   },
 });
@@ -114,3 +121,5 @@ export const PLATFORM = `http://127.0.0.1:${server.port}`;
 export const PROFILE = `${PLATFORM}/profile.json`;
 export const ucpAgent = (url = PROFILE) => `profile="${url}"`;
 export const fetchesOf = (path: string) => fetched.get(path) ?? 0;
+// The Accept-Encoding the store sent with its last fetch of a path.
+export const encodingAskedFor = (path: string) => encodings.get(path);

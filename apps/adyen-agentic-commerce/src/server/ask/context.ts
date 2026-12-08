@@ -3,8 +3,8 @@
 // here calls a model: limits, budgets and the mode come from the session's record and the clock.
 import { productById, variantById } from "../catalog/catalog";
 import type { Checkout, Order } from "../commerce/commerce";
-import { isIPv6 } from "node:net";
 import { database, get } from "../core/db";
+import { clientKey } from "../core/util";
 import { orderLabel } from "../../lib/orderNumber";
 import type { AskLimits } from "./config";
 import { messagesPerMinute } from "./limits";
@@ -53,21 +53,8 @@ const startOfDayUtc = (now: number) => {
 // prefix), never spends more than a quarter of what every visitor shares (F25).
 export const CLIENT_SHARE = 0.25;
 
-// The key the Ask limits count a caller by: its address, or for IPv6 the /64 it belongs to.
-export function clientKey(address: string): string {
-  if (!isIPv6(address)) return address;
-  const [head = "", tail] = address.toLowerCase().split("::");
-  const left = head ? head.split(":") : [];
-  const right = tail ? tail.split(":") : [];
-  const groups =
-    tail === undefined
-      ? left
-      : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
-  return `${groups
-    .slice(0, 4)
-    .map((g) => g.replace(/^0+(?=.)/, ""))
-    .join(":")}::/64`;
-}
+// The key the Ask limits count a caller by (core/util.ts): the store's sign-in limits use it too.
+export { clientKey };
 
 // What the sessions of one client (`clientKey`) that were active today cost, in USD.
 export function costTodayFor(address: string, now = Date.now()): number {

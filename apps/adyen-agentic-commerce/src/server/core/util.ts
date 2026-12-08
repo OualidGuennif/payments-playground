@@ -1,5 +1,6 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { isIPv6 } from "node:net";
 
 export function newId(prefix: string, bytes = 9): string {
   return `${prefix}_${randomBytes(bytes).toString("base64url")}`;
@@ -122,3 +123,20 @@ export function formatMoney(minor: number, currency = "EUR"): string {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (value: string | null | undefined): value is string =>
   Boolean(value && UUID.test(value));
+
+// The key a limit counts a caller by: its address, or for IPv6 the /64 it belongs to, since one
+// host holds a whole prefix (the Ask limits, the console and the passkey challenges).
+export function clientKey(address: string): string {
+  if (!isIPv6(address)) return address;
+  const [head = "", tail] = address.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups =
+    tail === undefined
+      ? left
+      : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.replace(/^0+(?=.)/, ""))
+    .join(":")}::/64`;
+}

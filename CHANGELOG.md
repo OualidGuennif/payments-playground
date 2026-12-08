@@ -16,6 +16,12 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   payment links build their `returnUrl` from the request's `Origin` only when it equals
   `PUBLIC_ORIGIN`; a caller can no longer pair `Origin` with its own `X-Forwarded-Host` to get a
   genuine Adyen payment link that ends on their site. Local runs keep the same-host rule.
+- **Security: a few clients can no longer fill the passkey challenge store.** Each requester (an
+  address or IPv6 /64 for a sign-in, the account for a registration or a confirmation) keeps at
+  most twenty live challenges, its oldest giving way, and the store holds 10,000.
+- **Security: a browser that switches accounts keeps its one device token.** Each account it
+  signs in to gets a row for that token, so switching no longer pushes an account's other
+  browsers out of its ten; spent failure counts leave the database when their window ends.
 - **Security: strangers' wrong passwords no longer lock an account out.** A store sign-in also
   gives the browser a token of its own (`velune_device`, stored hashed, 90 days, kept after
   sign-out); once others' failures use up an account's ten tries, a browser that signed in to it

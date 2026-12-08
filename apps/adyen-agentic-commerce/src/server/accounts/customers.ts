@@ -10,7 +10,7 @@ import {
 } from "@simplewebauthn/server";
 import { config } from "../core/config";
 import { count, findBy, get, put, remove, removeExpired } from "../core/db";
-import { isRecord, newId, secret, sha256 } from "../core/util";
+import { clientKey, isRecord, newId, secret, sha256 } from "../core/util";
 
 export type Customer = {
   id: string;
@@ -47,6 +47,12 @@ type Challenge = {
   challenge: string;
   purpose: "register" | "login" | "confirm";
   customerId?: string;
+  // Who asked: the account for a registration or a confirmation, else the SHA-256 of the
+  // requester's client key (an address, or an IPv6 /64). None on challenges stored before it.
+  owner?: string;
+  // When it was made, in microseconds and never twice the same in a process, so an owner's oldest
+  // is the one that gives way even when several share a second.
+  issued?: number;
   expiresAt: number;
 };
 
@@ -63,8 +69,11 @@ export class CustomerError extends Error {
 
 const SESSION_TTL = 7 * 24 * 3600;
 const CHALLENGE_TTL = 300;
-// Anyone may ask for sign-in options, so the stored challenges are capped like device requests.
-export const CHALLENGES_MAX = 1000;
+// Anyone may ask for sign-in options, so the stored challenges are capped, and each requester keeps
+// at most twenty live ones, its oldest giving way: filling the store takes 500 clients, where ten
+// did before (F44). Twenty is the per-minute rate of sign-in starts an address already has.
+export const CHALLENGES_MAX = 10_000;
+export const CHALLENGES_PER_OWNER = 20;
 const PASSKEYS_MAX = 10;
 const PASSWORD_MIN = 12;
 const PASSWORD_MAX = 128;
@@ -153,10 +162,13 @@ function startSession(customer: Customer): string {
 
 // A browser that signed in to an account keeps a token of its own, stored as its SHA-256: once
 // others' wrong passwords use up the account's tries, that browser still signs in, under a count
-// of its own (F43). Sign-out keeps it, since it marks the browser, not the session.
-type KnownDevice = { id: string; customerId: string; expiresAt: number };
+// of its own (F43). Sign-out keeps it, since it marks the browser, not the session. One token
+// serves every account the browser signs in to, each with a row of its own: a browser that
+// switches accounts must not mint a token per switch and push the account's other browsers out.
+type KnownDevice = { id: string; customerId: string; browser: string; expiresAt: number };
 const DEVICE_TTL = 90 * 24 * 3600;
 const DEVICES_MAX = 10;
+const deviceId = (token: string, customerId: string) => sha256(`${customerId}:${token}`);
 
 export const deviceCookieName = () => (secureOrigin() ? "__Host-velune_device" : "velune_device");
 
@@ -172,7 +184,7 @@ function deviceToken(header: string | null): string | undefined {
 /** The stored id of this browser's token, when a sign-in to this account gave it. */
 function knownDevice(header: string | null, customerId: string): string | undefined {
   const token = deviceToken(header);
-  const device = token ? get<KnownDevice>("known_devices", sha256(token)) : undefined;
+  const device = token ? get<KnownDevice>("known_devices", deviceId(token, customerId)) : undefined;
   return device && device.customerId === customerId && device.expiresAt >= nowSec()
     ? device.id
     : undefined;
@@ -181,11 +193,15 @@ function knownDevice(header: string | null, customerId: string): string | undefi
 /** The cookie that marks this browser as one that signed in to the account. */
 export function rememberDevice(customer: Customer, header: string | null): string {
   removeExpired("known_devices", nowSec());
+  // Only a token this server gave on a sign-in is kept: any other value is replaced.
   const held = deviceToken(header);
-  const token = held && knownDevice(header, customer.id) ? held : secret();
-  put<KnownDevice>("known_devices", sha256(token), {
-    id: sha256(token),
+  const issued = held && findBy<KnownDevice>("known_devices", "browser", sha256(held)).length > 0;
+  const token = held && issued ? held : secret();
+  const id = deviceId(token, customer.id);
+  put<KnownDevice>("known_devices", id, {
+    id,
     customerId: customer.id,
+    browser: sha256(token),
     expiresAt: nowSec() + DEVICE_TTL,
   });
   // The account's newest ten: each sign-in from a new browser adds one.
@@ -223,7 +239,13 @@ function entryOf(key: string): Count | undefined {
 
 function saveEntry(key: string, entry: Count): void {
   if (key.startsWith("account:")) {
-    put(ACCOUNT_FAILURES, key, { id: key, ...entry });
+    // A count lives one window: each known browser adds a key, so spent ones must go.
+    removeExpired(ACCOUNT_FAILURES, nowSec());
+    put(ACCOUNT_FAILURES, key, {
+      id: key,
+      ...entry,
+      expiresAt: Math.ceil((entry.start + WINDOW_MS) / 1000),
+    });
     return;
   }
   if (!failures.has(key) && failures.size >= TRACKED_MAX) {
@@ -362,14 +384,28 @@ const rp = () => {
 export const passkeysOf = (customerId: string) =>
   findBy<Passkey>("passkeys", "customerId", customerId);
 
-function storeChallenge(challenge: Omit<Challenge, "id" | "expiresAt">): string {
+let lastIssued = 0;
+
+function storeChallenge(
+  challenge: Omit<Challenge, "id" | "expiresAt" | "owner">,
+  owner: string,
+): string {
   removeExpired("webauthn_challenges", nowSec());
+  const held = findBy<Challenge>("webauthn_challenges", "owner", owner).sort(
+    (a, b) => (a.issued ?? 0) - (b.issued ?? 0),
+  );
+  for (const old of held.slice(0, Math.max(0, held.length - CHALLENGES_PER_OWNER + 1)))
+    remove("webauthn_challenges", old.id);
   if (count("webauthn_challenges") >= CHALLENGES_MAX)
     throw new CustomerError(503, "temporarily_unavailable", "Too many sign-ins at once; retry");
   const id = newId("wch");
+  // Microseconds that only grow: two challenges of one millisecond still give way oldest first.
+  lastIssued = Math.max(Date.now() * 1000, lastIssued + 1);
   put<Challenge>("webauthn_challenges", id, {
     ...challenge,
     id,
+    owner,
+    issued: lastIssued,
     expiresAt: nowSec() + CHALLENGE_TTL,
   });
   return id;
@@ -398,11 +434,10 @@ export async function registrationOptions(customer: Customer) {
     excludeCredentials: existing.map((p) => ({ id: p.id, transports: p.transports })),
     authenticatorSelection: { residentKey: "required", userVerification: "preferred" },
   });
-  const challengeId = storeChallenge({
-    challenge: options.challenge,
-    purpose: "register",
-    customerId: customer.id,
-  });
+  const challengeId = storeChallenge(
+    { challenge: options.challenge, purpose: "register", customerId: customer.id },
+    `customer:${customer.id}`,
+  );
   return { challengeId, options };
 }
 
@@ -438,12 +473,15 @@ export async function verifyRegistration(customer: Customer, body: unknown) {
   });
 }
 
-export async function loginOptions() {
+export async function loginOptions(address: string) {
   const options = await generateAuthenticationOptions({
     rpID: rp().id,
     userVerification: "preferred",
   });
-  const challengeId = storeChallenge({ challenge: options.challenge, purpose: "login" });
+  const challengeId = storeChallenge(
+    { challenge: options.challenge, purpose: "login" },
+    `client:${sha256(clientKey(address))}`,
+  );
   return { challengeId, options };
 }
 
@@ -511,11 +549,10 @@ export async function confirmOptions(customer: Customer) {
     allowCredentials: passkeys.map((p) => ({ id: p.id, transports: p.transports })),
     userVerification: "required",
   });
-  const challengeId = storeChallenge({
-    challenge: options.challenge,
-    purpose: "confirm",
-    customerId: customer.id,
-  });
+  const challengeId = storeChallenge(
+    { challenge: options.challenge, purpose: "confirm", customerId: customer.id },
+    `customer:${customer.id}`,
+  );
   return { challengeId, options };
 }
 

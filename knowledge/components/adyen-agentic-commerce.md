@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-08T12:00:00Z
+  at: 2026-12-08T13:00:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -106,7 +106,7 @@ before, every deploy or restart emptied orders, agents and grants.
   /api/passkeys/register/options` and `/register/verify` while signed in, `POST
   /api/passkeys/login/options` and `/login/verify` to sign in, `DELETE /api/passkeys/:id`. The session is
   a cookie, `__Host-velune_session` on https (`velune_session` on a loopback http origin, where browsers
-  keep no `__Host-` cookie), so it holds only on the host that set it. Every sign-in (password, passkey or a new account) also sets `__Host-velune_device` (`velune_device` on loopback http): a random token stored as its SHA-256 for the account, 90 days, kept after sign-out, the account's newest ten; on https every page asked on
+  keep no `__Host-` cookie), so it holds only on the host that set it. Every sign-in (password, passkey or a new account) also sets `__Host-velune_device` (`velune_device` on loopback http): a random token stored as its SHA-256 for the account, 90 days, kept after sign-out, the account's newest ten, one token for every account the browser signs in to (only a token this server gave is kept; `customers.test.ts` "a browser that switches accounts keeps one token, and the accounts keep their other browsers"), an account's failure count leaving the database once its 15 minutes end ("an account's failure count leaves the database once its window ends"); on https every page asked on
   another host (the service's `.onrender.com` name) is redirected (308) to the same path on
   `PUBLIC_ORIGIN` (`src/proxy.ts`). Passkeys use the public origin's host as RP ID; WebAuthn takes no IP
   address, so a loopback run uses `localhost` and passkeys work there only at `http://localhost:<port>`.
@@ -502,7 +502,7 @@ before, every deploy or restart emptied orders, agents and grants.
     passkey proof (`createdAt`, `confirmedAt`: a chat payment needs one under 60 minutes old,
     [ADR-021](../decisions/ADR-021-durable-ask-grant-step-up-and-in-chat-checkout.md)), valid 7 days and deleted at sign-out; a
     password is stored only as an argon2id hash; a passkey's challenge is used once within 5
-    minutes. A sign-in attempt counts per address and per account before the password is checked,
+    minutes, and the store holds 10,000 of them, each requester (an address or IPv6 /64, or the account) at most 20, its oldest giving way (F44; `customers.test.ts` "one client keeps at most twenty passkey sign-in starts; another client still starts one"). A sign-in attempt counts per address and per account before the password is checked,
     and a right password takes its count back, so ten failures, a burst included, refuse that address
     or account for 15 minutes; an account's count is in the database, out of reach of a flood of
     addresses, and an email is never a key in memory. A browser that signed in to the account before (its `velune_device` token) counts apart from it, so strangers' failures never lock the account out of that browser; a password confirmation counts with that browser's sign-ins, or with the account's when the session's browser holds no token (F43; `customers.test.ts` "a browser the account signed in on still signs in once strangers used up its tries", "strangers' failed sign-ins never refuse a password confirmation from a browser the account signed in on", "session freshness" too; `network-token.test.ts` "wrong passwords at the confirmation count toward the account's sign-in limit").

@@ -256,7 +256,7 @@ export const accountApi = new Elysia({ prefix: "/api" })
     const limited = sessionLimit(request, "passkey");
     if (limited) return limited;
     try {
-      return await customers.loginOptions();
+      return await customers.loginOptions(clientIp(request));
     } catch (error) {
       return customerError(error);
     }

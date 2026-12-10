@@ -2,7 +2,7 @@
 # Next.js on the Bun runtime, built inside the Bun workspace. The build stage installs from the root
 # bun.lock, builds the standalone server and boots it once to check the home page renders; the
 # runtime stage carries only that server, its traced modules and the static files.
-FROM oven/bun:1.4.5 AS build
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS build
 WORKDIR /app
 COPY package.json bun.lock bunfig.toml tsconfig.json ./
 COPY packages/platform/package.json packages/platform/
@@ -19,7 +19,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN bun run --cwd apps/adyen-digital typecheck && bun run --cwd apps/adyen-digital build
 RUN bun tools/build/assert-built-ssr.ts apps/adyen-digital "Digital Checkout"
 
-FROM oven/bun:1.4.5
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18
 WORKDIR /app
 # __NEXT_PROCESSED_ENV keeps Next from re-expanding `$name` inside the Adyen key; HOSTNAME makes
 # the server listen beyond loopback.

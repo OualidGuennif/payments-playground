@@ -192,7 +192,8 @@ export function createPlatformApi(context: PlatformContext) {
           return status(400, { error: "correlationId and name are required." });
         }
         const payload = sanitize(input?.payload);
-        if (JSON.stringify(payload).length > CALLBACK_PAYLOAD_MAX) {
+        // Counted in bytes as stored: a string's length counts UTF-16 units, a third of some.
+        if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > CALLBACK_PAYLOAD_MAX) {
           return status(413, { error: "The callback payload is too large." });
         }
         // Adyen Web's events are the visitor's own: only the session that made a correlation id

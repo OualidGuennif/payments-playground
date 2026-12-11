@@ -6,7 +6,7 @@ tags: [decision, template, tooling]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T18:00:00Z
+  at: 2026-12-11T19:24:00Z
 sources:
   - id: marker
     resource: ../../.aeion-template
@@ -47,7 +47,8 @@ and Archify entirely and to leave aeion-framework off by default.
 Amended 2026-11-27: the project follows v4.1.1, updated the same way (`--ref v4.1.1`); the
 decisions above are unchanged. Amended 2026-12-07: v4.3.0, the same way (`--ref v4.3.0`); the
 decisions above still hold. Amended 2026-12-08: v4.4.0, the same way (`--ref v4.4.0`); they still
-hold. Amended 2026-12-11: v4.5.0, the same way (`--ref v4.5.0`); they still hold.
+hold. Amended 2026-12-11: v4.5.0, the same way (`--ref v4.5.0`); they still hold. Then v4.5.1 and
+v4.5.2 the same day, the same way: the headless runner's open-input fix; they still hold.
 
 ## Consequences
 

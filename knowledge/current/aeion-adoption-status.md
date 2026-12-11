@@ -6,7 +6,7 @@ status: stable
 stale_after: 2026-12-31
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-11T19:00:00Z
+  at: 2026-12-11T19:24:00Z
 sources:
   - resource: ../../AGENTS.md
     title: "The merged agent rules and repository map"
@@ -71,6 +71,11 @@ production or Adyen TEST call was made by the adoption itself.
   `.claude/settings.json` now wires. `.github/renovate.json` is the owner's, merged on `main` in
   PR #65 (read: the template's file, its `extends` list on one line), and came to `develop` with
   `main`; no Renovate pull request has appeared since, so whether the app runs it is not verified.
+- 2026-12-11: updated to Æion Template v4.5.1, then v4.5.2, on the owner's word: `tools/agents/run`
+  gives a headless Pi, `codex exec` or `opencode run` an empty input (a review from a background
+  shell hung 20 minutes on the open pipe), stops a headless Pi with no session after 120 s, and
+  (4.5.2) reads the one-shot subcommand only where the CLI does. Taken byte for byte: `run`, its
+  tests; `agent-compatibility.md` carries the note by hand.
 
 ## Open
 

@@ -6,7 +6,7 @@ status: stable
 stale_after: 2026-12-31
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-11T18:00:00Z
+  at: 2026-12-11T19:00:00Z
 sources:
   - resource: ../../AGENTS.md
     title: "The merged agent rules and repository map"
@@ -68,8 +68,9 @@ production or Adyen TEST call was made by the adoption itself.
 - 2026-12-11: updated to Æion Template v4.5.0 on the owner's ask: the optional loops (off here) run
   with narrower rights (`.claude/hooks/loop_rules.py` bounds their git and gh calls, the retro only
   proposes, writing jobs run in their own worktree), and the path guard also runs on Glob, which
-  `.claude/settings.json` now wires. The template's new `.github/renovate.json` was left out: it
-  would turn Renovate on, and the owner closed its onboarding pull request on 2026-12-08.
+  `.claude/settings.json` now wires. `.github/renovate.json` is the owner's, merged on `main` in
+  PR #65 (read: the template's file, its `extends` list on one line), and came to `develop` with
+  `main`; no Renovate pull request has appeared since, so whether the app runs it is not verified.
 
 ## Open
 

@@ -8,8 +8,8 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 ## Analytics, console, feedback, likes and setup presets (owner, 2026-12-11) — ACTIVE
 
 - Owner decision: 2026-12-11: ADR-036, ADR-037, the ambience, one SECURITY.md; local demo first.
-- State: local on develop, not pushed: SECURITY.md, ambience, ADRs; slice 1 partly written.
-- Next: agent: slices 1 to 4, local demo; later Adyen Web 6.49.0 (after 16 Dec), Pi 1.8.0 (17 Dec).
+- State: local on develop, not pushed: SECURITY.md, ambience, ADRs, slice 1 (97bf97c); slice 2 begun.
+- Next: agent: slices 2 to 4, local demo; later Adyen Web 6.49.0 (after 16 Dec), Pi 1.8.0 (17 Dec).
 - Blocker: none.
 - Evidence: work/handovers/c6f5e7e4-8e4f-442c-aa0a-93e9b2e0dd47.md (Remaining).
 

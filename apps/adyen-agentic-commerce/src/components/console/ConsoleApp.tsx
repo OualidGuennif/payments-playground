@@ -2,14 +2,20 @@
 // Spec: knowledge/components/ask-agent.md
 // The console's shell: sign-in, then five tabs. Signed out is what the API says, never a guess.
 import { useCallback, useEffect, useState } from "react";
+import { ConsoleAnalytics, type LoadReport } from "./ConsoleAnalytics";
 import { ConsoleLab } from "./ConsoleLab";
 import { ConsoleSessions } from "./ConsoleSessions";
 import { ConsoleSettings } from "./ConsoleSettings";
 import { ConsoleSignIn } from "./ConsoleSignIn";
 import { consoleCall, type Overview, usd } from "./consoleApi";
+import type { ConsoleReport } from "./console-figures";
+
+const loadAnalytics: LoadReport = (rangeDays) =>
+  consoleCall<ConsoleReport>(`/analytics?range=${rangeDays}`);
 
 const TABS = [
   ["overview", "Overview"],
+  ["analytics", "Analytics"],
   ["sessions", "Sessions"],
   ["settings", "Models and limits"],
   ["lab", "Test the agents"],
@@ -164,6 +170,11 @@ export function ConsoleApp() {
         </ul>
       </nav>
       {tab === "overview" && <OverviewTab />}
+      {tab === "analytics" && (
+        <div className="console">
+          <ConsoleAnalytics load={loadAnalytics} app="agentic" />
+        </div>
+      )}
       {tab === "sessions" && <ConsoleSessions />}
       {tab === "settings" && <ConsoleSettings />}
       {tab === "lab" && <ConsoleLab />}

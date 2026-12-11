@@ -71,6 +71,11 @@ test("an activity body is kind, path and seconds only, clamped", () => {
   expect(parseActivity([])).toBeUndefined();
   expect(normalizePath(`/${"a".repeat(300)}`)?.length).toBe(120);
   expect(normalizePath("/<script>")).toBeUndefined();
+  expect(normalizePath("/checkout/3f2b8c1e-9a4d-4e2f-8b7a-1c2d3e4f5a6b")).toBe("/checkout/:id");
+  expect(normalizePath("/orders/ord_8f3k2m9x7q1w5e4r")).toBe("/orders/:id");
+  expect(normalizePath("/products/linen-overshirt-in-sand")).toBe(
+    "/products/linen-overshirt-in-sand",
+  );
 });
 
 test("no raw address is ever written: a visitor is a labelled daily HMAC", () => {

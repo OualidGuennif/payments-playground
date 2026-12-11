@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-08T00:30:00Z
+  at: 2026-12-11T21:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -116,7 +116,8 @@ voice mode (GPT-Live) talks to the same agent through the same gate.
   `session.closed`; it sends only `session.commentary.append` and `session.close`.
 - **Console** `POST /api/console/login` `{ password }`, `POST /api/console/logout`, `GET
   /api/console/status` (200 `{ signedIn }`, asked before the page draws its form), `GET
-  /api/console/overview`, `GET /api/console/sessions?state=`, `GET /api/console/sessions/:id`,
+  /api/console/overview`, `GET /api/console/analytics?range=` (the store's cookieless counts,
+  [ADR-036](../decisions/ADR-036-privacy-first-analytics-and-console.md)), `GET /api/console/sessions?state=`, `GET /api/console/sessions/:id`,
   `POST /api/console/sessions/:id/end|lock`, `GET|POST /api/console/settings`, `POST
   /api/console/playground` `{ text, sessionId? }`, `POST /api/console/redteam`. Every POST needs
   the `av_console` cookie, `Origin` equal to `PUBLIC_ORIGIN` and `X-Console: 1`.

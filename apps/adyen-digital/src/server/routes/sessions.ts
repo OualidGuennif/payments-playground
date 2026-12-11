@@ -1,7 +1,12 @@
 // Spec: knowledge/components/adyen-digital.md
 // Sessions flow: the server creates the session, and decides alone when an order gets a new one
 // (ADR-022); Adyen Web does the rest.
-import { claimTimeline, visitorMade, visitorShopperReference } from "@suite/platform/base-api.ts";
+import {
+  claimTimeline,
+  countTest,
+  visitorMade,
+  visitorShopperReference,
+} from "@suite/platform/base-api.ts";
 import { requestOrigin } from "@suite/platform/security.ts";
 import { status } from "elysia";
 import { context, profileClient } from "../context.ts";
@@ -28,6 +33,7 @@ export const sessionsRoutes = new Elysia()
       metadata: { profileId },
     });
     await claimTimeline(context, http, order.id);
+    countTest(context, http);
     const idempotencyKey = crypto.randomUUID();
     const origin = requestOrigin(http, context.config.publicOrigin);
     const request = buildSessionRequest({

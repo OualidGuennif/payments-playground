@@ -1,6 +1,7 @@
 // Spec: knowledge/components/adyen-digital.md
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
+import { CONSOLE_HEADERS } from "@suite/platform/console-auth.ts";
 import { SECURITY_HEADERS } from "@suite/platform/security.ts";
 
 // The workspace root: the shared packages and the one hoisted node_modules live there.
@@ -42,6 +43,11 @@ const config: NextConfig = {
       {
         source: "/:path*",
         headers: Object.entries(SECURITY_HEADERS).map(([key, value]) => ({ key, value })),
+      },
+      // The console is never indexed nor kept by a cache (ADR-036), its 404 included.
+      {
+        source: "/console/:path*",
+        headers: Object.entries(CONSOLE_HEADERS).map(([key, value]) => ({ key, value })),
       },
     ];
   },

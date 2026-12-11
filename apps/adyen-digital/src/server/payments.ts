@@ -1,6 +1,11 @@
 // Spec: knowledge/components/adyen-digital.md
 // One /payments call, shared by the Advanced and API-only routes.
-import { claimTimeline, visitorMade, visitorShopperReference } from "@suite/platform/base-api.ts";
+import {
+  claimTimeline,
+  countTest,
+  visitorMade,
+  visitorShopperReference,
+} from "@suite/platform/base-api.ts";
 import type { OrderAggregate } from "@suite/platform/types.ts";
 import { rejectRawCardData } from "@suite/platform/sanitize.ts";
 import { requestOrigin, shopperIp } from "@suite/platform/security.ts";
@@ -62,6 +67,8 @@ export async function createPayment(
     });
   // An order the body names keeps the maker it has.
   if (!existingOrder) await claimTimeline(context, http, order.id);
+  // Each payment is a test, a second one into the same order too (ADR-036).
+  countTest(context, http);
   // A payment into an Adyen order charges its share (a gift card's balance,
   // then the rest), not the whole order, and never more than the order.
   const adyenOrder = orderReference(body.order);

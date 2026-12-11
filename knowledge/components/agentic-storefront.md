@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T14:00:00Z
+  at: 2026-12-11T21:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -51,6 +51,9 @@ sources:
   - id: seasons
     resource: ../../apps/adyen-agentic-commerce/src/lib/seasons.ts
     title: "The season of a UTC date: its tote, its top bar line, its ambience"
+  - id: activity
+    resource: ../../apps/adyen-agentic-commerce/src/lib/activity.ts
+    title: "The store's visible-time clock and count, its clock a copy of packages/ui's (ADR-036)"
   - id: ambience-field
     resource: ../../apps/adyen-agentic-commerce/src/lib/ambience-field.ts
     title: "The ambience's particles on one canvas and the drift, a copy of packages/ui's"
@@ -108,6 +111,14 @@ storefront where a shopper browses, asks the Personal Shopper, and pays on Adyen
 being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as before
 ([store spec](adyen-agentic-commerce.md)); they get the richer catalogue for free. Owner decision
 2026-11-27 ([ADR-019](../decisions/ADR-019-flagship-storefront.md)).
+
+**Counts.** Owner decision 2026-12-11 ([ADR-036](../decisions/ADR-036-privacy-first-analytics-and-console.md)):
+the store counts its visitors without a cookie, in its own SQLite (`src/server/analytics/`, a copy
+of the platform's `analytics.ts`): `POST /api/activity` takes a page's view or visible seconds from
+the store's own pages only (`Sec-Fetch-Site` or `Origin`, 120 a minute per address), sent by
+`components/ActivityTracker.tsx` from the root layout on every route change; starting a payment
+session (`/api/checkouts/:id/session` and `express-session`) counts a TEST; the console's
+Analytics tab reads them.
 
 ## Data sources
 

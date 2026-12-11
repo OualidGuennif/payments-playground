@@ -26,6 +26,14 @@
   padding: 0;
 }
 
+/* The console (ADR-036) has no workbench around it: it takes the page's gutters. */
+.console-main {
+  display: grid;
+  gap: 16px;
+  width: min(100%, var(--page-max));
+  padding: 16px var(--page-gutter) 48px;
+}
+
 /* Four glass blocks of one height at the top of the preview column, so their
    edges are the checkout's and the test data's. Two rows of two until the
    column is wide enough for the Drop-in and the test data side by side;

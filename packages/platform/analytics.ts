@@ -113,11 +113,20 @@ export function uaFamily(userAgent: string): string {
 }
 
 /** A path as the console shows it: the pathname alone, at most 120 characters, or undefined. */
+/** A UUID, or a token of 16 characters or more that holds a digit. */
+const ID_SEGMENT =
+  /^(?=.*\d)[A-Za-z0-9_-]{16,}$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function normalizePath(raw: unknown): string | undefined {
   if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//")) return undefined;
   const path = raw.split(/[?#]/, 1)[0] ?? "";
   if (!/^\/[A-Za-z0-9/_.~%-]*$/.test(path)) return undefined;
-  return path.length > PATH_MAX ? path.slice(0, PATH_MAX) : path;
+  // A checkout, an order or a product id names one visitor's record: the page is counted, not it.
+  const general = path
+    .split("/")
+    .map((segment) => (ID_SEGMENT.test(segment) ? ":id" : segment))
+    .join("/");
+  return general.length > PATH_MAX ? general.slice(0, PATH_MAX) : general;
 }
 
 export type Activity = { kind: "view" | "ping"; path: string; activeSec: number };

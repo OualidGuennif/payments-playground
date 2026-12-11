@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-11T18:00:00Z
+  at: 2026-12-11T21:00:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -74,8 +74,13 @@ in the [README](../../README.md) since 2026-10-10 (commit `8678cc9`); what is ve
 **API requests.** Shared routes from `packages/platform/base-api.ts`: `GET /api/health`,
 `GET /healthz`, `GET /api/bootstrap`, `GET /api/profiles`, `POST /api/profiles`
 (`{label, secrets}`), `POST /api/profiles/preferred` (`{profileId}`), `DELETE /api/profiles/:id`,
-`POST /api/callbacks` (`{correlationId, name, payload?, occurredAt?}`) and
-`GET /api/timeline/:correlationId`. Digital routes:
+`POST /api/callbacks` (`{correlationId, name, payload?, occurredAt?}`),
+`GET /api/timeline/:correlationId`, `POST /api/activity` (`{kind, path, activeSec?}`, a page's
+view or visible seconds, 204) and the console's `POST /api/console/login` (`{password}`),
+`POST /api/console/logout`, `GET /api/console/status` and `GET /api/console/analytics?range=`
+([ADR-036](../decisions/ADR-036-privacy-first-analytics-and-console.md)). Sessions, payments
+(Advanced and API only, each `/payments` call), MIT and payment links each count a TEST for the
+visitor once their order exists (`countTest`). Digital routes:
 
 | Route                                                                 | Fields read from the body (or query)                                                                                                   | Calls Adyen                                      |
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
@@ -175,6 +180,7 @@ browser's same-host `Origin`
 | `/wiki/tips`                                                  | "Implementation tips" ([ADR-027](../decisions/ADR-027-digital-wiki-ten-implementation-tips.md)): ten tips from `components/wiki/tips.ts` in an ordered list, each a title of one line (its number is said to a screen reader and shown only by the rail), sometimes a short paragraph, lines to copy or a region list, and its links (new tab, `noopener noreferrer`, the host said to screen readers); tip 02's title is four ideas in one line's room, each flipping to the next, with a pause button in the tip's corner, and a list of four lines without script or under reduced motion (a screen reader hears the four once); tips 04 and 08 each carry a small original drawing in their corner, hidden from screen readers (`GapSign.tsx`, a comic caption reading "Mind the gap" over a platform's edge; `Sage.tsx`); tip 09 keeps its rules and its table of Adyen Web hosts in a disclosure the reader opens; tip 10's card has tip 08's colours, and its title is set in the monospace stack behind a prompt. Beside them a sticky rail, `aria-hidden`, shows the number of the tip being read as a rolling two-digit numeral with an upright progress line next to it, three numerals tall; under 900 px it is a slim bar pinned to the top, its line lying flat, clear while it rests under the header and frosted glass once pinned (owner, 2026-11-29: no band under the header), and it pins only once the page's script runs (`is-live`), since only the script marks it pinned and moves its numeral; there each tip is as tall as its words, its links stand one per line, and tips 04 and 08 carry their drawing on its own line above the title. From 900 px up the first tip starts about a fifth of the window's height down, so the page opens with it near the middle and tip 02 still shows at the window's foot (owner, 2026-11-29). Tip 03 also links to the suite's styling playground. Then, well clear of the last tip, the owner's note: his words on coding agents as one quote, his name right after it, with one link, then a sentence on security whose three OWASP links and twelve sources wait in a disclosure; and the bonus: the bodies of `POST /sessions` and `POST /payments`, each in a disclosure, printed from `buildSessionRequest` and `buildPaymentRequest` with placeholder values (`server/samplePayloads.ts`), and a line on `deliverAt` for travel and reservations, "mandatory for scheme compliance". A soft green light follows a mouse over the page, behind its text (`PointerGlow.tsx`), and now and then a faint shooting star crosses behind it (`ShootingStars.tsx`, three streaks in CSS on cycles of 19, 31 and 43 s; the footer's "Hide ambience" removes them and reduced motion never draws them). The page ends on a glass disc that links back to its top (`BackToTop.tsx`, `#top`, named "Back to top" for screen readers). Its `h1` is the tips' title, heard by a screen reader and not drawn, since the header names the page. The tips link only to the hosts in `TIP_LINK_HOSTS`; tip 09 prints live host names as text and links to none |
 | `/result`                                                     | `RedirectReturn`: with a `redirectResult` and a `sessionId` (Sessions) it creates AdyenCheckout from that session id and calls `submitDetails`, showing `onPaymentCompleted`/`onPaymentFailed` while the order waits for its webhook ([ADR-023](../decisions/ADR-023-sessions-redirect-completed-by-adyen-web.md)); a reload shows that answer again from the tab's `sessionStorage` until a newer settled attempt is stored; with a `redirectResult` alone (Advanced) the server submits it to `/payments/details` and settles the order; without one it polls the order (10 times, 3 s apart); `redirectResult` and `sessionId` are removed from the URL |
 | `/disclaimer`                                                 | the TEST-only disclaimer                                                                                                                                                                                         |
+| `/console`                                                    | 404 without a `CONSOLE_PASSWORD` of 16 characters or more; else the sign-in, then the Analytics tab (`components/console/DigitalConsole.tsx`, the shared view of `packages/ui`); never indexed nor cached (`next.config.ts`), never counted |
 
 `FlowWorkbench` is one row on top: the flow as a rounded badge (the page's `h1`) and a scenario chip
 (flag, market, amount, integration) that opens the configuration sheet; then the checkout, with the

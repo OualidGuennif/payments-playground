@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-v6-styling
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-08T11:30:00Z
+  at: 2026-12-11T21:00:00Z
 sources:
   - id: app
     resource: ../../apps/adyen-v6-styling
@@ -92,6 +92,13 @@ route here.
 | ----------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /api/styling/payment-methods` | `{ "countryCode"?: unknown }`                                                      | Country is normalised to an ISO-3166 alpha-2 market, falling back to the supported European default. Requires a merchant account, else `409`.                                                           |
 | `POST /api/styling/session`         | `{ "countryCode"?: unknown, "shopperLocale"?: unknown, "installments"?: unknown }` | `shopperLocale` must match `^[a-z]{2}-[A-Z]{2}$`, else `en-US`. `installments` is used only when exactly `true` and the market is BR, MX or JP. Requires a merchant account and client key, else `409`. |
+
+The platform's routes come too: `POST /api/activity` (a page's view or visible seconds) and the
+console's `/api/console/*` ([ADR-036](../decisions/ADR-036-privacy-first-analytics-and-console.md));
+each `POST /api/styling/session` counts a TEST for the visitor. `/console` answers 404 without a
+`CONSOLE_PASSWORD` of 16 characters or more, else the sign-in and the Analytics view
+(`AnalyticsConsole` of `packages/ui`), never indexed nor cached. The proxy now also sets the
+`adyen_csrf` cookie on a page response, so the page's first count can leave before any API answer.
 
 Both mutations need the CSRF double-submit header (`X-CSRF-Token`, sent by the Eden client
 `apiClient` in `packages/ui/client.ts`). `X-Profile-Id`

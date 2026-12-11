@@ -43,6 +43,9 @@ services:
         generateValue: true
       - key: ADYEN_API_KEY
         sync: false
+      # The /console password (ADR-036): 16 characters at least, set in the dashboard.
+      - key: CONSOLE_PASSWORD
+        sync: false
       - key: ADYEN_MERCHANT_ACCOUNT
         sync: false
       - key: ADYEN_CLIENT_KEY
@@ -112,6 +115,9 @@ services:
       - key: SESSION_SIGNING_SECRET
         generateValue: true
       - key: ADYEN_API_KEY
+        sync: false
+      # The /console password (ADR-036): 16 characters at least, set in the dashboard.
+      - key: CONSOLE_PASSWORD
         sync: false
       - key: ADYEN_MERCHANT_ACCOUNT
         sync: false

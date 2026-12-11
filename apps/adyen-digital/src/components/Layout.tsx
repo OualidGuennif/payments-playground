@@ -1,3 +1,4 @@
+import { ActivityTracker } from "@suite/ui/ActivityTracker.tsx";
 import { AppShell, type ShellLink } from "@suite/ui/components.tsx";
 import { AmbienceToggle, SeasonalAmbience } from "@suite/ui/SeasonalAmbience.tsx";
 import type { ReactNode } from "react";
@@ -18,6 +19,7 @@ export function DigitalLayout(props: { path: string; children: ReactNode }) {
       {/* The front page keeps the full snow; a flow, the wiki or the Back Office a quieter one
           (owner, 2026-12-11). */}
       <SeasonalAmbience tone={props.path === "/" ? "full" : "quiet"} />
+      <ActivityTracker path={props.path} />
       <AppShell
         title="Digital Checkout"
         currentPath={props.path}

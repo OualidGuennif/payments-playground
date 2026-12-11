@@ -12,7 +12,7 @@ import {
   consoleCookie,
   passwordMatches,
 } from "./console-auth.ts";
-import { clientAddress, clientKey } from "./security.ts";
+import { clientAddress, clientKey, sameOriginHost } from "./security.ts";
 
 export interface ConsoleContext {
   readonly config: { consolePassword?: string; publicOrigin: string };
@@ -34,10 +34,14 @@ export function consoleRefusal(
 ): Response | undefined {
   if (!context.config.consolePassword) return notFound();
   const changes = !["GET", "HEAD"].includes(request.method);
+  // The Origin is required and must be this app's, by the rule the CSRF check uses: the public
+  // origin or the host the request came to, localhost and 127.0.0.1 being one.
+  const origin = request.headers.get("origin");
   if (
     changes &&
     (request.headers.get("x-console") !== "1" ||
-      request.headers.get("origin") !== new URL(context.config.publicOrigin).origin)
+      !origin ||
+      !sameOriginHost(request, context.config.publicOrigin, origin))
   )
     return consoleReply(403, { error: "Sign in to the console from its own page." });
   if (opts.signedIn && !context.consoleSessions.signedIn(request.headers.get("cookie")))

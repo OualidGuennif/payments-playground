@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T18:00:00Z
+  at: 2026-12-11T21:00:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -75,7 +75,7 @@ the order, `ECFR` and a count (`Order.number`), shown on its receipt page ([stor
 | SQLite (`DATABASE_PATH`, `bun:sqlite`)    | Carts, checkouts, orders, OAuth clients/codes/tokens, grants,  | App   | Per request         |
 |                                           | seen JWT ids, idempotency records, protocol trace, webhooks,   |       |                     |
 |                                           | customers, customer sessions, account bags ([spec](account-bag.md)), passkeys, WebAuthn challenges, |       |                     |
-|                                           | the Ask agent's records ([ask-agent](ask-agent.md)), the order count (`counters`) |       |                     |
+|                                           | the Ask agent's records ([ask-agent](ask-agent.md)), the order count (`counters`), the cookieless counts ([storefront](agentic-storefront.md)) |       |                     |
 | Adyen Checkout API v72 TEST               | `/sessions` and the one update that makes an express session   | Adyen | Per call            |
 |                                           | payable or hosted (`mode: hosted`), `/paypal/updateOrder`,     |       |                     |
 |                                           | `/payments` (stored card), stored payment methods; never       |       |                     |

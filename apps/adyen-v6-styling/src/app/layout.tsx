@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ThemeScript } from "@suite/ui/ThemeScript.tsx";
 import "@suite/ui/styles.css";
 import "@suite/ui/ambience.css";
+import "@suite/ui/console.css";
 import "@adyen/adyen-web/styles/adyen.css";
 // One file per area; the order below is the cascade, so a later file wins a tie.
 import "../styles/page.css";

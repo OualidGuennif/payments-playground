@@ -3,6 +3,7 @@ import { AdyenTestClient } from "@suite/platform/adyen.ts";
 import { buildCheckoutAddresses, normalizeCountryCode } from "@suite/platform/addresses.ts";
 import {
   claimTimeline,
+  countTest,
   createPlatformApi,
   createPlatformContext,
   selectedSecrets,
@@ -88,6 +89,7 @@ const app = createPlatformApi(context)
       },
     });
     await claimTimeline(context, http, order.id);
+    countTest(context, http);
     const addresses = buildCheckoutAddresses({ countryCode });
     const request = {
       merchantAccount: selected.secrets.merchantAccount,
@@ -162,3 +164,6 @@ export type App = typeof app;
 
 /** What every route file under src/app exports: the platform's security pass around this app. */
 export const handle = serveSecurely(app, context);
+
+/** Whether /console exists: only with a CONSOLE_PASSWORD of 16 characters or more (ADR-036). */
+export const consoleOpen = (): boolean => Boolean(context.config.consolePassword);

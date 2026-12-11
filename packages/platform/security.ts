@@ -185,7 +185,7 @@ function normalizeHost(host: string): string {
 // on as well as the configured PUBLIC_ORIGIN, PUBLIC_ORIGIN is a fixed env
 // var, so a renamed service, a custom domain or a www/non-www visit would
 // otherwise 403 real users even though the request is genuinely same-origin.
-function sameOriginHost(request: Request, publicOrigin: string, origin: string): boolean {
+export function sameOriginHost(request: Request, publicOrigin: string, origin: string): boolean {
   const requestHosts = [
     request.headers.get("x-forwarded-host"),
     request.headers.get("host"),

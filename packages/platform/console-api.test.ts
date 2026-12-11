@@ -55,6 +55,21 @@ test("a change needs X-Console and the app's own Origin", async () => {
     (await routes.handle(post("/login", { password: PASSWORD }, { origin: "https://evil.test" })))
       .status,
   ).toBe(403);
+  // No Origin at all is no proof of the app's own page either.
+  const bare = post("/login", { password: PASSWORD });
+  bare.headers.delete("origin");
+  expect((await routes.handle(bare)).status).toBe(403);
+  // localhost and 127.0.0.1 are one local host, as for the CSRF check.
+  const local = new Request("http://127.0.0.1:8004/api/console/login", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin: "http://localhost:8004",
+      "x-console": "1",
+    },
+    body: JSON.stringify({ password: PASSWORD }),
+  });
+  expect((await routes.handle(local)).status).toBe(200);
 });
 
 test("five wrong tries answer 429 with Retry-After, even for the right password", async () => {

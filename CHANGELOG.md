@@ -5,6 +5,11 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Cookieless visitor counts and a private console.** Each app counts visits, active time,
+  countries, pages and TEST payments without a cookie or a stored address: a visitor is a keyed
+  hash whose daily key is deleted at the day's end, and day rows fold into totals kept two years.
+  `/console` opens with `CONSOLE_PASSWORD` (16 characters at least, five tries per quarter hour),
+  answers 404 without it, and is never indexed or cached.
 - **A lighter, livelier ambience.** The sixteen dots gave way to light snow on a canvas (22 flakes
   on a phone, at most 110, soft-edged, far ones smaller and slower) that lands on a bright drift at
   the foot of the page with a small puff; petals and leaves bounce and lie down, summer's motes

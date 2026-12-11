@@ -4,9 +4,14 @@ import type { AppId, ProfileSecrets, TimelineEntry } from "./types.ts";
 import { loadServerConfig, type ServerConfig } from "./config.ts";
 import { Repository } from "./storage.ts";
 import { PROFILE_KEY_MAX_AGE_SECONDS, ProfileStore } from "./profiles.ts";
+import { Analytics, countryFrom, parseActivity, type Visit } from "./analytics.ts";
+import { ConsoleSessions } from "./console-auth.ts";
+import { type ConsoleFigures, consoleRoutes } from "./console-api.ts";
 import {
   applySecurityHeaders,
   basicAuthChallenge,
+  clientAddress,
+  clientKey,
   CookieJar,
   csrfRejection,
   ensureSession,
@@ -26,6 +31,29 @@ export interface PlatformContext {
   config: ServerConfig;
   repository: Repository;
   profiles: ProfileStore;
+  /** Cookieless visitor counts in the app's database (ADR-036). */
+  analytics: Analytics;
+  /** The owner's /console sign-ins (ADR-036). */
+  consoleSessions: ConsoleSessions;
+}
+
+/** The analytics' view of a request: its client key, browser and Cloudflare country. The address
+ *  itself goes no further than the HMAC. */
+export function visitOf(request: Request): Visit {
+  return {
+    client: clientKey(clientAddress(request) ?? "local"),
+    userAgent: request.headers.get("user-agent") ?? "",
+    country: countryFrom(request.headers.get("cf-ipcountry")),
+  };
+}
+
+/** Counts one test (a session, a payment, a link) for the visitor; never fails the payment. */
+export function countTest(context: Pick<PlatformContext, "analytics">, request: Request): void {
+  try {
+    context.analytics.transaction(visitOf(request));
+  } catch {
+    // A count that cannot be written is lost; the test itself goes on.
+  }
 }
 
 // One jar per request, shared by the security pass in serveSecurely and the route handlers, so a
@@ -49,8 +77,9 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error ?? "");
 }
 
-/** The shared routes; each app chains its own onto the returned instance. */
-export function createPlatformApi(context: PlatformContext) {
+/** The shared routes; each app chains its own onto the returned instance. `consoleFigures` adds an
+ *  app's own numbers to the console's analytics answer. */
+export function createPlatformApi(context: PlatformContext, consoleFigures?: ConsoleFigures) {
   const { appId } = context;
   // The context is read inside each handler: it opens its database on first use, not when an
   // app's API module loads, so `next build` workers never open the file at the same time.
@@ -214,6 +243,14 @@ export function createPlatformApi(context: PlatformContext) {
       .get("/api/timeline/:correlationId", async ({ params, request }) => ({
         entries: await visitorTimeline(context, request, params.correlationId),
       }))
+      // The browser's views and visible time (ADR-036): CSRF and the rate limit already ran.
+      .post("/api/activity", ({ body, request }) => {
+        const activity = parseActivity(body);
+        if (!activity) return status(400, { error: "Send kind, path and activeSec only." });
+        context.analytics.record(visitOf(request), activity);
+        return new Response(null, { status: 204 });
+      })
+      .use(consoleRoutes(context, consoleFigures))
   );
 }
 
@@ -221,6 +258,8 @@ export function createPlatformContext(appId: AppId): PlatformContext {
   let config: ServerConfig | undefined;
   let repository: Repository | undefined;
   let profiles: ProfileStore | undefined;
+  let analytics: Analytics | undefined;
+  let consoleSessions: ConsoleSessions | undefined;
   const context: PlatformContext = {
     appId,
     get config() {
@@ -230,6 +269,14 @@ export function createPlatformContext(appId: AppId): PlatformContext {
     get repository() {
       repository ??= new Repository(context.config.databasePath);
       return repository;
+    },
+    get analytics() {
+      analytics ??= new Analytics(context.repository.database);
+      return analytics;
+    },
+    get consoleSessions() {
+      consoleSessions ??= new ConsoleSessions(context.repository.database);
+      return consoleSessions;
     },
     get profiles() {
       profiles ??= new ProfileStore({

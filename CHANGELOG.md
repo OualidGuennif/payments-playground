@@ -20,6 +20,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   `cross-spawn` exceptions end on 16 and 13 December.
 - **The README's stack names Flue and Pi**, the Ask agent's runtime (Flue 2.3.1) and model providers
   (`@earendil-works/pi-ai` 1.7.0).
+- **Æion Template v4.5.0.** The optional loops, off here, run with narrower rights: a loop's git
+  and gh calls are bounded by `.claude/hooks/loop_rules.py`, the retro only proposes, and the path
+  guard also runs on Glob. The template's Renovate file is left out (Renovate stays off).
 - **Æion Template v4.4.0.** A cryptography policy and `tools/security/crypto-check`, which refuses a
   forbidden algorithm in a change; a headless Pi review stopped at its deadline keeps its session;
   closure and the first calls after a compaction no longer deadlock.

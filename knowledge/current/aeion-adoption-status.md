@@ -6,7 +6,7 @@ status: stable
 stale_after: 2026-12-31
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-08T17:00:00Z
+  at: 2026-12-11T18:00:00Z
 sources:
   - resource: ../../AGENTS.md
     title: "The merged agent rules and repository map"
@@ -65,6 +65,11 @@ production or Adyen TEST call was made by the adoption itself.
   text; the first 20 calls after a compaction pass unmeasured; a headless Pi run keeps its session,
   so a review stopped at its deadline can be reopened. AGENTS.md kept its wording and, on the
   owner's yes, gained a row pointing hashes, signatures and keys to the crypto policy.
+- 2026-12-11: updated to Æion Template v4.5.0 on the owner's ask: the optional loops (off here) run
+  with narrower rights (`.claude/hooks/loop_rules.py` bounds their git and gh calls, the retro only
+  proposes, writing jobs run in their own worktree), and the path guard also runs on Glob, which
+  `.claude/settings.json` now wires. The template's new `.github/renovate.json` was left out: it
+  would turn Renovate on, and the owner closed its onboarding pull request on 2026-12-08.
 
 ## Open
 

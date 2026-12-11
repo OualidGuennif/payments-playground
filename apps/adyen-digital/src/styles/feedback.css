@@ -369,3 +369,59 @@
     width: 100%;
   }
 }
+
+/* ---------- Like: the header's heart and its burst (ADR-037) ---------- */
+
+.like-button__heart {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+/* Liked reads in shape as well as colour: the heart fills. The darker green keeps 3:1 on the
+   light capsule; the dark theme's own step is the bright one. */
+.like-button.is-liked {
+  color: var(--color-green-dark);
+}
+
+.like-button.is-liked .like-button__heart {
+  fill: var(--color-green);
+  stroke: var(--color-green-dark);
+}
+
+.like-button__count {
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.like-button__status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The burst's layer covers the window but never takes a click; GSAP removes it when the hearts
+   have fallen. */
+.like-burst {
+  position: fixed;
+  z-index: 90;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.like-burst__heart {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  fill: var(--color-green);
+  will-change: transform, opacity;
+}

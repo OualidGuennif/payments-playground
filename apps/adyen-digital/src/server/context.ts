@@ -5,6 +5,7 @@ import { createPlatformContext, selectedSecrets } from "@suite/platform/base-api
 import { AdyenTestClient } from "@suite/platform/adyen.ts";
 import { FeedbackStore } from "@suite/platform/feedback.ts";
 import { resolveEncryptionKey } from "@suite/platform/profiles.ts";
+import { LikeStore } from "./likes.ts";
 
 export const context = createPlatformContext("digital");
 
@@ -27,4 +28,15 @@ export async function profileClient(request: Request) {
     throw new Error("The selected TEST profile has no merchant account.");
   }
   return { ...selected, client: new AdyenTestClient(selected.secrets) };
+}
+
+let likeStore: LikeStore | undefined;
+
+/** The header's like count (ADR-037), opened on first use. */
+export function likes(): LikeStore {
+  likeStore ??= new LikeStore({
+    database: context.repository.database,
+    signingSecret: context.config.signingSecret,
+  });
+  return likeStore;
 }

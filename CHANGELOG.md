@@ -5,6 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **A like in digital's header.** A heart and the count sit before Feedback. One like counts per
+  browser session, with no unlike and at most five new likes a day from one network. The first
+  like fills the heart green and throws small green hearts that fall off the page, unless the
+  reader asked for reduced motion. The GSAP setup moved to `src/lib/gsap.ts` for the whole app.
 - **Feedback with screenshots on digital.** A Feedback button in digital's header opens a small
   dialog: one of nine topics, a plain-text message and up to four PNG, JPEG or HEIC screenshots.
   The styling toolbar links to it. The server proves each image by its bytes, rebuilds PNG and

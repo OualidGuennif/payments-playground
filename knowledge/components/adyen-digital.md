@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-11T23:30:00Z
+  at: 2026-12-11T23:55:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -87,7 +87,10 @@ view or visible seconds, 204) and the console's `POST /api/console/login` (`{pas
 `GET /api/console/feedback?topic=&status=`, `PATCH /api/console/feedback/:id` (`{status}`),
 `DELETE /api/console/feedback/:id` and `GET /api/console/feedback/:id/attachments/:attachmentId`
 (`?download=1` for a download). `serveSecurely` gives the send its 18 MiB cap and ten tries an hour
-per client, and the API route exports `PATCH` for the status. Sessions, payments
+per client, and the API route exports `PATCH` for the status. The like (ADR-037, `server/likes.ts`,
+`server/routes/likes.ts`): `GET /api/digital/likes` and `POST /api/digital/likes` (no body) both
+answer `{count, liked}` for the visitor's own session; a POST past five new likes a day from one
+client answers 429 with `retry-after`, the count and `liked`. Sessions, payments
 (Advanced and API only, each `/payments` call), MIT and payment links each count a TEST for the
 visitor once their order exists (`countTest`). Digital routes:
 
@@ -190,7 +193,7 @@ browser's same-host `Origin`
 | `/result`                                                     | `RedirectReturn`: with a `redirectResult` and a `sessionId` (Sessions) it creates AdyenCheckout from that session id and calls `submitDetails`, showing `onPaymentCompleted`/`onPaymentFailed` while the order waits for its webhook ([ADR-023](../decisions/ADR-023-sessions-redirect-completed-by-adyen-web.md)); a reload shows that answer again from the tab's `sessionStorage` until a newer settled attempt is stored; with a `redirectResult` alone (Advanced) the server submits it to `/payments/details` and settles the order; without one it polls the order (10 times, 3 s apart); `redirectResult` and `sessionId` are removed from the URL |
 | `/disclaimer`                                                 | the TEST-only disclaimer                                                                                                                                                                                         |
 | `/console`                                                    | 404 without a `CONSOLE_PASSWORD` of 16 characters or more; else the sign-in, then the Analytics tab (`components/console/DigitalConsole.tsx`, the shared view of `packages/ui`, with the count of new feedback among its figures) and the Feedback tab (`ConsoleFeedback.tsx`): topic and status filters, the screenshots' disk use against 150 MB and the entries against 500, then each feedback newest first, its message as plain text in `pre-wrap` (a React text node: no HTML, no Markdown, no link), its screenshots as thumbnails that open larger in a dialog (a HEIC the browser cannot draw shows "Apple HEIC image" and a download), buttons to mark it new, reviewed or archived, and Delete, which asks once more; never indexed nor cached (`next.config.ts`), never counted |
-| every page's header                                           | a Feedback button in the capsule, before the theme (an icon alone under 760 px, its word still said to screen readers), opening a modal `<dialog>` (`components/FeedbackModal.tsx`; the page behind is inert, Escape or a click on the backdrop closes it): the topic (the nine of ADR-037), the message with its count against 4,000, up to four PNG, JPEG or HEIC screenshots with previews and a remove button, a field people never see (the honeypot), and Send, which waits until two seconds have passed since the dialog opened; a refusal shows the server's reason, a success thanks the sender |
+| every page's header                                           | a like in the capsule, before Feedback (`components/LikeButton.tsx`): a heart and the count, which reads "–" until the server answers, `aria-pressed` once liked; the first like fills the heart green and, unless the reader asked for reduced motion, the heart pops and 22 small green hearts burst around it, then fall past the bottom of the window, and their layer is removed (GSAP, transforms and opacity); there is no unlike, and a refusal puts the count back and says why to screen readers. Then a Feedback button in the capsule, before the theme (an icon alone under 760 px, its word still said to screen readers), opening a modal `<dialog>` (`components/FeedbackModal.tsx`; the page behind is inert, Escape or a click on the backdrop closes it): the topic (the nine of ADR-037), the message with its count against 4,000, up to four PNG, JPEG or HEIC screenshots with previews and a remove button, a field people never see (the honeypot), and Send, which waits until two seconds have passed since the dialog opened; a refusal shows the server's reason, a success thanks the sender |
 
 `FlowWorkbench` is one row on top: the flow as a rounded badge (the page's `h1`) and a scenario chip
 (flag, market, amount, integration) that opens the configuration sheet; then the checkout, with the
@@ -280,7 +283,7 @@ outcome, PSP reference and Idempotency-Key. `ProfileManager` is the Connection c
 select and delete this browser's TEST profiles; saving one makes it the profile in use, and the
 choice follows the browser across pages until Standard is chosen again. `RedirectReturn` is the `/result` client component.
 
-The wiki's motion is GSAP (`components/wiki/gsap.ts`). The tips use `useActiveStep.ts` (one
+The wiki's motion is GSAP (`lib/gsap.ts`, registered once for the app). The tips use `useActiveStep.ts` (one
 ScrollTrigger per tip, the reading line at 52 % of the window, 42 % under 900 px): the script writes
 the active tip's index on the list, and CSS alone rolls the numeral and lights the tip's title.
 GSAP adds a progress line that follows the scroll (down beside the numeral, across in a phone's

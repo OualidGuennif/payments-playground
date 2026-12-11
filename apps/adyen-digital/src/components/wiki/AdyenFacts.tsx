@@ -5,7 +5,7 @@
 // without script; the script here only tilts the paper under a mouse.
 import { useRef } from "react";
 import { ADYEN_FACTS, ADYEN_FACTS_LINES, ADYEN_FACTS_SOURCE } from "./demo.ts";
-import { gsap, MOTION_OK, useGSAP } from "./gsap.ts";
+import { gsap, MOTION_OK, useGSAP } from "../../lib/gsap.ts";
 
 /** A finger has no hover to follow, so the tilt is for a mouse, and never under reduced motion. */
 const TILT_OK = `${MOTION_OK} and (hover: hover) and (pointer: fine)`;

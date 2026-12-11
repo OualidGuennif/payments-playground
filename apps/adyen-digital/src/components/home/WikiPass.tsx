@@ -9,7 +9,7 @@
 import { useAmbienceHidden, useSeason } from "@suite/ui/SeasonalAmbience.tsx";
 import type { SeasonId } from "@suite/ui/seasons.ts";
 import { useRef, useSyncExternalStore } from "react";
-import { gsap, MOTION_OK, useGSAP } from "../wiki/gsap.ts";
+import { gsap, MOTION_OK, useGSAP } from "../../lib/gsap.ts";
 import { PASS_NUMBER, passNumberAt, printedDigits } from "./barcode.ts";
 import { flapRun } from "./flaps.ts";
 

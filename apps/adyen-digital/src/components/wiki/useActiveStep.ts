@@ -4,7 +4,7 @@
 // under the middle on a wide screen. Under 900 px a bar is pinned at the top, so the line sits
 // higher: a tip is "read" once its title has cleared that bar.
 import { type RefObject, useState } from "react";
-import { gsap, ScrollTrigger, useGSAP } from "./gsap";
+import { gsap, ScrollTrigger, useGSAP } from "../../lib/gsap";
 
 const NARROW = "(max-width: 899px)";
 

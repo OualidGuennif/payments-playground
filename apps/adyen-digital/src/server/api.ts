@@ -9,7 +9,8 @@ import {
   feedbackConsoleRoutes,
   feedbackRoutes,
 } from "@suite/platform/feedback-api.ts";
-import { context, feedback } from "./context.ts";
+import { context, feedback, likes } from "./context.ts";
+import { likeRoutes } from "./routes/likes.ts";
 import { backOfficeRoutes } from "./routes/back-office.ts";
 import { sessionsRoutes } from "./routes/sessions.ts";
 import { advancedRoutes } from "./routes/advanced.ts";
@@ -21,8 +22,11 @@ import { apiOnlyRoutes } from "./routes/api-only.ts";
 import { webhookRoutes } from "./routes/webhooks.ts";
 import { settleAwaitingWebhooks } from "./webhook-items.ts";
 
-// The console's figures beyond the shared counts: the feedback still to read.
-const app = createPlatformApi(context, () => ({ newFeedback: feedback().countNew() }))
+// The console's figures beyond the shared counts: the likes and the feedback still to read.
+const app = createPlatformApi(context, () => ({
+  likes: likes().total(),
+  newFeedback: feedback().countNew(),
+}))
   .use(backOfficeRoutes)
   .use(sessionsRoutes)
   .use(advancedRoutes)
@@ -32,6 +36,7 @@ const app = createPlatformApi(context, () => ({ newFeedback: feedback().countNew
   .use(shopperRoutes)
   .use(apiOnlyRoutes)
   .use(webhookRoutes)
+  .use(likeRoutes)
   .use(feedbackRoutes(feedback))
   .use(feedbackConsoleRoutes(context, feedback));
 

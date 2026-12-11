@@ -155,7 +155,9 @@ export class FeedbackStore {
   // The associated data binds a ciphertext to its row, so one cannot be swapped for another.
   #seal(plain: Uint8Array, bound: string): Buffer {
     const iv = randomBytes(IV_BYTES);
-    const cipher = createCipheriv("aes-256-gcm", this.#derived().seal, iv);
+    const cipher = createCipheriv("aes-256-gcm", this.#derived().seal, iv, {
+      authTagLength: TAG_BYTES,
+    });
     cipher.setAAD(Buffer.from(bound));
     const body = Buffer.concat([cipher.update(plain), cipher.final()]);
     return Buffer.concat([iv, body, cipher.getAuthTag()]);
@@ -163,10 +165,12 @@ export class FeedbackStore {
 
   #open(sealed: Uint8Array, bound: string): Buffer {
     if (sealed.length < IV_BYTES + TAG_BYTES) throw new Error("A sealed feedback is too short.");
+    // Defence in depth: Bun and Node already default to a 16-byte tag; the pin keeps it if a default moves.
     const decipher = createDecipheriv(
       "aes-256-gcm",
       this.#derived().seal,
       sealed.subarray(0, IV_BYTES),
+      { authTagLength: TAG_BYTES },
     );
     decipher.setAAD(Buffer.from(bound));
     decipher.setAuthTag(sealed.subarray(sealed.length - TAG_BYTES));

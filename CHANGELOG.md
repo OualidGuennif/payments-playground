@@ -31,8 +31,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   dialog: one of nine topics, a plain-text message and up to four PNG, JPEG or HEIC screenshots.
   The styling toolbar links to it. The server proves each image by its bytes, rebuilds PNG and
   JPEG without their metadata, removes hidden characters, card numbers (however grouped) and keys
-  from the message, limits sends per client and per day, and seals everything at rest within
-  150 MB and 500 entries. The console's Feedback tab reads it as plain text, filters it, marks it and deletes it.
+  from the message, limits sends per client and per day, and seals everything at rest
+  (AES-256-GCM, its 16-byte tag pinned on both ends) within 150 MB and 500 entries. The
+  console's Feedback tab reads it as plain text, filters it, marks it and deletes it.
 - **Cookieless visitor counts and a private console.** Each app counts visits, active time,
   countries, pages and TEST payments without a cookie or a stored address: a visitor is a keyed
   hash whose daily key is deleted at the day's end, and day rows fold into totals kept two years.

@@ -1,7 +1,7 @@
 // Prices, line parsing and the checkout assessment: everything the server decides instead of the
 // agent, and the shopper's Drop-in path.
 // Spec: knowledge/components/adyen-agentic-commerce.md
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import * as commerce from "./commerce";
 import { handle } from "../api";
 import { list, put, removeAbandonedCheckouts, removeIdle } from "../core/db";
@@ -282,6 +282,20 @@ describe("an abandoned checkout", () => {
         .filter((id) => id !== base.id)
         .sort(),
     ).toEqual(["chk_ordered", "chk_recent", "chk_tried"]);
+    expect(list("checkouts").some((c) => (c as { id: string }).id === base.id)).toBe(true);
+  });
+
+  test("is swept by the next checkout made a minute later", () => {
+    const line = { line_items: [{ item: { id: "velune-rib-socks-oat-one-size" }, quantity: 1 }] };
+    const base = commerce.createCheckout(line);
+    put("checkouts", "chk_left", { ...base, id: "chk_left", expiresAt: aged(30) });
+    try {
+      setSystemTime(new Date(Date.now() + 2 * 60_000));
+      commerce.createCheckout(line);
+    } finally {
+      setSystemTime();
+    }
+    expect(list("checkouts").some((c) => (c as { id: string }).id === "chk_left")).toBe(false);
   });
 });
 

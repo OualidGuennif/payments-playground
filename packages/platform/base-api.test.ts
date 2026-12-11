@@ -220,8 +220,31 @@ test("a request body over the cap is refused before any route reads it", async (
   assertEquals((await post("x".repeat(REQUEST_BODY_MAX_BYTES + 1))).status, 413);
   assertEquals(seen, "");
   // A compressed body could expand past the cap after the count, so it is refused unread.
-  assertEquals((await post("x", { "content-encoding": "gzip" })).status, 415);
+  for (const encoding of ["gzip", "GZIP", "x-gzip", "identity, gzip", "br"])
+    assertEquals((await post("x", { "content-encoding": encoding })).status, 415);
   assertEquals(seen, "");
+  // A streamed body carries no length to trust: the bytes are counted as they come.
+  const chunk = new Uint8Array(64 * 1024).fill(120);
+  let sent = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      sent += chunk.byteLength;
+      controller.enqueue(chunk);
+      if (sent > REQUEST_BODY_MAX_BYTES * 2) controller.close();
+    },
+  });
+  const streamed = await serve(
+    new Request("http://127.0.0.1/webhook", {
+      method: "POST",
+      body: stream,
+      duplex: "half",
+    } as RequestInit),
+  );
+  assertEquals(streamed.status, 413);
+  assertEquals(seen, "");
+  assertEquals((await post("{}", { "content-encoding": "identity" })).status, 200);
+  assertEquals(seen, "{}");
+  seen = "";
   const small = await post('{"notificationItems":[]}');
   assertEquals(small.status, 200);
   assertEquals(seen, '{"notificationItems":[]}');

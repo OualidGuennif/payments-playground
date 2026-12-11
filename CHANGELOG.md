@@ -5,10 +5,14 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Digital's front page is as quiet as its inner pages.** The seasonal ambience on the home now
+  uses the same number, size and opacity of particles as the flows.
 - **Digital keeps the checkout setup.** Each flow reopens on the country, amount, integration and
   3DS choice used last in this browser, a redirect return included, instead of the market its
-  language suggests (the United States for an English browser). The settings sheet saves up to 15 named setups to apply, update or delete, the
-  scenario bar switches between them, and Reset to defaults forgets the last setups only.
+  language suggests (the United States for an English browser). A Saved setups sheet, opened from
+  the scenario bar, shows the current settings before they are saved under a suggested name and
+  keeps up to 15 to load, overwrite or delete. Reset to defaults in Checkout settings forgets the
+  last setups only.
 - **A like in digital's header.** A heart and the count sit before Feedback. One like counts per
   browser session, with no unlike and at most five new likes a day from one network. The first
   like fills the heart green and throws small green hearts that fall off the page, unless the

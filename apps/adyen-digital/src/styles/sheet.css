@@ -206,7 +206,51 @@
   font-size: 0.82rem;
 }
 
-/* ---------- Saved setups in the settings sheet (ADR-037) ---------- */
+/* The settings sheet's footer: the way back to the defaults, quiet, beside Done. */
+.sheet-actions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+}
+
+/* ---------- Saved setups, a sheet of their own (ADR-037) ---------- */
+
+/* A setup as the scenario chip says it: the flag, a name, then its details. */
+.setup-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.setup-line__flag {
+  flex: none;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.setup-line__text {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.setup-line__text strong {
+  overflow-wrap: anywhere;
+  font-size: 0.86rem;
+}
+
+.setup-line__text small {
+  color: var(--color-ink-muted);
+  font-size: 0.74rem;
+}
+
+.setup-current {
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface-muted);
+}
 
 .setup-save {
   display: grid;
@@ -226,12 +270,9 @@
 }
 
 .setup-item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 10px 12px;
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
 }
@@ -240,34 +281,10 @@
   border-bottom: 0;
 }
 
-.setup-item__text {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.setup-item__text strong {
-  overflow-wrap: anywhere;
-  font-size: 0.82rem;
-}
-
-.setup-item__text small {
-  color: var(--color-ink-muted);
-  font-size: 0.72rem;
-}
-
+/* Lined up under the name, past the flag. */
 .setup-item__actions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.setup-reset {
-  justify-self: start;
-}
-
-@media (max-width: 420px) {
-  .setup-save {
-    grid-template-columns: 1fr;
-  }
+  padding-left: calc(1.25rem + 12px);
 }

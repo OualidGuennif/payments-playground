@@ -1,6 +1,5 @@
 // Spec: knowledge/components/adyen-digital.md
 import { Field } from "@suite/ui/components.tsx";
-import type { ReactNode } from "react";
 import {
   CURRENCY_OPTIONS,
   flagEmoji,
@@ -10,7 +9,7 @@ import {
 } from "../../checkout/flow-helpers.ts";
 import { Sheet } from "./Sheet.tsx";
 
-/** The settings sheet: market, integration, 3DS, the saved setups and the server profile. */
+/** The settings sheet: market, integration, 3DS and server profile, and a way back to the defaults. */
 export function FlowSettings(props: {
   open: boolean;
   onClose: () => void;
@@ -34,8 +33,8 @@ export function FlowSettings(props: {
   onIntegration: (integration: "dropin" | "component") => void;
   onNativeThreeDS: (nativeThreeDS: boolean) => void;
   onProfile: (profileId: string) => void;
-  /** The saved setups (SetupPresets.tsx), between the checkout choices and the profile. */
-  setups?: ReactNode;
+  /** Forgets the settings this browser kept and goes back to its defaults (ADR-037). */
+  onReset: () => void;
 }) {
   const {
     amount,
@@ -58,13 +57,14 @@ export function FlowSettings(props: {
       subtitle="Changes reload the checkout."
       onClose={props.onClose}
       footer={
-        <button
-          className="button button--primary button--block"
-          type="button"
-          onClick={props.onClose}
-        >
-          Done
-        </button>
+        <div className="sheet-actions">
+          <button className="button button--quiet" type="button" onClick={props.onReset}>
+            Reset to defaults
+          </button>
+          <button className="button button--primary" type="button" onClick={props.onClose}>
+            Done
+          </button>
+        </div>
       }
     >
       <section className="config-group">
@@ -171,7 +171,6 @@ export function FlowSettings(props: {
           </label>
         </section>
       ) : null}
-      {props.setups}
       <section className="config-group">
         <h3>Server profile</h3>
         <Field label="TEST credentials" htmlFor="config-profile">

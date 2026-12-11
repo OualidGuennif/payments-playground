@@ -78,7 +78,7 @@ import { FlowSettings } from "./FlowSettings.tsx";
 import { MitPanel } from "./MitPanel.tsx";
 import { PayByLinkPanel } from "./PayByLinkPanel.tsx";
 import { type PaymentOutcome, type Renewal, ResultCard, type RetryMode } from "./ResultCard.tsx";
-import { SetupPresets, SetupSwitcher, useSavedSetups } from "./SetupPresets.tsx";
+import { SetupPresets, useSavedSetups } from "./SetupPresets.tsx";
 import { Sheet } from "./Sheet.tsx";
 import { TestData } from "./TestData.tsx";
 
@@ -131,6 +131,7 @@ export default function FlowWorkbench({
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [configOpen, setConfigOpen] = useState(false);
   const [testDataOpen, setTestDataOpen] = useState(false);
+  const [setupsOpen, setSetupsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<PaymentOutcome | null>(null);
@@ -1001,7 +1002,18 @@ export default function FlowWorkbench({
           </button>
         </div>
         <div className="scenario-bar__actions">
-          <SetupSwitcher flow={flow} saved={savedSetups} onApply={applySetup} />
+          <button
+            className="pill-button"
+            type="button"
+            aria-label={`Saved setups, ${savedSetups.list.length} saved`}
+            onClick={() => setSetupsOpen(true)}
+          >
+            <span className="pill-button__long">Saved setups</span>
+            <span className="pill-button__short">Setups</span>
+            {savedSetups.list.length ? (
+              <span className="pill-button__count">{savedSetups.list.length}</span>
+            ) : null}
+          </button>
           <button className="pill-button" type="button" onClick={() => setTestDataOpen(true)}>
             Test cards
           </button>
@@ -1107,18 +1119,19 @@ export default function FlowWorkbench({
         onIntegration={setIntegration}
         onNativeThreeDS={setNativeThreeDS}
         onProfile={switchProfile}
-        setups={
-          <SetupPresets
-            flow={flow}
-            current={currentSetup()}
-            saved={savedSetups}
-            onApply={applySetup}
-            onReset={() => {
-              clearLastSetup();
-              applySetup(defaultSetup(flow));
-            }}
-          />
-        }
+        onReset={() => {
+          clearLastSetup();
+          applySetup(defaultSetup(flow));
+        }}
+      />
+
+      <SetupPresets
+        open={setupsOpen}
+        onClose={() => setSetupsOpen(false)}
+        flow={flow}
+        current={currentSetup()}
+        saved={savedSetups}
+        onApply={applySetup}
       />
 
       <Sheet

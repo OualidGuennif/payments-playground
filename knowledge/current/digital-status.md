@@ -8,7 +8,7 @@ scope: digital-status
 stale_after: 2026-12-15
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-12T00:40:00Z
+  at: 2026-12-12T01:40:00Z
 sources:
   - id: api
     resource: ../../apps/adyen-digital/src/server/api.ts
@@ -121,7 +121,7 @@ As of 2026-11-15, Adyen Web 6.48.1, Checkout API v72, on Next.js 16 with Elysia 
 | Next.js port: Advanced, API only, Back Office, Pay by Link (2026-11-15)             | PASS   | BROWSER VERIFIED                  | Dev server :8001. Advanced Components, 4111 1111 1111 1111: `/payments` Authorised `TQGXS48Z7Q8TRTV5` with `shopperIP: 127.0.0.1` (from Next's `X-Forwarded-For`) and no names in `deliveryAddress`. API only Custom Card Authorised through the shared payment handler. Back Office capture `202` received, the browser's Idempotency-Key stored. Pay by Link created and re-read (`GET /paymentLinks/{id}`). Webhooks not delivered locally.            |
 | Feedback from the header, deep link and send (2026-12-11, ADR-037)                  | PASS   | BROWSER VERIFIED                  | Dev server :8001: `/sessions?feedback=1&topic=styling` opened the dialog on "The Styling" and left the address clean; a message with one PNG answered `POST /api/digital/feedback` 201 and the thanks. The console's Feedback tab is not yet seen in a browser |
 | The header's like (2026-12-11, ADR-037)                                              | PASS   | BROWSER VERIFIED                  | Dev server :8001, dark theme: the count read 0, one click made it 1 (`aria-pressed`, "Thank you for the like."), 22 hearts burst and fell, and their layer was gone after the fall. Reduced motion not yet seen |
-| Checkout setup kept and saved setups (2026-12-12, ADR-037)                           | PASS   | BROWSER VERIFIED                  | Dev server :8001, Sessions: Japan, Components, Native 3DS off kept after a reload with one `/sessions` call; `/sessions?integration=dropin` (a redirect return's "New payment") kept Japan, 17 000 JPY and the 3DS redirect with Drop-in; a saved setup applied from the scenario bar, Reset to defaults went back to France and kept it, Delete asked once more. A real redirect return and a part-paid order resumed after a reload were not replayed |
+| Checkout setup kept and saved setups (2026-12-12, ADR-037)                           | PASS   | BROWSER VERIFIED                  | Dev server :8001, Sessions: Japan, Components, Native 3DS off kept after a reload with one `/sessions` call; `/sessions?integration=dropin` (a redirect return's "New payment") kept Japan, 17 000 JPY and the 3DS redirect with Drop-in; a saved setup applied from the scenario bar, Reset to defaults went back to France and kept it, Delete asked once more. After the owner's redesign the same day: the Saved setups sheet (current settings, suggested name, Load, Overwrite, Delete) at 1440 and 375 px dark, the scenario bar's "Setups" pill with no overflow at 375 px, and the Checkout settings footer (Reset to defaults, Done) at 375 and 1440 px. A real redirect return and a part-paid order resumed after a reload were not replayed |
 
 ## Not observed
 

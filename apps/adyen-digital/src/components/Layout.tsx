@@ -18,9 +18,9 @@ const NAV: readonly ShellLink[] = [
 export function DigitalLayout(props: { path: string; children: ReactNode }) {
   return (
     <>
-      {/* The front page keeps the full snow; a flow, the wiki or the Back Office a quieter one
-          (owner, 2026-12-11). */}
-      <SeasonalAmbience tone={props.path === "/" ? "full" : "quiet"} />
+      {/* The quiet tone on every page, the front page included: the owner prefers the inner
+          pages' sober one (2026-12-12). */}
+      <SeasonalAmbience tone="quiet" />
       <ActivityTracker path={props.path} />
       <AppShell
         title="Digital Checkout"

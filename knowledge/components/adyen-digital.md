@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-12T00:30:00Z
+  at: 2026-12-12T01:05:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -179,13 +179,14 @@ last market any flow used; the workbench reads it once before its first render (
 browser only), so a reload or a redirect return opens on that setup and the first `/sessions`
 call already carries it. A flow with no setup of its own takes that last market over the defaults
 (the market the browser's languages suggest). A part-paid Sessions order resumed after a reload
-still takes back the settings its session was made with. The sheet's "Saved setups" names the
-current setup (40 characters, a name once per flow, 15 setups at most, under
-`adyen-digital:setup:presets:v1`), and lists each with Apply (or Open, for another flow's, which
-opens that flow on it), Update (overwrite with the current setup), Delete (asked once more), then
-"Reset to defaults", which forgets the last setups and keeps the saved ones; the scenario bar
-offers this flow's saved setups in one select. Nothing else is stored: no profile, key or answer
-from Adyen. Each field read back must be one the sheet offers (one of the 36 markets, their locales
+still takes back the settings its session was made with. The settings sheet's footer has "Reset
+to defaults" beside Done: it forgets the last setups and keeps the saved ones. "Saved setups" in the
+scenario bar (with their count) opens a sheet of its own: first the current settings as the chip
+says them, a name offered for them (the country, the integration, "3DS redirect"; 40 characters,
+once per flow) and Save; then the saved setups, 15 at most (`adyen-digital:setup:presets:v1`),
+this flow's first, each with Load (it applies and closes the sheet; "Open in <flow>" for another
+flow's, which opens that flow on it), Overwrite (with the current settings) and Delete (asked once
+more). Nothing else is stored: no profile, key or answer from Adyen. Each field read back must be one the sheet offers (one of the 36 markets, their locales
 and currencies, a positive whole amount, the validity choices, a method type of letters, digits,
 `_`, `.` and `-`), else the whole setup is dropped; storage that cannot be read or written leaves
 the defaults (`setup-persistence.test.ts`).

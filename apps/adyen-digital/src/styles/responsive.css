@@ -26,16 +26,6 @@
     justify-content: center;
   }
 
-  /* On a phone the saved setups take a row of their own above the two pills. */
-  .scenario-bar__actions {
-    flex-wrap: wrap;
-  }
-
-  .scenario-bar__actions .setup-switcher {
-    flex: 1 1 100%;
-    max-width: none;
-  }
-
   .checkout-card {
     border-radius: 18px;
   }
@@ -99,5 +89,20 @@
   .tl-search,
   .chip {
     min-height: 44px;
+  }
+}
+
+/* Three pills share a phone's row: "Saved setups" says "Setups" (its name stays in aria-label). */
+.pill-button__short {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .pill-button__long {
+    display: none;
+  }
+
+  .pill-button__short {
+    display: inline;
   }
 }

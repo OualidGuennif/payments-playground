@@ -6,7 +6,7 @@ tags: [decision, digital, ui, seasons, motion]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-11T14:00:00Z
+  at: 2026-12-12T01:05:00Z
 sources:
   - id: calendar
     resource: ../../packages/ui/seasons.ts
@@ -102,5 +102,6 @@ for the drift strip alone, "the ambience over the content: not chosen". The stor
 canvas, strip and drift through its own copy of the file (it builds without `packages/`), at
 z 45 under its open Shopper (50) and modal (60); `packages/ui/ambience-field.test.ts` keeps the
 copies equal. A working page asks for the quiet tone (owner, the same day): under half the
-particles, a third smaller, none out of focus. Digital's front page keeps the full snow and every
-other digital page is quiet; both styling pages are working pages, so quiet; the store keeps full.
+particles, a third smaller, none out of focus. Every digital page is quiet, the front page too
+(owner, 2026-12-12: the inner pages' sober ambience is the one he prefers); both styling pages are
+working pages, so quiet; the store keeps full.

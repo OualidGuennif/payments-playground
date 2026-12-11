@@ -7,7 +7,7 @@ status: stable
 scope: dev-build-pipeline
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-08T01:15:00Z
+  at: 2026-12-11T17:21:00Z
 sources:
   - id: next-config
     resource: ../../apps/adyen-digital/next.config.ts
@@ -31,7 +31,12 @@ sources:
 Each app is Next.js 16.5.0 run by Bun (`bun --bun next dev|build|start`), so server code has
 `bun:sqlite` and Bun's APIs. `bun run dev:<app>` goes through `tools/dev/bun-app.ts`, which reads
 the app's `.env` with `packages/platform/dotenv.ts` and sets `__NEXT_PROCESSED_ENV=true`: Next's
-own loader expands `$name` inside values and once cut an Adyen key that contained `$`. It also
+own loader expands `$name` inside values and once cut an Adyen key that contained `$`. Next still
+re-reads a `.env` it sees change with that loader ("Reload env: .env"): adding a `CONSOLE_PASSWORD`
+line on 2026-12-11 cut the key again and every session got 401. So the launcher also passes
+`AEION_DEV_ENV_FILE` and `AEION_DEV_ENV_SHELL_KEYS`, and `restoreDevEnvFile` in
+`packages/platform/config.ts` takes every key of that file again as written, except those the shell
+set. It also
 passes `--hostname 127.0.0.1` to `next dev` and `next start` (`tools/dev/listen.ts`) unless
 `PLAYGROUND_DEV_HOST` names another host: a local run is loopback only, while the containers set
 `HOSTNAME=0.0.0.0` for their standalone server.

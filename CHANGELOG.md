@@ -5,6 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **A .env edit no longer cuts the Adyen key in dev.** Next re-reads a changed `.env` with its own
+  loader, which expands `$`: `bun run dev:*` now names the file, and the platform's config reads it
+  again as written for every key the shell did not set.
+
 ## [0.35.0] - 2026-12-11
 
 - **Digital's checkout fits a phone.** The flow's badge spans its line like the setup chip; in the

@@ -391,13 +391,14 @@
     --drift-edge: transparent;
     --drift-glow: transparent;
   }
-  /* It gathers over the first minute and then holds still; every run ends. */
+  /* It gathers over the first minute and then holds still; every run ends. As low as digital's
+     (owner, 2026-12-11). */
   .ambience-drift {
     position: absolute;
     bottom: 0;
     left: 0;
     width: 100%;
-    height: 26px;
+    height: 16px;
     animation: ambience-settle 60s cubic-bezier(0.2, 0.7, 0.2, 1) both;
     transform-origin: bottom;
   }
@@ -418,14 +419,14 @@
     vector-effect: non-scaling-stroke;
   }
   .ambience-front:is([data-season="spring"], [data-season="autumn"]) .ambience-drift {
-    height: 18px;
+    height: 11px;
     opacity: 0.65;
   }
   /* Snow catches the light: a faint glow above the drift by night, none by day. */
   .ambience-glow {
     position: absolute;
     inset: auto 0 0;
-    height: 56px;
+    height: 36px;
     animation: ambience-settle 60s cubic-bezier(0.2, 0.7, 0.2, 1) both;
     background: linear-gradient(to top, var(--drift-glow), transparent);
     transform-origin: bottom;
@@ -441,10 +442,10 @@
   }
   @media (max-width: 640px) {
     .ambience-drift {
-      height: 16px;
+      height: 11px;
     }
     .ambience-front:is([data-season="spring"], [data-season="autumn"]) .ambience-drift {
-      height: 12px;
+      height: 8px;
     }
   }
 }

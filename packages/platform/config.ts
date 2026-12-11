@@ -59,6 +59,7 @@ function environmentWithLocalFallback(): Record<string, string> {
     join(cwd, "checkoutPlayground copie", ".env"),
   ].filter((candidate): candidate is string => Boolean(candidate));
 
+  restoreDevEnvFile(values);
   for (const candidate of candidates) {
     const absolute = isAbsolute(candidate) ? candidate : resolve(candidate);
     for (const [key, value] of Object.entries(readEnvFile(absolute))) {
@@ -66,6 +67,29 @@ function environmentWithLocalFallback(): Record<string, string> {
     }
   }
   return values;
+}
+
+/**
+ * Under `bun run dev:*`, Next re-reads a .env it sees change with its own loader, which ignores
+ * __NEXT_PROCESSED_ENV and expands `$name`: adding a line to the file cut an Adyen key holding `$`
+ * and every session got 401 (2026-12-11). tools/dev/bun-app.ts names the file and the keys the
+ * shell set; every other value of the file that holds a `$` is taken again as written, here and
+ * in process.env. Only those: Next sets PORT itself to the port it listens on. Only in dev: the
+ * file named alone must never outrank a host's variables.
+ */
+export function restoreDevEnvFile(
+  values: Record<string, string>,
+  env: Record<string, string | undefined> = process.env,
+): void {
+  const file = env.AEION_DEV_ENV_FILE;
+  const shellKeys = env.AEION_DEV_ENV_SHELL_KEYS;
+  if (!file || shellKeys === undefined || env.NODE_ENV !== "development") return;
+  const fromShell = new Set(shellKeys.split(","));
+  for (const [key, value] of Object.entries(readEnvFile(file))) {
+    if (!value.includes("$") || fromShell.has(key) || values[key] === value) continue;
+    values[key] = value;
+    env[key] = value;
+  }
 }
 
 function secretsFrom(values: Record<string, string>): ProfileSecrets {

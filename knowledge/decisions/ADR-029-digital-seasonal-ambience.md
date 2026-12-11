@@ -6,7 +6,7 @@ tags: [decision, digital, ui, seasons, motion]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-12T03:00:00Z
+  at: 2026-12-11T17:32:00Z
 sources:
   - id: calendar
     resource: ../../packages/ui/seasons.ts
@@ -105,4 +105,5 @@ z 45 under its open Shopper (50) and modal (60); `packages/ui/ambience-field.tes
 copies equal. A working page asks for the quiet tone (owner, the same day): under half the
 particles, a third smaller, none out of focus. Every digital page is quiet, the front page too
 (owner, 2026-12-12: the inner pages' sober ambience is the one he prefers); both styling pages are
-working pages, so quiet; the store keeps full.
+working pages, so quiet. The store took quiet too, with digital's lower drift (owner,
+2026-12-11: at full its snow buried the flagship).

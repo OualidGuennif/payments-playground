@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T21:00:00Z
+  at: 2026-12-11T17:32:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -372,7 +372,7 @@ Analytics tab reads them.
   per request; it names the tote and the top bar, and a faint ambience (`SeasonalAmbience`, owner 2026-12-11: light snow,
   petals, motes or leaves on one canvas, `src/lib/ambience-field.ts`, a copy of
   `packages/ui/ambience-field.ts` kept equal by its test, settling into a low drift; no pointer
-  events, light and dark) draws it. Reduced motion hides it. `packages/ui/seasons.ts` holds the same dates for
+  events, light and dark) draws it in digital's quiet tone, its drift 16 px high (11 on a phone). Reduced motion hides it. `packages/ui/seasons.ts` holds the same dates for
   the other apps; this app's image is built from its own folder, so it keeps its copy, and
   `packages/ui/seasons.test.ts` fails if the two differ
   ([ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)).

@@ -3,7 +3,8 @@
 // The season's ambience (owner 2026-12-11): sparse, slow particles on a canvas, and at the page's
 // foot, over the page but under the open Shopper and a modal, a drift they land on. The server
 // sends the empty layers and the drift; the particles start after mount, never under reduced
-// motion.
+// motion. The store takes digital's quiet tone: at full it buried the flagship in snow (owner,
+// 2026-12-11).
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { driftPath, driftProfile, startAmbienceField } from "@/lib/ambience-field";
 import type { SeasonId } from "@/lib/seasons";
@@ -51,6 +52,7 @@ export function SeasonalAmbience({ seasonId }: { seasonId: SeasonId }) {
       seasonId,
       () => getComputedStyle(root).color,
       { profile: PROFILE, height: () => drift.current?.getBoundingClientRect().height ?? 0 },
+      "quiet",
     );
   }, [seasonId, reduced]);
 

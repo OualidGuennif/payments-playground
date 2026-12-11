@@ -22,10 +22,18 @@ function fileValues(path: string): Record<string, string> {
 }
 
 // The shell and the host (Render, Docker) win over the file.
+const envFile = join(cwd, ".env");
+const fromFile = fileValues(envFile);
 const env: Record<string, string | undefined> = {
-  ...fileValues(join(cwd, ".env")),
+  ...fromFile,
   ...process.env,
   __NEXT_PROCESSED_ENV: "true",
+  // Next still re-reads the file with its own loader when it changes; packages/platform/config.ts
+  // takes these to read it again as written, keeping what the shell set.
+  AEION_DEV_ENV_FILE: envFile,
+  AEION_DEV_ENV_SHELL_KEYS: Object.keys(fromFile)
+    .filter((key) => process.env[key] !== undefined)
+    .join(","),
 };
 const child = Bun.spawn(["bun", "run", script, ...rest, ...hostArgs(script, rest, env)], {
   cwd,

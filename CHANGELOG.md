@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.34.3] - 2026-12-11
+
 - **The security scan's remaining findings, fixed.** The store fetches an agent's URL from the
   address it checked, uncompressed, at most 64,000 bytes for a client document and 256 KiB for a
   profile, and no longer echoes how a host resolved; trace, idempotency and unsigned webhook rows
@@ -13,8 +15,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   abandoned checkouts are swept; a guest's contact and address never pass to an account by a
   matching email, since none is confirmed. Both servers refuse a compressed body with 415. In the
   playground, request bodies stop at 256 KiB, Adyen Web events are recorded only from the session
-  that made the order (whose claim and events no flood of ids evicts), and unsigned webhooks keep a short summary, ten rows a delivery at most
-  (F1, F2, F4 to F6, F8 to F13, F15, F29, F32, F42, F45, F49).
+  that made the order (whose claim and events no flood of ids evicts), and unsigned webhooks keep a
+  short summary, ten rows a delivery at most (F1, F2, F4 to F6, F8 to F13, F15, F29, F32, F42, F45, F49).
 - **A dependency now waits two weeks.** `bunfig.toml`'s `minimumReleaseAge` goes from one week to
   fourteen days on the owner's ask; locked versions install as before, and the Next.js and
   `cross-spawn` exceptions end on 16 and 13 December.

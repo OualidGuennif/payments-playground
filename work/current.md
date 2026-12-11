@@ -5,13 +5,13 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
-## Analytics, console, feedback, likes and setup presets (owner, 2026-12-11) — ACTIVE
+## Headless Pi runs hang on an open stdin (owner, 2026-12-11) — WAITING on Æion Template
 
-- Owner decision: 2026-12-11: ADR-036, ADR-037, the ambience, one SECURITY.md; local demo first.
-- State: local on develop, not pushed: SECURITY.md, ambience, ADRs, slice 1 (97bf97c), slice 2 feedback (37de83d), slice 3 likes (e33b66d), slice 4 saved setups (c3d0a36), the screenshot CSP fix (42ac0e7), the owner's redesign of 2026-12-12 (59a7dba: Saved setups in their own sheet, Reset and Done in Checkout settings, a quiet home); feedback, like, setups, the redesign and the console's Feedback tab (:8011) seen in the browser (knowledge/current/digital-status.md).
-- Next: owner: set `CONSOLE_PASSWORD` in the three apps' local env files, restart the dev servers and try the demo; agent: no review, receipt or push before the owner's word (owner, 2026-12-11); later Adyen Web 6.49.0 (after 16 Dec), Pi 1.8.0 (17 Dec).
-- Blocker: none.
-- Evidence: work/handovers/c6f5e7e4-8e4f-442c-aa0a-93e9b2e0dd47.md (Remaining).
+- Owner decision: 2026-12-11: the fix goes to Æion Template, not a local change.
+- State: v0.35.0 released (PR #70, main `0c788d6`, tag and GitHub release v0.35.0); production read back 2026-12-11 16:28: digital `/api/health` TEST, the three apps' pages 200, `/api/console/status` 200 `signedIn:false` on all three, the like and Feedback buttons in digital's page. Pi's print mode waits for stdin to close; `tools/agents/run` hands it the caller's stdin. Patch and prompt: `.aeion/tmp/pi-runner-fix.patch`, `.aeion/tmp/prompt-aeion-template-pi-fix.md`.
+- Next: owner sends the prompt to Æion Template; agent: until its release, start headless Pi with `< /dev/null`; then `tools/agents/template-update`. Later: Adyen Web 6.49.0 (after 16 Dec).
+- Blocker: Æion Template release.
+- Evidence: work/handovers/c6f5e7e4-8e4f-442c-aa0a-93e9b2e0dd47.md.
 
 ## Next.js 16.5 release, digital UI asks, chat asks, CSP (owner, 2026-12-05) — WAITING-OWNER
 

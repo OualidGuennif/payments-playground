@@ -19,6 +19,12 @@
     display: contents;
   }
 
+  /* The flow's name spans its line like the chip under it (owner, 2026-12-12). */
+  .flow-badge {
+    flex: 1 1 100%;
+    border-radius: 18px;
+  }
+
   .scenario-chip {
     flex: 1 1 100%;
     border-radius: 18px;
@@ -80,8 +86,26 @@
     grid-template-columns: 1fr;
   }
 
+  /* The filters span the panel and share it, so the last one is never cut off; the search takes
+     a line of its own and the tools share the next (owner, 2026-12-12). */
+  .tl-filters {
+    width: 100%;
+  }
+
+  .tl-filter {
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: 4px;
+    padding-inline: 5px;
+  }
+
   .tl-search {
+    flex-basis: 100%;
     font-size: 16px;
+  }
+
+  .tl-tool {
+    flex: 1;
   }
 }
 
@@ -112,5 +136,11 @@
 
   .pill-button__short {
     display: inline;
+  }
+
+  /* The inspector's four steps do not fit a phone's line: two by two, in reading order. */
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

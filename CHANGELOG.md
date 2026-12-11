@@ -5,6 +5,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Digital's checkout fits a phone.** The flow's badge spans its line like the setup chip; in the
+  inspector the four filters share the panel's width instead of cutting off Webhooks, the search
+  takes a line and Copy all, Export and Clear share the next, and the four steps sit two by two.
 - **Digital's front page is as quiet as its inner pages.** The seasonal ambience on the home now
   uses the same number, size and opacity of particles as the flows.
 - **Digital keeps the checkout setup.** Each flow reopens on the country, amount, integration and

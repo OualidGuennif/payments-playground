@@ -139,7 +139,7 @@ const MAX_AWAITING_WEBHOOKS_PER_PROFILE = 200;
 // orders (F13, F15). Far more than the retained orders' timelines need. Signed webhooks are
 // Adyen's alone and the ledger reads them, so only unsigned ones are trimmed.
 export const MAX_LOG_ROWS = 5000;
-type LogTable = "api_calls" | "frontend_callbacks" | "audit_log" | "timeline_owners";
+type LogTable = "api_calls" | "frontend_callbacks" | "audit_log";
 
 export class Repository {
   readonly database: Database;
@@ -805,7 +805,15 @@ export class Repository {
         "INSERT OR IGNORE INTO timeline_owners (correlation_id, visitor, created_at) VALUES (?, ?, ?)",
       )
       .run(correlationId, visitor, new Date().toISOString());
-    this.trim("timeline_owners");
+    // A retained order's owner is never trimmed: a flood of new correlation ids would otherwise
+    // take its timeline and its callbacks from the visitor who made it. The order sweep bounds those.
+    this.database
+      .prepare(
+        `DELETE FROM timeline_owners
+         WHERE correlation_id NOT IN (SELECT id FROM orders)
+           AND rowid <= (SELECT max(rowid) FROM timeline_owners) - ?`,
+      )
+      .run(MAX_LOG_ROWS);
   }
 
   /** The visitor a correlation id was made for, when this server recorded one. */

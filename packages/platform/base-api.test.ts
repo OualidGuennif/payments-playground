@@ -213,6 +213,26 @@ test("a request body over the cap is refused before any route reads it", async (
   assertEquals(seen, "");
 });
 
+// F11, F15: a flood of correlation ids never takes a retained order from the visitor who made it.
+test("a retained order keeps its timeline owner however many ids are claimed after it", () => {
+  const repository = new Repository(":memory:");
+  try {
+    const order = repository.createOrder({
+      appId: "digital",
+      flow: "sessions",
+      amount: { value: 1000, currency: "EUR" },
+    });
+    repository.claimTimeline(order.id, "maker");
+    repository.claimTimeline("early", "someone");
+    for (let i = 0; i < MAX_LOG_ROWS + 20; i++) repository.claimTimeline(`flood-${i}`, "flooder");
+    assertEquals(repository.timelineOwner(order.id), "maker");
+    assertEquals(repository.timelineOwner("early"), undefined);
+    assertEquals(repository.timelineOwner(`flood-${MAX_LOG_ROWS + 19}`), "flooder");
+  } finally {
+    repository.close();
+  }
+});
+
 // F13, F15: rows any visitor's requests add are kept newest first; signed webhooks stay.
 test("log rows are trimmed to the newest, and a signed webhook is never trimmed", () => {
   const repository = new Repository(":memory:");

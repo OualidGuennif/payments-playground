@@ -7,7 +7,7 @@ status: stable
 scope: data-model
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T12:00:00Z
+  at: 2026-12-11T18:00:00Z
 sources:
   - id: schema
     resource: ../../packages/platform/migrations/001_initial.sql
@@ -56,9 +56,11 @@ state.
 ## Retention
 
 Each app keeps its 70 most recently updated orders; older ones are purged on the next order
-creation, with their attempts, parts and sessions (cascade). `api_calls`, `frontend_callbacks`,
-`audit_log` and `timeline_owners` keep their newest 5,000 rows (`MAX_LOG_ROWS`), and `webhooks` its
-newest 5,000 unsigned rows; signed webhooks stay, since the ledger reads them. It is a playground:
+creation, with their attempts, parts and sessions (cascade). `api_calls`, `frontend_callbacks` and
+`audit_log` keep their newest 5,000 rows (`MAX_LOG_ROWS`), `timeline_owners` its newest 5,000 plus
+the owner of every retained order (so a flood of ids never takes an order's timeline from its
+maker), and `webhooks` its newest 5,000 unsigned rows; signed webhooks stay, since the ledger reads
+them. It is a playground:
 nothing here is a record of anything.
 
 ## The timeline

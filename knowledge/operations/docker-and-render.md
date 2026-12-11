@@ -103,7 +103,9 @@ Blueprint does not reach this service until the Blueprint is synced in Render's 
 Per service, set the Adyen TEST values as secret env vars (`sync: false`), let Render generate
 `PROFILE_ENCRYPTION_KEY` and `SESSION_SIGNING_SECRET`, and keep `PUBLIC_ORIGIN` equal to the public
 URL (it anchors the webhook URL and the CSRF fallback). Add that origin to the client key's allowed
-origins and point a TEST webhook at `${PUBLIC_ORIGIN}/webhook`. The agentic store needs no generated
+origins and point a TEST webhook at `${PUBLIC_ORIGIN}/webhook`. Digital and styling also take
+`CONSOLE_PASSWORD` (`sync: false`, 16 characters or more): without it their `/console` answers 404
+([ADR-036](../decisions/ADR-036-privacy-first-analytics-and-console.md)). The agentic store needs no generated
 secret; it takes `ADYEN_HMAC_KEY` and the optional basic auth pair, and its webhook path is
 `${PUBLIC_ORIGIN}/api/webhooks/adyen`. Its Ask agent reads the model keys `OPENAI_API_KEY`,
 `ANTHROPIC_API_KEY`, `MISTRAL_API_KEY` and `DEEPSEEK_API_KEY` and the console's

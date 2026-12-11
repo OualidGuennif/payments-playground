@@ -37,8 +37,42 @@
   height: 100%;
 }
 
-/* The drift: a low bank at the foot of the page where the snow, petals or leaves settle. It
-   gathers over the first minute and then holds still; every run ends. */
+/* The page's foot: over the content, the header and the inspector (z 30 to 45), under a sheet
+   (70) or a 3D Secure dialog (90), and never in a pointer's way. The particles that come this low
+   are drawn on its own canvas, so a landing is never hidden behind a form (owner, 2026-12-11). */
+.ambience-front {
+  --drift-crest: var(--color-drift-crest);
+  --drift-base: var(--color-drift-base);
+  --drift-edge: var(--color-drift-edge);
+  --drift-glow: var(--color-drift-glow);
+
+  position: fixed;
+  z-index: 50;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 72px;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+}
+
+.ambience-front[data-season="spring"] {
+  --drift-crest: var(--color-season-spring);
+  --drift-base: var(--color-season-spring);
+  --drift-edge: transparent;
+  --drift-glow: transparent;
+}
+
+.ambience-front[data-season="autumn"] {
+  --drift-crest: var(--color-season-autumn);
+  --drift-base: var(--color-season-autumn);
+  --drift-edge: transparent;
+  --drift-glow: transparent;
+}
+
+/* The drift: a low bank where the snow, petals or leaves land. It gathers over the first minute
+   and then holds still; every run ends. */
 .ambience-drift {
   position: absolute;
   bottom: 0;
@@ -46,29 +80,44 @@
   width: 100%;
   height: 26px;
   animation: ambience-settle 60s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  fill: var(--ambience-colour);
   transform-origin: bottom;
 }
 
+.ambience-drift-crest {
+  stop-color: var(--drift-crest);
+}
+
+.ambience-drift-base {
+  stop-color: var(--drift-base);
+}
+
 .ambience-drift-back {
-  opacity: 0.22;
+  fill: var(--drift-base);
+  opacity: 0.55;
 }
 
 .ambience-drift-front {
-  opacity: 0.4;
+  fill: url("#ambience-drift-fill");
+  stroke: var(--drift-edge);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
-:root[data-theme="dark"] .ambience-drift-back {
-  opacity: 0.35;
-}
-
-:root[data-theme="dark"] .ambience-drift-front {
-  opacity: 0.82;
-}
-
-.ambience[data-season="spring"] .ambience-drift,
-.ambience[data-season="autumn"] .ambience-drift {
+.ambience-front:is([data-season="spring"], [data-season="autumn"]) .ambience-drift {
   height: 18px;
+  opacity: 0.65;
+}
+
+/* Snow catches the light: a faint glow above the drift by night, none by day. */
+.ambience-glow {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 56px;
+  animation: ambience-settle 60s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  background: linear-gradient(to top, var(--drift-glow), transparent);
+  transform-origin: bottom;
 }
 
 /* Summer has nothing to settle: a warm haze along the bottom edge instead. */
@@ -77,16 +126,20 @@
   right: 0;
   bottom: 0;
   left: 0;
-  height: 22vh;
+  height: 100%;
   animation: ambience-settle 8s ease-out both;
-  background: linear-gradient(to top, var(--ambience-colour), transparent);
-  opacity: 0.12;
+  background: linear-gradient(to top, var(--color-season-summer), transparent);
+  opacity: 0.14;
   transform-origin: bottom;
 }
 
 @media (max-width: 640px) {
   .ambience-drift {
     height: 16px;
+  }
+
+  .ambience-front:is([data-season="spring"], [data-season="autumn"]) .ambience-drift {
+    height: 12px;
   }
 }
 
@@ -127,6 +180,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ambience,
+  .ambience-front,
   .ambience-toggle {
     display: none;
   }

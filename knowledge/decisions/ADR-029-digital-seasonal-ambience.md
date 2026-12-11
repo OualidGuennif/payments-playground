@@ -83,14 +83,22 @@ example 20 November for winter".
 season needs its colour tokens, its shape in `ambience-field.ts` and its name in the calendar.
 
 **Amended (owner, 2026-12-11).** The owner found the sixteen dots looked like nothing and asked for
-a light snow, with a faint drift gathered at the foot of the page. The particles now move on one
-canvas (`packages/ui/ambience-field.ts`): one per 15,000 square pixels of winter page, 22 on a
-phone and at most 110, far flakes smaller, slower and fainter than near ones, a few soft
-out-of-focus flakes in front; fewer petals, motes and leaves in the other seasons. A falling
-particle fades into a low two-tone bank (an SVG, 26 px, 16 on a phone) that gathers over the first
-minute and then holds still; summer has a warm haze instead. The canvas reads the token through
-the layer's computed colour, so a theme switch reaches it within two seconds; it pauses with the
-tab and draws nothing under reduced motion. The bullet "CSS only, no script moves a particle" no
-longer holds: a canvas animated by `requestAnimationFrame` replaces it. The store took the same
-canvas and drift through its own copy of the file (it builds without `packages/`), which
-`packages/ui/ambience-field.test.ts` keeps equal.
+a light snow that lands on a bright drift at the foot of the page, with a small impact, clean in
+every season, and for that drift always in front: never covered by Drop-in or another element.
+The particles now move on a canvas behind the page (`packages/ui/ambience-field.ts`): one per
+15,000 square pixels of winter page, 22 on a phone and at most 110, far flakes smaller, slower and
+fainter, each a soft-edged dot (a sprite, never a ring). At the page's foot a 72 px strip sits
+over the content, the header and the inspector (z 50) but under a sheet (70) and the 3D Secure
+dialog (90), never taking a pointer: it holds the drift (a two-bank SVG, 26 px, 16 on a phone, a
+white crest over a cool base with an edge that reads on a white page and a faint glow by night,
+tokens `--color-drift-*`) and its own canvas, which draws every particle once it is that low. A
+flake lands on the drift's top, throws up two or three grains and melts in over one to two
+seconds; a petal or a leaf bounces 3 px, lies flat and fades; summer's motes rise from a warm
+haze. The drift gathers over the first minute and then holds still. The canvas reads the token
+through the layer's computed colour, so a theme switch reaches it within two seconds; it pauses
+with the tab and draws nothing under reduced motion. Two earlier points no longer hold: "CSS
+only, no script moves a particle" (a canvas animated by `requestAnimationFrame` replaces it) and,
+for the drift strip alone, "the ambience over the content: not chosen". The store took the same
+canvas, strip and drift through its own copy of the file (it builds without `packages/`), at
+z 45 under its open Shopper (50) and modal (60); `packages/ui/ambience-field.test.ts` keeps the
+copies equal.

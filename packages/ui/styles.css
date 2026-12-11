@@ -47,6 +47,12 @@
   --color-season-spring: #9fae86;
   --color-season-summer: #d4b45c;
   --color-season-autumn: #c07a3e;
+  /* The snow drift at the foot of the page: a white crest, a cool base, a grey edge so white
+     snow reads on a white page, and no glow by day. */
+  --color-drift-crest: #ffffff;
+  --color-drift-base: #e6edf5;
+  --color-drift-edge: #b8c4d3;
+  --color-drift-glow: rgba(255, 255, 255, 0);
   /* Liquid glass: a translucent fill brighter at the top-left, a blurred and
      saturated backdrop, a specular rim along the top edge and a soft shadow
      that lifts the pane off the page. The fill stays dense enough to keep its
@@ -122,6 +128,10 @@
   --color-season-spring: #d6c8c0;
   --color-season-summer: #ecd9a0;
   --color-season-autumn: #e0a070;
+  --color-drift-crest: #ffffff;
+  --color-drift-base: #d5e0ee;
+  --color-drift-edge: rgba(255, 255, 255, 0.9);
+  --color-drift-glow: rgba(226, 236, 250, 0.16);
   --glass-fill: linear-gradient(140deg, rgba(46, 52, 63, 0.8), rgba(22, 25, 31, 0.72));
   --glass-edge: rgba(255, 255, 255, 0.14);
   --glass-shadow:

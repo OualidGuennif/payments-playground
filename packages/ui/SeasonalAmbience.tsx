@@ -1,19 +1,25 @@
 "use client";
 // Spec: knowledge/components/ui-package.md
-// The season's ambience behind every page (ADR-029): sparse, slow particles on one canvas and a
-// low drift at the foot of the page, decoration only. The season is the browser's day, read after
-// mount, so a page built last week shows today's season; before that, with reduced motion or once
-// the reader hides it, nothing is drawn.
+// The season's ambience (ADR-029): sparse, slow particles on a canvas behind the page, and at its
+// foot, over everything but a dialog, a drift they land on. Decoration only. The season is the
+// browser's day, read after mount, so a page built last week shows today's season; before that,
+// with reduced motion or once the reader hides it, nothing is drawn.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { driftPath, startAmbienceField } from "./ambience-field.ts";
+import { driftPath, driftProfile, startAmbienceField } from "./ambience-field.ts";
 import { isSeasonId, type SeasonId, seasonIdFor } from "./seasons.ts";
 
 const STORAGE_KEY = "playground-ambience";
 const CHANGE_EVENT = "playground-ambiencechange";
 
-/** Two banks a season, the back one paler and taller, so the drift has depth. */
-const DRIFT_BACK = driftPath(7, 20);
-const DRIFT_FRONT = driftPath(31, 27);
+/** Two banks, the back one paler and taller, so the drift has depth; a particle lands on
+ *  whichever top is higher. */
+const BANKS: [seed: number, crest: number][] = [
+  [7, 20],
+  [31, 27],
+];
+const DRIFT_BACK = driftPath(...(BANKS[0] as [number, number]));
+const DRIFT_FRONT = driftPath(...(BANKS[1] as [number, number]));
+const PROFILE = driftProfile(BANKS);
 
 function subscribe(onChange: () => void): () => void {
   window.addEventListener(CHANGE_EVENT, onChange);
@@ -58,35 +64,59 @@ export function SeasonalAmbience() {
   const hidden = useAmbienceHidden();
   const season = useSeason();
   const layer = useRef<HTMLDivElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const back = useRef<HTMLCanvasElement>(null);
+  const front = useRef<HTMLCanvasElement>(null);
+  const drift = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
-    if (!season || hidden || !canvas.current || !layer.current || reducedMotion()) return;
+    if (!season || hidden || !back.current || !layer.current || reducedMotion()) return;
     const root = layer.current;
     // The layer's computed colour is the token resolved for the current theme, which a canvas
-    // can read where it cannot read light-dark() or a custom property.
-    return startAmbienceField(canvas.current, season, () => getComputedStyle(root).color);
+    // can read where it cannot read a custom property.
+    return startAmbienceField(
+      { back: back.current, front: front.current },
+      season,
+      () => getComputedStyle(root).color,
+      { profile: PROFILE, height: () => drift.current?.getBoundingClientRect().height ?? 0 },
+    );
   }, [season, hidden]);
 
   if (!season || hidden) return null;
   return (
-    <div ref={layer} className="ambience" data-season={season} aria-hidden="true">
-      <canvas ref={canvas} className="ambience-field" />
-      {season === "summer" ? (
-        <div className="ambience-haze" />
-      ) : (
-        <svg
-          className="ambience-drift"
-          viewBox="0 0 1000 40"
-          preserveAspectRatio="none"
-          focusable="false"
-          aria-hidden="true"
-        >
-          <path className="ambience-drift-back" d={DRIFT_BACK} />
-          <path className="ambience-drift-front" d={DRIFT_FRONT} />
-        </svg>
-      )}
-    </div>
+    <>
+      <div ref={layer} className="ambience" data-season={season} aria-hidden="true">
+        <canvas ref={back} className="ambience-field" />
+      </div>
+      {/* The page's foot sits over everything but a dialog: the drift, and each particle once it
+          comes that low, are never hidden behind a form (owner, 2026-12-11). */}
+      <div className="ambience-front" data-season={season} aria-hidden="true">
+        {season === "summer" ? (
+          <div className="ambience-haze" />
+        ) : (
+          <>
+            <div className="ambience-glow" />
+            <svg
+              ref={drift}
+              className="ambience-drift"
+              viewBox="0 0 1000 40"
+              preserveAspectRatio="none"
+              focusable="false"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id="ambience-drift-fill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" className="ambience-drift-crest" />
+                  <stop offset="1" className="ambience-drift-base" />
+                </linearGradient>
+              </defs>
+              <path className="ambience-drift-back" d={DRIFT_BACK} />
+              <path className="ambience-drift-front" d={DRIFT_FRONT} />
+            </svg>
+          </>
+        )}
+        <canvas ref={front} className="ambience-field" />
+      </div>
+    </>
   );
 }
 

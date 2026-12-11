@@ -10,7 +10,7 @@ import {
   visitorTimeline,
 } from "./base-api.ts";
 import { signedValue } from "./security.ts";
-import { MAX_LOG_ROWS, Repository } from "./storage.ts";
+import { MAX_LOG_ROWS, MAX_LOG_ROWS_PER_ORDER, Repository } from "./storage.ts";
 import type { JsonValue, TimelineEntry } from "./types.ts";
 
 const SIGNING_SECRET = "made-up-signing-secret-for-these-tests";
@@ -228,6 +228,35 @@ test("a retained order keeps its timeline owner however many ids are claimed aft
     assertEquals(repository.timelineOwner(order.id), "maker");
     assertEquals(repository.timelineOwner("early"), undefined);
     assertEquals(repository.timelineOwner(`flood-${MAX_LOG_ROWS + 19}`), "flooder");
+  } finally {
+    repository.close();
+  }
+});
+
+// F11, F15: a flood under other ids never erases a retained order's events; one order keeps its newest.
+test("a retained order's log rows outlive a flood, up to its own cap", () => {
+  const repository = new Repository(":memory:");
+  try {
+    const order = repository.createOrder({
+      appId: "digital",
+      flow: "sessions",
+      amount: { value: 1000, currency: "EUR" },
+    });
+    const event = (correlationId: string, name: string) =>
+      repository.recordCallback({ appId: "digital", correlationId, name, payload: {} });
+    event(order.id, "first");
+    for (let i = 0; i < MAX_LOG_ROWS + 20; i++) event(`flood-${i}`, "flood");
+    const count = (sql: string, ...args: string[]) =>
+      (repository.database.prepare(sql).get(...args) as { n: number }).n;
+    const rows = "SELECT count(*) AS n FROM frontend_callbacks WHERE correlation_id = ?";
+    assertEquals(count(rows, order.id), 1);
+    assertEquals(
+      count("SELECT count(*) AS n FROM frontend_callbacks WHERE correlation_id != ?", order.id),
+      MAX_LOG_ROWS,
+    );
+    for (let i = 0; i < MAX_LOG_ROWS_PER_ORDER + 5; i++) event(order.id, `own-${i}`);
+    assertEquals(count(rows, order.id), MAX_LOG_ROWS_PER_ORDER);
+    assertEquals(count("SELECT count(*) AS n FROM frontend_callbacks WHERE name = 'first'"), 0);
   } finally {
     repository.close();
   }

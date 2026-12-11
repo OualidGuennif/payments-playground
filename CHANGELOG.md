@@ -13,7 +13,7 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   abandoned checkouts are swept; a guest's contact and address never pass to an account by a
   matching email, since none is confirmed. Both servers refuse a compressed body with 415. In the
   playground, request bodies stop at 256 KiB, Adyen Web events are recorded only from the session
-  that made the order (whose claim no flood of ids evicts), and unsigned webhooks keep a short summary, ten rows a delivery at most
+  that made the order (whose claim and events no flood of ids evicts), and unsigned webhooks keep a short summary, ten rows a delivery at most
   (F1, F2, F4 to F6, F8 to F13, F15, F29, F32, F42, F45, F49).
 - **A dependency now waits two weeks.** `bunfig.toml`'s `minimumReleaseAge` goes from one week to
   fourteen days on the owner's ask; locked versions install as before, and the Next.js and

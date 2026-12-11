@@ -139,6 +139,7 @@ const MAX_AWAITING_WEBHOOKS_PER_PROFILE = 200;
 // orders (F13, F15). Far more than the retained orders' timelines need. Signed webhooks are
 // Adyen's alone and the ledger reads them, so only unsigned ones are trimmed.
 export const MAX_LOG_ROWS = 5000;
+export const MAX_LOG_ROWS_PER_ORDER = 500;
 type LogTable = "api_calls" | "frontend_callbacks" | "audit_log";
 
 export class Repository {
@@ -200,10 +201,27 @@ export class Repository {
       .run(appId, appId, keep);
   }
 
-  private trim(table: LogTable, keep = MAX_LOG_ROWS): void {
+  /**
+   * A retained order's rows stay, its newest MAX_LOG_ROWS_PER_ORDER: a flood under other ids never
+   * erases the timeline of an order its visitor still has. Every other row keeps the newest
+   * MAX_LOG_ROWS of the table.
+   */
+  private trim(table: LogTable, correlationId: string): void {
     this.database
-      .prepare(`DELETE FROM ${table} WHERE rowid <= (SELECT max(rowid) FROM ${table}) - ?`)
-      .run(keep);
+      .prepare(
+        `DELETE FROM ${table}
+         WHERE correlation_id NOT IN (SELECT id FROM orders)
+           AND rowid <= (SELECT max(rowid) FROM ${table}) - ?`,
+      )
+      .run(MAX_LOG_ROWS);
+    this.database
+      .prepare(
+        `DELETE FROM ${table} WHERE correlation_id = ? AND correlation_id IN (SELECT id FROM orders)
+           AND rowid NOT IN (
+           SELECT rowid FROM ${table} WHERE correlation_id = ? ORDER BY rowid DESC LIMIT ?
+         )`,
+      )
+      .run(correlationId, correlationId, MAX_LOG_ROWS_PER_ORDER);
   }
 
   getOrder(id: string): OrderAggregate | undefined {
@@ -514,7 +532,7 @@ export class Repository {
         input.error ?? null,
         new Date().toISOString(),
       );
-    this.trim("api_calls");
+    this.trim("api_calls", input.correlationId);
     return id;
   }
 
@@ -540,7 +558,7 @@ export class Repository {
         json(input.payload),
         input.occurredAt ?? new Date().toISOString(),
       );
-    this.trim("frontend_callbacks");
+    this.trim("frontend_callbacks", input.correlationId);
     return id;
   }
 
@@ -791,7 +809,7 @@ export class Repository {
         json(input.payload ?? {}),
         new Date().toISOString(),
       );
-    this.trim("audit_log");
+    this.trim("audit_log", input.correlationId);
     return id;
   }
 

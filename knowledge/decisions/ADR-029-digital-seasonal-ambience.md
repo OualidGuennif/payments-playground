@@ -6,7 +6,7 @@ tags: [decision, digital, ui, seasons, motion]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-29T03:10:00Z
+  at: 2026-12-11T14:00:00Z
 sources:
   - id: calendar
     resource: ../../packages/ui/seasons.ts
@@ -19,7 +19,10 @@ sources:
     title: "The ambience layer, the ?season= preview and the footer's switch"
   - id: styles
     resource: ../../packages/ui/ambience.css
-    title: "Sixteen particles, one shape and one path a season"
+    title: "The canvas layer, the drift and its one-minute settle"
+  - id: field
+    resource: ../../packages/ui/ambience-field.ts
+    title: "The particles on one canvas, and the drift's outline"
   - id: store
     resource: ../../apps/adyen-agentic-commerce/src/lib/seasons.ts
     title: "The agentic store's seasons, which keep their own copy of the calendar"
@@ -77,4 +80,17 @@ example 20 November for winter".
   their season would be the build day's.
 
 **Consequences.** The store's ambience still has no switch; ADR-020 stands for the store. A new
-season needs its colour tokens, its shape in `ambience.css` and its name in the calendar.
+season needs its colour tokens, its shape in `ambience-field.ts` and its name in the calendar.
+
+**Amended (owner, 2026-12-11).** The owner found the sixteen dots looked like nothing and asked for
+a light snow, with a faint drift gathered at the foot of the page. The particles now move on one
+canvas (`packages/ui/ambience-field.ts`): one per 15,000 square pixels of winter page, 22 on a
+phone and at most 110, far flakes smaller, slower and fainter than near ones, a few soft
+out-of-focus flakes in front; fewer petals, motes and leaves in the other seasons. A falling
+particle fades into a low two-tone bank (an SVG, 26 px, 16 on a phone) that gathers over the first
+minute and then holds still; summer has a warm haze instead. The canvas reads the token through
+the layer's computed colour, so a theme switch reaches it within two seconds; it pauses with the
+tab and draws nothing under reduced motion. The bullet "CSS only, no script moves a particle" no
+longer holds: a canvas animated by `requestAnimationFrame` replaces it. The store took the same
+canvas and drift through its own copy of the file (it builds without `packages/`), which
+`packages/ui/ambience-field.test.ts` keeps equal.

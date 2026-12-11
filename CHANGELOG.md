@@ -5,6 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **A lighter, livelier ambience.** The sixteen dots gave way to light snow on one canvas (22 flakes on
+  a phone, at most 110, far ones smaller and slower) that settles into a low drift at the foot of
+  the page, gathered over a minute; petals, motes and leaves follow the same model. Digital,
+  styling and the agentic store; hidden under reduced motion and by "Hide ambience".
 - **One security policy.** The root `SECURITY.md` (#65) named npm, pip and Maven rules this Bun
   repository never runs and repeated `docs/SECURITY.md`; its 14-day rule now sits there as a Supply
   chain section, written for Bun, Renovate, the Action SHAs and the image digests.

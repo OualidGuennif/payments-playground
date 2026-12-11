@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-07T23:30:00Z
+  at: 2026-12-11T14:00:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -51,6 +51,9 @@ sources:
   - id: seasons
     resource: ../../apps/adyen-agentic-commerce/src/lib/seasons.ts
     title: "The season of a UTC date: its tote, its top bar line, its ambience"
+  - id: ambience-field
+    resource: ../../apps/adyen-agentic-commerce/src/lib/ambience-field.ts
+    title: "The ambience's particles on one canvas and the drift, a copy of packages/ui's"
   - id: seasonal
     resource: ../../apps/adyen-agentic-commerce/src/lib/seasonal.ts
     title: "The season's home copy and Ask questions, and the day's turn of its pieces"
@@ -355,9 +358,10 @@ being asked twice who they are. Agents keep using UCP, MCP and PAP exactly as be
   no catalogue product, feed row or id an order can name.
 - **Seasons** (`src/lib/seasons.ts`, UTC): winter from 21 November, spring from 21 February, summer
   from 21 May, autumn from 21 August, each to the 20th before the next. The layout reads the season
-  per request; it names the tote and the top bar, and a faint ambience (`SeasonalAmbience`: 16
-  particles, 10 under 640 px, CSS keyframes only, opacity 0.12 to 0.24, no pointer events, light
-  and dark) draws it. Reduced motion hides it. `packages/ui/seasons.ts` holds the same dates for
+  per request; it names the tote and the top bar, and a faint ambience (`SeasonalAmbience`, owner 2026-12-11: light snow,
+  petals, motes or leaves on one canvas, `src/lib/ambience-field.ts`, a copy of
+  `packages/ui/ambience-field.ts` kept equal by its test, settling into a low drift; no pointer
+  events, light and dark) draws it. Reduced motion hides it. `packages/ui/seasons.ts` holds the same dates for
   the other apps; this app's image is built from its own folder, so it keeps its copy, and
   `packages/ui/seasons.test.ts` fails if the two differ
   ([ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)).

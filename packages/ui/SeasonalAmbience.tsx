@@ -1,16 +1,19 @@
 "use client";
 // Spec: knowledge/components/ui-package.md
-// The season's ambience behind every page (ADR-029): a few slow particles, decoration only. The
-// season is the browser's day, read after mount, so a page built last week shows today's season;
-// before that, with reduced motion (ambience.css) or once the reader hides it, nothing is drawn.
-import { useEffect, useState, useSyncExternalStore } from "react";
+// The season's ambience behind every page (ADR-029): sparse, slow particles on one canvas and a
+// low drift at the foot of the page, decoration only. The season is the browser's day, read after
+// mount, so a page built last week shows today's season; before that, with reduced motion or once
+// the reader hides it, nothing is drawn.
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { driftPath, startAmbienceField } from "./ambience-field.ts";
 import { isSeasonId, type SeasonId, seasonIdFor } from "./seasons.ts";
 
 const STORAGE_KEY = "playground-ambience";
 const CHANGE_EVENT = "playground-ambiencechange";
 
-/** One span per particle; ambience.css places and times each by its position in the list. */
-const PARTICLES = Array.from({ length: 16 }, (_, index) => `particle-${index + 1}`);
+/** Two banks a season, the back one paler and taller, so the drift has depth. */
+const DRIFT_BACK = driftPath(7, 20);
+const DRIFT_FRONT = driftPath(31, 27);
 
 function subscribe(onChange: () => void): () => void {
   window.addEventListener(CHANGE_EVENT, onChange);
@@ -49,16 +52,40 @@ export function useSeason(): SeasonId | null {
   return season;
 }
 
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export function SeasonalAmbience() {
   const hidden = useAmbienceHidden();
   const season = useSeason();
+  const layer = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    if (!season || hidden || !canvas.current || !layer.current || reducedMotion()) return;
+    const root = layer.current;
+    // The layer's computed colour is the token resolved for the current theme, which a canvas
+    // can read where it cannot read light-dark() or a custom property.
+    return startAmbienceField(canvas.current, season, () => getComputedStyle(root).color);
+  }, [season, hidden]);
 
   if (!season || hidden) return null;
   return (
-    <div className="ambience" data-season={season} aria-hidden="true">
-      {PARTICLES.map((particle) => (
-        <span key={particle} />
-      ))}
+    <div ref={layer} className="ambience" data-season={season} aria-hidden="true">
+      <canvas ref={canvas} className="ambience-field" />
+      {season === "summer" ? (
+        <div className="ambience-haze" />
+      ) : (
+        <svg
+          className="ambience-drift"
+          viewBox="0 0 1000 40"
+          preserveAspectRatio="none"
+          focusable="false"
+          aria-hidden="true"
+        >
+          <path className="ambience-drift-back" d={DRIFT_BACK} />
+          <path className="ambience-drift-front" d={DRIFT_FRONT} />
+        </svg>
+      )}
     </div>
   );
 }

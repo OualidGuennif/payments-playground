@@ -298,7 +298,8 @@ Entrances ease with expo-out. With reduced motion or before hydration nothing is
 
 Behind every page the shared `SeasonalAmbience` (`packages/ui/SeasonalAmbience.tsx`, mounted by
 `DigitalLayout`, [ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)) draws the season in
-CSS alone: sixteen particles, ten under 640 px, under the content and out of a pointer's way. The
+light snow on one canvas (22 flakes on a phone, at most 110) settling into a low drift at the foot
+of the page, under the content and out of a pointer's way. The
 season is `seasonIdFor` of the browser's day (`packages/ui/seasons.ts`, a month ahead of the
 calendar), read after the page mounts. The footer's "Hide ambience" removes the layer and keeps the
 choice in `localStorage["playground-ambience"]`; reduced motion shows neither the layer nor the

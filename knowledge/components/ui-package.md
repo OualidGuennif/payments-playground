@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-06T11:05:00Z
+  at: 2026-12-11T14:00:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -28,7 +28,9 @@ sources:
   - resource: ../../packages/ui/SeasonalAmbience.tsx
     title: "The season's ambience layer, its switch and useSeason"
   - resource: ../../packages/ui/ambience.css
-    title: "Sixteen particles, one shape and one path a season"
+    title: "The canvas layer, the drift and its one-minute settle"
+  - resource: ../../packages/ui/ambience-field.ts
+    title: "The season's particles on one canvas, and the drift's outline"
   - resource: ../decisions/ADR-029-digital-seasonal-ambience.md
     title: "One season calendar for the apps, and the digital ambience's tokens"
   - resource: ../decisions/ADR-014-every-playground-on-bun-and-next.md
@@ -198,8 +200,9 @@ on anything but `GET`/`HEAD`, and `X-Profile-Id` when a profile id is given, alw
 ## Invariants
 
 This package's test files are `testData.test.ts` (invariant 6), `client.test.ts` (invariant 7),
-`theme.test.ts` (invariant 8), `components.test.tsx` (invariants 1 and 9) and `seasons.test.ts`
-(the calendar, ADR-029).
+`theme.test.ts` (invariant 8), `components.test.tsx` (invariants 1 and 9), `seasons.test.ts`
+(the calendar, ADR-029) and `ambience-field.test.ts` (the particle counts, the fades, the drift's
+outline, and the store's copy of the field kept equal).
 Each invariant names the check that actually holds it, and says when only one half is covered.
 
 1. Every app's rendered page contains a `<main>` element and the TEST marker —

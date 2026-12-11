@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.35.1] - 2026-12-11
+
 - **Atelier Velune's snow is quiet.** The store takes digital's quiet tone: under half the flakes
   (39 instead of 86 on a 1440 × 900 screen, 11 instead of 22 on a phone), a third smaller and none
   blurred; the drift at the page's foot is as low as digital's (16 px, 11 on a phone) under a

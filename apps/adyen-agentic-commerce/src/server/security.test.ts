@@ -238,9 +238,9 @@ describe("webhooks", () => {
     expect(empty.status).toBe(401);
   });
 
-  // F5: anyone can post here. Forged items leave one bounded row a request, and a long list is
-  // refused before any item is read.
-  test("forged items are traced as one summary row, and a long list is refused", async () => {
+  // F5: anyone can post here. Forged items leave one bounded row a request, however many there are;
+  // a long list is no refusal, since a batch of Adyen's own must still be applied.
+  test("forged items are traced as one summary row, however many", async () => {
     const forged = (count: number, reference: string) =>
       handle(
         new Request(`${ORIGIN}/api/webhooks/adyen`, {
@@ -259,8 +259,8 @@ describe("webhooks", () => {
     expect(rows[0]).toMatchObject({ status: 401, ref: null });
     expect(rows[0]?.detail).toEqual({ hmacValid: false, rejected: 5, outcome: "rejected: HMAC" });
     expect(JSON.stringify(rows)).not.toContain("rrrrr");
-    expect((await forged(11, "x")).status).toBe(413);
-    expect(recentTrace(500).length).toBe(before + 1);
+    expect((await forged(200, "x")).status).toBe(401);
+    expect(recentTrace(500).length).toBe(before + 2);
   });
 
   test("a tampered amount breaks the signature", async () => {
@@ -634,6 +634,15 @@ describe("request body cap", () => {
     });
     return { seen, stream };
   };
+
+  test("a compressed body is refused unread, and a GET's body never read", async () => {
+    const { seen, stream } = endless(1024);
+    const gzip = await handle(post(stream, { "content-encoding": "gzip" }));
+    expect(gzip.status).toBe(415);
+    expect(seen.bytes).toBeLessThanOrEqual(1024);
+    const health = await handle(new Request(`${ORIGIN}/healthz`, { method: "GET" }));
+    expect(health.status).toBe(200);
+  });
 
   test("a body up to the cap reads as before; one byte more is refused", async () => {
     const filler = "x".repeat(JSON_BODY_MAX_BYTES - 8);

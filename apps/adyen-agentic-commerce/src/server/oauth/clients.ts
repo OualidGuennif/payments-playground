@@ -190,13 +190,26 @@ const LOOKALIKES: Record<string, string> = {
 };
 
 // The consent page shows a registered client by its name alone, and the store's own agent is one
-// (ask/house.ts): a name that reads as the store's would look exactly like it (F29).
+// (ask/house.ts): a name that reads as the store's would look exactly like it (F29). A letter no
+// rule folds to Latin may be drawn like any of them, so it matches any letter of the name: six in
+// a row with at least four of the store's own refuse the name. Separators are dropped.
+const STORE_NAME = "velune";
 export function soundsLikeStore(name: string): boolean {
   const plain = [...name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()]
     .map((c) => LOOKALIKES[c] ?? c)
-    .join("")
-    .replace(/[^a-z]/g, "");
-  return plain.includes("velune");
+    .map((c) => (/[a-z]/.test(c) ? c : /\p{L}/u.test(c) ? "?" : ""))
+    .join("");
+  for (let start = 0; start + STORE_NAME.length <= plain.length; start++) {
+    let own = 0;
+    let fits = true;
+    for (let i = 0; i < STORE_NAME.length && fits; i++) {
+      const c = plain[start + i];
+      if (c === STORE_NAME[i]) own += 1;
+      else fits = c === "?";
+    }
+    if (fits && own >= 4) return true;
+  }
+  return false;
 }
 
 // `store` is set only by the store's own agent, registered in-process; the endpoint never sets it.

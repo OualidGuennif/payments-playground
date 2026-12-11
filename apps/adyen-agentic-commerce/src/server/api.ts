@@ -129,7 +129,6 @@ async function redirectFromAdyen(request: Request): Promise<Response> {
 }
 
 const FEED_CACHE = "public, max-age=300";
-const WEBHOOK_ITEMS_MAX = 10;
 
 const browserApi = new Elysia({ prefix: "/api" })
   .get("/return", ({ request }) => redirectFromAdyen(request))
@@ -513,8 +512,6 @@ const browserApi = new Elysia({ prefix: "/api" })
       isRecord(payload) && Array.isArray(payload.notificationItems)
         ? payload.notificationItems
         : [];
-    // Adyen sends one item a request; anyone can post here, so a long list is refused unread (F5).
-    if (items.length > WEBHOOK_ITEMS_MAX) return status(413, "[rejected]");
     let invalid = 0;
     for (const wrapper of items) {
       const item = (isRecord(wrapper) ? wrapper.NotificationRequestItem : undefined) as
@@ -924,14 +921,24 @@ export type App = typeof app;
 // Every route, and Elysia's own body parser, reads the body after this point, so it is read here
 // once, bounded: a body past the cap is refused before any of it is held whole.
 export async function handle(request: Request): Promise<Response> {
-  if (request.body === null) return app.fetch(request);
+  // A GET or HEAD body is never read by a route.
+  if (request.body === null || request.method === "GET" || request.method === "HEAD")
+    return app.fetch(request);
+  // The cap counts the bytes as sent: a compressed body would grow past it once inflated.
+  const encoding = request.headers.get("content-encoding")?.trim().toLowerCase();
+  if (encoding && encoding !== "identity")
+    return json(415, { error: "unsupported_encoding", message: "Send the body uncompressed." });
   const text = await boundedText(request).catch(() => undefined);
   if (text === undefined)
     return json(413, { error: "payload_too_large", message: "The request body is too large." });
+  // The length is the one just counted; the client's headers no longer describe the body.
+  const headers = new Headers(request.headers);
+  headers.delete("content-length");
+  headers.delete("transfer-encoding");
   return app.fetch(
     new Request(request.url, {
       method: request.method,
-      headers: request.headers,
+      headers,
       body: text,
       signal: request.signal,
     }),

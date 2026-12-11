@@ -6,6 +6,8 @@ import { saveCheckout } from "./checkouts";
 import * as commerce from "./commerce";
 import { handle } from "../api";
 import { database, get, list } from "../core/db";
+import { sha256 } from "../core/util";
+import { IDEMPOTENCY_ROWS_MAX, IDEMPOTENCY_ROWS_PER_ACTOR } from "../protocol";
 import { DEFAULT_DELIVERY } from "../../lib/delivery";
 import { freshStore, MCP, ORIGIN, randomIp, signUpCustomer, TestAgent } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
@@ -841,6 +843,20 @@ describe("an account's checkout answers that account's proof only", () => {
       email: "mallory@example.com",
     });
     expect(stored(id).buyer).toEqual({ email: "mallory@example.com" });
+    // The guest's own email sent back starts it again too: nothing tells it from another one.
+    const again = await mcp("begin_checkout", { mode: "guest", line_items: items });
+    const other = again.body.checkout.checkout_id;
+    const retyped = await mcp("set_checkout_contact", {
+      checkout_id: other,
+      revision: again.body.checkout.revision,
+      ...CONTACT,
+    });
+    await mcp("set_checkout_contact", {
+      checkout_id: other,
+      revision: retyped.body.checkout.revision,
+      email: CONTACT.email,
+    });
+    expect(stored(other).buyer).toEqual({ email: CONTACT.email });
   });
 
   test("a guest's draft made on one channel is not reached from the other", async () => {
@@ -890,23 +906,73 @@ describe("retries", () => {
     const stored = JSON.stringify(rows.all());
     expect(stored).not.toContain(key);
     expect(stored).not.toContain(begun.body.checkout.checkout_id);
+    expect(rows.all().length).toBeGreaterThan(0);
     for (const row of rows.all())
       expect([row.scope, row.key]).toEqual([
-        expect.stringMatching(/^[0-9a-f]{64}$/),
+        expect.stringMatching(/^[0-9a-f]{16}:[0-9a-f]{64}$/),
         expect.stringMatching(/^[0-9a-f]{64}$/),
       ]);
     database()
       .query("update idempotency set created_at = $at")
       .run({ at: new Date(Date.now() - 25 * 60 * 60_000).toISOString() });
-    await mcp("begin_checkout", {
-      mode: "guest",
-      line_items: items,
-      meta: { "idempotency-key": crypto.randomUUID() },
+    const now = await mcp("get_checkout_status", { checkout_id: input.checkout_id });
+    const fresh = crypto.randomUUID();
+    await mcp("set_checkout_contact", {
+      ...input,
+      revision: now.body.checkout.revision,
+      meta: { "idempotency-key": fresh },
     });
     const left = database()
       .query<{ created_at: string }, []>("select created_at from idempotency")
       .all();
-    for (const row of left) expect(Date.parse(row.created_at)).toBeGreaterThan(Date.now() - 60_000);
+    expect(left).toHaveLength(1);
+    expect(Date.parse(left[0]!.created_at)).toBeGreaterThan(Date.now() - 60_000);
+  });
+
+  // F10: an actor makes room among its own answers only; another's live answer stays for its retry.
+  test("an actor's answers are bounded by its own share, never by another's", async () => {
+    const owner = (actor: string) => sha256(`idempotency-actor:${actor}`).slice(0, 16);
+    const at = new Date().toISOString();
+    const insert = database().query(
+      "insert into idempotency (scope, key, request_hash, status, response, created_at) values ($s, $k, 'h', 200, '{}', $at)",
+    );
+    insert.run({ s: `${owner("rest:someone")}:x`, k: "kept", at });
+    for (let i = 0; i < IDEMPOTENCY_ROWS_PER_ACTOR; i++)
+      insert.run({ s: `${owner("mcp:guest")}:${i}`, k: "k", at });
+    const begun = await mcp("begin_checkout", { mode: "guest", line_items: items });
+    await mcp("set_checkout_contact", {
+      checkout_id: begun.body.checkout.checkout_id,
+      revision: begun.body.checkout.revision,
+      ...CONTACT,
+      meta: { "idempotency-key": crypto.randomUUID() },
+    });
+    const count = (prefix: string) =>
+      database()
+        .query<{ n: number }, { p: string }>(
+          "select count(*) as n from idempotency where substr(scope, 1, 16) = $p",
+        )
+        .get({ p: prefix })?.n;
+    expect(count(owner("mcp:guest"))).toBe(IDEMPOTENCY_ROWS_PER_ACTOR);
+    expect(count(owner("rest:someone"))).toBe(1);
+  });
+
+  test("past the table's ceiling a keyed step is refused, never run unrecorded", async () => {
+    const begun = await mcp("begin_checkout", { mode: "guest", line_items: items });
+    const at = new Date().toISOString();
+    const insert = database().query(
+      "insert into idempotency (scope, key, request_hash, status, response, created_at) values ($s, 'k', 'h', 200, '{}', $at)",
+    );
+    database().transaction(() => {
+      for (let i = 0; i < IDEMPOTENCY_ROWS_MAX; i++) insert.run({ s: `filler:${i}`, at });
+    })();
+    const refused = await mcp("set_checkout_contact", {
+      checkout_id: begun.body.checkout.checkout_id,
+      revision: begun.body.checkout.revision,
+      ...CONTACT,
+      meta: { "idempotency-key": crypto.randomUUID() },
+    });
+    expect(JSON.stringify(refused.raw)).toContain("temporarily_unavailable");
+    expect(stored(begun.body.checkout.checkout_id).buyer).toBeUndefined();
   });
 });
 

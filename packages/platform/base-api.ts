@@ -301,16 +301,25 @@ export function serveSecurely(
     const early = limit(incoming) ?? basicAuthChallenge(incoming);
     if (early) return finish(early, []);
     let request = incoming;
-    if (incoming.body !== null) {
+    // A GET or HEAD body is never read by a route; any other is bounded before one is.
+    if (incoming.body !== null && incoming.method !== "GET" && incoming.method !== "HEAD") {
+      // The cap counts the bytes as sent: a compressed body would grow past it once inflated.
+      const encoding = incoming.headers.get("content-encoding")?.trim().toLowerCase();
+      if (encoding && encoding !== "identity")
+        return finish(Response.json({ error: "Send the body uncompressed." }, { status: 415 }), []);
       const bytes = await boundedBody(incoming, REQUEST_BODY_MAX_BYTES).catch(() => undefined);
       if (!bytes)
         return finish(
           Response.json({ error: "The request body is too large." }, { status: 413 }),
           [],
         );
+      // The length is the one just counted; the client's headers no longer describe the body.
+      const headers = new Headers(incoming.headers);
+      headers.delete("content-length");
+      headers.delete("transfer-encoding");
       request = new Request(incoming.url, {
         method: incoming.method,
-        headers: incoming.headers,
+        headers,
         body: bytes,
         signal: incoming.signal,
       });

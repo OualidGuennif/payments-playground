@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T12:00:00Z
+  at: 2026-12-11T18:00:00Z
 verified:
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
@@ -396,7 +396,7 @@ before, every deploy or restart emptied orders, agents and grants.
   `rate_limited` 429 on `/oauth/authorize`, `/oauth/register`, `/oauth/token` and `/oauth/revoke` past the agents' limit per address;
   `invalid_request` 400 for a feedback report that is not a JSON object with both strings in
   bounds; 409 idempotency key reused with another body, 404 unknown or foreign resource. A 401 or 403 is never stored under its Idempotency-Key: the
-  operation did not run, so the same key with a better token runs it. Answers are kept a day, 20,000 at most, the scope and the key as SHA-256 digests (F10). Stored answers belong to
+  operation did not run, so the same key with a better token runs it. Answers are kept a day, 1,000 per actor and 50,000 in all (past that a new key gets 503 `temporarily_unavailable` without running), the scope and the key as SHA-256 digests (F10). Stored answers belong to
   the agent client and the account together: one client acting for two accounts never gets one
   account's answer replayed to the other (`src/server/accounts/customers.test.ts`).
   Payment instruments: `unsupported_handler` 400 for a handler other than `saved_card`,
@@ -406,8 +406,8 @@ before, every deploy or restart emptied orders, agents and grants.
   Accounts: `invalid_login` 401 (one answer for an unknown email and a wrong password),
   `email_taken` 409, `weak_password` 400, `sign_in_required` 401 on `/api/account/*` and passkey
   registration, `too_many_attempts` 429 after ten failed sign-ins (per address, and per account from a browser that never signed in to it, else per that browser; a password confirmation counts the same way), and after 30 sign-ins of any outcome per address or IPv6 /64 a quarter hour (F51; `customers.test.ts` "right passwords count too: thirty sign-ins per address and /64 a quarter hour"; an account keeps its twenty newest sessions, "an account keeps its twenty newest sessions"),
-  `rate_limited` 429 past 20 Drop-in and card-save sessions a minute per address, checkout creations (`POST /api/checkouts`) included (F12; a checkout that expired a day ago with no account, attempt or order is swept), (and 20 passkey
-  sign-in starts), `invalid_passkey` 401. Raising an agent's limit at `/api/account/grants/:id`
+  `rate_limited` 429 past 20 Drop-in and card-save sessions a minute per address, checkout creations (`POST /api/checkouts`) sharing that budget (F12; a checkout that expired a day ago with no attempt or order is swept, with or without an account), and past 20 passkey
+  sign-in starts, `invalid_passkey` 401. Raising an agent's limit at `/api/account/grants/:id`
   without a confirmation is `confirmation_required` 401; a wrong password there is
   `invalid_login` 401 and counts toward the sign-in limits; a passkey confirmation takes a
   single-use challenge from `/api/account/confirm/options` (`no_passkey` 409 for an account with
@@ -460,7 +460,7 @@ before, every deploy or restart emptied orders, agents and grants.
 5. Every PAP MUST that applies to the merchant side maps to a test (matrix in the app's
    `src/server/pap/conformance.test.ts`).
 6. No secret, token, client assertion or stored payment method id appears in the trace, logs or
-   pages unredacted. A trace row keeps 200 characters a field and 4,096 of detail (50 keys an object), and the table its newest 10,000 rows; a webhook delivery of more than 10 items is refused 413 and its unsigned items leave one summary row (F1, F5; `security.test.ts`).
+   pages unredacted. A trace row keeps 200 characters a field and 4,096 of detail (50 keys an object), and the table its newest 10,000 rows; a webhook delivery's unsigned items, however many, leave one summary row (F1, F5; `security.test.ts`).
 7. A token acts only within the scopes the shopper approved; a legacy name grants exactly the UCP
    scopes it stands for, and every operation's scope is declared once and used by both the check
    and the OpenAPI description. Consent only narrows what was asked. Reading an order needs a
@@ -474,7 +474,7 @@ before, every deploy or restart emptied orders, agents and grants.
    caps device requests (1,000, deleted a lifetime after expiry; live ones 10 per address and 20 per client, 429 past either, the store's own agent with 200 more, F4), open consent requests (1,000, 20
    per address or session, S256 `code_challenge`, `state` ≤ 2,048, answered or expired out first;
    past a cap `temporarily_unavailable`) and clients no active grant or open request uses (1,000
-   registered with ≤ 10 `redirect_uris` of 512 characters, 1,000 cached metadata documents; oldest out). A `client_name` that reads as the store's (`velune` once accents, case, separators and look-alike letters are folded) is refused, registered or in a client document, so no client looks like the store's own agent (F29).
+   registered with ≤ 10 `redirect_uris` of 512 characters, 1,000 cached metadata documents; oldest out). A `client_name` that reads as the store's (`velune` once accents, case, separators and look-alike letters are folded) is refused, registered or in a client document, so no client looks like the store's own agent; a name in another script stays allowed (F29).
 9. WebMCP tools never pay, read orders, touch consent and grants or take a credential, and none
    registers on `/account`, `/consent`, `/device` and `/back-office`: [WebMCP](webmcp.md#invariants).
 10. Every per-address limit (UCP, `/mcp`, the OAuth endpoints, wrong user codes) counts one
@@ -575,7 +575,7 @@ before, every deploy or restart emptied orders, agents and grants.
 31. A shopper never reads a text written for agents: every code the commerce code raises has a
     plain sentence that names no field, code or state, and an unknown code reads as a general
     sentence (`src/lib/shopper-words.test.ts`; `src/server/browser-words.test.ts`).
-32. Every request body is read once in `handle`, bounded: past 256 KiB, chunked or not, 413 (`src/server/security.test.ts`).
+32. Every request body is read once in `handle`, bounded: past 256 KiB, chunked or not, 413; a compressed one (a `Content-Encoding` other than `identity`) is 415 `unsupported_encoding` unread; a GET or HEAD body is never read (`src/server/security.test.ts`).
 
 ## Determinism
 

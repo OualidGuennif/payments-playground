@@ -141,14 +141,14 @@ export function removeIdle(collection: Collection, before: string): void {
     .run({ c: collection, t: before });
 }
 
-// Drops checkouts that expired before `before` (an ISO date) and never reached an account, a payment
-// attempt or an order: anyone may make one, and findBy scans the collection on hot paths (F12).
+// Drops checkouts that expired before `before` (an ISO date) and never reached a payment attempt or
+// an order: any caller, with a token or not, may make one, and findBy scans the collection on hot
+// paths (F12). One with an attempt stays: a late webhook for it still needs its checkout.
 export function removeAbandonedCheckouts(before: string): void {
   database()
     .query(
       `delete from docs where collection = 'checkouts'
          and json_extract(data, '$.expiresAt') < $t
-         and json_extract(data, '$.customerId') is null
          and json_extract(data, '$.orderId') is null
          and coalesce(json_extract(data, '$.attempts'), 0) = 0`,
     )

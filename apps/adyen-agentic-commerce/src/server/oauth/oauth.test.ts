@@ -691,13 +691,23 @@ describe("dynamic registration", () => {
 
   // F29: the store's own agent is a registered client too, shown by its name alone.
   test("a name that reads as the store's is refused", async () => {
-    for (const name of ["Atelier Velune Ask", "VELUNE helper", "Vé1une", "Vеlune", "v e l u n e"]) {
+    const names = ["Atelier Velune Ask", "VELUNE helper", "Vé1une", "Vеlune", "v e l u n e"];
+    // Letters no rule folds still stand for one of the name's: U+0475, U+01C0, U+1D20.
+    names.push("ѵelune", "Veǀune", "ᴠelune");
+    for (const name of names) {
       const response = await register({
         client_name: name,
         redirect_uris: ["http://127.0.0.1:33418/callback"],
       });
       expect([name, response.status]).toEqual([name, 400]);
       expect((await response.json()).error).toBe("invalid_client_metadata");
+    }
+    for (const name of ["日本語のエージェント", "Valence"]) {
+      const allowed = await register({
+        client_name: name,
+        redirect_uris: ["http://127.0.0.1:33418/callback"],
+      });
+      expect([name, allowed.status]).toEqual([name, 201]);
     }
     const other = await register({
       client_name: "Atelier assistant",
@@ -713,22 +723,35 @@ describe("dynamic registration", () => {
       host === "inside.agent.example"
         ? [{ address: "10.1.2.3", family: 4 }]
         : [{ address: "203.0.113.7", family: 4 }]) as never);
+    // An endless body: only a reader that stops at the bound ever returns.
+    const pulled = { bytes: 0, canceled: false };
     const bodies: Record<string, () => Response> = {
       "/big.json": () =>
         new Response(
           new ReadableStream({
-            start(controller) {
-              for (let i = 0; i < 100; i++) controller.enqueue(new Uint8Array(1000).fill(32));
-              controller.close();
+            pull(controller) {
+              pulled.bytes += 1000;
+              controller.enqueue(new Uint8Array(1000).fill(32));
+            },
+            cancel() {
+              pulled.canceled = true;
             },
           }),
         ),
       "/gzip.json": () => new Response("{}", { headers: { "content-encoding": "gzip" } }),
+      "/moved.json": () =>
+        new Response("", { status: 302, headers: { location: "http://169.254.169.254/" } }),
     };
-    const fetches = spyOn(globalThis, "fetch").mockImplementation((async (input: unknown) =>
-      (
+    const calls: { url: string; init: Record<string, unknown> }[] = [];
+    const fetches = spyOn(globalThis, "fetch").mockImplementation((async (
+      input: unknown,
+      init: Record<string, unknown>,
+    ) => {
+      calls.push({ url: String(input), init });
+      return (
         bodies[new URL(String(input)).pathname] ?? (() => new Response("", { status: 404 }))
-      )()) as never);
+      )();
+    }) as never);
     try {
       const authorize = async (clientId: string) => {
         const url = new URL(`${ORIGIN}/oauth/authorize`);
@@ -746,12 +769,21 @@ describe("dynamic registration", () => {
       };
       const big = await authorize("https://agent.example/big.json");
       expect([big.status, big.text]).toEqual([400, expect.stringContaining("is too large")]);
-      for (const path of ["/gzip.json", "/missing.json"]) {
+      expect(pulled.canceled).toBe(true);
+      expect(pulled.bytes).toBeLessThan(70_000);
+      // F49: the fetch went to the address checked, the name kept for Host and TLS.
+      expect(calls[0]?.url).toBe("https://203.0.113.7/big.json");
+      expect(calls[0]?.init.tls).toEqual({ serverName: "agent.example" });
+      expect(calls[0]?.init.redirect).toBe("manual");
+      for (const path of ["/gzip.json", "/missing.json", "/moved.json"]) {
         const refused = await authorize(`https://agent.example${path}`);
         expect(refused.status).toBe(400);
         expect(refused.text).toContain("could not be fetched or read");
         expect(refused.text).not.toContain("404");
+        expect(refused.text).not.toContain("302");
       }
+      // The redirect was not followed.
+      expect(calls.some((c) => c.url.includes("169.254"))).toBe(false);
       const inside = await authorize("https://inside.agent.example/client.json");
       expect(inside.status).toBe(400);
       expect(inside.text).toContain("could not be fetched or read");

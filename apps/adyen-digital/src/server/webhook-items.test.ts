@@ -9,18 +9,18 @@ import { unsignedSummary } from "./webhook-items.ts";
 // disk.
 test("an unsigned item is kept as a bounded summary", () => {
   const forged = {
-    eventCode: "AUTHORISATION",
+    eventCode: "E".repeat(5000),
     pspReference: "P".repeat(5000),
-    merchantReference: "order-1",
-    success: "true",
+    merchantReference: "M".repeat(5000),
+    success: "S".repeat(5000),
     amount: { value: 1, currency: "not a currency" },
     additionalData: { note: "x".repeat(100_000) },
   } as unknown as StandardWebhookItem;
   assertEquals(unsignedSummary(forged), {
-    eventCode: "AUTHORISATION",
+    eventCode: "E".repeat(80),
     pspReference: "P".repeat(80),
-    merchantReference: "order-1",
-    success: "true",
+    merchantReference: "M".repeat(80),
+    success: "S".repeat(80),
   });
   assertEquals(
     unsignedSummary({ eventCode: { nested: true } } as unknown as StandardWebhookItem),

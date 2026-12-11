@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-11T12:00:00Z
+  at: 2026-12-11T18:00:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -374,7 +374,7 @@ the order.
 **Refusals.** 400 for a bad amount or currency, an unsupported action, an amount outside the
 permission, a partial amount on a method that takes only the full one, raw card data, a missing
 `redirectResult`, a missing `order` pair, a missing MIT token or reference, and an API-only body
-without Adyen-encrypted values or a token. 413 for a `/webhook` delivery of more than 10 items. 401 for a webhook item whose HMAC does not match the
+without Adyen-encrypted values or a token. 413 for a body over 256 KiB, 415 for a compressed one. 401 for a webhook item whose HMAC does not match the
 default profile's key and whose order was not made under a stored profile, or whose stored profile
 already has 200 items waiting (the whole delivery is refused so Adyen retries). 403 for a CSRF failure or a cross-origin request. 404
 for an unknown order, correlation id or payment link, and for an unknown flow page. 409 for a
@@ -389,7 +389,7 @@ fifteen minutes after ten wrong Basic Auth passwords from one client. 500 is
 `attempts`, `payment_parts`, `api_calls`, `frontend_callbacks`, `webhooks` (deduplicated on
 `pspReference:originalReference:eventCode:success`, an unsigned item under a key of its own and
 stored as `eventCode`, `pspReference`, `merchantReference` and `success` cut to 80 characters,
-never its body, F8, F13),
+never its body, ten such rows a delivery at most, F8, F13),
 `lifecycle_actions` (unique `idempotency_key`)
 and `audit_log`. Each app keeps its 70 most recently updated orders; older ones are purged on the
 next order creation; log rows keep their newest 5,000 ([data model](../architecture/data-model.md)).

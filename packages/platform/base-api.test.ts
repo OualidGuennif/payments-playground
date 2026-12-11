@@ -197,13 +197,20 @@ test("a request body over the cap is refused before any route reads it", async (
     },
     { config: { signingSecret: SIGNING_SECRET, publicOrigin: "http://127.0.0.1" } },
   );
-  const post = (body: string) =>
-    serve(new Request("http://127.0.0.1/webhook", { method: "POST", body }));
+  const post = (body: string, headers: Record<string, string> = {}) =>
+    serve(new Request("http://127.0.0.1/webhook", { method: "POST", body, headers }));
   assertEquals((await post("x".repeat(REQUEST_BODY_MAX_BYTES + 1))).status, 413);
+  assertEquals(seen, "");
+  // A compressed body could expand past the cap after the count, so it is refused unread.
+  assertEquals((await post("x", { "content-encoding": "gzip" })).status, 415);
   assertEquals(seen, "");
   const small = await post('{"notificationItems":[]}');
   assertEquals(small.status, 200);
   assertEquals(seen, '{"notificationItems":[]}');
+  seen = "unread";
+  const health = await serve(new Request("http://127.0.0.1/healthz"));
+  assertEquals(health.status, 200);
+  assertEquals(seen, "");
 });
 
 // F13, F15: rows any visitor's requests add are kept newest first; signed webhooks stay.
@@ -227,10 +234,12 @@ test("log rows are trimmed to the newest, and a signed webhook is never trimmed"
     const count = (sql: string) => (repository.database.prepare(sql).get() as { n: number }).n;
     assertEquals(count("SELECT count(*) AS n FROM audit_log"), MAX_LOG_ROWS);
     assertEquals(count("SELECT count(*) AS n FROM webhooks WHERE hmac_valid = 1"), 1);
-    assertEquals(
-      count("SELECT count(*) AS n FROM webhooks WHERE hmac_valid = 0") <= MAX_LOG_ROWS,
-      true,
-    );
+    assertEquals(count("SELECT count(*) AS n FROM webhooks WHERE hmac_valid = 0"), MAX_LOG_ROWS);
+    const kept = (key: string) =>
+      count(`SELECT count(*) AS n FROM webhooks WHERE dedupe_key = '${key}'`);
+    assertEquals(kept(`k${MAX_LOG_ROWS + 20}:false:unverified`), 1);
+    assertEquals(kept("k1:false:unverified"), 0);
+    assertEquals(kept("k0:true"), 1);
   } finally {
     repository.close();
   }

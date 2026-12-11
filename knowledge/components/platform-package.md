@@ -7,7 +7,7 @@ scope: component-platform
 tags: [component, platform, server]
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T12:00:00Z
+  at: 2026-12-11T18:00:00Z
 sources:
   - resource: ../../packages/platform
     title: "The package, its tests next to each module, and its migrations"
@@ -95,7 +95,7 @@ returns lazy `config`, `repository` and `profiles` (opened on first use, so `nex
 never open the database together). `createPlatformApi(context)` returns an Elysia instance with the
 shared routes; each app chains its own and exports the result's type for Eden.
 `serveSecurely(app, context)` is the fetch handler the route files export: the rate limit, Basic
-Auth, a body cap (`REQUEST_BODY_MAX_BYTES`, 256 KiB, counted as it arrives, else 413), then on `/api/*` the CSRF check and the session cookie, and the security headers on every
+Auth, a body cap (`REQUEST_BODY_MAX_BYTES`, 256 KiB, counted as it arrives, else 413; a compressed body 415 unread; a GET or HEAD body never read), then on `/api/*` the CSRF check and the session cookie, and the security headers on every
 answer. `SECURITY_HEADERS` includes the Content-Security-Policy `contentSecurityPolicy` builds
 ([ADR-035](../decisions/ADR-035-content-security-policy-from-adyens-list.md)): Adyen's recommended
 list plus what the pages need, `'unsafe-eval'` in `next dev` only; each app's `next.config.ts`

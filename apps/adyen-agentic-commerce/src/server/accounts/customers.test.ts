@@ -1085,6 +1085,9 @@ describe("web channel", () => {
       expect((await call("POST", "/api/checkouts", { body: checkoutBody, ip })).status).toBe(200);
     const limited = await call("POST", "/api/checkouts", { body: checkoutBody, ip });
     expect([limited.status, limited.body.error]).toEqual([429, "rate_limited"]);
+    // The budget is the address's: another address still makes one.
+    const other = await call("POST", "/api/checkouts", { body: checkoutBody, ip: randomIp() });
+    expect(other.status).toBe(200);
   });
 
   test("the Back Office filters by channel", async () => {

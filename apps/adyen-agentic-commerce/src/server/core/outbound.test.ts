@@ -145,6 +145,20 @@ describe("a bounded read", () => {
       "too_large",
     );
     expect(await refusal(new Response(streamOf([60, 60])))).toBe("too_large");
+    // An endless body: only a reader that stops at the bound returns, and it cancels the stream.
+    const pulled = { chunks: 0, canceled: false };
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled.chunks += 1;
+        controller.enqueue(new Uint8Array(30).fill(32));
+      },
+      cancel() {
+        pulled.canceled = true;
+      },
+    });
+    expect(await refusal(new Response(endless))).toBe("too_large");
+    expect(pulled).toEqual({ chunks: expect.any(Number), canceled: true });
+    expect(pulled.chunks).toBeLessThanOrEqual(5);
     expect(await refusal(new Response(streamOf([50, 50])))).toBe("read");
   });
 });

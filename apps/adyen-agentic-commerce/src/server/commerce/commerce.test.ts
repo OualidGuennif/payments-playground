@@ -259,12 +259,12 @@ describe("a guest cart", () => {
   });
 });
 
-// F12: anyone may make a checkout, so one that expired and never reached an account, a payment
-// attempt or an order is dropped; the others stay for their orders and their owners.
+// F12: any caller may make a checkout, so one that expired and never reached a payment attempt or
+// an order is dropped, an account's too; one with an attempt stays for a late webhook.
 describe("an abandoned checkout", () => {
   const aged = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
 
-  test("is swept a day after it expired, and nothing anyone holds is", () => {
+  test("is swept a day after it expired, and none with an attempt or an order is", () => {
     const base = commerce.createCheckout({
       line_items: [{ item: { id: "velune-rib-socks-oat-one-size" }, quantity: 1 }],
     });
@@ -281,7 +281,7 @@ describe("an abandoned checkout", () => {
         .map((c) => (c as { id: string }).id)
         .filter((id) => id !== base.id)
         .sort(),
-    ).toEqual(["chk_account", "chk_ordered", "chk_recent", "chk_tried"]);
+    ).toEqual(["chk_ordered", "chk_recent", "chk_tried"]);
   });
 });
 

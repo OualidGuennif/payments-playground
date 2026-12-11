@@ -126,3 +126,46 @@ test("a sign-in is an 8-hour HttpOnly SameSite=Strict cookie whose token is stor
   );
   expect(after.status).toBe(403);
 });
+
+test("over HTTPS the cookie is Secure; a refusal is never indexed nor cached; a sign-in ends after 8 hours", async () => {
+  const db = new Database(":memory:");
+  const clock = { now: Date.parse("2026-12-11T10:00:00Z") };
+  const https = "https://digital.example.test";
+  const routes = consoleRoutes({
+    config: { consolePassword: consolePasswordFrom(PASSWORD), publicOrigin: https },
+    consoleSessions: new ConsoleSessions(db, () => clock.now),
+    analytics: new Analytics(db),
+  });
+  const signedIn = await routes.handle(
+    new Request(`${https}/api/console/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: https, "x-console": "1" },
+      body: JSON.stringify({ password: PASSWORD }),
+    }),
+  );
+  expect(signedIn.status).toBe(200);
+  const cookie = signedIn.headers.get("set-cookie") ?? "";
+  expect(cookie).toContain("Secure");
+  const token = cookie.split(";")[0]?.split("=")[1] ?? "";
+
+  const refusals = [
+    await routes.handle(new Request(`${https}/api/console/analytics`)),
+    await app(null).routes.handle(new Request(`${ORIGIN}/api/console/analytics`)),
+  ];
+  expect(refusals.map((answer) => answer.status)).toEqual([403, 404]);
+  for (const answer of refusals) {
+    expect(answer.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(answer.headers.get("cache-control")).toBe("private, no-store");
+  }
+
+  const read = (cookieValue: string) =>
+    routes.handle(
+      new Request(`${https}/api/console/analytics`, {
+        headers: { cookie: `pg_console=${cookieValue}` },
+      }),
+    );
+  clock.now += 8 * 3_600_000 - 1_000;
+  expect((await read(token)).status).toBe(200);
+  clock.now += 1_000;
+  expect((await read(token)).status).toBe(403);
+});

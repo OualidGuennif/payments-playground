@@ -132,6 +132,10 @@ export default function FlowWorkbench({
   const [configOpen, setConfigOpen] = useState(false);
   const [testDataOpen, setTestDataOpen] = useState(false);
   const [setupsOpen, setSetupsOpen] = useState(false);
+  // Each Reset to defaults counts once; the save below skips the render it causes.
+  const [resets, setResets] = useState(0);
+  const savedResets = useRef(0);
+  const lastKept = useRef<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<PaymentOutcome | null>(null);
@@ -233,13 +237,25 @@ export default function FlowWorkbench({
       mountComponentType(setup.componentType);
   }
 
-  // Every edit is kept for the next visit, the redirect return included.
+  // Every edit is kept for the next visit, the redirect return included. The setup the page opens
+  // on is no edit (a first visit would otherwise hand its default market to every flow), and
+  // neither are the defaults Reset applies: it forgets the setup, so they are not written back.
   useEffect(() => {
-    saveLastSetup(flow, {
+    const setup: Setup = {
       ...{ country, locale, currency, amount, integration, componentType, nativeThreeDS },
       ...{ validityHours, reusable, recurringModel },
-    });
+    };
+    const key = JSON.stringify(setup);
+    const reset = resets !== savedResets.current;
+    savedResets.current = resets;
+    if (reset || lastKept.current === null || key === lastKept.current) {
+      lastKept.current = key;
+      return;
+    }
+    lastKept.current = key;
+    saveLastSetup(flow, setup);
   }, [
+    resets,
     flow,
     country,
     locale,
@@ -1123,6 +1139,7 @@ export default function FlowWorkbench({
         onReset={() => {
           clearLastSetup();
           applySetup(defaultSetup(flow));
+          setResets((count) => count + 1);
         }}
       />
 

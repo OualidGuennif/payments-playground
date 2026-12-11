@@ -45,6 +45,11 @@ test("a card number that passes Luhn, a CVC and credentials are replaced", () =>
     "card [card number removed] refused",
   );
   expect(redactMessage("card 5555-5555-5555-4444")).toBe("card [card number removed]");
+  // Grouped as a formatted page or a mail pastes it: no-break space, narrow space, en dash, dots.
+  expect(redactMessage("card 4111 1111 1111 1111")).toBe("card [card number removed]");
+  expect(redactMessage("card 4111 1111 1111 1111")).toBe("card [card number removed]");
+  expect(redactMessage("card 5555–5555–5555–4444")).toBe("card [card number removed]");
+  expect(redactMessage("card 4111.1111.1111.1111")).toBe("card [card number removed]");
   expect(redactMessage("ref 4111111111111112 stays")).toBe("ref 4111111111111112 stays");
   expect(redactMessage("order 1234567890 stays")).toBe("order 1234567890 stays");
   expect(redactMessage("CVC: 737 and cvv 1234")).toBe("CVC: [removed] and cvv [removed]");

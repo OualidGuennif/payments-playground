@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-12T02:10:00Z
+  at: 2026-12-12T03:40:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -180,7 +180,9 @@ browser only), so a reload or a redirect return opens on that setup and the firs
 call already carries it. A flow with no setup of its own takes that last market over the defaults
 (the market the browser's languages suggest). A part-paid Sessions order resumed after a reload
 still takes back the settings its session was made with. The settings sheet's footer has "Reset
-to defaults" beside Done: it forgets the last setups and keeps the saved ones. "Saved setups" beside the
+to defaults" beside Done: it forgets the last setups and keeps the saved ones. Only an edit is
+written: the setup a page opens on, and the defaults Reset applies, are not (a first visit to Pay
+by Link would otherwise hand its default market to every flow). "Saved setups" beside the
 scenario chip (with their count) opens a sheet of its own: first the current settings as the chip
 says them, a name offered for them (the country, the integration, "3DS redirect"; 40 characters,
 once per flow) and Save; then the saved setups, 15 at most (`adyen-digital:setup:presets:v1`),

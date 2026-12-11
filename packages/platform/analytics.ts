@@ -70,6 +70,10 @@ export const ACTIVE_SEC_PER_DAY = 6 * 3_600;
 /** Bounds that keep a flood of made-up visitors or paths from growing the file. */
 export const VISITORS_PER_DAY = 50_000;
 export const PATHS_PER_VISITOR = 40;
+/** What one visitor may add to a day: a script looping views or tests stays one heavy visitor,
+    never the day's traffic. */
+export const PAGEVIEWS_PER_VISITOR = 1_000;
+export const TESTS_PER_VISITOR = 300;
 const PATH_MAX = 120;
 const DAY_MS = 86_400_000;
 
@@ -234,8 +238,8 @@ export class Analytics {
          ON CONFLICT (day, visitor_hash) DO UPDATE SET
            last_seen_ms = excluded.last_seen_ms,
            active_sec = min(?, active_sec + excluded.active_sec),
-           pageviews = pageviews + excluded.pageviews,
-           tx_count = tx_count + excluded.tx_count,
+           pageviews = min(?, pageviews + excluded.pageviews),
+           tx_count = min(?, tx_count + excluded.tx_count),
            country = CASE WHEN country = 'Unknown' THEN excluded.country ELSE country END`,
       )
       .run(
@@ -249,6 +253,8 @@ export class Analytics {
         add.tx_count,
         visit.country,
         ACTIVE_SEC_PER_DAY,
+        PAGEVIEWS_PER_VISITOR,
+        TESTS_PER_VISITOR,
       );
     return true;
   }
@@ -281,9 +287,9 @@ export class Analytics {
       .query(
         `INSERT INTO analytics_daily_visitor_paths (day, visitor_hash, path, pageviews)
          VALUES (?, ?, ?, 1)
-         ON CONFLICT (day, visitor_hash, path) DO UPDATE SET pageviews = pageviews + 1`,
+         ON CONFLICT (day, visitor_hash, path) DO UPDATE SET pageviews = min(?, pageviews + 1)`,
       )
-      .run(day, hash, activity.path);
+      .run(day, hash, activity.path, PAGEVIEWS_PER_VISITOR);
     return true;
   }
 

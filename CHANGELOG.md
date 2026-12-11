@@ -18,7 +18,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   language suggests (the United States for an English browser). A Saved setups button beside the
   setup chip opens a sheet that shows the current settings before they are saved under a suggested
   name and keeps up to 15 to load, overwrite or delete. Reset to defaults in Checkout settings
-  forgets the last setups only.
+  forgets the last setups only. Only an edit is kept: the setup a page opens on and the defaults
+  Reset applies are not written back.
 - **A like in digital's header.** A heart and the count sit before Feedback. One like counts per
   browser session, with no unlike and at most five new likes a day from one network. The first
   like fills the heart green and throws small green hearts that fall off the page, unless the
@@ -29,12 +30,13 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 - **Feedback with screenshots on digital.** A Feedback button in digital's header opens a small
   dialog: one of nine topics, a plain-text message and up to four PNG, JPEG or HEIC screenshots.
   The styling toolbar links to it. The server proves each image by its bytes, rebuilds PNG and
-  JPEG without their metadata, removes hidden characters, card numbers and keys from the message,
-  limits sends per client and per day, and seals everything at rest within 150 MB and 500
-  entries. The console's Feedback tab reads it as plain text, filters it, marks it and deletes it.
+  JPEG without their metadata, removes hidden characters, card numbers (however grouped) and keys
+  from the message, limits sends per client and per day, and seals everything at rest within
+  150 MB and 500 entries. The console's Feedback tab reads it as plain text, filters it, marks it and deletes it.
 - **Cookieless visitor counts and a private console.** Each app counts visits, active time,
   countries, pages and TEST payments without a cookie or a stored address: a visitor is a keyed
   hash whose daily key is deleted at the day's end, and day rows fold into totals kept two years.
+  One visitor adds at most 1,000 pageviews and 300 tests to a day.
   `/console` opens with `CONSOLE_PASSWORD` (16 characters at least, five tries per quarter hour),
   answers 404 without it, and is never indexed or cached. Its Analytics tab, in the agentic
   store's console too, draws a chosen range (7 days to 2 years): visitors and pageviews, session

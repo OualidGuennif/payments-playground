@@ -63,11 +63,26 @@ export function useSeason(): SeasonId | null {
   return season;
 }
 
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+function subscribeMotion(onChange: () => void): () => void {
+  const query = window.matchMedia(REDUCED_MOTION);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+/** Reduced motion as the reader sets it now: turned on while a page is open, it stops the loop. */
+const useReducedMotion = () =>
+  useSyncExternalStore(
+    subscribeMotion,
+    () => window.matchMedia(REDUCED_MOTION).matches,
+    () => true,
+  );
 
 /** `tone="quiet"` on a working page (a flow, a form): fewer and smaller particles. */
 export function SeasonalAmbience({ tone = "full" }: { tone?: AmbienceTone }) {
   const hidden = useAmbienceHidden();
+  const reduced = useReducedMotion();
   const season = useSeason();
   const layer = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLCanvasElement>(null);
@@ -75,7 +90,7 @@ export function SeasonalAmbience({ tone = "full" }: { tone?: AmbienceTone }) {
   const drift = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
-    if (!season || hidden || !back.current || !layer.current || reducedMotion()) return;
+    if (!season || hidden || reduced || !back.current || !layer.current) return;
     const root = layer.current;
     // The layer's computed colour is the token resolved for the current theme, which a canvas
     // can read where it cannot read a custom property.
@@ -86,7 +101,7 @@ export function SeasonalAmbience({ tone = "full" }: { tone?: AmbienceTone }) {
       { profile: PROFILE, height: () => drift.current?.getBoundingClientRect().height ?? 0 },
       tone,
     );
-  }, [season, hidden, tone]);
+  }, [season, hidden, reduced, tone]);
 
   if (!season || hidden) return null;
   return (

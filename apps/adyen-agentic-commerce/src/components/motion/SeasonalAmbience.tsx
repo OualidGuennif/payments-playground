@@ -4,7 +4,7 @@
 // foot, over the page but under the open Shopper and a modal, a drift they land on. The server
 // sends the empty layers and the drift; the particles start after mount, never under reduced
 // motion.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { driftPath, driftProfile, startAmbienceField } from "@/lib/ambience-field";
 import type { SeasonId } from "@/lib/seasons";
 
@@ -18,15 +18,31 @@ const DRIFT_BACK = driftPath(...(BANKS[0] as [number, number]));
 const DRIFT_FRONT = driftPath(...(BANKS[1] as [number, number]));
 const PROFILE = driftProfile(BANKS);
 
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+function subscribeMotion(onChange: () => void): () => void {
+  const query = window.matchMedia(REDUCED_MOTION);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+/** Reduced motion as the reader sets it now: turned on while a page is open, it stops the loop. */
+const useReducedMotion = () =>
+  useSyncExternalStore(
+    subscribeMotion,
+    () => window.matchMedia(REDUCED_MOTION).matches,
+    () => true,
+  );
+
 export function SeasonalAmbience({ seasonId }: { seasonId: SeasonId }) {
   const layer = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLCanvasElement>(null);
   const front = useRef<HTMLCanvasElement>(null);
   const drift = useRef<SVGSVGElement>(null);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
-    if (!back.current || !layer.current) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (reduced || !back.current || !layer.current) return;
     const root = layer.current;
     // The layer's computed colour is the token resolved for the current theme, which a canvas
     // can read where it cannot read light-dark() or a custom property.
@@ -36,7 +52,7 @@ export function SeasonalAmbience({ seasonId }: { seasonId: SeasonId }) {
       () => getComputedStyle(root).color,
       { profile: PROFILE, height: () => drift.current?.getBoundingClientRect().height ?? 0 },
     );
-  }, [seasonId]);
+  }, [seasonId, reduced]);
 
   return (
     <>

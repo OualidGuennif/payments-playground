@@ -9,8 +9,10 @@ import {
   countryFrom,
   isBot,
   normalizePath,
+  PAGEVIEWS_PER_VISITOR,
   parseActivity,
   RETENTION_DAYS,
+  TESTS_PER_VISITOR,
   type Visit,
 } from "./analytics.ts";
 
@@ -168,6 +170,22 @@ test("a visitor's visible time is capped per post and per day; a bot and the con
   ).toBe(false);
   expect(analytics.transaction({ ...visit("198.51.100.5"), userAgent: "Googlebot" })).toBe(false);
   expect(analytics.report(1).days[0]?.visitors).toBe(1);
+});
+
+test("one visitor adds at most its cap of pageviews and tests to a day", () => {
+  const db = new Database(":memory:");
+  const analytics = new Analytics(db, clock().now);
+  const looper = visit("198.51.100.7");
+  for (let index = 0; index < PAGEVIEWS_PER_VISITOR + 25; index += 1)
+    analytics.record(looper, { kind: "view", path: "/sessions", activeSec: 0 });
+  for (let index = 0; index < TESTS_PER_VISITOR + 25; index += 1) analytics.transaction(looper);
+  analytics.record(visit("198.51.100.8"), { kind: "view", path: "/sessions", activeSec: 0 });
+  const report = analytics.report(1);
+  expect(report.days[0]?.pageviews).toBe(PAGEVIEWS_PER_VISITOR + 1);
+  expect(report.days[0]?.txTotal).toBe(TESTS_PER_VISITOR);
+  expect(report.paths.find((row) => row.path === "/sessions")?.pageviews).toBe(
+    PAGEVIEWS_PER_VISITOR + 1,
+  );
 });
 
 test("a report spans its range, zero-filled, today's live numbers last", () => {

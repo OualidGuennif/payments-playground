@@ -53,7 +53,10 @@ function luhn(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-const CARD = /(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])/g;
+// A number pasted from a page or a mail may be grouped by a no-break or narrow space, a dot or any
+// dash, not only a space or a hyphen.
+const CARD_GAP = "[ \\u00a0\\u2007\\u202f.\\u2010-\\u2015-]";
+const CARD = new RegExp(`(?<![\\d-])\\d(?:${CARD_GAP}?\\d){12,18}(?![\\d-])`, "g");
 const CVC = /\b(cvc2?|cvv2?|cvn|csc|cid|security code)(\s*[:=#-]?\s*)\d{3,4}\b/gi;
 const CREDENTIALS: readonly [RegExp, string][] = [
   [/\bAQE[A-Za-z0-9+/=_.-]{20,}/g, "[API key removed]"],
@@ -65,7 +68,7 @@ const CREDENTIALS: readonly [RegExp, string][] = [
 /** The message with card numbers that pass Luhn, CVCs and credentials replaced. */
 export function redactMessage(text: string): string {
   let out = text.replace(CARD, (match) =>
-    luhn(match.replace(/[ -]/g, "")) ? "[card number removed]" : match,
+    luhn(match.replace(/\D/g, "")) ? "[card number removed]" : match,
   );
   out = out.replace(CVC, (_match, label: string, gap: string) => `${label}${gap}[removed]`);
   for (const [pattern, replacement] of CREDENTIALS) out = out.replace(pattern, replacement);

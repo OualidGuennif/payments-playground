@@ -10,8 +10,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   blurred; the drift at the page's foot is as low as digital's (16 px, 11 on a phone) under a
   shorter glow.
 - **A .env edit no longer cuts the Adyen key in dev.** Next re-reads a changed `.env` with its own
-  loader, which expands `$`: `bun run dev:*` now names the file, and the platform's config reads it
-  again as written for every key the shell did not set.
+  loader, which expands `$`: `bun run dev:*` now names the file, and the platform's config takes
+  again as written every value holding `$` that the shell did not set.
 
 ## [0.35.0] - 2026-12-11
 

@@ -7,7 +7,7 @@ status: stable
 scope: dev-build-pipeline
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T17:21:00Z
+  at: 2026-12-11T17:32:00Z
 sources:
   - id: next-config
     resource: ../../apps/adyen-digital/next.config.ts
@@ -35,8 +35,9 @@ own loader expands `$name` inside values and once cut an Adyen key that containe
 re-reads a `.env` it sees change with that loader ("Reload env: .env"): adding a `CONSOLE_PASSWORD`
 line on 2026-12-11 cut the key again and every session got 401. So the launcher also passes
 `AEION_DEV_ENV_FILE` and `AEION_DEV_ENV_SHELL_KEYS`, and `restoreDevEnvFile` in
-`packages/platform/config.ts` takes every key of that file again as written, except those the shell
-set. It also
+`packages/platform/config.ts`, in `next dev` only, takes again as written every value of that file
+that holds a `$`, except the keys the shell set; a value without one is left as Next read it (Next
+sets `PORT` itself to the port it listens on). It also
 passes `--hostname 127.0.0.1` to `next dev` and `next start` (`tools/dev/listen.ts`) unless
 `PLAYGROUND_DEV_HOST` names another host: a local run is loopback only, while the containers set
 `HOSTNAME=0.0.0.0` for their standalone server.

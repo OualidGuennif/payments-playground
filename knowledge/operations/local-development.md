@@ -7,7 +7,7 @@ status: stable
 scope: local-development
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T17:21:00Z
+  at: 2026-12-11T17:32:00Z
 sources:
   - id: readme
     resource: ../../apps/adyen-digital/README.md
@@ -32,8 +32,8 @@ It reads `apps/adyen-digital/.env` (copy `.env.example`; four Adyen values are r
 merchant account, `test_` client key, HMAC key). Process environment wins over the file; values may
 be quoted. `tools/dev/bun-app.ts` reads the file with `packages/platform/dotenv.ts`, which never
 expands `$name`, and tells Next the environment is already loaded. Next still reloads the file
-when it changes, with its own loader; `packages/platform/config.ts` then reads it again as written
-(`restoreDevEnvFile`), so a key holding `$` survives an edit of the file. The
+when it changes, with its own loader; `packages/platform/config.ts` then takes every value holding
+`$` again as written (`restoreDevEnvFile`), so such a key survives an edit of the file. The
 client key's allowed origins in the Customer Area must include the origin you browse
 on.
 

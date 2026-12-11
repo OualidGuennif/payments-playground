@@ -9,27 +9,51 @@ test("a dev .env reloaded by Next gets its `$` values back, and the shell's keys
   const folder = mkdtempSync(join(tmpdir(), "dev-env-"));
   try {
     const file = join(folder, ".env");
-    writeFileSync(file, "ADYEN_API_KEY=AQE$abc-x\nPORT=8001\n");
-    // What Next's loader leaves after it expanded `$abc` to nothing; PORT came from the shell.
-    const env: Record<string, string | undefined> = {
+    writeFileSync(
+      file,
+      "ADYEN_API_KEY=AQE$abc-x\nHMAC_KEY=AB$cd\nPORT=8000\nPUBLIC_ORIGIN=http://x\n",
+    );
+    // What Next's loader leaves after it expanded `$abc` and `$cd` to nothing; HMAC_KEY came from
+    // the shell, and Next set PORT to the port it listens on.
+    const dev = (): Record<string, string | undefined> => ({
       ADYEN_API_KEY: "AQE-x",
-      PORT: "9000",
+      HMAC_KEY: "shell",
+      PORT: "8001",
+      PUBLIC_ORIGIN: "http://y",
+      NODE_ENV: "development",
       AEION_DEV_ENV_FILE: file,
-      AEION_DEV_ENV_SHELL_KEYS: "PORT",
-    };
-    const values: Record<string, string> = { ADYEN_API_KEY: "AQE-x", PORT: "9000" };
+      AEION_DEV_ENV_SHELL_KEYS: "HMAC_KEY",
+    });
+    const current = () => ({
+      ADYEN_API_KEY: "AQE-x",
+      HMAC_KEY: "shell",
+      PORT: "8001",
+      PUBLIC_ORIGIN: "http://y",
+    });
+    const env = dev();
+    const values: Record<string, string> = current();
     restoreDevEnvFile(values, env);
     assertEquals(values.ADYEN_API_KEY, "AQE$abc-x");
     assertEquals(env.ADYEN_API_KEY, "AQE$abc-x");
-    assertEquals(values.PORT, "9000");
-    assertEquals(env.PORT, "9000");
+    assertEquals(values.HMAC_KEY, "shell");
+    assertEquals(env.HMAC_KEY, "shell");
+    // No `$`, so Next's loader read it right: what the process holds now stands.
+    assertEquals(values.PORT, "8001");
+    assertEquals(values.PUBLIC_ORIGIN, "http://y");
 
-    // Outside `bun run dev:*` nothing names the file, and nothing is read.
-    const plain: Record<string, string | undefined> = { ADYEN_API_KEY: "AQE-x" };
-    const plainValues: Record<string, string> = { ADYEN_API_KEY: "AQE-x" };
-    restoreDevEnvFile(plainValues, plain);
-    assertEquals(plainValues.ADYEN_API_KEY, "AQE-x");
-    assertEquals(plain.ADYEN_API_KEY, "AQE-x");
+    // The file named, but not by the dev launcher or not in dev: nothing is taken from it.
+    const changes: Record<string, string | undefined>[] = [
+      { NODE_ENV: "production" },
+      { NODE_ENV: undefined },
+      { AEION_DEV_ENV_SHELL_KEYS: undefined },
+    ];
+    for (const change of changes) {
+      const other: Record<string, string | undefined> = { ...dev(), ...change };
+      const otherValues: Record<string, string> = current();
+      restoreDevEnvFile(otherValues, other);
+      assertEquals(otherValues.ADYEN_API_KEY, "AQE-x");
+      assertEquals(other.ADYEN_API_KEY, "AQE-x");
+    }
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

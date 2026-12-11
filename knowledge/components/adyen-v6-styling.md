@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-v6-styling
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T21:00:00Z
+  at: 2026-12-11T23:30:00Z
 sources:
   - id: app
     resource: ../../apps/adyen-v6-styling
@@ -166,10 +166,14 @@ blob from an older build is restored over the current defaults, never instead of
 
 | Path          | What                                                                                                          |
 | ------------- | ------------------------------------------------------------------------------------------------------------- |
-| `/`           | The toolbar (Country, Locale, Theme, light/dark switch), the live Drop-in, test cards and the three-tab panel |
+| `/`           | The toolbar (Country, Locale, Theme, light/dark switch and Feedback), the live Drop-in, test cards and the three-tab panel |
 | `/disclaimer` | The shared TEST disclaimer, with its own back link, theme switch and footer: this app has no shared shell      |
 
-The toolbar is four glass blocks at the top of the preview column, sharing the checkout's edges. The
+The toolbar is four glass blocks at the top of the preview column, sharing the checkout's edges; the
+last holds the light/dark switch and a Feedback link that opens digital's feedback dialog on The
+Styling in a new tab (`<digital>/?feedback=1&topic=styling`, `noopener noreferrer`; digital is
+`https://digital.payments-playground.com`, or the http(s) origin `NEXT_PUBLIC_DIGITAL_ORIGIN` names,
+`http://localhost:8001` locally; ADR-037): nothing is posted across origins. The
 environment pill, which reads "Sandbox", and the Adyen Web version sit in the footer, with the
 switch that hides the season's ambience beside the Disclaimer link: the ambience is the shared
 layer of `packages/ui`

@@ -477,8 +477,16 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "Content-Security-Policy": contentSecurityPolicy(),
 };
 
+// A route may answer with a stricter policy than the pages' (a feedback screenshot's
+// "default-src 'none'; sandbox"); only one that starts by denying everything is kept.
+const STRICTER_POLICY = /^default-src 'none'(;|$)/;
+
 export function applySecurityHeaders(headers: Headers): void {
-  for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    if (name === "Content-Security-Policy" && STRICTER_POLICY.test(headers.get(name) ?? ""))
+      continue;
+    headers.set(name, value);
+  }
 }
 
 const BASIC_AUTH_REALM = 'Basic realm="Adyen TEST Playground"';

@@ -510,6 +510,36 @@ a {
   background: var(--color-border-strong);
 }
 
+/* An app's own control in the capsule (digital: like, feedback): an icon and a short word, the
+   word said only to screen readers under 760 px so the capsule keeps one row on a phone. */
+.shell-dock__action {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.shell-dock__action:hover {
+  background: var(--glass-well);
+  color: var(--color-ink);
+}
+
+.shell-dock__action:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
 /* The menu's button says where the reader is. */
 .shell-dock__here {
   display: flex;
@@ -1548,6 +1578,19 @@ details > summary {
 @media (max-width: 760px) {
   .shell-header {
     padding: 8px 8px 0;
+  }
+
+  .shell-dock__action {
+    padding: 0;
+  }
+
+  .shell-dock__action-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .shell-header--minimal {

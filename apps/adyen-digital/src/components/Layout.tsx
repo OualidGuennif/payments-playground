@@ -2,6 +2,7 @@ import { ActivityTracker } from "@suite/ui/ActivityTracker.tsx";
 import { AppShell, type ShellLink } from "@suite/ui/components.tsx";
 import { AmbienceToggle, SeasonalAmbience } from "@suite/ui/SeasonalAmbience.tsx";
 import type { ReactNode } from "react";
+import { FeedbackButton } from "./FeedbackModal";
 
 /** The header's sections, in the owner's order and words (2026-11-29): the wiki's two pages stand
  *  beside Home, and the suite's styling playground opens in a new tab, as the landing page links
@@ -26,6 +27,7 @@ export function DigitalLayout(props: { path: string; children: ReactNode }) {
         minimal
         nav={NAV}
         footerAction={<AmbienceToggle />}
+        headerActions={<FeedbackButton />}
       >
         {props.children}
       </AppShell>

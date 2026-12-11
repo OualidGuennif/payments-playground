@@ -348,6 +348,8 @@ export function AppShell(props: {
   nav?: readonly ShellLink[];
   /** One control of the app's own in the footer, after its links. */
   footerAction?: ReactNode;
+  /** The minimal header's own controls (digital: like and feedback), before the theme. */
+  headerActions?: ReactNode;
 }) {
   const current = (href: string) => (props.currentPath === href ? "page" : undefined);
   return (
@@ -356,7 +358,11 @@ export function AppShell(props: {
         Skip to content
       </a>
       {props.minimal ? (
-        <MinimalHeader currentPath={props.currentPath} nav={props.nav ?? NAV} />
+        <MinimalHeader
+          currentPath={props.currentPath}
+          nav={props.nav ?? NAV}
+          actions={props.headerActions}
+        />
       ) : (
         <header className="shell-header">
           <div className="shell-header__bar">
@@ -447,7 +453,11 @@ export function AppShell(props: {
   );
 }
 
-function MinimalHeader(props: { currentPath: string; nav: readonly ShellLink[] }) {
+function MinimalHeader(props: {
+  currentPath: string;
+  nav: readonly ShellLink[];
+  actions?: ReactNode;
+}) {
   const here = props.nav.find((item) => item.href === props.currentPath);
   return (
     <header className="shell-header shell-header--minimal">
@@ -475,6 +485,7 @@ function MinimalHeader(props: { currentPath: string; nav: readonly ShellLink[] }
           </nav>
         </details>
         <span className="shell-dock__rule" aria-hidden="true" />
+        {props.actions}
         <ThemeCycle />
         <a
           className="shell-icon-button"

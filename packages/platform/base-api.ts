@@ -335,28 +335,51 @@ interface Handles {
   handle(request: Request): Promise<Response> | Response;
 }
 
+/** An upload route's larger body cap, and how many tries an hour one client may make at it. */
+export interface UploadRoute {
+  readonly maxBytes: number;
+  readonly perHour: number;
+}
+
 /**
  * The fetch handler every Next route file exports: the rate limit, Basic Auth
  * and, on /api/*, CSRF and the session run before Elysia routes the request;
  * the cookies issued and the security headers are added to whatever it answers.
+ * A POST to one of `uploads` (an exact path) takes that route's cap instead of
+ * REQUEST_BODY_MAX_BYTES, after its own hourly limit and the CSRF check, so no
+ * large body is read for a request that would be refused anyway.
  */
 export function serveSecurely(
   app: Handles,
   context: { readonly config: { signingSecret: string; publicOrigin: string } },
+  uploads: Readonly<Record<string, UploadRoute>> = {},
 ): (request: Request) => Promise<Response> {
   const limit = rateLimiter();
+  const uploadLimits = new Map(
+    Object.entries(uploads).map(([path, route]) => [path, rateLimiter(route.perHour, 3_600_000)]),
+  );
   return async (incoming) => {
     // The limit first, so a request without the password counts too.
     const early = limit(incoming) ?? basicAuthChallenge(incoming);
     if (early) return finish(early, []);
     let request = incoming;
+    const path = new URL(incoming.url).pathname;
+    const upload = incoming.method === "POST" ? uploads[path] : undefined;
+    if (upload) {
+      const refused =
+        uploadLimits.get(path)?.(incoming) ??
+        csrfRejection(incoming, cookiesOf(incoming), context.config.publicOrigin);
+      if (refused) return finish(refused, []);
+    }
     // A GET or HEAD body is never read by a route; any other is bounded before one is.
     if (incoming.body !== null && incoming.method !== "GET" && incoming.method !== "HEAD") {
       // The cap counts the bytes as sent: a compressed body would grow past it once inflated.
       const encoding = incoming.headers.get("content-encoding")?.trim().toLowerCase();
       if (encoding && encoding !== "identity")
         return finish(Response.json({ error: "Send the body uncompressed." }, { status: 415 }), []);
-      const bytes = await boundedBody(incoming, REQUEST_BODY_MAX_BYTES).catch(() => undefined);
+      const bytes = await boundedBody(incoming, upload?.maxBytes ?? REQUEST_BODY_MAX_BYTES).catch(
+        () => undefined,
+      );
       if (!bytes)
         return finish(
           Response.json({ error: "The request body is too large." }, { status: 413 }),
@@ -374,7 +397,7 @@ export function serveSecurely(
       });
     }
     const jar = cookiesOf(request);
-    if (new URL(request.url).pathname.startsWith("/api/")) {
+    if (path.startsWith("/api/")) {
       const rejected = csrfRejection(request, jar, context.config.publicOrigin);
       if (rejected) return finish(rejected, []);
       await ensureSession(request, jar, context.config.signingSecret);

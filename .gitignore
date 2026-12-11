@@ -37,6 +37,8 @@ next-env.d.ts
 *.sqlite-wal
 # The server half of a stored profile's key when PROFILE_ENCRYPTION_KEY is unset (ADR-024)
 *.profile-key
+# Feedback screenshots, sealed, beside the database (ADR-037)
+feedback-blobs/
 
 # Logs
 *.log

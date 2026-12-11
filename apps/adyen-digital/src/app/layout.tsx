@@ -22,6 +22,7 @@ import "../styles/wiki.css";
 import "../styles/wiki-tips.css";
 import "../styles/lifecycle.css";
 import "../styles/settings.css";
+import "../styles/feedback.css";
 import "../styles/adyen-dark.css";
 import "../styles/responsive.css";
 

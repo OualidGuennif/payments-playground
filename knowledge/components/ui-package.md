@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-11T21:00:00Z
+  at: 2026-12-11T23:30:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -110,7 +110,7 @@ Two boundaries define the package.
 | Module                      | Surface and inputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `client.ts`                 | `apiFetch<T>(path, init = {}, profileId?)` takes a path, a `RequestInit` and an optional profile id. `readCookie(name)`; `formatMinorAmount(value, currency)` takes an integer in minor units and an ISO code; `prettyJson(value)`.                                                                                                                                                                                                                                                                                     |
-| `components.tsx`            | `AppShell({ title, currentPath, children, compact?, minimal?, nav?, footerAction? })`, `nav` being a list of `ShellLink` (`{ label, href }`); `TestDataAndTools()`; `DisclaimerPage({ appName, repositoryUrl? })`; `ThemeScript({ first? })`; `ThemeToggle()`; `ThemeCycle()`; `TestPill()`; `PlaygroundWordmark({ label })`; `PageHeader({ eyebrow?, title, description, actions? })`; `StatusPill({ children, tone? })`; `EmptyState({ title, description, children? })`; `Field({ label, hint?, htmlFor, children })`; `ColorField({ label, htmlFor, value, onChange })`; `Callout({ title, children, tone?, compact? })`. |
+| `components.tsx`            | `AppShell({ title, currentPath, children, compact?, minimal?, nav?, footerAction?, headerActions? })`, `nav` being a list of `ShellLink` (`{ label, href }`); `TestDataAndTools()`; `DisclaimerPage({ appName, repositoryUrl? })`; `ThemeScript({ first? })`; `ThemeToggle()`; `ThemeCycle()`; `TestPill()`; `PlaygroundWordmark({ label })`; `PageHeader({ eyebrow?, title, description, actions? })`; `StatusPill({ children, tone? })`; `EmptyState({ title, description, children? })`; `Field({ label, hint?, htmlFor, children })`; `ColorField({ label, htmlFor, value, onChange })`; `Callout({ title, children, tone?, compact? })`. |
 | `paymentMethods.ts`         | `cardConfiguration(countryCode, { enableStoreDetails? })`; `installmentsConfiguration(countryCode)`; `paymentMethodsConfiguration(countryCode, merchantAccount?, options?)`; `isNonFatalWalletError(cause)`; `INSTALLMENT_COUNTRIES` (`BR`, `MX`, `JP`); `SOCIAL_SECURITY_NUMBER_COUNTRIES` (`BR`).                                                                                                                                                                                                                     |
 | `registerPaymentMethods.ts` | No inputs and no exports: importing it registers every component class Adyen Web ships.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `seasons.ts`                | `seasonIdFor(date = new Date())` names the season of a date's UTC day: winter from 21 November, spring from 21 February, summer from 21 May, autumn from 21 August. `isSeasonId(value)`; `SEASON_IDS`; `type SeasonId`. |
@@ -149,7 +149,9 @@ on anything but `GET`/`HEAD`, and `X-Profile-Id` when a profile id is given, alw
   2026-11-29). With `minimal`, as in digital,
   the header is one centred glass capsule, the same on every page (owner, 2026-11-29, after
   Apple's guidelines): the app's `nav` links (Home and Back Office when it gives none), a
-  hairline, `ThemeCycle` and a settings link, each control at least 44 px tall. The link whose
+  hairline, the app's own `headerActions` when it gives any (digital: Feedback, ADR-037; each a
+  `.shell-dock__action`, an icon and a word, the word said only to screen readers under 760 px),
+  `ThemeCycle` and a settings link, each control at least 44 px tall. The link whose
   path matches `currentPath` carries `aria-current="page"`; a link to another site opens a new
   tab with `noopener noreferrer`, an arrow and "(new tab)" in its accessible name. Under 760 px
   the links fold into a `<details>` menu whose button is named after the current link ("Menu"

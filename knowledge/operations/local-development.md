@@ -33,7 +33,8 @@ merchant account, `test_` client key, HMAC key). Process environment wins over t
 be quoted. `tools/dev/bun-app.ts` reads the file with `packages/platform/dotenv.ts`, which never
 expands `$name`, and tells Next the environment is already loaded. Next still reloads the file
 when it changes, with its own loader; `packages/platform/config.ts` then takes every value holding
-`$` again as written (`restoreDevEnvFile`), so such a key survives an edit of the file. The
+`$` again as written (`restoreDevEnvFile`), so such a key survives an edit of the file (not a key
+the shell set, nor under `NODE_ENV=production`: restart then). The
 client key's allowed origins in the Customer Area must include the origin you browse
 on.
 

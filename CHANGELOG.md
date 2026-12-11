@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-11
+
 - **Digital's checkout fits a phone.** The flow's badge spans its line like the setup chip; in the
   inspector the four filters share the panel's width instead of cutting off Webhooks, the search
   takes a line and Copy all, Export and Clear share the next, and the four steps sit two by two.

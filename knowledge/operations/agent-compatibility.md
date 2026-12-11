@@ -57,7 +57,7 @@ sources:
     title: "OpenCode integration and its live note"
 generated:
   by: aeion-template/1.6
-  at: 2026-12-11T18:10:00Z
+  at: 2026-12-11T18:24:00Z
 verified:
   - at: 2026-12-11
     what: "Template v4.5.1's runner: tools/template-tests passes in this project after the update; reviews 0351 and 0351b ran through `run pi -p` with `< /dev/null`"
@@ -106,9 +106,12 @@ copying a directory does not establish loaded hooks or identical runtime guarant
   deadline. Print mode reads a piped standard input to its end before it starts, so a review
   launched from a background shell, whose input is a pipe nobody closes, sat 20 minutes with no
   session file (2026-12-11): since template v4.5.1 a headless launch gets an empty input, unless the
-  caller passes `--stdin` (which `run` keeps from Pi) to pipe a file on purpose. A headless run whose
-  `run`-given session file is still missing after 120 s (`AEION_PI_STARTUP_SECONDS`) never started:
-  `run` stops it then and exits 124. `codex exec` and `opencode run` get an empty input the same
+  caller passes `--stdin` (which `run` keeps from Pi) to pipe a file on purpose; a prompt piped
+  without it is dropped, and Pi exits 0 with no answer. A headless run whose `run`-given session
+  file is still missing after 120 s (`AEION_PI_STARTUP_SECONDS`) never started: `run` stops it then
+  and exits 124. With a custom agent or session folder (`--agent-dir`, `--session-dir`,
+  `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR`, a `sessionDir` setting) only the deadline
+  applies. `codex exec` and `opencode run` get an empty input the same
   way. Without `-e`, a headless Pi session runs with no Æion Template hook at all and nothing in
   the transcript says so. The extension sends `before_agent_start` (once per
   session, and again after a compaction) as SessionStart, `tool_call` as PreToolUse

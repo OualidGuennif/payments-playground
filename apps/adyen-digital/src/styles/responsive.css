@@ -7,9 +7,16 @@
 }
 
 @media (max-width: 760px) {
+  /* One run of blocks in reading order: the badge, the chip on a line of its own, then Saved
+     setups, Test cards and Inspector sharing the last line. */
   .scenario-bar {
-    flex-direction: column;
-    align-items: stretch;
+    flex-wrap: wrap;
+    gap: 10px 8px;
+  }
+
+  .scenario-bar__start,
+  .scenario-bar__actions {
+    display: contents;
   }
 
   .scenario-chip {
@@ -21,7 +28,8 @@
     flex: 1;
   }
 
-  .scenario-bar__actions .pill-button {
+  .scenario-bar .pill-button {
+    min-height: 44px;
     flex: 1;
     justify-content: center;
   }

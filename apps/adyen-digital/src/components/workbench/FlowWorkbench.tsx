@@ -1000,10 +1000,9 @@ export default function FlowWorkbench({
             </span>
             <span className="scenario-chip__edit">Edit</span>
           </button>
-        </div>
-        <div className="scenario-bar__actions">
+          {/* Beside the chip whose settings it saves (owner, 2026-12-12). */}
           <button
-            className="pill-button"
+            className="pill-button scenario-setups"
             type="button"
             aria-label={`Saved setups, ${savedSetups.list.length} saved`}
             onClick={() => setSetupsOpen(true)}
@@ -1014,6 +1013,8 @@ export default function FlowWorkbench({
               <span className="pill-button__count">{savedSetups.list.length}</span>
             ) : null}
           </button>
+        </div>
+        <div className="scenario-bar__actions">
           <button className="pill-button" type="button" onClick={() => setTestDataOpen(true)}>
             Test cards
           </button>

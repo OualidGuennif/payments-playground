@@ -7,7 +7,7 @@ scope: component-platform
 tags: [component, platform, server]
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T23:30:00Z
+  at: 2026-12-12T00:50:00Z
 sources:
   - resource: ../../packages/platform
     title: "The package, its tests next to each module, and its migrations"
@@ -108,7 +108,9 @@ answer. Its third argument names upload routes, `{ [path]: { maxBytes, perHour }
 of them is limited to `perHour` tries per client and must pass the CSRF check before its body is
 read, then takes `maxBytes` instead of 256 KiB (digital: `/api/digital/feedback`, 18 MiB, ten an
 hour). A route's own `Content-Security-Policy` that starts with `default-src 'none'` is kept over
-the pages' one. `SECURITY_HEADERS` includes the Content-Security-Policy `contentSecurityPolicy` builds
+the pages' one; since Next applies `next.config.ts` headers to API answers too, over the route's,
+digital's config ends with a rule giving `ATTACHMENT_SOURCE` (`console-auth.ts`, a feedback
+screenshot's path) `ATTACHMENT_POLICY`, `default-src 'none'; sandbox` (`page-headers.test.ts`). `SECURITY_HEADERS` includes the Content-Security-Policy `contentSecurityPolicy` builds
 ([ADR-035](../decisions/ADR-035-content-security-policy-from-adyens-list.md)): Adyen's recommended
 list plus what the pages need, `'unsafe-eval'` in `next dev` only; each app's `next.config.ts`
 sends the same headers on its pages (`security.test.ts` "the Content-Security-Policy").

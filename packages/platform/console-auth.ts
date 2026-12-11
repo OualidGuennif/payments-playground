@@ -17,6 +17,11 @@ export const CONSOLE_HEADERS: Readonly<Record<string, string>> = {
   "cache-control": "private, no-store",
 };
 
+/** A feedback screenshot the console serves back: nothing in it loads or runs (ADR-037). */
+export const ATTACHMENT_POLICY = "default-src 'none'; sandbox";
+/** Where the console serves them; each app's next.config.ts gives this path the policy too. */
+export const ATTACHMENT_SOURCE = "/api/console/feedback/:id/attachments/:attachmentId";
+
 const CONSOLE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS console_sessions (
   token_digest TEXT PRIMARY KEY,

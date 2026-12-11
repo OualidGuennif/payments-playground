@@ -1,7 +1,11 @@
 // Spec: knowledge/components/adyen-digital.md
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
-import { CONSOLE_HEADERS } from "@suite/platform/console-auth.ts";
+import {
+  ATTACHMENT_POLICY,
+  ATTACHMENT_SOURCE,
+  CONSOLE_HEADERS,
+} from "@suite/platform/console-auth.ts";
 import { SECURITY_HEADERS } from "@suite/platform/security.ts";
 
 // The workspace root: the shared packages and the one hoisted node_modules live there.
@@ -48,6 +52,12 @@ const config: NextConfig = {
       {
         source: "/console/:path*",
         headers: Object.entries(CONSOLE_HEADERS).map(([key, value]) => ({ key, value })),
+      },
+      // Next applies these to API answers too and replaces the route's own header, so a
+      // screenshot would get the pages' policy; the last rule that sets a header wins.
+      {
+        source: ATTACHMENT_SOURCE,
+        headers: [{ key: "Content-Security-Policy", value: ATTACHMENT_POLICY }],
       },
     ];
   },

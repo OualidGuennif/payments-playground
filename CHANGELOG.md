@@ -13,6 +13,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   browser session, with no unlike and at most five new likes a day from one network. The first
   like fills the heart green and throws small green hearts that fall off the page, unless the
   reader asked for reduced motion. The GSAP setup moved to `src/lib/gsap.ts` for the whole app.
+- **A feedback screenshot keeps its strict policy behind Next.** Next's page headers replaced the
+  screenshot answer's `default-src 'none'; sandbox` with the pages' policy; the config now ends
+  with a rule for that path.
 - **Feedback with screenshots on digital.** A Feedback button in digital's header opens a small
   dialog: one of nine topics, a plain-text message and up to four PNG, JPEG or HEIC screenshots.
   The styling toolbar links to it. The server proves each image by its bytes, rebuilds PNG and

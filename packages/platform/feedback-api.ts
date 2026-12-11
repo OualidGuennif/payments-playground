@@ -3,7 +3,7 @@
 // has run the CSRF check, the upload's own hourly limit and its 18 MiB cap before either is
 // reached; the send then checks its limits before it parses a byte of the form.
 import { Elysia } from "elysia";
-import { CONSOLE_HEADERS } from "./console-auth.ts";
+import { ATTACHMENT_POLICY, CONSOLE_HEADERS } from "./console-auth.ts";
 import { type ConsoleContext, consoleRefusal, consoleReply } from "./console-api.ts";
 import {
   FEEDBACK_LIMITS,
@@ -114,7 +114,7 @@ export function feedbackRoutes(store: () => FeedbackStore) {
 const ATTACHMENT_HEADERS = {
   ...CONSOLE_HEADERS,
   "x-content-type-options": "nosniff",
-  "content-security-policy": "default-src 'none'; sandbox",
+  "content-security-policy": ATTACHMENT_POLICY,
   "cross-origin-resource-policy": "same-origin",
 };
 

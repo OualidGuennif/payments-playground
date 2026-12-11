@@ -8,8 +8,8 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 ## Analytics, console, feedback, likes and setup presets (owner, 2026-12-11) — ACTIVE
 
 - Owner decision: 2026-12-11: ADR-036, ADR-037, the ambience, one SECURITY.md; local demo first.
-- State: local on develop, not pushed: SECURITY.md, ambience, ADRs, slice 1 (97bf97c), slice 2 feedback (37de83d), slice 3 likes (e33b66d), slice 4 saved setups (c3d0a36); feedback, like and setups seen in the browser on :8001 (knowledge/current/digital-status.md).
-- Next: agent: full check, the console's Feedback tab on a scratch server (:8011), then the local demo and a warning to the owner before any review or push (owner, 2026-12-11); later Adyen Web 6.49.0 (after 16 Dec), Pi 1.8.0 (17 Dec).
+- State: local on develop, not pushed: SECURITY.md, ambience, ADRs, slice 1 (97bf97c), slice 2 feedback (37de83d), slice 3 likes (e33b66d), slice 4 saved setups (c3d0a36), the screenshot CSP fix (42ac0e7), the owner's redesign of 2026-12-12 (59a7dba: Saved setups in their own sheet, Reset and Done in Checkout settings, a quiet home); feedback, like, setups, the redesign and the console's Feedback tab (:8011) seen in the browser (knowledge/current/digital-status.md).
+- Next: owner: set `CONSOLE_PASSWORD` in the three apps' local env files, restart the dev servers and try the demo; agent: no review, receipt or push before the owner's word (owner, 2026-12-11); later Adyen Web 6.49.0 (after 16 Dec), Pi 1.8.0 (17 Dec).
 - Blocker: none.
 - Evidence: work/handovers/c6f5e7e4-8e4f-442c-aa0a-93e9b2e0dd47.md (Remaining).
 

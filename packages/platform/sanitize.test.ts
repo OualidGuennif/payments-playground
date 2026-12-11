@@ -147,3 +147,21 @@ test("a long string is cut and deep nesting is not followed", () => {
   assertEquals(text.includes("bottom"), false);
   assertEquals(text.split("next").length - 1, SANITIZED_DEPTH_MAX);
 });
+
+// The cuts bound a visitor's text, never a notification field the ledger or the timeline reads.
+test("a notification item passes the cuts whole", () => {
+  const item = {
+    NotificationRequestItem: {
+      amount: { value: 1000, currency: "EUR" },
+      eventCode: "AUTHORISATION",
+      eventDate: "2026-12-11T10:00:00+01:00",
+      merchantAccountCode: "TestMerchant",
+      merchantReference: "digital-1796983410415-abcd1234",
+      pspReference: "MADEUPPSP0000001",
+      reason: "082:1111:03/2030",
+      success: "true",
+      additionalData: { paymentMethodVariant: "visa", nested: { level: { deep: "kept" } } },
+    },
+  };
+  assertEquals(sanitize(item), item as unknown as JsonValue);
+});

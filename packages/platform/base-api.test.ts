@@ -174,6 +174,18 @@ test("only the visitor who made a correlation id records its callbacks, bounded"
     const ok = { correlationId: minted, name: "onChange", payload: { isValid: true } };
     assertEquals(await post("other-session", ok), 404);
     assertEquals(callbacks().length, 0);
+    // No owner row, or no session at all, is no maker: both fail closed.
+    assertEquals(await post("maker-session", { ...ok, correlationId: "never-minted" }), 404);
+    const anonymous = await app.handle(
+      new Request(`http://127.0.0.1/api/callbacks`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...ok, correlationId: "never-minted" }),
+      }),
+    );
+    assertEquals(anonymous.status, 404);
+    assertEquals(context.repository.timeline("never-minted").length, 0);
+    assertEquals(callbacks().length, 0);
     assertEquals(await post("maker-session", { ...ok, name: "n".repeat(65) }), 400);
     assertEquals(await post("maker-session", { ...ok, correlationId: "c".repeat(101) }), 400);
     const big = Object.fromEntries([0, 1, 2].map((i) => [`k${i}`, "x".repeat(30_000)]));

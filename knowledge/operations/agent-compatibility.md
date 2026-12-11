@@ -57,8 +57,12 @@ sources:
     title: "OpenCode integration and its live note"
 generated:
   by: aeion-template/1.6
-  at: 2026-12-08T17:00:00Z
+  at: 2026-12-11T19:11:00Z
 verified:
+  - at: 2026-12-11
+    what: "Template v4.5.2: adapter-check --ref v4.5.2 PASS from the template checkout, test_hooks.py OK, tools/template-tests PASS"
+  - at: 2026-12-11
+    what: "Template v4.5.1's runner: tools/template-tests passes in this project after the update; reviews 0351 and 0351b ran through `run pi -p` with `< /dev/null`"
   - at: 2026-11-06
     what: "tools/agents/tests/test_hooks.py: 65 passed; the gate reads signals.json contextTokensUsed, and a large usage.json ledger does not latch"
 ---
@@ -101,7 +105,18 @@ copying a directory does not establish loaded hooks or identical runtime guarant
   `--session-id`, `--continue`, `--resume`, `--no-session`). The overrun message names it:
   `pi --session <id>` opens it and `tools/agents/run pi --session <id> -p "<ask>"` asks it to
   finish. A run stopped before its first message has no session. The interactive TUI has no
-  deadline. Without `-e`, a headless Pi session runs with no Æion Template hook at all and nothing in
+  deadline. Print mode reads a piped standard input to its end before it starts, so a review
+  launched from a background shell, whose input is a pipe nobody closes, sat 20 minutes with no
+  session file (2026-12-11): since template v4.5.1 a headless launch gets an empty input, unless the
+  caller passes `--stdin` (which `run` keeps from Pi) to pipe a file on purpose; a prompt piped
+  without it is dropped, and Pi exits 0 with no answer. A headless run whose `run`-given session
+  file is still missing after 120 s (`AEION_PI_STARTUP_SECONDS`) never started: `run` stops it then
+  and exits 124. With a custom agent or session folder (`--agent-dir`, `--session-dir`,
+  `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR`, a `sessionDir` setting) only the deadline
+  applies. `codex exec` and `opencode run` get an empty input the same
+  way. Only the subcommand counts (template v4.5.2): the first word that is neither an option nor
+  the value of one of the CLI's root options (`codex -m x exec` is one-shot; `codex review the exec
+  path` and `opencode --prompt run` keep the terminal). Without `-e`, a headless Pi session runs with no Æion Template hook at all and nothing in
   the transcript says so. The extension sends `before_agent_start` (once per
   session, and again after a compaction) as SessionStart, `tool_call` as PreToolUse
   (`{block: true, reason}`, also on any hook failure), `tool_result` as PostToolUse (feedback

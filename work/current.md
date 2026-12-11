@@ -9,7 +9,7 @@ WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>
 
 - Owner decision: 2026-12-11: "débrouille-toi pour régler ça" (the dev key); the Pi stdin fix goes to Æion Template, not here; Atelier Velune has too much snow, fix it and ship a mini release now; wait for his signal before `template-update`.
 - State: v0.35.1 cut on develop: the key fix (`restoreDevEnvFile`, only `$` values, only while NODE_ENV is development; reviews 0351 and 0351b OK, low findings answered or written as limits) and the store's quiet snow (39 flakes instead of 86 at 1440 × 900, drift 16 px), seen locally at 1024 and 375 px; `bun run check` exit 0 (.aeion/tmp/check10.log). Pi: print mode waits for stdin to close; patch `.aeion/tmp/pi-runner-fix.patch`, prompt `.aeion/tmp/prompt-aeion-template-pi-fix.md`.
-- Next: agent: push develop, PR develop → main, green CI, merge, tag v0.35.1, read prod back. Owner: send the Pi prompt to Æion Template, then his signal for `tools/agents/template-update`. Later: Adyen Web 6.49.0 (after 16 Dec).
+- Next: v0.35.1 LIVE (PR #71, `main` `e258652`; the store's live CSS has the 16 px drift and 36 px glow). Owner, 2026-12-11: "update vers 4.5.2 et release une petite release": Æion Template v4.5.2 taken (`bb483fd`, review tu452 OK), v0.35.2 cut; agent: PR, CI, merge, tag, read prod back. Left to Æion Template (low): opencode's root option list holds `run`'s -m and --agent; a variadic `codex -i a b exec` misreads b. Later: Adyen Web 6.49.0 (after 16 Dec).
 - Blocker: none for v0.35.1; Æion Template's release for Pi.
 - Evidence: work/handovers/c6f5e7e4-8e4f-442c-aa0a-93e9b2e0dd47.md; apps/adyen-digital/.next/dev/logs/next-development.log; digital.sqlite api_calls.
 

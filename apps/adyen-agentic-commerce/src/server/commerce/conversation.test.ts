@@ -837,12 +837,29 @@ describe("an account's checkout answers that account's proof only", () => {
       revision: begun.body.checkout.revision,
       ...CONTACT,
     });
-    await mcp("set_checkout_contact", {
+    const chosen = await mcp("select_delivery_option", {
       checkout_id: id,
       revision: typed.body.checkout.revision,
+      option_id: "standard",
+    });
+    const placed = await mcp("set_checkout_destination", {
+      checkout_id: id,
+      revision: chosen.body.checkout.revision,
+      address: ADDRESS,
+    });
+    expect(stored(id).shipTo).toBeDefined();
+    await mcp("set_checkout_contact", {
+      checkout_id: id,
+      revision: placed.body.checkout.revision,
       email: "mallory@example.com",
     });
     expect(stored(id).buyer).toEqual({ email: "mallory@example.com" });
+    // The address stays with the store: whoever holds the link reads the town, never the recipient
+    // or the street, before or after the swap.
+    const status = JSON.stringify((await mcp("get_checkout_status", { checkout_id: id })).body);
+    expect(status).toContain(ADDRESS.city);
+    expect(status).not.toContain(ADDRESS.street);
+    expect(status).not.toContain(ADDRESS.name);
     // The guest's own email sent back starts it again too: nothing tells it from another one.
     const again = await mcp("begin_checkout", { mode: "guest", line_items: items });
     const other = again.body.checkout.checkout_id;
@@ -946,6 +963,15 @@ describe("retries", () => {
       ...CONTACT,
       meta: { "idempotency-key": crypto.randomUUID() },
     });
+    // The keyed step wrote its own answer under the guest's share, and made room there only.
+    const rows = (scope: string) =>
+      database()
+        .query<{ n: number }, { s: string }>(
+          "select count(*) as n from idempotency where scope like $s",
+        )
+        .get({ s: scope })?.n;
+    expect(rows(`${owner("mcp:guest")}:${"_".repeat(64)}`)).toBe(1);
+    expect(rows(`${owner("mcp:guest")}:0`)).toBe(0);
     const count = (prefix: string) =>
       database()
         .query<{ n: number }, { p: string }>(

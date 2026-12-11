@@ -193,8 +193,8 @@ export const emailKey = (email: string | undefined): string | undefined =>
   email?.trim().toLowerCase() || undefined;
 
 // An address follows the same rule: a guest's name and street stay with a record an account held,
-// and are asked again of an account that takes a guest's record. shipToEmail still ties an address
-// to the email it was typed under while no account holds the record.
+// and are asked again of an account that takes a guest's record (no sign-up confirms an email, so
+// a matching one proves nothing). shipToEmail only records the email an address was typed under.
 export const ownShipTo = (checkout: Checkout, customer: Customer | undefined) =>
   checkout.customerId !== undefined && checkout.customerId === customer?.id
     ? checkout.shipTo

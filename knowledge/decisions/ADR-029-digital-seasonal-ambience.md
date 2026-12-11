@@ -6,7 +6,7 @@ tags: [decision, digital, ui, seasons, motion]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-12T01:05:00Z
+  at: 2026-12-12T03:00:00Z
 sources:
   - id: calendar
     resource: ../../packages/ui/seasons.ts
@@ -89,7 +89,8 @@ The particles now move on a canvas behind the page (`packages/ui/ambience-field.
 15,000 square pixels of winter page, 22 on a phone and at most 110, far flakes smaller, slower and
 fainter, each a soft-edged dot (a sprite, never a ring). At the page's foot a 72 px strip sits
 over the content, the header and the inspector (z 50) but under a sheet (70) and the 3D Secure
-dialog (90), never taking a pointer: it holds the drift (a two-bank SVG, 26 px, 16 on a phone, a
+dialog (90), never taking a pointer: it holds the drift (a two-bank SVG, 16 px, 11 on a phone since the owner asked for a lighter
+foot on 2026-12-12, a
 white crest over a cool base with an edge that reads on a white page and a faint glow by night,
 tokens `--color-drift-*`) and its own canvas, which draws every particle once it is that low. A
 flake lands on the drift's top, throws up two or three grains and melts in over one to two

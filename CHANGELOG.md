@@ -9,7 +9,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   inspector the four filters share the panel's width instead of cutting off Webhooks, the search
   takes a line and Copy all, Export and Clear share the next, and the four steps sit two by two.
 - **Digital's front page is as quiet as its inner pages.** The seasonal ambience on the home now
-  uses the same number, size and opacity of particles as the flows.
+  uses the same number, size and opacity of particles as the flows, and the drift at every page's
+  foot is lower (16 px, 11 on a phone) under a shorter glow.
 - **Digital keeps the checkout setup.** Each flow reopens on the country, amount, integration and
   3DS choice used last in this browser, a redirect return included, instead of the market its
   language suggests (the United States for an English browser). A Saved setups button beside the

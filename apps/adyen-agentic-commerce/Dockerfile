@@ -3,7 +3,7 @@
 # bun.lock, type-checks, runs the tests against the Adyen double, builds the standalone server and
 # boots it once to check the home page renders; the runtime stage carries only that server, its
 # traced modules and the static files.
-FROM oven/bun:1.4.5 AS build
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS build
 WORKDIR /app
 COPY package.json bun.lock bunfig.toml tsconfig.json ./
 COPY packages/platform/package.json packages/platform/
@@ -18,7 +18,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN cd apps/adyen-agentic-commerce && bun run typecheck && bun test && bun run build
 RUN bun tools/build/assert-built-ssr.ts apps/adyen-agentic-commerce "Agentic Commerce"
 
-FROM oven/bun:1.4.5
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18
 WORKDIR /app
 # Next would re-expand `$name` inside the Adyen key if an env file ever reached the image; this
 # mark tells it the environment is already loaded. HOSTNAME makes the server listen beyond loopback.

@@ -5,6 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Digital keeps the checkout setup.** Each flow reopens on the country, amount, integration and
+  3DS choice used last in this browser, a redirect return included, instead of the market its
+  language suggests (the United States for an English browser). The settings sheet saves up to 15 named setups to apply, update or delete, the
+  scenario bar switches between them, and Reset to defaults forgets the last setups only.
 - **A like in digital's header.** A heart and the count sit before Feedback. One like counts per
   browser session, with no unlike and at most five new likes a day from one network. The first
   like fills the heart green and throws small green hearts that fall off the page, unless the

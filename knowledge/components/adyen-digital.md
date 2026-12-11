@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-11T23:55:00Z
+  at: 2026-12-12T00:30:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -67,7 +67,7 @@ in the [README](../../README.md) since 2026-10-10 (commit `8678cc9`); what is ve
 | `/`                                                           | nothing; the wiki's boarding pass, then flow tiles grouped as checkout and beyond checkout (`checkout/flows.ts`)                                             |
 | every page                                                    | `?feedback=1`, and optionally `&topic=` one of the nine feedback topics, opens the Feedback dialog once (on that topic), then both leave the address (`history.replaceState`), so a reload does not reopen it ([ADR-037](../decisions/ADR-037-hardened-feedback-likes-and-setup-presets.md)) |
 | every page                                                    | `?season=winter`, `spring`, `summer` or `autumn` previews that season's ambience; any other value is ignored ([ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)) |
-| `/sessions`, `/advanced`, `/api-only`, `/mit`, `/pay-by-link` | the flow id in the path; `?integration=dropin` (default) or `component` on the two flows that offer both; any other flow is 404 |
+| `/sessions`, `/advanced`, `/api-only`, `/mit`, `/pay-by-link` | the flow id in the path; `?integration=dropin` or `component` on the two flows that offer both, which wins over the integration this browser last used there (without it, that one, else Drop-in); any other flow is 404 |
 | `/back-office`                                                | `?orderId=<order id>`, which selects that order in the list                                                                     |
 | `/settings`, `/wiki`, `/wiki/tips`, `/disclaimer`              | nothing; `/wiki/payments` and `/wiki/technical` answer a 307 to `/wiki/tips` (`next.config.ts`, [ADR-027](../decisions/ADR-027-digital-wiki-ten-implementation-tips.md)) |
 | `/result`                                                     | `?orderId=<order id>` (a UUID, else no order: `lib/order-id.ts`) and optionally `?redirectResult=...` (Sessions: also `?sessionId=...`); the `returnUrl` of every payment |
@@ -170,6 +170,25 @@ in major units, sent in minor units), the integration (Drop-in or Components), N
 Sessions and Advanced, and the credential profile; Pay by Link adds validity (1 h, 24 h, 7 d, 30 d,
 70 d) and reusable, MIT adds the saved method (the visitor's own cards), the recurring model and an
 optional token. Installments are offered by market (BR, MX, JP), not by a switch.
+
+**Saved setups** ([ADR-037](../decisions/ADR-037-hardened-feedback-likes-and-setup-presets.md),
+`checkout/setup-persistence.ts`, `components/workbench/SetupPresets.tsx`). Every edit of the
+country, locale, currency, amount, integration, component, Native 3DS, validity, reusable and
+recurring model is kept in `localStorage` under `adyen-digital:setup:last:v1`, per flow, with the
+last market any flow used; the workbench reads it once before its first render (it renders in the
+browser only), so a reload or a redirect return opens on that setup and the first `/sessions`
+call already carries it. A flow with no setup of its own takes that last market over the defaults
+(the market the browser's languages suggest). A part-paid Sessions order resumed after a reload
+still takes back the settings its session was made with. The sheet's "Saved setups" names the
+current setup (40 characters, a name once per flow, 15 setups at most, under
+`adyen-digital:setup:presets:v1`), and lists each with Apply (or Open, for another flow's, which
+opens that flow on it), Update (overwrite with the current setup), Delete (asked once more), then
+"Reset to defaults", which forgets the last setups and keeps the saved ones; the scenario bar
+offers this flow's saved setups in one select. Nothing else is stored: no profile, key or answer
+from Adyen. Each field read back must be one the sheet offers (one of the 36 markets, their locales
+and currencies, a positive whole amount, the validity choices, a method type of letters, digits,
+`_`, `.` and `-`), else the whole setup is dropped; storage that cannot be read or written leaves
+the defaults (`setup-persistence.test.ts`).
 
 Every mutation under `/api/*` needs the CSRF double-submit token (`packages/ui/client.ts` adds it)
 and, when several profiles exist, `X-Profile-Id`, which names a stored profile only for the browser

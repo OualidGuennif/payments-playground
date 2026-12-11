@@ -26,6 +26,16 @@
     justify-content: center;
   }
 
+  /* On a phone the saved setups take a row of their own above the two pills. */
+  .scenario-bar__actions {
+    flex-wrap: wrap;
+  }
+
+  .scenario-bar__actions .setup-switcher {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
   .checkout-card {
     border-radius: 18px;
   }

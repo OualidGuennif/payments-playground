@@ -29,7 +29,6 @@ import {
   type AvailableComponent,
   type Bootstrap,
   closesSession,
-  detectInitialCountry,
   expiredSession,
   flagEmoji,
   MARKETS,
@@ -54,6 +53,13 @@ import {
   tabStore,
   withLatestSessionData,
 } from "../../checkout/session-restore.ts";
+import {
+  clearLastSetup,
+  defaultSetup,
+  initialSetup,
+  type Setup,
+  saveLastSetup,
+} from "../../checkout/setup-persistence.ts";
 import { countsAsRefusal, RenewalRefused, retryModeFor } from "../../checkout/session-renewal.ts";
 import {
   createSession,
@@ -72,6 +78,7 @@ import { FlowSettings } from "./FlowSettings.tsx";
 import { MitPanel } from "./MitPanel.tsx";
 import { PayByLinkPanel } from "./PayByLinkPanel.tsx";
 import { type PaymentOutcome, type Renewal, ResultCard, type RetryMode } from "./ResultCard.tsx";
+import { SetupPresets, SetupSwitcher, useSavedSetups } from "./SetupPresets.tsx";
 import { Sheet } from "./Sheet.tsx";
 import { TestData } from "./TestData.tsx";
 
@@ -90,17 +97,17 @@ export default function FlowWorkbench({
   const hasAutoInit = flow === "sessions" || flow === "advanced" || flow === "api-only";
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(initialBootstrap ?? null);
   const [profileId, setProfileId] = useState(initialBootstrap?.profile.id ?? "default");
-  const [integration, setIntegration] = useState<"dropin" | "component">(
-    initialIntegration ?? "dropin",
-  );
-  const [componentType, setComponentType] = useState("scheme");
+  // The setup this browser last used on the flow, read once before the first render, so the
+  // first /sessions call already carries it (ADR-037); the address's integration wins.
+  const [initial] = useState(() => initialSetup(flow, initialIntegration));
+  const savedSetups = useSavedSetups();
+  const [integration, setIntegration] = useState(initial.integration);
+  const [componentType, setComponentType] = useState(initial.componentType);
   const [availableComponents, setAvailableComponents] = useState<AvailableComponent[]>([]);
-  const [country, setCountry] = useState(() => detectInitialCountry(flow));
-  const [currency, setCurrency] = useState(() => currencyForCountry(detectInitialCountry(flow)));
-  const [amount, setAmount] = useState(() =>
-    defaultAmountForCurrency(currencyForCountry(detectInitialCountry(flow))),
-  );
-  const [locale, setLocale] = useState(() => localeForCountry(detectInitialCountry(flow)));
+  const [country, setCountry] = useState(initial.country);
+  const [currency, setCurrency] = useState(initial.currency);
+  const [amount, setAmount] = useState(initial.amount);
+  const [locale, setLocale] = useState(initial.locale);
   const [theme, setTheme] = useState<Theme>(() => currentTheme());
   // Whether installments are offered is a property of the market, not a
   // manual preference: always derived from the country.
@@ -108,7 +115,7 @@ export default function FlowWorkbench({
   // Off sends nativeThreeDS "disabled": the 3DS2 challenge becomes a redirect
   // to the issuer's page. Sessions and Advanced only.
   const hasThreeDSChoice = flow === "sessions" || flow === "advanced";
-  const [nativeThreeDS, setNativeThreeDS] = useState(true);
+  const [nativeThreeDS, setNativeThreeDS] = useState(initial.nativeThreeDS);
   // A payment split across methods (a gift card, then a card). Adyen Web
   // keeps the order itself and only reports it through onOrderUpdated.
   const [partialOrder, setPartialOrder] = useState<OrderProgress | null>(null);
@@ -132,9 +139,9 @@ export default function FlowWorkbench({
   const [linkState, setLinkState] = useState<string | null>(null);
   const [storedMethods, setStoredMethods] = useState<StoredMethod[] | null>(null);
   const [storedPaymentMethodId, setStoredPaymentMethodId] = useState("");
-  const [recurringModel, setRecurringModel] = useState<RecurringModel>("UnscheduledCardOnFile");
-  const [validityHours, setValidityHours] = useState(24);
-  const [reusable, setReusable] = useState(false);
+  const [recurringModel, setRecurringModel] = useState<RecurringModel>(initial.recurringModel);
+  const [validityHours, setValidityHours] = useState(initial.validityHours);
+  const [reusable, setReusable] = useState(initial.reusable);
   const [amountDraft, setAmountDraft] = useState<string | null>(null);
   // Adyen Web renders into this node with its own Preact copy, so it is kept
   // apart from anything React renders here: the placeholder is a sibling.
@@ -194,6 +201,56 @@ export default function FlowWorkbench({
     setNativeThreeDS(settings.nativeThreeDS);
     setAmountDraft(null);
   }
+
+  function currentSetup(): Setup {
+    return {
+      ...{ country, locale, currency, amount, integration, componentType, nativeThreeDS },
+      ...{ validityHours, reusable, recurringModel },
+    };
+  }
+
+  // A saved setup or the defaults: the scenario's change reloads the checkout as any edit does;
+  // a component change alone is mounted at once, since it reloads nothing.
+  function applySetup(setup: Setup) {
+    setCountry(setup.country);
+    setLocale(setup.locale);
+    setCurrency(setup.currency);
+    setAmount(setup.amount);
+    setAmountDraft(null);
+    if (info.hasIntegration) setIntegration(setup.integration);
+    setNativeThreeDS(setup.nativeThreeDS);
+    setValidityHours(setup.validityHours);
+    setReusable(setup.reusable);
+    setRecurringModel(setup.recurringModel);
+    setComponentType(setup.componentType);
+    if (
+      integration === "component" &&
+      setup.integration === "component" &&
+      setup.componentType !== componentType &&
+      availableComponents.some((method) => method.type === setup.componentType)
+    )
+      mountComponentType(setup.componentType);
+  }
+
+  // Every edit is kept for the next visit, the redirect return included.
+  useEffect(() => {
+    saveLastSetup(flow, {
+      ...{ country, locale, currency, amount, integration, componentType, nativeThreeDS },
+      ...{ validityHours, reusable, recurringModel },
+    });
+  }, [
+    flow,
+    country,
+    locale,
+    currency,
+    amount,
+    integration,
+    componentType,
+    nativeThreeDS,
+    validityHours,
+    reusable,
+    recurringModel,
+  ]);
 
   useEffect(() => {
     api()
@@ -944,6 +1001,7 @@ export default function FlowWorkbench({
           </button>
         </div>
         <div className="scenario-bar__actions">
+          <SetupSwitcher flow={flow} saved={savedSetups} onApply={applySetup} />
           <button className="pill-button" type="button" onClick={() => setTestDataOpen(true)}>
             Test cards
           </button>
@@ -1049,6 +1107,18 @@ export default function FlowWorkbench({
         onIntegration={setIntegration}
         onNativeThreeDS={setNativeThreeDS}
         onProfile={switchProfile}
+        setups={
+          <SetupPresets
+            flow={flow}
+            current={currentSetup()}
+            saved={savedSetups}
+            onApply={applySetup}
+            onReset={() => {
+              clearLastSetup();
+              applySetup(defaultSetup(flow));
+            }}
+          />
+        }
       />
 
       <Sheet

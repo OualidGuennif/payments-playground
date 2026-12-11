@@ -21,7 +21,10 @@ export default async function FlowPage({
   // client-side fetch that used to hold the checkout back on every flow
   // page. The CSRF cookie its first POST needs comes from src/proxy.ts.
   const bootstrap = (await bootstrapFor(await headers())) as Bootstrap;
-  const integration = (await searchParams).integration === "component" ? "component" : "dropin";
+  // Only an integration the address names; without one the workbench opens with the setup this
+  // browser last used on the flow (ADR-037), so a redirect return keeps the market and the amount.
+  const requested = (await searchParams).integration;
+  const integration = requested === "component" || requested === "dropin" ? requested : undefined;
   return (
     <DigitalLayout path={`/${flow}`}>
       <ClientWorkbench flow={flow} initialBootstrap={bootstrap} initialIntegration={integration} />

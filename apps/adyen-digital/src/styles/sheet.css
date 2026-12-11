@@ -205,3 +205,69 @@
   list-style: none;
   font-size: 0.82rem;
 }
+
+/* ---------- Saved setups in the settings sheet (ADR-037) ---------- */
+
+.setup-save {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.setup-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+  list-style: none;
+}
+
+.setup-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.setup-item:last-child {
+  border-bottom: 0;
+}
+
+.setup-item__text {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.setup-item__text strong {
+  overflow-wrap: anywhere;
+  font-size: 0.82rem;
+}
+
+.setup-item__text small {
+  color: var(--color-ink-muted);
+  font-size: 0.72rem;
+}
+
+.setup-item__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.setup-reset {
+  justify-self: start;
+}
+
+@media (max-width: 420px) {
+  .setup-save {
+    grid-template-columns: 1fr;
+  }
+}

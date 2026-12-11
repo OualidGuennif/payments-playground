@@ -1,5 +1,6 @@
 // Spec: knowledge/components/adyen-digital.md
 import { Field } from "@suite/ui/components.tsx";
+import type { ReactNode } from "react";
 import {
   CURRENCY_OPTIONS,
   flagEmoji,
@@ -9,7 +10,7 @@ import {
 } from "../../checkout/flow-helpers.ts";
 import { Sheet } from "./Sheet.tsx";
 
-/** The settings sheet: market, integration, 3DS and server profile. */
+/** The settings sheet: market, integration, 3DS, the saved setups and the server profile. */
 export function FlowSettings(props: {
   open: boolean;
   onClose: () => void;
@@ -33,6 +34,8 @@ export function FlowSettings(props: {
   onIntegration: (integration: "dropin" | "component") => void;
   onNativeThreeDS: (nativeThreeDS: boolean) => void;
   onProfile: (profileId: string) => void;
+  /** The saved setups (SetupPresets.tsx), between the checkout choices and the profile. */
+  setups?: ReactNode;
 }) {
   const {
     amount,
@@ -168,6 +171,7 @@ export function FlowSettings(props: {
           </label>
         </section>
       ) : null}
+      {props.setups}
       <section className="config-group">
         <h3>Server profile</h3>
         <Field label="TEST credentials" htmlFor="config-profile">

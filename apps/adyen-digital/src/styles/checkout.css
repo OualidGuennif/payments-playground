@@ -166,6 +166,15 @@ body:has(.checkout-page.is-inspecting) {
   font-size: 0.78rem;
 }
 
+/* The scenario bar's saved setups: a pill like its neighbours, as tall, its name cut short. */
+.setup-switcher {
+  max-width: 12rem;
+  min-height: 38px;
+  border-radius: 999px;
+  color: var(--color-ink);
+  text-overflow: ellipsis;
+}
+
 /* Adyen's iframes stay transparent only when their colour scheme matches
    the element that embeds them; the dark palette below does the rest. */
 .dropin-host {

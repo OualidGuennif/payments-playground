@@ -3,7 +3,14 @@
 // profiles, inspector), then one plugin per flow. Each route file mirrors the
 // Checkout API endpoints its flow calls; the helpers they share sit beside this file.
 import { createPlatformApi, serveSecurely } from "@suite/platform/base-api.ts";
-import { context } from "./context.ts";
+import {
+  FEEDBACK_PATH,
+  FEEDBACK_UPLOAD,
+  feedbackConsoleRoutes,
+  feedbackRoutes,
+} from "@suite/platform/feedback-api.ts";
+import { context, feedback, likes } from "./context.ts";
+import { likeRoutes } from "./routes/likes.ts";
 import { backOfficeRoutes } from "./routes/back-office.ts";
 import { sessionsRoutes } from "./routes/sessions.ts";
 import { advancedRoutes } from "./routes/advanced.ts";
@@ -15,7 +22,11 @@ import { apiOnlyRoutes } from "./routes/api-only.ts";
 import { webhookRoutes } from "./routes/webhooks.ts";
 import { settleAwaitingWebhooks } from "./webhook-items.ts";
 
-const app = createPlatformApi(context)
+// The console's figures beyond the shared counts: the likes and the feedback still to read.
+const app = createPlatformApi(context, () => ({
+  likes: likes().total(),
+  newFeedback: feedback().countNew(),
+}))
   .use(backOfficeRoutes)
   .use(sessionsRoutes)
   .use(advancedRoutes)
@@ -24,7 +35,10 @@ const app = createPlatformApi(context)
   .use(mitRoutes)
   .use(shopperRoutes)
   .use(apiOnlyRoutes)
-  .use(webhookRoutes);
+  .use(webhookRoutes)
+  .use(likeRoutes)
+  .use(feedbackRoutes(feedback))
+  .use(feedbackConsoleRoutes(context, feedback));
 
 export type App = typeof app;
 
@@ -40,6 +54,7 @@ export const handle = serveSecurely(
     },
   },
   context,
+  { [FEEDBACK_PATH]: FEEDBACK_UPLOAD },
 );
 
 /**

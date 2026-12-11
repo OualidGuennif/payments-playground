@@ -7,7 +7,7 @@ status: stable
 scope: data-model
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T19:00:00Z
+  at: 2026-12-11T23:55:00Z
 sources:
   - id: schema
     resource: ../../packages/platform/migrations/001_initial.sql
@@ -45,6 +45,16 @@ directory: `apps/<app>/data/` for the app's dev server, the repository's `data/`
 | `lifecycle_actions`  | Capture, cancel and refund requests                                | `idempotency_key`            |
 | `audit_log`          | Session creation, profile changes, unhandled errors                |                              |
 | `timeline_owners`    | The visitor session each server-minted correlation id was made for | `correlation_id`             |
+| `feedback_items`     | Digital only: a feedback's topic, status and message sealed with AES-256-GCM ([ADR-037](../decisions/ADR-037-hardened-feedback-likes-and-setup-presets.md)); 500 at most | id |
+| `feedback_attachments` | A feedback's screenshots: kind and sealed size; the bytes are in `<database folder>/feedback-blobs/<id>.enc` | id |
+| `feedback_sends`     | One row per accepted feedback, a keyed digest of the sender's /64 and the time, kept a day for the send limits | |
+| `app_likes`          | Digital only: the like count per app ([ADR-037](../decisions/ADR-037-hardened-feedback-likes-and-setup-presets.md)) | `app_id` |
+| `like_sessions`      | One row per session that liked, known by `sha256:` and the SHA-256 of its id, never the id | `session_hash` |
+| `like_clients`       | One row per new like, a keyed digest of the client's /64 and the time, kept a day for the limit of five | |
+
+`feedback.ts` creates the three feedback tables when the store opens, digital's `server/likes.ts`
+the three like tables, as `analytics.ts` and
+`console-auth.ts` do theirs ([ADR-036](../decisions/ADR-036-privacy-first-analytics-and-console.md)).
 
 `dedupe_key` (`pspReference:originalReference:eventCode:success`) and `idempotency_key` make a
 redelivered webhook and a double-clicked action harmless by construction; an item that failed its

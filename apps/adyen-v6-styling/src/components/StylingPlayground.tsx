@@ -60,6 +60,19 @@ function ResetIcon() {
 // Typed calls to this app's Elysia routes; only the App type crosses into the bundle.
 const api = () => apiClient<App>();
 
+// Digital's address, for the toolbar's Feedback link; NEXT_PUBLIC_DIGITAL_ORIGIN points it at a
+// local digital (http://localhost:8001). Anything but an http(s) origin falls back to the site.
+const DIGITAL_ORIGIN = (() => {
+  try {
+    const url = new URL(process.env.NEXT_PUBLIC_DIGITAL_ORIGIN ?? "");
+    if (url.protocol === "https:" || url.protocol === "http:") return url.origin;
+  } catch {
+    // Unset or not a URL: the public site.
+  }
+  return "https://digital.payments-playground.com";
+})();
+const FEEDBACK_URL = `${DIGITAL_ORIGIN}/?feedback=1&topic=styling`;
+
 export default function StylingPlayground() {
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
   const [session, setSession] = useState<SessionResponse | null>(null);
@@ -592,6 +605,26 @@ export default function StylingPlayground() {
                 2026-10-10); screen readers get its "Dark mode" label. */}
             <div className="toolbar-field toolbar-field--mode">
               <ThemeToggle />
+              {/* Feedback is kept on digital (ADR-037): a link that opens its dialog on The
+                  Styling, in a new tab; nothing is posted across origins. */}
+              <a
+                className="toolbar-feedback"
+                href={FEEDBACK_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Feedback (opens Digital Checkout in a new tab)"
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path
+                    d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span>Feedback</span>
+              </a>
             </div>
           </div>
           <div className="dropin-column keep-light">

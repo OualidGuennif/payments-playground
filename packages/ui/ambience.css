@@ -1,13 +1,15 @@
 /* ---------- Seasonal ambience (ADR-029) ---------- */
 
-/* A few slow particles behind the page, one shape a season: snow, petals, warm motes, leaves. It
-   is decoration: fixed, under the content, out of a pointer's way. The reader can hide it from
-   the footer, and reduced motion never shows it. An app imports this file after styles.css. */
+/* Sparse, slow particles behind the page, one shape a season: snow, petals, warm motes, leaves,
+   and a low drift at its foot. It is decoration: fixed, under the content, out of a pointer's
+   way. The reader can hide it from the footer, and reduced motion never shows it. An app imports
+   this file after styles.css. */
 .ambience {
   --ambience-colour: var(--color-season-winter);
 
   position: fixed;
   z-index: -1;
+  color: var(--ambience-colour);
   overflow: hidden;
   contain: strict;
   inset: 0;
@@ -26,263 +28,129 @@
   --ambience-colour: var(--color-season-autumn);
 }
 
-/* --x is where a particle starts, --s its size, --o its peak opacity, --dx its sideways sway,
-   --t one fall and --d how far into it the page opens. */
-.ambience span {
+/* The particles are drawn on one canvas (ambience-field.ts) in --ambience-colour; the canvas
+   only covers the viewport. */
+.ambience-field {
   position: absolute;
-  top: -4vh;
-  left: var(--x);
-  width: var(--s);
-  height: var(--s);
-  border-radius: 50%;
-  animation: ambience-fall var(--t) linear var(--d) infinite;
-  background: var(--ambience-colour);
-  opacity: 0;
-  will-change: transform, opacity;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
-.ambience[data-season="spring"] span {
-  border-radius: 60% 0;
-  animation-name: ambience-drift;
+/* The page's foot: over the content, the header and the inspector (z 30 to 45), under a sheet
+   (70) or a 3D Secure dialog (90), and never in a pointer's way. The particles that come this low
+   are drawn on its own canvas, so a landing is never hidden behind a form (owner, 2026-12-11). */
+.ambience-front {
+  --drift-crest: var(--color-drift-crest);
+  --drift-base: var(--color-drift-base);
+  --drift-edge: var(--color-drift-edge);
+  --drift-glow: var(--color-drift-glow);
+
+  position: fixed;
+  z-index: 50;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 72px;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
 }
 
-.ambience[data-season="summer"] span {
-  top: auto;
-  bottom: -4vh;
-  animation-name: ambience-rise;
-  background: radial-gradient(circle, var(--ambience-colour), transparent 70%);
+.ambience-front[data-season="spring"] {
+  --drift-crest: var(--color-season-spring);
+  --drift-base: var(--color-season-spring);
+  --drift-edge: transparent;
+  --drift-glow: transparent;
 }
 
-.ambience[data-season="autumn"] span {
-  border-radius: 0 70%;
-  animation-name: ambience-leaf;
+.ambience-front[data-season="autumn"] {
+  --drift-crest: var(--color-season-autumn);
+  --drift-base: var(--color-season-autumn);
+  --drift-edge: transparent;
+  --drift-glow: transparent;
 }
 
-.ambience span:nth-child(1) {
-  --x: 4%;
-  --s: 4px;
-  --o: 0.3;
-  --dx: 18px;
-  --t: 22s;
-  --d: -3s;
+/* The drift: a low bank where the snow, petals or leaves land, kept slight (owner, 2026-12-12:
+   lighter at the foot). It gathers over the first minute and then holds still; every run ends. */
+.ambience-drift {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 16px;
+  animation: ambience-settle 60s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  transform-origin: bottom;
 }
 
-.ambience span:nth-child(2) {
-  --x: 12%;
-  --s: 6px;
-  --o: 0.36;
-  --dx: -14px;
-  --t: 26s;
-  --d: -17s;
+.ambience-drift-crest {
+  stop-color: var(--drift-crest);
 }
 
-.ambience span:nth-child(3) {
-  --x: 21%;
-  --s: 3px;
-  --o: 0.26;
-  --dx: 22px;
-  --t: 18s;
-  --d: -9s;
+.ambience-drift-base {
+  stop-color: var(--drift-base);
 }
 
-.ambience span:nth-child(4) {
-  --x: 30%;
-  --s: 5px;
-  --o: 0.38;
-  --dx: -20px;
-  --t: 24s;
-  --d: -21s;
+.ambience-drift-back {
+  fill: var(--drift-base);
+  opacity: 0.55;
 }
 
-.ambience span:nth-child(5) {
-  --x: 41%;
-  --s: 4px;
-  --o: 0.32;
-  --dx: 12px;
-  --t: 20s;
-  --d: -5s;
+.ambience-drift-front {
+  fill: url("#ambience-drift-fill");
+  stroke: var(--drift-edge);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
-.ambience span:nth-child(6) {
-  --x: 52%;
-  --s: 3px;
-  --o: 0.24;
-  --dx: -10px;
-  --t: 28s;
-  --d: -13s;
+.ambience-front:is([data-season="spring"], [data-season="autumn"]) .ambience-drift {
+  height: 11px;
+  opacity: 0.65;
 }
 
-.ambience span:nth-child(7) {
-  --x: 63%;
-  --s: 6px;
-  --o: 0.36;
-  --dx: 16px;
-  --t: 21s;
-  --d: -1s;
+/* Snow catches the light: a faint glow above the drift by night, none by day. */
+.ambience-glow {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 36px;
+  animation: ambience-settle 60s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  background: linear-gradient(to top, var(--drift-glow), transparent);
+  transform-origin: bottom;
 }
 
-.ambience span:nth-child(8) {
-  --x: 74%;
-  --s: 4px;
-  --o: 0.28;
-  --dx: -18px;
-  --t: 25s;
-  --d: -19s;
+/* Summer has nothing to settle: a warm haze along the bottom edge instead. */
+.ambience-haze {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 100%;
+  animation: ambience-settle 8s ease-out both;
+  background: linear-gradient(to top, var(--color-season-summer), transparent);
+  opacity: 0.14;
+  transform-origin: bottom;
 }
 
-.ambience span:nth-child(9) {
-  --x: 85%;
-  --s: 3px;
-  --o: 0.4;
-  --dx: 20px;
-  --t: 17s;
-  --d: -7s;
-}
-
-.ambience span:nth-child(10) {
-  --x: 94%;
-  --s: 5px;
-  --o: 0.3;
-  --dx: -12px;
-  --t: 23s;
-  --d: -11s;
-}
-
-.ambience span:nth-child(11) {
-  --x: 8%;
-  --s: 4px;
-  --o: 0.24;
-  --dx: -16px;
-  --t: 27s;
-  --d: -23s;
-}
-
-.ambience span:nth-child(12) {
-  --x: 35%;
-  --s: 5px;
-  --o: 0.34;
-  --dx: 14px;
-  --t: 19s;
-  --d: -15s;
-}
-
-.ambience span:nth-child(13) {
-  --x: 47%;
-  --s: 4px;
-  --o: 0.36;
-  --dx: -22px;
-  --t: 22s;
-  --d: -25s;
-}
-
-.ambience span:nth-child(14) {
-  --x: 68%;
-  --s: 3px;
-  --o: 0.26;
-  --dx: 10px;
-  --t: 26s;
-  --d: -2s;
-}
-
-.ambience span:nth-child(15) {
-  --x: 79%;
-  --s: 6px;
-  --o: 0.38;
-  --dx: -8px;
-  --t: 20s;
-  --d: -8s;
-}
-
-.ambience span:nth-child(16) {
-  --x: 97%;
-  --s: 4px;
-  --o: 0.3;
-  --dx: 18px;
-  --t: 24s;
-  --d: -20s;
-}
-
-/* A phone gets ten: the last six would crowd a narrow page. */
 @media (max-width: 640px) {
-  .ambience span:nth-child(n + 11) {
-    display: none;
+  .ambience-drift {
+    height: 11px;
+  }
+
+  .ambience-front:is([data-season="spring"], [data-season="autumn"]) .ambience-drift {
+    height: 8px;
   }
 }
 
-/* The paths move transform and opacity only, so the compositor draws them. */
-@keyframes ambience-fall {
-  0% {
+@keyframes ambience-settle {
+  from {
     opacity: 0;
-    transform: translate3d(0, 0, 0);
+    transform: scaleY(0.15);
   }
 
-  12%,
-  88% {
-    opacity: var(--o);
-  }
-
-  50% {
-    transform: translate3d(var(--dx), 54vh, 0);
-  }
-
-  100% {
-    opacity: 0;
-    transform: translate3d(0, 108vh, 0);
-  }
-}
-
-@keyframes ambience-drift {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-
-  12%,
-  88% {
-    opacity: var(--o);
-  }
-
-  100% {
-    opacity: 0;
-    transform: translate3d(calc(var(--dx) * 4), 108vh, 0) rotate(160deg);
-  }
-}
-
-@keyframes ambience-rise {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 0, 0) scale(2);
-  }
-
-  20%,
-  80% {
-    opacity: var(--o);
-  }
-
-  100% {
-    opacity: 0;
-    transform: translate3d(var(--dx), -108vh, 0) scale(2);
-  }
-}
-
-@keyframes ambience-leaf {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-
-  12%,
-  88% {
-    opacity: var(--o);
-  }
-
-  50% {
-    transform: translate3d(var(--dx), 54vh, 0) rotate(150deg);
-  }
-
-  100% {
-    opacity: 0;
-    transform: translate3d(0, 108vh, 0) rotate(300deg);
+  to {
+    transform: scaleY(1);
   }
 }
 
@@ -312,6 +180,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ambience,
+  .ambience-front,
   .ambience-toggle {
     display: none;
   }

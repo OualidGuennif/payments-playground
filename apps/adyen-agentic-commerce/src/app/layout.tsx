@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AccountMenu } from "@/components/AccountMenu";
+import { ActivityTracker } from "@/components/ActivityTracker";
 import { Icon } from "@/components/ask/AskIcon";
 import { AskLauncher, AskPanel } from "@/components/ask/AskPanel";
 import { BagSync } from "@/components/BagSync";
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <SeasonalAmbience seasonId={season.id} />
+        <ActivityTracker />
         <p className="site-banner h-[var(--banner-h)] truncate bg-ink px-4 text-center text-[11px] leading-[var(--banner-h)] tracking-[0.08em] text-paper">
           <span className="hidden sm:inline">{season.bannerTagline}</span>
           <span className="sm:hidden">{season.bannerCompact}</span>

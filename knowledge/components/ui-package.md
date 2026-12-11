@@ -7,7 +7,7 @@ scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-06T11:05:00Z
+  at: 2026-12-11T23:30:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -28,7 +28,25 @@ sources:
   - resource: ../../packages/ui/SeasonalAmbience.tsx
     title: "The season's ambience layer, its switch and useSeason"
   - resource: ../../packages/ui/ambience.css
-    title: "Sixteen particles, one shape and one path a season"
+    title: "The canvas layer, the drift and its one-minute settle"
+  - resource: ../../packages/ui/ambience-field.ts
+    title: "The season's particles on one canvas, and the drift's outline"
+  - resource: ../../packages/ui/activity.ts
+    title: "The cookieless counts' browser half: the visible-time clock and the keepalive send"
+  - resource: ../../packages/ui/ActivityTracker.tsx
+    title: "The client component that counts a page's view and visible time"
+  - resource: ../../packages/ui/ConsoleShell.tsx
+    title: "The /console sign-in, its tabs and consoleCall"
+  - resource: ../../packages/ui/ConsoleAnalytics.tsx
+    title: "The console's Analytics view: range, KPIs, charts, top pages, daily table and CSV"
+  - resource: ../../packages/ui/ConsoleCharts.tsx
+    title: "The console's SVG line, column and bar charts"
+  - resource: ../../packages/ui/console-figures.ts
+    title: "The console's pure figures: KPIs, ticks, durations, flags, CSV, pages"
+  - resource: ../../packages/ui/console.css
+    title: "The console's styles over its own --console-* names"
+  - resource: ../decisions/ADR-036-privacy-first-analytics-and-console.md
+    title: "Cookieless analytics and one hardened /console in each app"
   - resource: ../decisions/ADR-029-digital-seasonal-ambience.md
     title: "One season calendar for the apps, and the digital ambience's tokens"
   - resource: ../decisions/ADR-014-every-playground-on-bun-and-next.md
@@ -92,13 +110,16 @@ Two boundaries define the package.
 | Module                      | Surface and inputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `client.ts`                 | `apiFetch<T>(path, init = {}, profileId?)` takes a path, a `RequestInit` and an optional profile id. `readCookie(name)`; `formatMinorAmount(value, currency)` takes an integer in minor units and an ISO code; `prettyJson(value)`.                                                                                                                                                                                                                                                                                     |
-| `components.tsx`            | `AppShell({ title, currentPath, children, compact?, minimal?, nav?, footerAction? })`, `nav` being a list of `ShellLink` (`{ label, href }`); `TestDataAndTools()`; `DisclaimerPage({ appName, repositoryUrl? })`; `ThemeScript({ first? })`; `ThemeToggle()`; `ThemeCycle()`; `TestPill()`; `PlaygroundWordmark({ label })`; `PageHeader({ eyebrow?, title, description, actions? })`; `StatusPill({ children, tone? })`; `EmptyState({ title, description, children? })`; `Field({ label, hint?, htmlFor, children })`; `ColorField({ label, htmlFor, value, onChange })`; `Callout({ title, children, tone?, compact? })`. |
+| `components.tsx`            | `AppShell({ title, currentPath, children, compact?, minimal?, nav?, footerAction?, headerActions? })`, `nav` being a list of `ShellLink` (`{ label, href }`); `TestDataAndTools()`; `DisclaimerPage({ appName, repositoryUrl? })`; `ThemeScript({ first? })`; `ThemeToggle()`; `ThemeCycle()`; `TestPill()`; `PlaygroundWordmark({ label })`; `PageHeader({ eyebrow?, title, description, actions? })`; `StatusPill({ children, tone? })`; `EmptyState({ title, description, children? })`; `Field({ label, hint?, htmlFor, children })`; `ColorField({ label, htmlFor, value, onChange })`; `Callout({ title, children, tone?, compact? })`. |
 | `paymentMethods.ts`         | `cardConfiguration(countryCode, { enableStoreDetails? })`; `installmentsConfiguration(countryCode)`; `paymentMethodsConfiguration(countryCode, merchantAccount?, options?)`; `isNonFatalWalletError(cause)`; `INSTALLMENT_COUNTRIES` (`BR`, `MX`, `JP`); `SOCIAL_SECURITY_NUMBER_COUNTRIES` (`BR`).                                                                                                                                                                                                                     |
 | `registerPaymentMethods.ts` | No inputs and no exports: importing it registers every component class Adyen Web ships.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `seasons.ts`                | `seasonIdFor(date = new Date())` names the season of a date's UTC day: winter from 21 November, spring from 21 February, summer from 21 May, autumn from 21 August. `isSeasonId(value)`; `SEASON_IDS`; `type SeasonId`. |
 | `SeasonalAmbience.tsx`      | Client module. `SeasonalAmbience()` draws the season's particles behind a page, `AmbienceToggle()` is the button that hides or shows them and keeps the choice in `localStorage`, `useSeason()` gives the season of the browser's day or the one `?season=` previews, null until mounted, `useAmbienceHidden()` is true once the reader has hidden the ambience, for an app's own ambient decoration. Its styles are `ambience.css`, which an app imports after `styles.css` |
 | `theme.ts`                  | `themeScript(first?)` builds the inline script, `first` being the theme a visitor with no stored choice gets (`"light"` or `"dark"`; anything else is ignored); `THEME_SCRIPT` is `themeScript()` (a string), `currentTheme()`, `THEME_STORAGE_KEY = "playground-theme"`, `THEME_CHANGE_EVENT = "playground-themechange"`, `type Theme = "light" \| "dark"`, `type ThemeMode = Theme \| "auto"` (what is stored).                                                                                                                                                                                                                                                                                                                                               |
 | `testData.ts`               | `TEST_CARDS` (`{ scheme, note?, pan, expiry, cvc }`), `ALT_METHODS` (`{ name, value?, note?, detail?, disclaimer? }`), `KLARNA_DOCS`.                                                                                                                                                                                                                                                                                                                                                                                   |
+| `activity.ts`, `ActivityTracker.tsx` | Client. `ActivityTracker({ path })` counts the page at `path` ([ADR-036](../decisions/ADR-036-privacy-first-analytics-and-console.md)): a `view` on mount and on each new `path`, then the visible seconds (`VisibleClock`, whole seconds, the remainder kept) as a `ping` every `PING_MS` (60 s), when the page is hidden and on `pagehide`, by `fetch` with `keepalive` and the `adyen_csrf` token to `POST /api/activity`. No `/console` page counts (`countedPath`); a page without the CSRF cookie sends nothing; the same view sent twice within 2 s (React's development double effect) counts once. |
+| `ConsoleShell.tsx`          | Client. `consoleCall(path, { method?, body? })` calls `/api/console/*` with `X-Console: 1`, the CSRF token on changes and `cache: "no-store"`, and answers `{ data?, error?, status }` (429 says how many minutes to wait). `ConsoleShell({ appName, tabs })` asks `/status` first, then shows the sign-in (a password of 16 characters or more) or the tabs and Sign out; `AnalyticsConsole({ appName, app })` is that shell with the Analytics view alone. |
+| `ConsoleAnalytics.tsx`, `ConsoleCharts.tsx`, `console-figures.ts`, `console.css` | `ConsoleAnalytics({ load, app })`: `load(rangeDays)` answers the report. A range row (7d, 30d, 90d, 1y, 2y) scopes everything under it and keeps the old figures dimmed until the answer comes; tiles (unique visitors summed by day, pageviews, average session with the median of the daily medians, tests per visitor and per visitor who ran one, total tests, and an app's `figures`: `likes`, `newFeedback`); two-line charts of visitors and pageviews and of average and median session (`--color-chart-1`, `--color-chart-2`), a column a day of tests, bars of visitors by tests run (0, 1, 2–5, 6+) and by country (flag, English name, count, share; nine countries and "Other countries" past ten; Unknown named), the top 20 pages, and the days newest first, ten a page, as cards under 760 px, with a CSV of every day of the range. A chart's plot is a slider over the days (arrow keys, Home, End, the pointer), its readout line naming the day and its values. |
 | `useCopy.ts`                | `useCopy()` returns `{ copied, copy(value, { raw? }) }`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 `StatusPill` tones are `neutral`, `positive`, `warning`, `danger` and `info`; `Callout` tones are
@@ -128,7 +149,9 @@ on anything but `GET`/`HEAD`, and `X-Profile-Id` when a profile id is given, alw
   2026-11-29). With `minimal`, as in digital,
   the header is one centred glass capsule, the same on every page (owner, 2026-11-29, after
   Apple's guidelines): the app's `nav` links (Home and Back Office when it gives none), a
-  hairline, `ThemeCycle` and a settings link, each control at least 44 px tall. The link whose
+  hairline, the app's own `headerActions` when it gives any (digital: Feedback, ADR-037; each a
+  `.shell-dock__action`, an icon and a word, the word said only to screen readers under 760 px),
+  `ThemeCycle` and a settings link, each control at least 44 px tall. The link whose
   path matches `currentPath` carries `aria-current="page"`; a link to another site opens a new
   tab with `noopener noreferrer`, an arrow and "(new tab)" in its accessible name. Under 760 px
   the links fold into a `<details>` menu whose button is named after the current link ("Menu"
@@ -198,8 +221,12 @@ on anything but `GET`/`HEAD`, and `X-Profile-Id` when a profile id is given, alw
 ## Invariants
 
 This package's test files are `testData.test.ts` (invariant 6), `client.test.ts` (invariant 7),
-`theme.test.ts` (invariant 8), `components.test.tsx` (invariants 1 and 9) and `seasons.test.ts`
-(the calendar, ADR-029).
+`theme.test.ts` (invariant 8), `components.test.tsx` (invariants 1 and 9), `seasons.test.ts`
+(the calendar, ADR-029), `ambience-field.test.ts` (the particle counts, the fades, the drift's
+outline, and the store's copy of the field kept equal), `activity.test.ts` (the visible-time clock,
+the console never counted, the store's tracker on the same clock) and `console-figures.test.ts`
+(the KPIs, ticks, durations, flags, CSV and pages, and the store's copies of the console view kept
+equal below their headers).
 Each invariant names the check that actually holds it, and says when only one half is covered.
 
 1. Every app's rendered page contains a `<main>` element and the TEST marker —

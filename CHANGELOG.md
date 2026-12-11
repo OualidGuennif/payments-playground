@@ -5,6 +5,55 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-11
+
+- **Digital's checkout fits a phone.** The flow's badge spans its line like the setup chip; in the
+  inspector the four filters share the panel's width instead of cutting off Webhooks, the search
+  takes a line and Copy all, Export and Clear share the next, and the four steps sit two by two.
+- **Digital's front page is as quiet as its inner pages.** The seasonal ambience on the home now
+  uses the same number, size and opacity of particles as the flows, and the drift at every page's
+  foot is lower (16 px, 11 on a phone) under a shorter glow.
+- **Digital keeps the checkout setup.** Each flow reopens on the country, amount, integration and
+  3DS choice used last in this browser, a redirect return included, instead of the market its
+  language suggests (the United States for an English browser). A Saved setups button beside the
+  setup chip opens a sheet that shows the current settings before they are saved under a suggested
+  name and keeps up to 15 to load, overwrite or delete. Reset to defaults in Checkout settings
+  forgets the last setups only. Only an edit is kept: the setup a page opens on and the defaults
+  Reset applies are not written back.
+- **A like in digital's header.** A heart and the count sit before Feedback. One like counts per
+  browser session, with no unlike and at most five new likes a day from one network. The first
+  like fills the heart green and throws small green hearts that fall off the page, unless the
+  reader asked for reduced motion. The GSAP setup moved to `src/lib/gsap.ts` for the whole app.
+- **A feedback screenshot keeps its strict policy behind Next.** Next's page headers replaced the
+  screenshot answer's `default-src 'none'; sandbox` with the pages' policy; the config now ends
+  with a rule for that path.
+- **Feedback with screenshots on digital.** A Feedback button in digital's header opens a small
+  dialog: one of nine topics, a plain-text message and up to four PNG, JPEG or HEIC screenshots.
+  The styling toolbar links to it. The server proves each image by its bytes, rebuilds PNG and
+  JPEG without their metadata, removes hidden characters, card numbers (however grouped) and keys
+  from the message, limits sends per client and per day, and seals everything at rest
+  (AES-256-GCM, its 16-byte tag pinned on both ends) within 150 MB and 500 entries. The
+  console's Feedback tab reads it as plain text, filters it, marks it and deletes it.
+- **Cookieless visitor counts and a private console.** Each app counts visits, active time,
+  countries, pages and TEST payments without a cookie or a stored address: a visitor is a keyed
+  hash whose daily key is deleted at the day's end, and day rows fold into totals kept two years.
+  One visitor adds at most 1,000 pageviews and 300 tests to a day.
+  `/console` opens with `CONSOLE_PASSWORD` (16 characters at least, five tries per quarter hour),
+  answers 404 without it, and is never indexed or cached. Its Analytics tab, in the agentic
+  store's console too, draws a chosen range (7 days to 2 years): visitors and pageviews, session
+  length, tests a day and per visitor, countries and top pages, then the days in a table and a CSV.
+  A page showing one record (a checkout, an order) is counted under `:id`, never its id.
+- **A lighter, livelier ambience.** The sixteen dots gave way to light snow on a canvas (22 flakes
+  on a phone, at most 110, soft-edged, far ones smaller and slower) that lands on a bright drift at
+  the foot of the page with a small puff; petals and leaves bounce and lie down, summer's motes
+  rise from a haze. The drift's strip stays in front of the page and its forms, under dialogs, and
+  never takes a click. A flow, a form or the Back Office gets under half the flakes, a third
+  smaller; the digital front page keeps the full snow. Digital, styling and the agentic store;
+  hidden under reduced motion and by "Hide ambience".
+- **One security policy.** The root `SECURITY.md` (#65) named npm, pip and Maven rules this Bun
+  repository never runs and repeated `docs/SECURITY.md`; its 14-day rule now sits there as a Supply
+  chain section, written for Bun, Renovate, the Action SHAs and the image digests.
+
 ## [0.34.3] - 2026-12-11
 
 - **The security scan's remaining findings, fixed.** The store fetches an agent's URL from the

@@ -26,6 +26,14 @@
   padding: 0;
 }
 
+/* The console (ADR-036) has no workbench around it: it takes the page's gutters. */
+.console-main {
+  display: grid;
+  gap: 16px;
+  width: min(100%, var(--page-max));
+  padding: 16px var(--page-gutter) 48px;
+}
+
 /* Four glass blocks of one height at the top of the preview column, so their
    edges are the checkout's and the test data's. Two rows of two until the
    column is wide enough for the Drop-in and the test data side by side;
@@ -99,7 +107,37 @@
 }
 
 .toolbar-field--mode {
-  justify-content: center;
+  justify-content: space-evenly;
+  gap: 6px;
+  padding: 0 6px;
+}
+
+/* Digital's feedback dialog, one click away, in the switch's block (ADR-037). */
+.toolbar-feedback {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 14px;
+  color: var(--color-ink);
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.toolbar-feedback:hover {
+  background: var(--glass-well);
+}
+
+.toolbar-feedback:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+.toolbar-feedback svg {
+  color: var(--color-ink-muted);
 }
 
 /* The disclaimer page has no preview: a back link and the switch. */

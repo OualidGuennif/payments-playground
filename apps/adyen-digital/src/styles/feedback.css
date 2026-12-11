@@ -1,0 +1,427 @@
+/* ---------- Feedback: the header's dialog and the console's reader (ADR-037) ---------- */
+
+/* The page behind a modal does not scroll. */
+:root.has-modal {
+  overflow: hidden;
+}
+
+.feedback-dialog {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-l);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-ink);
+}
+
+.feedback-dialog::backdrop {
+  background: var(--backdrop);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .feedback-dialog[open] {
+    animation: feedback-in 180ms ease-out;
+  }
+}
+
+@keyframes feedback-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.feedback-form {
+  display: grid;
+  gap: 16px;
+  padding: 18px 20px 20px;
+}
+
+.feedback-form__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.feedback-form__head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.feedback-form__lead {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.82rem;
+}
+
+.feedback-form textarea {
+  min-height: 132px;
+  resize: vertical;
+}
+
+.feedback-form__count {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.feedback-form__count.is-over {
+  color: var(--color-red);
+}
+
+.feedback-form__pick {
+  position: relative;
+  justify-self: start;
+}
+
+.feedback-form__pick:focus-within {
+  box-shadow: var(--shadow-focus);
+}
+
+/* The file input stays focusable and clickable through its label, unseen. */
+.feedback-form__file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+}
+
+.feedback-shots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feedback-shot {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-s);
+  background: var(--color-surface-muted);
+}
+
+.feedback-shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.feedback-shot__card {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  padding: 8px;
+  color: var(--color-ink-muted);
+  font-size: 0.68rem;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.feedback-shot__remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+.feedback-shot__remove:hover {
+  background: var(--color-surface-muted);
+}
+
+/* Off the screen rather than hidden, as scripts skip a field that is display: none. */
+.feedback-trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.feedback-form__error {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-red-border);
+  border-radius: var(--radius-s);
+  background: var(--color-red-soft);
+  color: var(--color-red);
+  font-size: 0.8rem;
+}
+
+.feedback-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.feedback-form__done {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+
+.feedback-form__done p {
+  margin: 0;
+}
+
+@media (max-width: 480px) {
+  .feedback-form {
+    padding: 16px;
+  }
+
+  .feedback-shots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .feedback-form__actions {
+    flex-direction: column-reverse;
+  }
+
+  .feedback-form__actions .button {
+    width: 100%;
+  }
+}
+
+/* The console's reader. */
+.feedback-console {
+  display: grid;
+  gap: 16px;
+  transition: opacity 160ms ease;
+}
+
+.feedback-console.is-loading {
+  opacity: 0.6;
+}
+
+.feedback-console__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.feedback-console__filters .field {
+  min-width: 180px;
+}
+
+.feedback-quota {
+  display: grid;
+  gap: 4px;
+  min-width: 220px;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.feedback-quota meter {
+  width: 100%;
+  height: 10px;
+}
+
+.feedback-entries {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feedback-entry {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface-raised);
+}
+
+.feedback-entry__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.feedback-entry__head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.feedback-entry__head time {
+  margin-left: auto;
+}
+
+/* A message is shown as typed, line breaks included, and as nothing but text. */
+.feedback-entry__message {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.feedback-status {
+  padding: 2px 9px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  color: var(--color-ink-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.feedback-status--new {
+  border-color: var(--color-green-border);
+  background: var(--color-green-soft);
+  color: var(--color-green-dark);
+}
+
+.feedback-entry__shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.feedback-thumb {
+  display: grid;
+  width: 112px;
+  height: 112px;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-s);
+  background: var(--color-surface-muted);
+  cursor: zoom-in;
+}
+
+.feedback-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.feedback-thumb--file {
+  width: auto;
+  min-width: 160px;
+  align-content: center;
+  gap: 8px;
+  padding: 10px;
+  cursor: default;
+  font-size: 0.75rem;
+}
+
+.feedback-entry__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.feedback-entry__delete {
+  border-color: var(--color-red-border);
+  color: var(--color-red);
+}
+
+.feedback-lightbox {
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-l);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.feedback-lightbox::backdrop {
+  background: var(--backdrop-strong);
+}
+
+.feedback-lightbox img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - 110px);
+  margin-bottom: 12px;
+  object-fit: contain;
+}
+
+@media (max-width: 760px) {
+  .feedback-entry__head time {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .feedback-console__filters .field,
+  .feedback-quota {
+    width: 100%;
+  }
+}
+
+/* ---------- Like: the header's heart and its burst (ADR-037) ---------- */
+
+.like-button__heart {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+/* Liked reads in shape as well as colour: the heart fills. The darker green keeps 3:1 on the
+   light capsule; the dark theme's own step is the bright one. */
+.like-button.is-liked {
+  color: var(--color-green-dark);
+}
+
+.like-button.is-liked .like-button__heart {
+  fill: var(--color-green);
+  stroke: var(--color-green-dark);
+}
+
+.like-button__count {
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.like-button__status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The burst's layer covers the window but never takes a click; GSAP removes it when the hearts
+   have fallen. */
+.like-burst {
+  position: fixed;
+  z-index: 90;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.like-burst__heart {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  fill: var(--color-green);
+  will-change: transform, opacity;
+}

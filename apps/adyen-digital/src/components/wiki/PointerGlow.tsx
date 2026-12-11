@@ -4,7 +4,7 @@
 // whole page: it follows a mouse over the page it is mounted in, behind that page's text.
 // Decoration: a finger has no hover to follow, and reduced motion gets none.
 import { useRef } from "react";
-import { gsap, MOTION_OK, useGSAP } from "./gsap.ts";
+import { gsap, MOTION_OK, useGSAP } from "../../lib/gsap.ts";
 
 const GLOW_OK = `${MOTION_OK} and (hover: hover) and (pointer: fine)`;
 

@@ -3,6 +3,8 @@
 // more none of them exists (404). Every POST needs the store's own Origin and X-Console: 1; every
 // route but sign-in needs the av_console cookie.
 import { Elysia } from "elysia";
+import { RANGES } from "../analytics/analytics";
+import { analytics } from "../analytics/store";
 import { config } from "../core/config";
 import { isRecord, json } from "../core/util";
 import { clientIp } from "../protocol";
@@ -27,6 +29,7 @@ import { auditLines, describeSettings, SettingsError, saveSettings } from "./set
 
 const MAX_BODY_BYTES = 16_000;
 const NOINDEX = { "x-robots-tag": "noindex, nofollow" };
+const NO_STORE = { "cache-control": "private, no-store" };
 
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   json(status, body, { ...NOINDEX, ...headers });
@@ -114,6 +117,14 @@ export const consoleApi = new Elysia({ prefix: "/api/console" })
     ({ request }) =>
       refused(request, { post: false, signedIn: true }) ?? reply(200, overview(askConfig())),
   )
+  // The store's cookieless counts (ADR-036), on the ranges digital and styling offer.
+  .get("/analytics", ({ request, query }) => {
+    const stop = refused(request, { post: false, signedIn: true });
+    if (stop) return stop;
+    const asked = Number(query.range);
+    const range = (RANGES as readonly number[]).includes(asked) ? asked : 30;
+    return reply(200, { ...analytics().report(range), figures: {} }, NO_STORE);
+  })
   .get("/sessions", ({ request, query }) => {
     const stop = refused(request, { post: false, signedIn: true });
     if (stop) return stop;

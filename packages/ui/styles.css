@@ -47,6 +47,18 @@
   --color-season-spring: #9fae86;
   --color-season-summer: #d4b45c;
   --color-season-autumn: #c07a3e;
+  /* The snow drift at the foot of the page: a white crest, a cool base, a grey edge so white
+     snow reads on a white page, and no glow by day. */
+  --color-drift-crest: #ffffff;
+  --color-drift-base: #e6edf5;
+  --color-drift-edge: #b8c4d3;
+  --color-drift-glow: rgba(255, 255, 255, 0);
+  /* The console's charts (ADR-036): two series, blue then orange, checked for colour-blind
+     separation on each theme's surface; text never wears them. */
+  --color-chart-1: #257de0;
+  --color-chart-2: #f47230;
+  --color-chart-1-wash: rgba(37, 125, 224, 0.1);
+  --color-chart-grid: #e8ebef;
   /* Liquid glass: a translucent fill brighter at the top-left, a blurred and
      saturated backdrop, a specular rim along the top edge and a soft shadow
      that lifts the pane off the page. The fill stays dense enough to keep its
@@ -122,6 +134,14 @@
   --color-season-spring: #d6c8c0;
   --color-season-summer: #ecd9a0;
   --color-season-autumn: #e0a070;
+  --color-drift-crest: #ffffff;
+  --color-drift-base: #d5e0ee;
+  --color-drift-edge: rgba(255, 255, 255, 0.9);
+  --color-drift-glow: rgba(226, 236, 250, 0.16);
+  --color-chart-1: #338ced;
+  --color-chart-2: #e76624;
+  --color-chart-1-wash: rgba(51, 140, 237, 0.12);
+  --color-chart-grid: #262b33;
   --glass-fill: linear-gradient(140deg, rgba(46, 52, 63, 0.8), rgba(22, 25, 31, 0.72));
   --glass-edge: rgba(255, 255, 255, 0.14);
   --glass-shadow:
@@ -488,6 +508,36 @@ a {
   flex: none;
   margin: 0 6px;
   background: var(--color-border-strong);
+}
+
+/* An app's own control in the capsule (digital: like, feedback): an icon and a short word, the
+   word said only to screen readers under 760 px so the capsule keeps one row on a phone. */
+.shell-dock__action {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.shell-dock__action:hover {
+  background: var(--glass-well);
+  color: var(--color-ink);
+}
+
+.shell-dock__action:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
 }
 
 /* The menu's button says where the reader is. */
@@ -1528,6 +1578,19 @@ details > summary {
 @media (max-width: 760px) {
   .shell-header {
     padding: 8px 8px 0;
+  }
+
+  .shell-dock__action {
+    padding: 0;
+  }
+
+  .shell-dock__action-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .shell-header--minimal {

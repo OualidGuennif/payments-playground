@@ -7,7 +7,7 @@ scope: component-platform
 tags: [component, platform, server]
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T18:00:00Z
+  at: 2026-12-12T05:00:00Z
 sources:
   - resource: ../../packages/platform
     title: "The package, its tests next to each module, and its migrations"
@@ -33,6 +33,12 @@ sources:
     title: "Environment and .env loading, turbopackIgnore paths, the per-process ephemeral secret"
   - resource: ../../packages/platform/hmac.ts
     title: "Standard-notification and header HMAC verification"
+  - resource: ../../packages/platform/feedback.ts
+    title: "FeedbackStore: sealed messages and screenshots, the send limits and the disk quota (ADR-037)"
+  - resource: ../../packages/platform/feedback-media.ts
+    title: "The PNG, JPEG and HEIC checks that keep a screenshot without its metadata"
+  - resource: ../../packages/platform/feedback-api.ts
+    title: "Digital's feedback send and the console's feedback reader"
   - resource: ../architecture/payment-lifecycle.md
     title: "The order/attempt model the state machine implements"
   - resource: ../architecture/data-model.md
@@ -58,9 +64,10 @@ Web 6.48.1 and `@adyen/api-library` 32.3.0 in `/api/health`.
 
 Two boundaries are absolute.
 
-- **Server only.** Nothing here may be imported from a client component, with one deliberate
-  exception: `markets.ts` is pure data and is imported by the digital workbench, so it must never import anything
-  server-side.
+- **Server only.** Nothing here may be imported from a client component, with two deliberate
+  exceptions: `markets.ts` is pure data and is imported by the digital workbench, and
+  `feedback-text.ts` (the feedback topics and message rules) by digital's feedback dialog, so
+  neither may ever import anything server-side.
 - **TEST only.** `adyen.ts` asserts the TEST environment on every call, and `test-only.ts` refuses a
   LIVE-looking endpoint, client key or profile secret. There is no switch, flag or configuration
   that reaches LIVE ([ADR-001](../decisions/ADR-001-test-only-enforced-in-code.md)).
@@ -70,10 +77,11 @@ Two boundaries are absolute.
 | Source                                                          | What is read                                                                                                                          | Owner       | Freshness                                                               |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------- |
 | Environment, then `.env` files                                  | Adyen TEST credentials, `PORT`, `PUBLIC_ORIGIN`, `DATABASE_PATH`, `SESSION_SIGNING_SECRET`, `PROFILE_ENCRYPTION_KEY`, Basic Auth pair | operator    | `loadServerConfig()` once per process; a change needs a restart         |
-| SQLite file at `DATABASE_PATH`                                  | The eleven tables of [the data model](../architecture/data-model.md)                                                                  | this server | WAL; read and written per request, synchronously                        |
+| SQLite file at `DATABASE_PATH`                                  | The tables of [the data model]      (../architecture/data-model.md)                                                                  | this server | WAL; read and written per request, synchronously                        |
 | Adyen TEST Checkout API v72                                     | Response JSON, opaque to this package                                                                                                 | Adyen       | per request; 45 s default timeout                                       |
 | Webhook deliveries                                              | Standard notification items and raw bodies                                                                                            | Adyen       | per delivery; the default profile's `hmacKey`, a stored profile's later |
 | Browser cookie `adyen_key_<appId>_<profileId>`                  | The browser half of a stored profile's sealing key, HttpOnly                                                                          | the browser | per request; never stored by the server                                 |
+| `<database folder>/feedback-blobs/<uuid>.enc`                   | Digital's feedback screenshots, sealed with AES-256-GCM, mode 0600 (ADR-037)                                                          | this server | written once per screenshot; removed with its feedback                  |
 | `PAYMENT_METHOD_CAPABILITIES`                                   | What Adyen supports per method, plus this account's capture setting                                                                   | this repo   | checked against Adyen's docs 2026-10-10, reviewed at most 92 days apart |
 | `markets.ts`, `addresses.ts`, `shopper.ts`, `sessionContext.ts` | Country currency, locale and default amount; TEST shopper fixtures                                                                    | this repo   | static                                                                  |
 
@@ -96,7 +104,13 @@ never open the database together). `createPlatformApi(context)` returns an Elysi
 shared routes; each app chains its own and exports the result's type for Eden.
 `serveSecurely(app, context)` is the fetch handler the route files export: the rate limit, Basic
 Auth, a body cap (`REQUEST_BODY_MAX_BYTES`, 256 KiB, counted as it arrives, else 413; a compressed body 415 unread; a GET or HEAD body never read), then on `/api/*` the CSRF check and the session cookie, and the security headers on every
-answer. `SECURITY_HEADERS` includes the Content-Security-Policy `contentSecurityPolicy` builds
+answer. Its third argument names upload routes, `{ [path]: { maxBytes, perHour } }`: a POST to one
+of them is limited to `perHour` tries per client and must pass the CSRF check before its body is
+read, then takes `maxBytes` instead of 256 KiB (digital: `/api/digital/feedback`, 18 MiB, ten an
+hour). A route's own `Content-Security-Policy` that starts with `default-src 'none'` is kept over
+the pages' one; since Next applies `next.config.ts` headers to API answers too, over the route's,
+digital's config ends with a rule giving `ATTACHMENT_SOURCE` (`console-auth.ts`, a feedback
+screenshot's path) `ATTACHMENT_POLICY`, `default-src 'none'; sandbox` (`page-headers.test.ts`). `SECURITY_HEADERS` includes the Content-Security-Policy `contentSecurityPolicy` builds
 ([ADR-035](../decisions/ADR-035-content-security-policy-from-adyens-list.md)): Adyen's recommended
 list plus what the pages need, `'unsafe-eval'` in `next dev` only; each app's `next.config.ts`
 sends the same headers on its pages (`security.test.ts` "the Content-Security-Policy").
@@ -106,8 +120,12 @@ sends the same headers on its pages (`security.test.ts` "the Content-Security-Po
 | Module                                            | Inputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `adyen.ts`                                        | `new AdyenTestClient(ProfileSecrets, httpClient?)`, then one method per endpoint: `sessions`, `paymentMethods`, `payments`, `paymentDetails`, `createPaymentLink`, `getPaymentLink`, `paymentMethodsBalance`, `createOrder`, `cancelOrder`, `capture`, `cancel`, `refund`. Payloads are `Record<string, unknown>` built per endpoint; calls that create or modify take an `idempotencyKey: string`. Query params are supported and unused since `GET /sessions` was dropped. |
-| `base-api.ts`                                     | `createPlatformContext(appId)`; `selectedSecrets(context, request)` reads the non-secret `X-Profile-Id` header and opens that profile with the request's browser key, falling back to `default`, and returns `{ id, secrets }`; `cookiesOf(request)`.                                                                                                                                                                                                                                                          |
-| `config.ts`                                       | `loadServerConfig(appId)`; `unquoteEnvValue(value)`. Required fields: `apiKey`, `merchantAccount`, `clientKey`. A client key must start with `test_`.                                                                                                                                                                                                                                            |
+| `base-api.ts`                                     | `createPlatformContext(appId)` (its `analytics` and `consoleSessions` open on first use); `createPlatformApi(context, consoleFigures?)` adds `POST /api/activity` (204, or 400 for any other body) and the console routes; `countTest(context, request)` counts a test for the visitor and never fails a payment; `visitOf(request)`; `selectedSecrets(context, request)` reads the non-secret `X-Profile-Id` header and opens that profile with the request's browser key, falling back to `default`, and returns `{ id, secrets }`; `cookiesOf(request)`.                                                                                                                                                                                                                                                          |
+| `config.ts`                                       | `loadServerConfig(appId)`; `unquoteEnvValue(value)`. Required fields: `apiKey`, `merchantAccount`, `clientKey`. A client key must start with `test_`. `consolePassword` is `CONSOLE_PASSWORD` when it has 16 characters or more, otherwise undefined and there is no console (ADR-036).                                                                                                                                                                                                                                            |
+| `analytics.ts`                                    | `new Analytics(database, now?)` (ADR-036): `record(visit, activity)` for a view or a ping, `transaction(visit)` for a test, `rollover()` (folds finished days into totals, deletes their visitors, paths and salt, and totals past 730 days), `report(rangeDays)`. `parseActivity(body)` accepts `kind`, `path` and `activeSec` only; `countryFrom(cf-ipcountry)`, `isBot(userAgent)`, `normalizePath(path)` (the pathname only; a UUID segment, or one of 16 characters or more holding a digit, becomes `:id`, so a page is counted and never the record it shows). A visitor is `hmac-sha256:daily:<hex>` of the client key and the browser family under the day's salt. A day holds at most 50,000 visitors and 40 paths a visitor, and one visitor adds at most 1,000 pageviews and 300 tests to it (`analytics.test.ts`), so a looping script stays one heavy visitor. The agentic store keeps a copy, held equal by `analytics.test.ts`. |
+| `console-auth.ts`, `console-api.ts`               | `ConsoleSessions(database)`: five wrong tries in 15 minutes per client, an 8-hour `pg_console` token stored as `sha256:<hex>`; `passwordMatches` compares SHA-256 digests in constant time. `consoleRoutes(context, figures?)` serves `/api/console/login`, `logout`, `status` and `analytics?range=`; `consoleRefusal(context, request, { signedIn })` answers 404 without a password, 403 for a change without `X-Console: 1` and an `Origin` that is the app's own by the CSRF check's rule (`sameOriginHost`: the public origin or the host the request came to, localhost and 127.0.0.1 being one; no `Origin` is refused), or without a sign-in. Every answer, the 404 and 403 refusals included, carries `X-Robots-Tag: noindex, nofollow` and `Cache-Control: private, no-store`; the cookie is `Secure` when the public origin is HTTPS (`console-api.test.ts`). |
+| `feedback-text.ts`, `feedback-media.ts`           | (ADR-037) `FEEDBACK_TOPICS`, the nine topics, `isFeedbackTopic`, `cleanMessage` (NFC, line feeds only, C0 and C1 controls, bidirectional, zero-width and tag characters removed), `messageLength` (code points), `redactMessage` (a 13 to 19 digit run that passes Luhn, grouped or not by spaces, no-break or narrow spaces, dots or dashes, a CVC after its label, `AQE…`, `sk-…`, `gh?_…` and `Basic …` values replaced), `checkMessage` (10 to 4,000 characters). `sniffImage(bytes)` and `sanitizeImage(bytes)`: a PNG walked chunk by chunk and rebuilt with `IHDR PLTE tRNS gAMA cHRM sRGB iCCP IDAT IEND` only, a JPEG walked segment by segment without `APPn` (the ICC profile kept) and `COM`, both at most 8,192 px a side and 40 million pixels with nothing after their end; a HEIC/HEIF with a HEIF major brand (no `avif` among the others), top-level boxes that cover the file exactly and no `<svg`, `<script` or `<!doctype` kept as it is; anything else a `MediaError`. |
+| `feedback.ts`, `feedback-api.ts`                  | `new FeedbackStore({ database, blobDir, masterKey, now? })`: `refusalFor(client)`, `submit({ client, topic, text, images })`, `list({ topic?, status? })`, `usage()`, `countNew()`, `setStatus(id, status)`, `delete(id)`, `attachment(id, attachmentId)`. The key is HKDF-SHA-256 of `PROFILE_ENCRYPTION_KEY` (`resolveEncryptionKey`) with info `feedback-at-rest-v1`; a second key, `feedback-client-v1`, tags a sender as `hmac-sha256:feedback-client-v1:<hex>` of its /64 in `feedback_sends`, kept a day. A message is stored `aes-256-gcm:feedback-at-rest-v1:<base64 iv, ciphertext, tag>` and a screenshot as the same bytes in its file, each with associated data naming its row and a 16-byte tag whose length both the sealing and the opening pin, as defence in depth (Bun and Node default to 16 bytes already). `feedbackRoutes(store)` serves `POST /api/digital/feedback` (multipart: `topic`, `message`, `website` the honeypot, `dwellMs`, up to four `screenshots`); `feedbackConsoleRoutes(context, store)` serves `GET /api/console/feedback?topic=&status=`, `PATCH /api/console/feedback/:id` (`{status}`: new, reviewed, archived), `DELETE /api/console/feedback/:id` and `GET /api/console/feedback/:id/attachments/:attachmentId[?download=1]`. |
 | `profiles.ts`                                     | `ProfileStore.save(label, secrets)` returns `{ profile, key }`; `listFor(keys)`, `getSecrets(id, keys)`, `getPublic(id, keys)`, `exists(id)`, `delete(id, keys)`, where `keys` maps a profile id to the browser key a request carried. A label is trimmed to 2–80 characters; a profile needs `apiKey`, `merchantAccount`, a `test_` `clientKey` and a hexadecimal `hmacKey`, and only those four are sealed. `PROFILE_KEY_MAX_AGE_SECONDS` is 400 days.                                                                  |
 | `storage.ts`, `migrations.ts`, `migrations/`      | `Repository(path)` (`":memory:"` allowed) and its methods: order, session, attempt, payment part, API call, callback, webhook, action, audit and timeline writers, plus the matching readers. For a session renewal: `latestSession(orderId)`, `claimSession(id, from, to)` (true only for the request that moved it), `sessionRefusals(orderId, adyenSessionId)` (HMAC-valid refused AUTHORISATION webhooks filed under that order and naming the session in `additionalData.checkoutSessionId`, once per PSP reference) and `orderMetadata(id)`. For a stored profile's webhooks: `awaitProfileKey(input)` (false at 200 waiting), `awaitingWebhooks(profileId)`, `settleAwaitingWebhook(id, apply)` (takes the item and applies it in one transaction: true once; a throw puts it back) and `forgetAwaitingWebhooks(profileId)`. |
 | `security.ts`                                     | `ensureSession(request, jar, signingSecret)`; `ensureCsrfToken(request, jar)` (also used by each app's proxy on page responses). Request cookies `adyen_session`, `adyen_csrf`, `adyen_profile_<appId>`, `adyen_key_<appId>_<profileId>` (`readProfileKeys(jar, appId)` reads ten at most, `MAX_PROFILES_PER_BROWSER`; `writeProfileKey`, `forgetProfileKey`); headers `X-CSRF-Token`, `Origin`, `CF-Connecting-IP`, `X-Forwarded-For`, `Authorization`. `clientAddress(request, remoteAddress?)`, also `shopperIp`; `rateLimiter(maxRequests = 120, windowMs = 60_000)`, keyed by it; `basicAuthChallenge(request, now?)` reads `PLAYGROUND_BASIC_AUTH_USER` and `PLAYGROUND_BASIC_AUTH_PASSWORD` and counts wrong ones per `clientKey` (the address, or its IPv6 /64).                                                                                                             |
@@ -206,6 +224,12 @@ visitor's stored cards stay listed for 30 days at most, and for that visitor alo
 | A profile without the four values, a `test_` client key or a hex HMAC key | `Error`                                             |
 | An eleventh profile for one browser                          | 409                                                              |
 | An unhandled route error                                     | 500 `{ error, correlationId }`, written to `audit_log`           |
+| A feedback: a 4th send in an hour or a 7th in a day from one client, or the 31st of the day in all | 429 with `Retry-After`, before the form is read |
+| A feedback past 500 entries or 150 MiB of sealed screenshots | 507 `Feedback is full for now.`; nothing is written              |
+| A feedback form that is not multipart                        | 415                                                              |
+| A feedback with a filled honeypot, under 2 s of dwell, an unknown or repeated field, a topic off the list, a message out of 10 to 4,000 characters, a fifth file, or a file that is no PNG, JPEG or HEIC | 400 with the reason |
+| A feedback screenshot over 4 MiB, or a feedback body over 18 MiB | 413                                                          |
+| A feedback that cannot be sealed (no key)                    | 503; nothing is stored in the clear                              |
 
 ## Invariants
 
@@ -300,6 +324,16 @@ visitor's stored cards stay listed for 30 days at most, and for that visitor alo
     with its order — `packages/platform/apps.integration.test.ts` "an alias is listed, chosen and
     deleted only by the browser holding its key", `packages/platform/storage.test.ts` "an alias's
     waiting webhook is kept once, applied once, kept on a failed apply and goes with its order".
+20. A feedback is sealed at rest, opens only under its key and its own row, and a screenshot keeps
+    no metadata: `packages/platform/feedback.test.ts` "a feedback is sealed at rest and read back in
+    the console", "another key, a swapped file or a foreign id opens nothing";
+    `packages/platform/feedback-media.test.ts` the eight tests. The send limits, the 507 quota that
+    writes nothing, and a deletion that removes the files: `feedback.test.ts` "3 an hour and 6 a
+    day per client, 30 a day in all", "past 500 entries or 150 MiB of files, a send is refused with
+    507 and nothing is kept", "deleting an entry removes its files and hands no send back". The
+    route's refusals, its CSRF check before the body and the screenshot's headers:
+    `packages/platform/feedback-api.test.ts` the five tests; the message rules:
+    `packages/platform/feedback-text.test.ts` the four tests.
 
 ## Determinism
 
@@ -328,8 +362,8 @@ bun run check          # the full gate: knowledge, links, health, types, tests, 
 ## Out of scope
 
 - Reaching Adyen LIVE in any way; there is no flag for it.
-- Rendering anything: no HTML, no React, no client-component import apart from the pure-data
-  `markets.ts`.
+- Rendering anything: no HTML, no React, no client-component import apart from the pure
+  `markets.ts` and `feedback-text.ts`.
 - Holding, forwarding or logging PAN, CVC or any raw card field.
 - Deciding an outcome: an order's state comes from Adyen's answers and HMAC-valid webhooks only.
 - Fetching a session's status from Adyen after the fact.

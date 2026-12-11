@@ -4,7 +4,7 @@
 // script runs are hidden first: what the reader already sees never blinks, and with reduced motion
 // or no script every row is simply there.
 import type { RefObject } from "react";
-import { gsap, MOTION_OK, ScrollTrigger, useGSAP } from "./gsap.ts";
+import { gsap, MOTION_OK, ScrollTrigger, useGSAP } from "../../lib/gsap.ts";
 
 export function useReveal(scope: RefObject<HTMLElement | null>, selector: string) {
   useGSAP(

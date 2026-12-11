@@ -1,0 +1,485 @@
+/* Spec: knowledge/components/ui-package.md
+   The /console pages of digital and styling (ADR-036). The block below maps this suite's tokens to
+   the console's own names; the agentic store maps its tokens in its copy, and everything after
+   "The console's rules" is the same in both, held by packages/ui/console-figures.test.ts. */
+.console,
+.console-signin {
+  --console-ink: var(--color-ink);
+  --console-muted: var(--color-ink-muted);
+  --console-surface: var(--color-surface);
+  --console-panel: var(--color-surface-raised);
+  --console-line: var(--color-border);
+  --console-line-strong: var(--color-border-strong);
+  --console-accent: var(--color-green);
+  --console-on-accent: var(--color-on-green);
+  --console-danger: var(--color-red);
+  --console-focus: var(--color-blue);
+  --console-chart-1: var(--color-chart-1);
+  --console-chart-2: var(--color-chart-2);
+  --console-chart-grid: var(--color-chart-grid);
+  --console-radius: var(--radius-m);
+  --console-mono: var(--font-mono);
+}
+
+/* The console's rules */
+.console {
+  display: grid;
+  gap: 20px;
+  width: 100%;
+  min-width: 0;
+  color: var(--console-ink);
+}
+
+.console h1,
+.console-signin h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.console h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
+.console-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.console-muted,
+.console-tile__note,
+.console-chart__readout {
+  margin: 0;
+  color: var(--console-muted);
+  font-size: 0.82rem;
+}
+
+.console-error {
+  margin: 0;
+  color: var(--console-danger);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.console-button,
+.console-tabs button,
+.console-ranges button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--console-line-strong);
+  border-radius: 10px;
+  background: var(--console-surface);
+  color: var(--console-ink);
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.console-button:hover,
+.console-tabs button:hover,
+.console-ranges button:hover {
+  border-color: var(--console-muted);
+}
+
+.console-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.console-button--primary,
+.console-tabs button[aria-current="page"],
+.console-ranges button[aria-pressed="true"] {
+  border-color: var(--console-accent);
+  background: var(--console-accent);
+  color: var(--console-on-accent);
+}
+
+.console :focus-visible,
+.console-signin :focus-visible {
+  outline: 2px solid var(--console-focus);
+  outline-offset: 2px;
+}
+
+.console-signin {
+  display: grid;
+  gap: 10px;
+  justify-self: center;
+  width: min(100%, 420px);
+  margin: 48px auto;
+  padding: 24px;
+  border: 1px solid var(--console-line);
+  border-radius: var(--console-radius);
+  background: var(--console-panel);
+  color: var(--console-ink);
+}
+
+.console-signin label {
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.console-signin input {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--console-line-strong);
+  border-radius: 10px;
+  background: var(--console-surface);
+  color: var(--console-ink);
+}
+
+.console-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.console-analytics {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  transition: opacity 150ms ease;
+}
+
+/* A new range keeps the old figures in place, dimmed, until the answer comes. */
+.console-analytics.is-loading {
+  opacity: 0.55;
+}
+
+.console-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.console-ranges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.console-ranges legend {
+  width: 100%;
+  margin-bottom: 6px;
+  color: var(--console-muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.console-ranges button {
+  min-width: 52px;
+}
+
+.console-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.console-tile,
+.console-chart,
+.console-days {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--console-line);
+  border-radius: var(--console-radius);
+  background: var(--console-panel);
+}
+
+.console-tile {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+
+.console-tile__label {
+  margin: 0;
+  color: var(--console-muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.console-tile__value {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.console-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.console-chart {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.console-chart__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.console-chart__plot {
+  min-width: 0;
+}
+
+.console-chart__plot svg {
+  display: block;
+  touch-action: pan-y;
+}
+
+.console-chart__empty {
+  display: grid;
+  min-height: 180px;
+  margin: 0;
+  place-items: center;
+  color: var(--console-muted);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.console-legend {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  color: var(--console-muted);
+  font-size: 0.8rem;
+  list-style: none;
+}
+
+.console-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.console-key {
+  display: inline-block;
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.console-key--1 {
+  background: var(--console-chart-1);
+}
+
+.console-key--2 {
+  background: var(--console-chart-2);
+}
+
+.console-axis line {
+  stroke: var(--console-chart-grid);
+  stroke-width: 1;
+}
+
+.console-axis text {
+  fill: var(--console-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.console-crosshair {
+  stroke: var(--console-line-strong);
+  stroke-width: 1;
+}
+
+.console-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.console-line--1 {
+  stroke: var(--console-chart-1);
+}
+
+.console-line--2 {
+  stroke: var(--console-chart-2);
+}
+
+.console-dot {
+  stroke: var(--console-panel);
+  stroke-width: 2;
+}
+
+.console-dot--1 {
+  fill: var(--console-chart-1);
+}
+
+.console-dot--2 {
+  fill: var(--console-chart-2);
+}
+
+.console-column,
+.console-bar {
+  fill: var(--console-chart-1);
+}
+
+.console-column.is-active {
+  opacity: 0.7;
+}
+
+.console-bars {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.console-bars li {
+  display: grid;
+  grid-template-columns: minmax(96px, 34%) minmax(40px, 1fr) auto 3.2em;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.85rem;
+}
+
+.console-bars__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.console-bars__bar {
+  width: 100%;
+}
+
+.console-bars__value,
+.console-bars__share {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.console-bars__share {
+  color: var(--console-muted);
+}
+
+.console-paths,
+.console-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.console-paths th,
+.console-paths td,
+.console-table th,
+.console-table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--console-line);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.console-paths th:first-child,
+.console-paths td:first-child,
+.console-table th:first-child {
+  text-align: left;
+}
+
+/* A host page's own table look (a tinted, upper-case header) is not the console's. */
+.console-paths th,
+.console-table th,
+.console-table tbody tr:hover {
+  background: none;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.console-table tbody th {
+  color: var(--console-ink);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.console-paths thead th,
+.console-table thead th {
+  color: var(--console-muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.console-paths code {
+  font-family: var(--console-mono);
+  font-size: 0.8rem;
+  word-break: break-all;
+}
+
+.console-days {
+  display: grid;
+  gap: 10px;
+}
+
+.console-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 760px) {
+  .console-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* On a phone each day is a card: the column's name sits beside its value. */
+  .console-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .console-table tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--console-line);
+  }
+
+  .console-table th,
+  .console-table td {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .console-table th[scope="row"] {
+    grid-column: 1 / -1;
+    font-weight: 700;
+  }
+
+  .console-table td::before {
+    display: block;
+    color: var(--console-muted);
+    content: attr(data-label);
+    font-size: 0.72rem;
+  }
+
+  .console-pager {
+    justify-content: space-between;
+  }
+}

@@ -4,9 +4,14 @@ import type { AppId, ProfileSecrets, TimelineEntry } from "./types.ts";
 import { loadServerConfig, type ServerConfig } from "./config.ts";
 import { Repository } from "./storage.ts";
 import { PROFILE_KEY_MAX_AGE_SECONDS, ProfileStore } from "./profiles.ts";
+import { Analytics, countryFrom, parseActivity, type Visit } from "./analytics.ts";
+import { ConsoleSessions } from "./console-auth.ts";
+import { type ConsoleFigures, consoleRoutes } from "./console-api.ts";
 import {
   applySecurityHeaders,
   basicAuthChallenge,
+  clientAddress,
+  clientKey,
   CookieJar,
   csrfRejection,
   ensureSession,
@@ -26,6 +31,29 @@ export interface PlatformContext {
   config: ServerConfig;
   repository: Repository;
   profiles: ProfileStore;
+  /** Cookieless visitor counts in the app's database (ADR-036). */
+  analytics: Analytics;
+  /** The owner's /console sign-ins (ADR-036). */
+  consoleSessions: ConsoleSessions;
+}
+
+/** The analytics' view of a request: its client key, browser and Cloudflare country. The address
+ *  itself goes no further than the HMAC. */
+export function visitOf(request: Request): Visit {
+  return {
+    client: clientKey(clientAddress(request) ?? "local"),
+    userAgent: request.headers.get("user-agent") ?? "",
+    country: countryFrom(request.headers.get("cf-ipcountry")),
+  };
+}
+
+/** Counts one test (a session, a payment, a link) for the visitor; never fails the payment. */
+export function countTest(context: Pick<PlatformContext, "analytics">, request: Request): void {
+  try {
+    context.analytics.transaction(visitOf(request));
+  } catch {
+    // A count that cannot be written is lost; the test itself goes on.
+  }
 }
 
 // One jar per request, shared by the security pass in serveSecurely and the route handlers, so a
@@ -49,8 +77,9 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error ?? "");
 }
 
-/** The shared routes; each app chains its own onto the returned instance. */
-export function createPlatformApi(context: PlatformContext) {
+/** The shared routes; each app chains its own onto the returned instance. `consoleFigures` adds an
+ *  app's own numbers to the console's analytics answer. */
+export function createPlatformApi(context: PlatformContext, consoleFigures?: ConsoleFigures) {
   const { appId } = context;
   // The context is read inside each handler: it opens its database on first use, not when an
   // app's API module loads, so `next build` workers never open the file at the same time.
@@ -214,6 +243,14 @@ export function createPlatformApi(context: PlatformContext) {
       .get("/api/timeline/:correlationId", async ({ params, request }) => ({
         entries: await visitorTimeline(context, request, params.correlationId),
       }))
+      // The browser's views and visible time (ADR-036): CSRF and the rate limit already ran.
+      .post("/api/activity", ({ body, request }) => {
+        const activity = parseActivity(body);
+        if (!activity) return status(400, { error: "Send kind, path and activeSec only." });
+        context.analytics.record(visitOf(request), activity);
+        return new Response(null, { status: 204 });
+      })
+      .use(consoleRoutes(context, consoleFigures))
   );
 }
 
@@ -221,6 +258,8 @@ export function createPlatformContext(appId: AppId): PlatformContext {
   let config: ServerConfig | undefined;
   let repository: Repository | undefined;
   let profiles: ProfileStore | undefined;
+  let analytics: Analytics | undefined;
+  let consoleSessions: ConsoleSessions | undefined;
   const context: PlatformContext = {
     appId,
     get config() {
@@ -230,6 +269,14 @@ export function createPlatformContext(appId: AppId): PlatformContext {
     get repository() {
       repository ??= new Repository(context.config.databasePath);
       return repository;
+    },
+    get analytics() {
+      analytics ??= new Analytics(context.repository.database);
+      return analytics;
+    },
+    get consoleSessions() {
+      consoleSessions ??= new ConsoleSessions(context.repository.database);
+      return consoleSessions;
     },
     get profiles() {
       profiles ??= new ProfileStore({
@@ -288,28 +335,51 @@ interface Handles {
   handle(request: Request): Promise<Response> | Response;
 }
 
+/** An upload route's larger body cap, and how many tries an hour one client may make at it. */
+export interface UploadRoute {
+  readonly maxBytes: number;
+  readonly perHour: number;
+}
+
 /**
  * The fetch handler every Next route file exports: the rate limit, Basic Auth
  * and, on /api/*, CSRF and the session run before Elysia routes the request;
  * the cookies issued and the security headers are added to whatever it answers.
+ * A POST to one of `uploads` (an exact path) takes that route's cap instead of
+ * REQUEST_BODY_MAX_BYTES, after its own hourly limit and the CSRF check, so no
+ * large body is read for a request that would be refused anyway.
  */
 export function serveSecurely(
   app: Handles,
   context: { readonly config: { signingSecret: string; publicOrigin: string } },
+  uploads: Readonly<Record<string, UploadRoute>> = {},
 ): (request: Request) => Promise<Response> {
   const limit = rateLimiter();
+  const uploadLimits = new Map(
+    Object.entries(uploads).map(([path, route]) => [path, rateLimiter(route.perHour, 3_600_000)]),
+  );
   return async (incoming) => {
     // The limit first, so a request without the password counts too.
     const early = limit(incoming) ?? basicAuthChallenge(incoming);
     if (early) return finish(early, []);
     let request = incoming;
+    const path = new URL(incoming.url).pathname;
+    const upload = incoming.method === "POST" ? uploads[path] : undefined;
+    if (upload) {
+      const refused =
+        uploadLimits.get(path)?.(incoming) ??
+        csrfRejection(incoming, cookiesOf(incoming), context.config.publicOrigin);
+      if (refused) return finish(refused, []);
+    }
     // A GET or HEAD body is never read by a route; any other is bounded before one is.
     if (incoming.body !== null && incoming.method !== "GET" && incoming.method !== "HEAD") {
       // The cap counts the bytes as sent: a compressed body would grow past it once inflated.
       const encoding = incoming.headers.get("content-encoding")?.trim().toLowerCase();
       if (encoding && encoding !== "identity")
         return finish(Response.json({ error: "Send the body uncompressed." }, { status: 415 }), []);
-      const bytes = await boundedBody(incoming, REQUEST_BODY_MAX_BYTES).catch(() => undefined);
+      const bytes = await boundedBody(incoming, upload?.maxBytes ?? REQUEST_BODY_MAX_BYTES).catch(
+        () => undefined,
+      );
       if (!bytes)
         return finish(
           Response.json({ error: "The request body is too large." }, { status: 413 }),
@@ -327,7 +397,7 @@ export function serveSecurely(
       });
     }
     const jar = cookiesOf(request);
-    if (new URL(request.url).pathname.startsWith("/api/")) {
+    if (path.startsWith("/api/")) {
       const rejected = csrfRejection(request, jar, context.config.publicOrigin);
       if (rejected) return finish(rejected, []);
       await ensureSession(request, jar, context.config.signingSecret);

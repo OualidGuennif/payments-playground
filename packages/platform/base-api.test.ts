@@ -22,6 +22,8 @@ function timelineContext(): PlatformContext {
     config: { signingSecret: SIGNING_SECRET } as PlatformContext["config"],
     repository: new Repository(":memory:"),
     profiles: undefined as never,
+    analytics: undefined as never,
+    consoleSessions: undefined as never,
   };
 }
 

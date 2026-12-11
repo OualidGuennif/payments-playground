@@ -44,7 +44,7 @@ import {
   SIDE_LABEL,
   webhookUnreachable,
 } from "./demo.ts";
-import { gsap, MOTION_OK, useGSAP } from "./gsap.ts";
+import { gsap, MOTION_OK, useGSAP } from "../../lib/gsap.ts";
 
 type DemoCheckout = typeof import("./demoCheckout.ts");
 type Phase = "idle" | "starting" | "open";

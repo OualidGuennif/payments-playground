@@ -133,6 +133,22 @@ edge negotiates the hybrid post-quantum key agreement X25519MLKEM768 with browse
 it; calls to Adyen's TEST API use X25519, Adyen's choice. Post-quantum key agreement protects a
 connection, not stored data, so the store does not use ML-KEM.
 
+## Supply chain
+
+A new version waits 14 days before anything adopts it, because a hijacked release is usually
+caught and pulled within days.
+
+- **Bun packages.** `bunfig.toml` sets `minimumReleaseAge` to two weeks, so `bun install` does not
+  resolve a younger version. An exclusion there names the package, the owner's reason and the date
+  it can go.
+- **Lockfile.** CI and every Dockerfile run `bun install --frozen-lockfile`; a change to
+  `bun.lock` comes through a reviewed commit.
+- **Pins.** GitHub Actions are pinned to full commit SHAs and the Docker base images to
+  `@sha256:` digests.
+- **Renovate.** `.github/renovate.json` holds its pull requests for the same 14 days. A security
+  advisory skips the wait and gets the `cve-fast-lane` label; it still needs green CI and the
+  owner's merge, and its pull request names the CVE or GHSA.
+
 ## What this does not protect against
 
 Stated plainly, so you can decide whether it matters for your fork:

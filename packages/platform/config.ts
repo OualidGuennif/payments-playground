@@ -4,6 +4,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { parseDotenv } from "./dotenv.ts";
 import type { AppId, ProfileSecrets, PublicProfile } from "./types.ts";
 import { isTestClientKey, profileIsTestOnly } from "./test-only.ts";
+import { consolePasswordFrom } from "./console-auth.ts";
 
 export interface ServerConfig {
   appId: AppId;
@@ -11,6 +12,8 @@ export interface ServerConfig {
   publicOrigin: string;
   databasePath: string;
   signingSecret: string;
+  /** CONSOLE_PASSWORD when it has 16 characters or more; otherwise there is no console (ADR-036). */
+  consolePassword?: string;
   defaultProfile: PublicProfile;
   defaultSecrets: ProfileSecrets;
 }
@@ -117,6 +120,7 @@ export function loadServerConfig(appId: AppId): ServerConfig {
     publicOrigin,
     databasePath: values.DATABASE_PATH || defaultDb,
     signingSecret: values.SESSION_SIGNING_SECRET || ephemeralSecret(appId),
+    consolePassword: consolePasswordFrom(values.CONSOLE_PASSWORD),
     defaultProfile: {
       id: "default",
       label: "Standard",

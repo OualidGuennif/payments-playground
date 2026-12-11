@@ -346,11 +346,13 @@
   .chip {
     @apply inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1.5 text-sm text-ink transition hover:border-ink disabled:cursor-not-allowed disabled:opacity-40 aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-paper;
   }
-  /* The seasonal ambience (ADR-020): in the components layer so each particle's utilities (place,
-     size, timing) win; the colour follows the theme through light-dark(). */
+  /* The seasonal ambience (ADR-020, owner 2026-12-11): particles on one canvas
+     (lib/ambience-field.ts) and a low drift at the foot of the page; the colour follows the
+     theme through light-dark(). */
   .seasonal-ambience {
     contain: strict;
     --ambience-colour: light-dark(#94a3b8, #f1f5f9);
+    color: var(--ambience-colour);
   }
   .seasonal-ambience[data-season="spring"] {
     --ambience-colour: light-dark(#9fae86, #d6c8c0);
@@ -361,31 +363,89 @@
   .seasonal-ambience[data-season="autumn"] {
     --ambience-colour: light-dark(#c07a3e, #e0a070);
   }
-  .ambience-particle {
+  /* The page's foot: over the page, the header and the minimised Shopper (10 to 40), under the
+     open Shopper (50) and a modal (60), never in a pointer's way. Particles that come this low
+     are drawn on its own canvas, so a landing is never hidden (owner, 2026-12-11). */
+  .ambience-front {
+    --drift-crest: #ffffff;
+    --drift-base: light-dark(#e6edf5, #d5e0ee);
+    --drift-edge: light-dark(#b8c4d3, rgba(255, 255, 255, 0.9));
+    --drift-glow: light-dark(rgba(255, 255, 255, 0), rgba(226, 236, 250, 0.16));
+    position: fixed;
+    z-index: 45;
+    inset: auto 0 0;
+    height: 72px;
+    overflow: hidden;
+    contain: strict;
+    pointer-events: none;
+  }
+  .ambience-front[data-season="spring"] {
+    --drift-crest: light-dark(#9fae86, #d6c8c0);
+    --drift-base: light-dark(#9fae86, #d6c8c0);
+    --drift-edge: transparent;
+    --drift-glow: transparent;
+  }
+  .ambience-front[data-season="autumn"] {
+    --drift-crest: light-dark(#c07a3e, #e0a070);
+    --drift-base: light-dark(#c07a3e, #e0a070);
+    --drift-edge: transparent;
+    --drift-glow: transparent;
+  }
+  /* It gathers over the first minute and then holds still; every run ends. */
+  .ambience-drift {
     position: absolute;
-    top: -4vh;
-    opacity: 0;
-    border-radius: 9999px;
-    background: var(--ambience-colour);
-    animation-name: ambience-fall;
-    animation-timing-function: linear;
-    animation-iteration-count: infinite;
-    will-change: transform, opacity;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 26px;
+    animation: ambience-settle 60s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    transform-origin: bottom;
   }
-  .seasonal-ambience[data-season="spring"] .ambience-particle {
-    border-radius: 60% 0;
-    animation-name: ambience-drift;
+  .ambience-drift-crest {
+    stop-color: var(--drift-crest);
   }
-  .seasonal-ambience[data-season="summer"] .ambience-particle {
-    top: auto;
-    bottom: -4vh;
-    background: radial-gradient(circle, var(--ambience-colour), transparent 70%);
-    transform: scale(2);
-    animation-name: ambience-rise;
+  .ambience-drift-base {
+    stop-color: var(--drift-base);
   }
-  .seasonal-ambience[data-season="autumn"] .ambience-particle {
-    border-radius: 0 70%;
-    animation-name: ambience-leaf;
+  .ambience-drift-back {
+    fill: var(--drift-base);
+    opacity: 0.55;
+  }
+  .ambience-drift-front {
+    fill: url("#ambience-drift-fill");
+    stroke: var(--drift-edge);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+  .ambience-front:is([data-season="spring"], [data-season="autumn"]) .ambience-drift {
+    height: 18px;
+    opacity: 0.65;
+  }
+  /* Snow catches the light: a faint glow above the drift by night, none by day. */
+  .ambience-glow {
+    position: absolute;
+    inset: auto 0 0;
+    height: 56px;
+    animation: ambience-settle 60s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    background: linear-gradient(to top, var(--drift-glow), transparent);
+    transform-origin: bottom;
+  }
+  /* Summer has nothing to settle: a warm haze along the bottom edge instead. */
+  .ambience-haze {
+    position: absolute;
+    inset: 0;
+    animation: ambience-settle 8s ease-out both;
+    background: linear-gradient(to top, light-dark(#d4b45c, #ecd9a0), transparent);
+    opacity: 0.14;
+    transform-origin: bottom;
+  }
+  @media (max-width: 640px) {
+    .ambience-drift {
+      height: 16px;
+    }
+    .ambience-front:is([data-season="spring"], [data-season="autumn"]) .ambience-drift {
+      height: 12px;
+    }
   }
 }
 
@@ -677,7 +737,7 @@ html[data-ask="minimised"] body {
    around one question, and links out of a sign-in. The page that carries `data-connect` drops
    them and centres its one card, on any height (owner, 2026-12-03). */
 html:has([data-connect])
-  :is(.site-banner, .site-header, .site-footer, .seasonal-ambience, #ask-panel) {
+  :is(.site-banner, .site-header, .site-footer, .seasonal-ambience, .ambience-front, #ask-panel) {
   display: none;
 }
 html:has([data-connect]) body {
@@ -740,72 +800,19 @@ html:has([data-connect]) #main-content {
   }
 }
 
-/* Ambience paths: transform and opacity only, so the compositor draws them. --o is a particle's
-   peak opacity (0.12 to 0.24), --dx its sideways sway. */
-@keyframes ambience-fall {
-  0% {
-    transform: translate3d(0, 0, 0);
+/* The drift settles in once: transform and opacity only. */
+@keyframes ambience-settle {
+  from {
     opacity: 0;
+    transform: scaleY(0.15);
   }
-  12%,
-  88% {
-    opacity: var(--o);
-  }
-  50% {
-    transform: translate3d(var(--dx), 54vh, 0);
-  }
-  100% {
-    transform: translate3d(0, 108vh, 0);
-    opacity: 0;
-  }
-}
-@keyframes ambience-drift {
-  0% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-    opacity: 0;
-  }
-  12%,
-  88% {
-    opacity: var(--o);
-  }
-  100% {
-    transform: translate3d(calc(var(--dx) * 4), 108vh, 0) rotate(160deg);
-    opacity: 0;
-  }
-}
-@keyframes ambience-rise {
-  0% {
-    transform: translate3d(0, 0, 0) scale(2);
-    opacity: 0;
-  }
-  20%,
-  80% {
-    opacity: var(--o);
-  }
-  100% {
-    transform: translate3d(var(--dx), -108vh, 0) scale(2);
-    opacity: 0;
-  }
-}
-@keyframes ambience-leaf {
-  0% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-    opacity: 0;
-  }
-  12%,
-  88% {
-    opacity: var(--o);
-  }
-  50% {
-    transform: translate3d(var(--dx), 54vh, 0) rotate(150deg);
-  }
-  100% {
-    transform: translate3d(0, 108vh, 0) rotate(300deg);
-    opacity: 0;
+  to {
+    transform: scaleY(1);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .seasonal-ambience {
+  .seasonal-ambience,
+  .ambience-front {
     display: none;
   }
 }

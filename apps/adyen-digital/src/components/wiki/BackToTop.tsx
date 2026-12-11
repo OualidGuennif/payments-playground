@@ -5,7 +5,7 @@
 // seconds, so it needs no pause control. A link to "#top": the browser scrolls there and moves the
 // keyboard's place with it, with or without script.
 import { useRef } from "react";
-import { gsap, MOTION_OK, useGSAP } from "./gsap.ts";
+import { gsap, MOTION_OK, useGSAP } from "../../lib/gsap.ts";
 
 export function BackToTop() {
   const link = useRef<HTMLAnchorElement>(null);

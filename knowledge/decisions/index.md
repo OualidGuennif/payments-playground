@@ -49,3 +49,5 @@ Each ADR states its context, the decision and its consequences. Supersede an ADR
 | [ADR-033: A confirmed order takes its own lines out of the bag; the conversation resolves the bag, the address and the offer](ADR-033-paid-lines-leave-the-bag-and-the-conversation-resolves-it.md) | stable | 2026-12-04               |
 | [ADR-034: The agentic store never calls GET /sessions/{id}; the webhook settles](ADR-034-agentic-sessions-settled-by-webhook.md) | stable | 2026-12-04               |
 | [ADR-035: A Content-Security-Policy built from Adyen's recommended configuration](ADR-035-content-security-policy-from-adyens-list.md) | stable | 2026-12-05               |
+| [ADR-036: Cookieless, privacy-first analytics and one hardened /console in each app](ADR-036-privacy-first-analytics-and-console.md) | stable | 2026-12-11               |
+| [ADR-037: Hardened feedback, one like a browser and saved checkout setups on digital](ADR-037-hardened-feedback-likes-and-setup-presets.md) | stable | 2026-12-11               |

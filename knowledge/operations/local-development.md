@@ -64,6 +64,11 @@ Use Adyen's published test cards (Adyen docs, "Test card numbers"). Two that are
 In the browser pane, a secured field (an Adyen iframe) sometimes ignores the first click; click
 again before typing.
 
+The owner's `/console` exists only with `CONSOLE_PASSWORD` set to 16 characters or more in the
+app's `.env` (each of `apps/adyen-digital`, `apps/adyen-v6-styling` and
+`apps/adyen-agentic-commerce`); without it `/console` answers 404 (ADR-036). Locally every visit
+is counted under the country `Unknown`, since only Cloudflare sends `CF-IPCountry`.
+
 ## Browsers
 
 Ad blockers and Firefox's tracking protection block URLs containing "analytics".

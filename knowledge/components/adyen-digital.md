@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-11T18:00:00Z
+  at: 2026-12-12T03:40:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -65,8 +65,9 @@ in the [README](../../README.md) since 2026-10-10 (commit `8678cc9`); what is ve
 | Route                                                         | Accepts                                                                                                                         |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `/`                                                           | nothing; the wiki's boarding pass, then flow tiles grouped as checkout and beyond checkout (`checkout/flows.ts`)                                             |
+| every page                                                    | `?feedback=1`, and optionally `&topic=` one of the nine feedback topics, opens the Feedback dialog once (on that topic), then both leave the address (`history.replaceState`), so a reload does not reopen it ([ADR-037](../decisions/ADR-037-hardened-feedback-likes-and-setup-presets.md)) |
 | every page                                                    | `?season=winter`, `spring`, `summer` or `autumn` previews that season's ambience; any other value is ignored ([ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)) |
-| `/sessions`, `/advanced`, `/api-only`, `/mit`, `/pay-by-link` | the flow id in the path; `?integration=dropin` (default) or `component` on the two flows that offer both; any other flow is 404 |
+| `/sessions`, `/advanced`, `/api-only`, `/mit`, `/pay-by-link` | the flow id in the path; `?integration=dropin` or `component` on the two flows that offer both, which wins over the integration this browser last used there (without it, that one, else Drop-in); any other flow is 404 |
 | `/back-office`                                                | `?orderId=<order id>`, which selects that order in the list                                                                     |
 | `/settings`, `/wiki`, `/wiki/tips`, `/disclaimer`              | nothing; `/wiki/payments` and `/wiki/technical` answer a 307 to `/wiki/tips` (`next.config.ts`, [ADR-027](../decisions/ADR-027-digital-wiki-ten-implementation-tips.md)) |
 | `/result`                                                     | `?orderId=<order id>` (a UUID, else no order: `lib/order-id.ts`) and optionally `?redirectResult=...` (Sessions: also `?sessionId=...`); the `returnUrl` of every payment |
@@ -74,8 +75,24 @@ in the [README](../../README.md) since 2026-10-10 (commit `8678cc9`); what is ve
 **API requests.** Shared routes from `packages/platform/base-api.ts`: `GET /api/health`,
 `GET /healthz`, `GET /api/bootstrap`, `GET /api/profiles`, `POST /api/profiles`
 (`{label, secrets}`), `POST /api/profiles/preferred` (`{profileId}`), `DELETE /api/profiles/:id`,
-`POST /api/callbacks` (`{correlationId, name, payload?, occurredAt?}`) and
-`GET /api/timeline/:correlationId`. Digital routes:
+`POST /api/callbacks` (`{correlationId, name, payload?, occurredAt?}`),
+`GET /api/timeline/:correlationId`, `POST /api/activity` (`{kind, path, activeSec?}`, a page's
+view or visible seconds, 204) and the console's `POST /api/console/login` (`{password}`),
+`POST /api/console/logout`, `GET /api/console/status` and `GET /api/console/analytics?range=`
+([ADR-036](../decisions/ADR-036-privacy-first-analytics-and-console.md)). Feedback
+([ADR-037](../decisions/ADR-037-hardened-feedback-likes-and-setup-presets.md),
+`@suite/platform/feedback-api.ts`, its store opened by `server/context.ts` beside the database):
+`POST /api/digital/feedback` (multipart: `topic`, `message`, `website`, `dwellMs`, up to four
+`screenshots`; 201, or the refusals the platform doc lists), and for the console
+`GET /api/console/feedback?topic=&status=`, `PATCH /api/console/feedback/:id` (`{status}`),
+`DELETE /api/console/feedback/:id` and `GET /api/console/feedback/:id/attachments/:attachmentId`
+(`?download=1` for a download). `serveSecurely` gives the send its 18 MiB cap and ten tries an hour
+per client, and the API route exports `PATCH` for the status. The like (ADR-037, `server/likes.ts`,
+`server/routes/likes.ts`): `GET /api/digital/likes` and `POST /api/digital/likes` (no body) both
+answer `{count, liked}` for the visitor's own session; a POST past five new likes a day from one
+client answers 429 with `retry-after`, the count and `liked`. Sessions, payments
+(Advanced and API only, each `/payments` call), MIT and payment links each count a TEST for the
+visitor once their order exists (`countTest`). Digital routes:
 
 | Route                                                                 | Fields read from the body (or query)                                                                                                   | Calls Adyen                                      |
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
@@ -154,6 +171,28 @@ Sessions and Advanced, and the credential profile; Pay by Link adds validity (1 
 70 d) and reusable, MIT adds the saved method (the visitor's own cards), the recurring model and an
 optional token. Installments are offered by market (BR, MX, JP), not by a switch.
 
+**Saved setups** ([ADR-037](../decisions/ADR-037-hardened-feedback-likes-and-setup-presets.md),
+`checkout/setup-persistence.ts`, `components/workbench/SetupPresets.tsx`). Every edit of the
+country, locale, currency, amount, integration, component, Native 3DS, validity, reusable and
+recurring model is kept in `localStorage` under `adyen-digital:setup:last:v1`, per flow, with the
+last market any flow used; the workbench reads it once before its first render (it renders in the
+browser only), so a reload or a redirect return opens on that setup and the first `/sessions`
+call already carries it. A flow with no setup of its own takes that last market over the defaults
+(the market the browser's languages suggest). A part-paid Sessions order resumed after a reload
+still takes back the settings its session was made with. The settings sheet's footer has "Reset
+to defaults" beside Done: it forgets the last setups and keeps the saved ones. Only an edit is
+written: the setup a page opens on, and the defaults Reset applies, are not (a first visit to Pay
+by Link would otherwise hand its default market to every flow). "Saved setups" beside the
+scenario chip (with their count) opens a sheet of its own: first the current settings as the chip
+says them, a name offered for them (the country, the integration, "3DS redirect"; 40 characters,
+once per flow) and Save; then the saved setups, 15 at most (`adyen-digital:setup:presets:v1`),
+this flow's first, each with Load (it applies and closes the sheet; "Open in <flow>" for another
+flow's, which opens that flow on it), Overwrite (with the current settings) and Delete (asked once
+more). Nothing else is stored: no profile, key or answer from Adyen. Each field read back must be one the sheet offers (one of the 36 markets, their locales
+and currencies, a positive whole amount, the validity choices, a method type of letters, digits,
+`_`, `.` and `-`), else the whole setup is dropped; storage that cannot be read or written leaves
+the defaults (`setup-persistence.test.ts`).
+
 Every mutation under `/api/*` needs the CSRF double-submit token (`packages/ui/client.ts` adds it)
 and, when several profiles exist, `X-Profile-Id`, which names a stored profile only for the browser
 holding its key; any other browser gets the default profile
@@ -175,10 +214,15 @@ browser's same-host `Origin`
 | `/wiki/tips`                                                  | "Implementation tips" ([ADR-027](../decisions/ADR-027-digital-wiki-ten-implementation-tips.md)): ten tips from `components/wiki/tips.ts` in an ordered list, each a title of one line (its number is said to a screen reader and shown only by the rail), sometimes a short paragraph, lines to copy or a region list, and its links (new tab, `noopener noreferrer`, the host said to screen readers); tip 02's title is four ideas in one line's room, each flipping to the next, with a pause button in the tip's corner, and a list of four lines without script or under reduced motion (a screen reader hears the four once); tips 04 and 08 each carry a small original drawing in their corner, hidden from screen readers (`GapSign.tsx`, a comic caption reading "Mind the gap" over a platform's edge; `Sage.tsx`); tip 09 keeps its rules and its table of Adyen Web hosts in a disclosure the reader opens; tip 10's card has tip 08's colours, and its title is set in the monospace stack behind a prompt. Beside them a sticky rail, `aria-hidden`, shows the number of the tip being read as a rolling two-digit numeral with an upright progress line next to it, three numerals tall; under 900 px it is a slim bar pinned to the top, its line lying flat, clear while it rests under the header and frosted glass once pinned (owner, 2026-11-29: no band under the header), and it pins only once the page's script runs (`is-live`), since only the script marks it pinned and moves its numeral; there each tip is as tall as its words, its links stand one per line, and tips 04 and 08 carry their drawing on its own line above the title. From 900 px up the first tip starts about a fifth of the window's height down, so the page opens with it near the middle and tip 02 still shows at the window's foot (owner, 2026-11-29). Tip 03 also links to the suite's styling playground. Then, well clear of the last tip, the owner's note: his words on coding agents as one quote, his name right after it, with one link, then a sentence on security whose three OWASP links and twelve sources wait in a disclosure; and the bonus: the bodies of `POST /sessions` and `POST /payments`, each in a disclosure, printed from `buildSessionRequest` and `buildPaymentRequest` with placeholder values (`server/samplePayloads.ts`), and a line on `deliverAt` for travel and reservations, "mandatory for scheme compliance". A soft green light follows a mouse over the page, behind its text (`PointerGlow.tsx`), and now and then a faint shooting star crosses behind it (`ShootingStars.tsx`, three streaks in CSS on cycles of 19, 31 and 43 s; the footer's "Hide ambience" removes them and reduced motion never draws them). The page ends on a glass disc that links back to its top (`BackToTop.tsx`, `#top`, named "Back to top" for screen readers). Its `h1` is the tips' title, heard by a screen reader and not drawn, since the header names the page. The tips link only to the hosts in `TIP_LINK_HOSTS`; tip 09 prints live host names as text and links to none |
 | `/result`                                                     | `RedirectReturn`: with a `redirectResult` and a `sessionId` (Sessions) it creates AdyenCheckout from that session id and calls `submitDetails`, showing `onPaymentCompleted`/`onPaymentFailed` while the order waits for its webhook ([ADR-023](../decisions/ADR-023-sessions-redirect-completed-by-adyen-web.md)); a reload shows that answer again from the tab's `sessionStorage` until a newer settled attempt is stored; with a `redirectResult` alone (Advanced) the server submits it to `/payments/details` and settles the order; without one it polls the order (10 times, 3 s apart); `redirectResult` and `sessionId` are removed from the URL |
 | `/disclaimer`                                                 | the TEST-only disclaimer                                                                                                                                                                                         |
+| `/console`                                                    | 404 without a `CONSOLE_PASSWORD` of 16 characters or more; else the sign-in, then the Analytics tab (`components/console/DigitalConsole.tsx`, the shared view of `packages/ui`, with the count of new feedback among its figures) and the Feedback tab (`ConsoleFeedback.tsx`): topic and status filters, the screenshots' disk use against 150 MB and the entries against 500, then each feedback newest first, its message as plain text in `pre-wrap` (a React text node: no HTML, no Markdown, no link), its screenshots as thumbnails that open larger in a dialog (a HEIC the browser cannot draw shows "Apple HEIC image" and a download), buttons to mark it new, reviewed or archived, and Delete, which asks once more; never indexed nor cached (`next.config.ts`), never counted |
+| every page's header                                           | a like in the capsule, before Feedback (`components/LikeButton.tsx`): a heart and the count, which reads "–" until the server answers, `aria-pressed` once liked; the first like fills the heart green and, unless the reader asked for reduced motion, the heart pops and 22 small green hearts burst around it, then fall past the bottom of the window, and their layer is removed (GSAP, transforms and opacity); there is no unlike, and a refusal puts the count back and says why to screen readers. Then a Feedback button in the capsule, before the theme (an icon alone under 760 px, its word still said to screen readers), opening a modal `<dialog>` (`components/FeedbackModal.tsx`; the page behind is inert, Escape or a click on the backdrop closes it): the topic (the nine of ADR-037), the message with its count against 4,000, up to four PNG, JPEG or HEIC screenshots with previews and a remove button, a field people never see (the honeypot), and Send, which waits until two seconds have passed since the dialog opened; a refusal shows the server's reason, a success thanks the sender |
 
-`FlowWorkbench` is one row on top: the flow as a rounded badge (the page's `h1`) and a scenario chip
-(flag, market, amount, integration) that opens the configuration sheet; then the checkout, with the
-inspector beside it (under it on a phone). While the inspector shows, the whole page (header groups,
+`FlowWorkbench` is one row on top: the flow as a rounded badge (the page's `h1`), a scenario chip
+(flag, market, amount, integration) that opens the configuration sheet and Saved setups beside it,
+then Test cards and Inspector at the right; then the checkout, with the inspector beside it (under
+it on a phone). Under 760 px the badge and the chip each span a line and the three pills share the
+next; the inspector's filters share the panel's width, the search takes a line and its tools the
+next, and under 480 px its four steps sit two by two (owner, 2026-12-12: nothing cut off). While the inspector shows, the whole page (header groups,
 column, footer) takes the wide column, 1240 px at most; every other page keeps the 1140 px column,
 whose edges the header groups and the footer share. Switching flow goes through Home. It holds the state and
 mounts Drop-in, a single Component or the API-only Custom Card (the page's own form since
@@ -264,7 +308,7 @@ outcome, PSP reference and Idempotency-Key. `ProfileManager` is the Connection c
 select and delete this browser's TEST profiles; saving one makes it the profile in use, and the
 choice follows the browser across pages until Standard is chosen again. `RedirectReturn` is the `/result` client component.
 
-The wiki's motion is GSAP (`components/wiki/gsap.ts`). The tips use `useActiveStep.ts` (one
+The wiki's motion is GSAP (`lib/gsap.ts`, registered once for the app). The tips use `useActiveStep.ts` (one
 ScrollTrigger per tip, the reading line at 52 % of the window, 42 % under 900 px): the script writes
 the active tip's index on the list, and CSS alone rolls the numeral and lights the tip's title.
 GSAP adds a progress line that follows the scroll (down beside the numeral, across in a phone's
@@ -298,7 +342,8 @@ Entrances ease with expo-out. With reduced motion or before hydration nothing is
 
 Behind every page the shared `SeasonalAmbience` (`packages/ui/SeasonalAmbience.tsx`, mounted by
 `DigitalLayout`, [ADR-029](../decisions/ADR-029-digital-seasonal-ambience.md)) draws the season in
-CSS alone: sixteen particles, ten under 640 px, under the content and out of a pointer's way. The
+light snow on one canvas (22 flakes on a phone, at most 110) settling into a low drift at the foot
+of the page, under the content and out of a pointer's way. The
 season is `seasonIdFor` of the browser's day (`packages/ui/seasons.ts`, a month ahead of the
 calendar), read after the page mounts. The footer's "Hide ambience" removes the layer and keeps the
 choice in `localStorage["playground-ambience"]`; reduced motion shows neither the layer nor the

@@ -8,7 +8,7 @@
 // A tip says little (owner, 2026-11-29): a title, and under it only what the title cannot say.
 import { useEffect, useRef, useState } from "react";
 import { GapSign } from "./GapSign.tsx";
-import { gsap, MOTION_OK, ScrollTrigger, useGSAP } from "./gsap.ts";
+import { gsap, MOTION_OK, ScrollTrigger, useGSAP } from "../../lib/gsap.ts";
 import { Sage } from "./Sage.tsx";
 import { TIPS, type Tip, type TipBlock, type TipLink, tipNumber, titleText } from "./tips.ts";
 import { readingLine, useActiveStep } from "./useActiveStep.ts";

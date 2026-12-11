@@ -70,7 +70,9 @@ function localKeyPath(databasePath: string): string {
   return `${databasePath}.profile-key`;
 }
 
-function resolveEncryptionKey(databasePath: string): Uint8Array {
+/** PROFILE_ENCRYPTION_KEY, or locally the key file beside the database; the feedback store
+ *  derives its own key from it (ADR-037). */
+export function resolveEncryptionKey(databasePath: string): Uint8Array {
   const configured = process.env.PROFILE_ENCRYPTION_KEY;
   if (configured) return parseKey(configured);
 

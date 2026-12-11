@@ -1,8 +1,8 @@
 "use client";
 // Spec: knowledge/components/adyen-digital.md
-// GSAP for the wiki, registered once (UI policy, Motion with GSAP; ADR-025). Tweens run only under
-// MOTION_OK; the markup's own state is complete, so reduced motion and a page before hydration
-// read in full.
+// GSAP for the whole app, registered once (UI policy, Motion with GSAP; ADR-025, ADR-037): the
+// wiki and the header's like. Tweens run only under MOTION_OK; the markup's own state is complete,
+// so reduced motion and a page before hydration read in full.
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";

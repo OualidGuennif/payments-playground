@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-v6-styling
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-08T11:30:00Z
+  at: 2026-12-11T23:30:00Z
 sources:
   - id: app
     resource: ../../apps/adyen-v6-styling
@@ -93,6 +93,13 @@ route here.
 | `POST /api/styling/payment-methods` | `{ "countryCode"?: unknown }`                                                      | Country is normalised to an ISO-3166 alpha-2 market, falling back to the supported European default. Requires a merchant account, else `409`.                                                           |
 | `POST /api/styling/session`         | `{ "countryCode"?: unknown, "shopperLocale"?: unknown, "installments"?: unknown }` | `shopperLocale` must match `^[a-z]{2}-[A-Z]{2}$`, else `en-US`. `installments` is used only when exactly `true` and the market is BR, MX or JP. Requires a merchant account and client key, else `409`. |
 
+The platform's routes come too: `POST /api/activity` (a page's view or visible seconds) and the
+console's `/api/console/*` ([ADR-036](../decisions/ADR-036-privacy-first-analytics-and-console.md));
+each `POST /api/styling/session` counts a TEST for the visitor. `/console` answers 404 without a
+`CONSOLE_PASSWORD` of 16 characters or more, else the sign-in and the Analytics view
+(`AnalyticsConsole` of `packages/ui`), never indexed nor cached. The proxy now also sets the
+`adyen_csrf` cookie on a page response, so the page's first count can leave before any API answer.
+
 Both mutations need the CSRF double-submit header (`X-CSRF-Token`, sent by the Eden client
 `apiClient` in `packages/ui/client.ts`). `X-Profile-Id`
 selects a non-default profile, only for the browser holding its key
@@ -159,10 +166,14 @@ blob from an older build is restored over the current defaults, never instead of
 
 | Path          | What                                                                                                          |
 | ------------- | ------------------------------------------------------------------------------------------------------------- |
-| `/`           | The toolbar (Country, Locale, Theme, light/dark switch), the live Drop-in, test cards and the three-tab panel |
+| `/`           | The toolbar (Country, Locale, Theme, light/dark switch and Feedback), the live Drop-in, test cards and the three-tab panel |
 | `/disclaimer` | The shared TEST disclaimer, with its own back link, theme switch and footer: this app has no shared shell      |
 
-The toolbar is four glass blocks at the top of the preview column, sharing the checkout's edges. The
+The toolbar is four glass blocks at the top of the preview column, sharing the checkout's edges; the
+last holds the light/dark switch and a Feedback link that opens digital's feedback dialog on The
+Styling in a new tab (`<digital>/?feedback=1&topic=styling`, `noopener noreferrer`; digital is
+`https://digital.payments-playground.com`, or the http(s) origin `NEXT_PUBLIC_DIGITAL_ORIGIN` names,
+`http://localhost:8001` locally; ADR-037): nothing is posted across origins. The
 environment pill, which reads "Sandbox", and the Adyen Web version sit in the footer, with the
 switch that hides the season's ambience beside the Disclaimer link: the ambience is the shared
 layer of `packages/ui`

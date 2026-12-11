@@ -174,6 +174,12 @@ PostgreSQL, distributed locking, a webhook queue and a shared rate limiter, none
 Backups and retention are not automated. See [SECURITY.md](SECURITY.md) for the rest of what is left
 to your host.
 
+The visitor counts of each `/console` keep at most 50,000 visitors a day, so a flood cannot grow the
+file without end. A sender holding many IPv6 networks can fill that room, and the rest of that day is
+then not counted; the console does not mark such a day. One visitor adds at most 1,000 pageviews and
+300 tests to a day, and a test is counted when the payment call is made, whatever Adyen answers
+([ADR-036](../knowledge/decisions/ADR-036-privacy-first-analytics-and-console.md)).
+
 ## Container user
 
 The images start as root only inside `tools/docker/entrypoint.sh`: it chowns the Render disk

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ThemeScript } from "@suite/ui/ThemeScript.tsx";
 import "@suite/ui/styles.css";
 import "@suite/ui/ambience.css";
+import "@suite/ui/console.css";
 import "@adyen/adyen-web/styles/adyen.css";
 // The app's own styles, layered on the shared tokens: every colour is a token,
 // so light and dark both come from the shared palette. One file per area; the
@@ -21,6 +22,7 @@ import "../styles/wiki.css";
 import "../styles/wiki-tips.css";
 import "../styles/lifecycle.css";
 import "../styles/settings.css";
+import "../styles/feedback.css";
 import "../styles/adyen-dark.css";
 import "../styles/responsive.css";
 

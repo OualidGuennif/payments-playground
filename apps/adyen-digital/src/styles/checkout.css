@@ -118,6 +118,12 @@ body:has(.checkout-page.is-inspecting) {
   gap: 8px;
 }
 
+/* Saved setups sits beside the chip, as tall as it, so the row reads as one block. */
+.scenario-bar__start .scenario-setups {
+  min-height: 52px;
+  padding-inline: 16px;
+}
+
 .checkout-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -6,7 +6,7 @@ tags: [decision, digital, ui, seasons, motion]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-11-29T03:10:00Z
+  at: 2026-12-12T03:00:00Z
 sources:
   - id: calendar
     resource: ../../packages/ui/seasons.ts
@@ -19,7 +19,10 @@ sources:
     title: "The ambience layer, the ?season= preview and the footer's switch"
   - id: styles
     resource: ../../packages/ui/ambience.css
-    title: "Sixteen particles, one shape and one path a season"
+    title: "The canvas layer, the drift and its one-minute settle"
+  - id: field
+    resource: ../../packages/ui/ambience-field.ts
+    title: "The particles on one canvas, and the drift's outline"
   - id: store
     resource: ../../apps/adyen-agentic-commerce/src/lib/seasons.ts
     title: "The agentic store's seasons, which keep their own copy of the calendar"
@@ -77,4 +80,29 @@ example 20 November for winter".
   their season would be the build day's.
 
 **Consequences.** The store's ambience still has no switch; ADR-020 stands for the store. A new
-season needs its colour tokens, its shape in `ambience.css` and its name in the calendar.
+season needs its colour tokens, its shape in `ambience-field.ts` and its name in the calendar.
+
+**Amended (owner, 2026-12-11).** The owner found the sixteen dots looked like nothing and asked for
+a light snow that lands on a bright drift at the foot of the page, with a small impact, clean in
+every season, and for that drift always in front: never covered by Drop-in or another element.
+The particles now move on a canvas behind the page (`packages/ui/ambience-field.ts`): one per
+15,000 square pixels of winter page, 22 on a phone and at most 110, far flakes smaller, slower and
+fainter, each a soft-edged dot (a sprite, never a ring). At the page's foot a 72 px strip sits
+over the content, the header and the inspector (z 50) but under a sheet (70) and the 3D Secure
+dialog (90), never taking a pointer: it holds the drift (a two-bank SVG, 16 px, 11 on a phone since the owner asked for a lighter
+foot on 2026-12-12, a
+white crest over a cool base with an edge that reads on a white page and a faint glow by night,
+tokens `--color-drift-*`) and its own canvas, which draws every particle once it is that low. A
+flake lands on the drift's top, throws up two or three grains and melts in over one to two
+seconds; a petal or a leaf bounces 3 px, lies flat and fades; summer's motes rise from a warm
+haze. The drift gathers over the first minute and then holds still. The canvas reads the token
+through the layer's computed colour, so a theme switch reaches it within two seconds; it pauses
+with the tab and draws nothing under reduced motion. Two earlier points no longer hold: "CSS
+only, no script moves a particle" (a canvas animated by `requestAnimationFrame` replaces it) and,
+for the drift strip alone, "the ambience over the content: not chosen". The store took the same
+canvas, strip and drift through its own copy of the file (it builds without `packages/`), at
+z 45 under its open Shopper (50) and modal (60); `packages/ui/ambience-field.test.ts` keeps the
+copies equal. A working page asks for the quiet tone (owner, the same day): under half the
+particles, a third smaller, none out of focus. Every digital page is quiet, the front page too
+(owner, 2026-12-12: the inner pages' sober ambience is the one he prefers); both styling pages are
+working pages, so quiet; the store keeps full.

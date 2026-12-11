@@ -1,6 +1,6 @@
 // Spec: knowledge/components/adyen-digital.md
 // Merchant-initiated transactions on a card stored earlier.
-import { claimTimeline, visitorShopperReference } from "@suite/platform/base-api.ts";
+import { claimTimeline, countTest, visitorShopperReference } from "@suite/platform/base-api.ts";
 import { rejectRawCardData } from "@suite/platform/sanitize.ts";
 import { status } from "elysia";
 import { context, profileClient } from "../context.ts";
@@ -27,6 +27,7 @@ export const mitRoutes = new Elysia().post(
       metadata: { profileId },
     });
     await claimTimeline(context, http, order.id);
+    countTest(context, http);
     const attempt = context.repository.createAttempt({
       orderId: order.id,
       amount,

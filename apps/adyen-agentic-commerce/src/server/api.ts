@@ -4,6 +4,8 @@
 import { Elysia, status } from "elysia";
 import { accountApi, customerOf, sessionLimit } from "./accounts/account-api";
 import { conversationApi } from "./commerce/conversation-api";
+import { parseActivity } from "./analytics/analytics";
+import { analytics, countTest, sameSite, visitOf } from "./analytics/store";
 import { askApi } from "./ask/api";
 import { askConfig } from "./ask/config";
 import { consoleSignedIn } from "./ask/console";
@@ -131,6 +133,15 @@ async function redirectFromAdyen(request: Request): Promise<Response> {
 const FEED_CACHE = "public, max-age=300";
 
 const browserApi = new Elysia({ prefix: "/api" })
+  // The pages' views and visible time (ADR-036), from the store's own pages only.
+  .post("/activity", ({ request, body }) => {
+    if (!sameSite(request)) return refused(403, "cross_site");
+    if (rateLimited(`activity:${clientIp(request)}`, 120)) return refused(429, "rate_limited");
+    const activity = parseActivity(body);
+    if (!activity) return refused(400, "invalid_activity");
+    analytics().record(visitOf(request), activity);
+    return new Response(null, { status: 204 });
+  })
   .get("/return", ({ request }) => redirectFromAdyen(request))
   .post("/return", ({ request }) => redirectFromAdyen(request))
   .get("/art/:file", ({ params }) => {
@@ -241,10 +252,13 @@ const browserApi = new Elysia({ prefix: "/api" })
     const limited = sessionLimit(request, "payment");
     if (limited) return limited;
     try {
-      return await commerce.startShopperSession(
+      const session = await commerce.startShopperSession(
         commerce.loadCheckout(params.id, "browser"),
         customerOf(request),
       );
+      // A payment the shopper starts is a test (ADR-036), counted once the session exists.
+      countTest(request);
+      return session;
     } catch (error) {
       if (error instanceof commerce.CommerceError) return refusedBy(error);
       return refused(502, "session_failed");
@@ -257,11 +271,14 @@ const browserApi = new Elysia({ prefix: "/api" })
     const limited = sessionLimit(request, "payment");
     if (limited) return limited;
     try {
-      return await commerce.startShopperSession(
+      const session = await commerce.startShopperSession(
         commerce.loadCheckout(params.id, "browser"),
         customerOf(request),
         { express: true },
       );
+      // A payment the shopper starts is a test (ADR-036), counted once the session exists.
+      countTest(request);
+      return session;
     } catch (error) {
       if (error instanceof commerce.CommerceError) return refusedBy(error);
       return refused(502, "session_failed");

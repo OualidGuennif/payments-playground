@@ -5,13 +5,13 @@ tasks are deleted: the commit message and knowledge/ keep what matters. Status: 
 WAITING-OWNER, MEASURING, BLOCKED, BACKLOG. An entry is `## <title> — <STATUS>`, then the lines
 `- Owner decision:`, `- State:`, `- Next:` (with who), `- Blocker:`, `- Evidence:`.
 
-## Headless Pi runs hang on an open stdin (owner, 2026-12-11) — WAITING on Æion Template
+## Headless Pi hangs; Atelier Velune's snow; the dev key (owner, 2026-12-11) — ACTIVE
 
-- Owner decision: 2026-12-11: the fix goes to Æion Template, not a local change.
-- State: v0.35.0 released (PR #70, main `0c788d6`, tag and GitHub release v0.35.0); production read back 2026-12-11 16:28: digital `/api/health` TEST, the three apps' pages 200, `/api/console/status` 200 `signedIn:false` on all three, the like and Feedback buttons in digital's page. Pi's print mode waits for stdin to close; `tools/agents/run` hands it the caller's stdin. Patch and prompt: `.aeion/tmp/pi-runner-fix.patch`, `.aeion/tmp/prompt-aeion-template-pi-fix.md`.
-- Next: owner sends the prompt to Æion Template; agent: until its release, start headless Pi with `< /dev/null`; then `tools/agents/template-update`. Later: Adyen Web 6.49.0 (after 16 Dec).
-- Blocker: Æion Template release.
-- Evidence: work/handovers/c6f5e7e4-8e4f-442c-aa0a-93e9b2e0dd47.md.
+- Owner decision: 2026-12-11: "débrouille-toi pour régler ça" (the dev key); the Pi stdin fix goes to Æion Template, not here; Atelier Velune has too much snow, fix it and ship a mini release now; wait for his signal before `template-update`.
+- State: key fixed on develop (`restoreDevEnvFile` + `tools/dev/bun-app.ts`, test in config.test.ts); the store takes the quiet tone and digital's drift (39 flakes instead of 86 at 1440 × 900, drift 16 px), seen locally at 1024 and 375 px. Pi: print mode waits for stdin to close; patch `.aeion/tmp/pi-runner-fix.patch`, prompt `.aeion/tmp/prompt-aeion-template-pi-fix.md`.
+- Next: agent: check, Pi review with `< /dev/null`, push develop, release v0.35.1 (PR develop → main, tag), read prod back. Owner: send the Pi prompt to Æion Template, then his signal for `tools/agents/template-update`. Later: Adyen Web 6.49.0 (after 16 Dec).
+- Blocker: none for v0.35.1; Æion Template's release for Pi.
+- Evidence: work/handovers/c6f5e7e4-8e4f-442c-aa0a-93e9b2e0dd47.md; apps/adyen-digital/.next/dev/logs/next-development.log; digital.sqlite api_calls.
 
 ## Next.js 16.5 release, digital UI asks, chat asks, CSP (owner, 2026-12-05) — WAITING-OWNER
 

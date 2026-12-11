@@ -5,6 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Atelier Velune's snow is quiet.** The store takes digital's quiet tone: under half the flakes
+  (39 instead of 86 on a 1440 × 900 screen, 11 instead of 22 on a phone), a third smaller and none
+  blurred; the drift at the page's foot is as low as digital's (16 px, 11 on a phone) under a
+  shorter glow.
 - **A .env edit no longer cuts the Adyen key in dev.** Next re-reads a changed `.env` with its own
   loader, which expands `$`: `bun run dev:*` now names the file, and the platform's config reads it
   again as written for every key the shell did not set.

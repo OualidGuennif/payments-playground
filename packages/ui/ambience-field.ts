@@ -105,8 +105,8 @@ const MODELS: Record<AmbienceSeason, SeasonModel> = {
 };
 
 /** "quiet" is for a working page, a flow or a form: under half the particles, a third smaller,
- *  none out of focus (owner, 2026-12-11). Every digital and styling page takes it; the store's
- *  own copy keeps "full". */
+ *  none out of focus (owner, 2026-12-11). Every page takes it, the store's too since its full
+ *  snow buried the flagship (owner, 2026-12-11); "full" waits for a page that asks for more. */
 export type AmbienceTone = "full" | "quiet";
 
 function modelFor(season: AmbienceSeason, tone: AmbienceTone): SeasonModel {

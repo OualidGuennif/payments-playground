@@ -25,7 +25,8 @@ export function redact(value: unknown, depth = 0): unknown {
     // A UCP message's code ("payment_refused") is public; any other "code" may be an OAuth code.
     const message = typeof record.content === "string" && typeof record.severity === "string";
     const out: Record<string, unknown> = {};
-    for (const [key, v] of Object.entries(record)) {
+    // A caller's params may carry any number of keys: the first 50 tell the story (F1).
+    for (const [key, v] of Object.entries(record).slice(0, 50)) {
       const secret = SECRET_KEYS.test(key) && !(message && key === "code");
       out[key] = secret ? "[redacted]" : redact(v, depth + 1);
     }
@@ -35,22 +36,37 @@ export function redact(value: unknown, depth = 0): unknown {
   return value;
 }
 
+// Anyone may write a row (an MCP call, a forged webhook), so a row and the table are bounded: the
+// data disk also holds the orders (F1, F5). The Back Office reads the newest rows.
+export const TRACE_FIELD_MAX = 200;
+export const TRACE_DETAIL_MAX = 4096;
+export const TRACE_ROWS_MAX = 10_000;
+const field = (value: string) =>
+  value.length > TRACE_FIELD_MAX ? `${value.slice(0, TRACE_FIELD_MAX)}…` : value;
+
 export function trace(entry: Omit<TraceEntry, "id" | "at">): void {
-  database()
+  const detail = JSON.stringify(redact(entry.detail)) ?? "null";
+  const { lastInsertRowid } = database()
     .query(
       `insert into trace (at, channel, actor, method, path, status, ref, detail)
        values ($at, $channel, $actor, $method, $path, $status, $ref, $detail)`,
     )
     .run({
       at: new Date().toISOString(),
-      channel: entry.channel,
-      actor: entry.actor,
-      method: entry.method,
-      path: entry.path,
+      channel: field(entry.channel),
+      actor: field(entry.actor),
+      method: field(entry.method),
+      path: field(entry.path),
       status: entry.status,
-      ref: entry.ref ?? null,
-      detail: JSON.stringify(redact(entry.detail)),
+      ref: entry.ref == null ? null : field(entry.ref),
+      detail:
+        detail.length > TRACE_DETAIL_MAX
+          ? JSON.stringify({ truncated: true, bytes: detail.length })
+          : detail,
     });
+  database()
+    .query("delete from trace where id <= $last")
+    .run({ last: Number(lastInsertRowid) - TRACE_ROWS_MAX });
 }
 
 export function recentTrace(limit = 150, ref?: string): TraceEntry[] {

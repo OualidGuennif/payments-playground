@@ -135,6 +135,12 @@ const MAX_RETAINED_ORDERS_PER_APP = 70;
 // Webhook items one stored profile may have waiting for its browser key (ADR-024).
 const MAX_AWAITING_WEBHOOKS_PER_PROFILE = 200;
 
+// Rows any visitor's requests add, the newest kept per table: the 1 GB data disk also holds the
+// orders (F13, F15). Far more than the retained orders' timelines need. Signed webhooks are
+// Adyen's alone and the ledger reads them, so only unsigned ones are trimmed.
+export const MAX_LOG_ROWS = 5000;
+type LogTable = "api_calls" | "frontend_callbacks" | "audit_log" | "timeline_owners";
+
 export class Repository {
   readonly database: Database;
 
@@ -192,6 +198,12 @@ export class Repository {
        )`,
       )
       .run(appId, appId, keep);
+  }
+
+  private trim(table: LogTable, keep = MAX_LOG_ROWS): void {
+    this.database
+      .prepare(`DELETE FROM ${table} WHERE rowid <= (SELECT max(rowid) FROM ${table}) - ?`)
+      .run(keep);
   }
 
   getOrder(id: string): OrderAggregate | undefined {
@@ -502,6 +514,7 @@ export class Repository {
         input.error ?? null,
         new Date().toISOString(),
       );
+    this.trim("api_calls");
     return id;
   }
 
@@ -527,6 +540,7 @@ export class Repository {
         json(input.payload),
         input.occurredAt ?? new Date().toISOString(),
       );
+    this.trim("frontend_callbacks");
     return id;
   }
 
@@ -563,6 +577,12 @@ export class Repository {
         new Date().toISOString(),
         new Date().toISOString(),
       );
+    if (!input.hmacValid)
+      this.database
+        .prepare(
+          "DELETE FROM webhooks WHERE hmac_valid = 0 AND rowid <= (SELECT max(rowid) FROM webhooks) - ?",
+        )
+        .run(MAX_LOG_ROWS);
     return { id, duplicate: changes === 0 };
   }
 
@@ -771,6 +791,7 @@ export class Repository {
         json(input.payload ?? {}),
         new Date().toISOString(),
       );
+    this.trim("audit_log");
     return id;
   }
 
@@ -784,6 +805,7 @@ export class Repository {
         "INSERT OR IGNORE INTO timeline_owners (correlation_id, visitor, created_at) VALUES (?, ?, ?)",
       )
       .run(correlationId, visitor, new Date().toISOString());
+    this.trim("timeline_owners");
   }
 
   /** The visitor a correlation id was made for, when this server recorded one. */

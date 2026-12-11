@@ -4,7 +4,7 @@ import { cookiesOf } from "@suite/platform/base-api.ts";
 import { type StandardWebhookItem, verifyStandardHmac } from "@suite/platform/hmac.ts";
 import { sanitize } from "@suite/platform/sanitize.ts";
 import { readProfileKeys } from "@suite/platform/security.ts";
-import type { OrderAggregate } from "@suite/platform/types.ts";
+import type { JsonValue, OrderAggregate } from "@suite/platform/types.ts";
 import { context } from "./context.ts";
 import { object } from "./input.ts";
 import { resolveAndStore } from "./orders.ts";
@@ -62,18 +62,39 @@ export function webhookEventType(item: StandardWebhookItem, payload?: unknown): 
 }
 
 /** Records one item with its HMAC verdict and, when it is valid, applies it to its order. */
+const short = (value: unknown) =>
+  typeof value === "string" || typeof value === "number" ? String(value).slice(0, 80) : undefined;
+
+export function unsignedSummary(item: StandardWebhookItem): JsonValue {
+  const summary: Record<string, string> = {};
+  for (const [key, value] of [
+    ["eventCode", item.eventCode],
+    ["pspReference", item.pspReference],
+    ["merchantReference", item.merchantReference],
+    ["success", item.success],
+  ] as const) {
+    const kept = short(value);
+    if (kept !== undefined) summary[key] = kept;
+  }
+  return summary;
+}
+
 export function applyWebhookItem(item: StandardWebhookItem, hmacValid: boolean, payload?: unknown) {
   const order = correlateWebhook(item);
-  const correlationId = order?.id ?? String(item.merchantReference ?? "unmatched");
   const eventType = webhookEventType(item, payload);
+  const bound = (value: string, max: number) => (hmacValid ? value : value.slice(0, max));
+  const correlationId = order?.id ?? bound(String(item.merchantReference ?? "unmatched"), 100);
   context.repository.recordWebhook({
     appId: "digital",
-    dedupeKey: webhookDedupeKey(item, eventType),
+    dedupeKey: bound(webhookDedupeKey(item, eventType), 300),
     correlationId,
-    eventType,
-    pspReference: item.pspReference,
+    eventType: bound(eventType, 80),
+    pspReference:
+      item.pspReference === undefined ? undefined : bound(String(item.pspReference), 80),
     hmacValid,
-    payload: sanitize(item),
+    // An unsigned item is anyone's text: the timeline shows that it came and what it claimed to
+    // be, a few bounded fields, never its body (F8, F13).
+    payload: hmacValid ? sanitize(item) : unsignedSummary(item),
   });
   if (!hmacValid || !order) return;
 

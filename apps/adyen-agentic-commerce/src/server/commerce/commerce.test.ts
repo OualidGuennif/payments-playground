@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import * as commerce from "./commerce";
 import { handle } from "../api";
-import { list, put, removeIdle } from "../core/db";
+import { list, put, removeAbandonedCheckouts, removeIdle } from "../core/db";
 import { freshStore, GUEST, ORIGIN, randomIp, signUpCustomer } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
 import { sessionWebhook } from "../testing/session-webhook";
@@ -256,6 +256,32 @@ describe("a guest cart", () => {
         .map((c) => (c as { id: string }).id)
         .sort(),
     ).toEqual([fresh.id, held.id].sort());
+  });
+});
+
+// F12: anyone may make a checkout, so one that expired and never reached an account, a payment
+// attempt or an order is dropped; the others stay for their orders and their owners.
+describe("an abandoned checkout", () => {
+  const aged = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
+
+  test("is swept a day after it expired, and nothing anyone holds is", () => {
+    const base = commerce.createCheckout({
+      line_items: [{ item: { id: "velune-rib-socks-oat-one-size" }, quantity: 1 }],
+    });
+    const make = (id: string, extra: Record<string, unknown>) =>
+      put("checkouts", id, { ...base, id, expiresAt: aged(30), ...extra });
+    make("chk_abandoned", {});
+    make("chk_recent", { expiresAt: aged(1) });
+    make("chk_account", { customerId: "cus_1" });
+    make("chk_ordered", { orderId: "ord_1" });
+    make("chk_tried", { attempts: 1 });
+    removeAbandonedCheckouts(aged(24));
+    expect(
+      list("checkouts")
+        .map((c) => (c as { id: string }).id)
+        .filter((id) => id !== base.id)
+        .sort(),
+    ).toEqual(["chk_account", "chk_ordered", "chk_recent", "chk_tried"]);
   });
 });
 

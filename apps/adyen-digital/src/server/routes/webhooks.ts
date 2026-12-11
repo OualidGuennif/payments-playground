@@ -15,6 +15,8 @@ import {
 } from "../webhook-items.ts";
 import { Elysia } from "elysia";
 
+const WEBHOOK_ITEMS_MAX = 10;
+
 export const webhookRoutes = new Elysia()
   .post(
     "/webhook",
@@ -22,8 +24,11 @@ export const webhookRoutes = new Elysia()
       // Only the default profile's HMAC key opens without a browser (ADR-024).
       const hmacKey = context.config.defaultSecrets.hmacKey;
       let invalid = false;
+      // Adyen sends one item a delivery; anyone may post here, so a long list is refused unread.
+      const items = webhookItems(payload);
+      if (items.length > WEBHOOK_ITEMS_MAX) return status(413, { error: "Too many items." });
 
-      for (const item of webhookItems(payload)) {
+      for (const item of items) {
         if (await verifyStandardHmac(item, hmacKey)) {
           applyWebhookItem(item, true, payload);
           continue;

@@ -184,19 +184,29 @@ export function createPlatformApi(context: PlatformContext) {
         });
         return { deleted: true };
       })
-      .post("/api/callbacks", ({ body }) => {
+      .post("/api/callbacks", async ({ body, request }) => {
         const input = body as RequestBody;
         const correlationId = typeof input?.correlationId === "string" ? input.correlationId : "";
         const name = typeof input?.name === "string" ? input.name : "";
-        if (!correlationId || !name) {
+        if (!CORRELATION_ID.test(correlationId) || !CALLBACK_NAME.test(name)) {
           return status(400, { error: "correlationId and name are required." });
         }
+        const payload = sanitize(input?.payload);
+        if (JSON.stringify(payload).length > CALLBACK_PAYLOAD_MAX) {
+          return status(413, { error: "The callback payload is too large." });
+        }
+        // Adyen Web's events are the visitor's own: only the session that made a correlation id
+        // adds to its timeline, which every visitor's Back Office draws (F11, F15).
+        if (!(await visitorMade(context, request, correlationId))) {
+          return status(404, { error: "Unknown correlationId." });
+        }
+        const at = typeof input?.occurredAt === "string" ? Date.parse(input.occurredAt) : NaN;
         const id = context.repository.recordCallback({
           appId,
           correlationId,
           name,
-          payload: sanitize(input?.payload),
-          occurredAt: typeof input?.occurredAt === "string" ? input.occurredAt : undefined,
+          payload,
+          occurredAt: Number.isFinite(at) ? new Date(at).toISOString() : undefined,
         });
         return status(201, { id });
       })
@@ -234,6 +244,44 @@ export function createPlatformContext(appId: AppId): PlatformContext {
   return context;
 }
 
+// A correlation id is a UUID this server minted, or an order reference; a callback is one of Adyen
+// Web's event names. Both are bounded so a row stays small.
+const CORRELATION_ID = /^[A-Za-z0-9_.:-]{1,100}$/;
+const CALLBACK_NAME = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/;
+const CALLBACK_PAYLOAD_MAX = 64 * 1024;
+
+// The largest real body, a payment's state.data with a wallet token, stays well under this; anyone
+// may post to /webhook and /api/*, and an unbounded body is held whole before any check (F15).
+export const REQUEST_BODY_MAX_BYTES = 256 * 1024;
+
+// A body's bytes, or undefined past `max`: a declared length is checked first, and the bytes are
+// counted as they arrive, so a chunked body is cut off at the cap.
+async function boundedBody(request: Request, max: number): Promise<ArrayBuffer | undefined> {
+  const declared = request.headers.get("content-length");
+  if (declared !== null && !(Number(declared) <= max)) return undefined;
+  const reader = request.body?.getReader();
+  if (!reader) return new ArrayBuffer(0);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => undefined);
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  const whole = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    whole.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return whole.buffer;
+}
+
 interface Handles {
   handle(request: Request): Promise<Response> | Response;
 }
@@ -248,10 +296,25 @@ export function serveSecurely(
   context: { readonly config: { signingSecret: string; publicOrigin: string } },
 ): (request: Request) => Promise<Response> {
   const limit = rateLimiter();
-  return async (request) => {
+  return async (incoming) => {
     // The limit first, so a request without the password counts too.
-    const early = limit(request) ?? basicAuthChallenge(request);
+    const early = limit(incoming) ?? basicAuthChallenge(incoming);
     if (early) return finish(early, []);
+    let request = incoming;
+    if (incoming.body !== null) {
+      const bytes = await boundedBody(incoming, REQUEST_BODY_MAX_BYTES).catch(() => undefined);
+      if (!bytes)
+        return finish(
+          Response.json({ error: "The request body is too large." }, { status: 413 }),
+          [],
+        );
+      request = new Request(incoming.url, {
+        method: incoming.method,
+        headers: incoming.headers,
+        body: bytes,
+        signal: incoming.signal,
+      });
+    }
     const jar = cookiesOf(request);
     if (new URL(request.url).pathname.startsWith("/api/")) {
       const rejected = csrfRejection(request, jar, context.config.publicOrigin);

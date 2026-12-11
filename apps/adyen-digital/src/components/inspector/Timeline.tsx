@@ -162,7 +162,8 @@ function apiMethod(entry: TimelineEntry): string {
 function formatAmount(value: unknown): string | undefined {
   const minor = field(value, "value");
   const currency = text(field(value, "currency"));
-  if (typeof minor !== "number" || !currency) return undefined;
+  // A recorded payload may be anyone's: only an ISO 4217 code reaches Intl (F8).
+  if (typeof minor !== "number" || !currency || !/^[A-Z]{3}$/.test(currency)) return undefined;
   return formatMinorAmount(minor, currency);
 }
 

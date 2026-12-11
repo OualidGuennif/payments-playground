@@ -129,6 +129,7 @@ async function redirectFromAdyen(request: Request): Promise<Response> {
 }
 
 const FEED_CACHE = "public, max-age=300";
+const WEBHOOK_ITEMS_MAX = 10;
 
 const browserApi = new Elysia({ prefix: "/api" })
   .get("/return", ({ request }) => redirectFromAdyen(request))
@@ -189,6 +190,9 @@ const browserApi = new Elysia({ prefix: "/api" })
     };
   })
   .post("/checkouts", ({ request, body }) => {
+    // Every other checkout route spends this budget; making one is no cheaper (F12).
+    const limited = sessionLimit(request, "payment");
+    if (limited) return limited;
     try {
       const input = isRecord(body) ? body : {};
       const lines = Array.isArray(input.lines) ? input.lines : [];
@@ -509,32 +513,47 @@ const browserApi = new Elysia({ prefix: "/api" })
       isRecord(payload) && Array.isArray(payload.notificationItems)
         ? payload.notificationItems
         : [];
+    // Adyen sends one item a request; anyone can post here, so a long list is refused unread (F5).
+    if (items.length > WEBHOOK_ITEMS_MAX) return status(413, "[rejected]");
     let invalid = 0;
     for (const wrapper of items) {
       const item = (isRecord(wrapper) ? wrapper.NotificationRequestItem : undefined) as
         | adyen.NotificationItem
         | undefined;
       if (!item) continue;
-      const valid = adyen.validHmac(item);
-      const outcome = valid ? commerce.applyNotification(item) : "rejected: HMAC";
-      if (!valid) invalid += 1;
+      // An item without a valid signature is no one's word: it is counted, not traced one by one.
+      if (!adyen.validHmac(item)) {
+        invalid += 1;
+        continue;
+      }
+      const outcome = commerce.applyNotification(item);
       trace({
         channel: "webhook",
         actor: "adyen",
         method: "POST",
         path: "/api/webhooks/adyen",
-        status: valid ? 200 : 401,
+        status: 200,
         ref: item.merchantReference ?? null,
         detail: {
           eventCode: item.eventCode,
           success: item.success,
           pspReference: item.pspReference,
           merchantReference: item.merchantReference,
-          hmacValid: valid,
+          hmacValid: true,
           outcome,
         },
       });
     }
+    if (invalid)
+      trace({
+        channel: "webhook",
+        actor: "adyen",
+        method: "POST",
+        path: "/api/webhooks/adyen",
+        status: 401,
+        ref: null,
+        detail: { hmacValid: false, rejected: invalid, outcome: "rejected: HMAC" },
+      });
     if (!items.length || invalid) return status(401, "[rejected]");
     return new Response("[accepted]", { headers: { "content-type": "text/plain" } });
   });
@@ -752,7 +771,9 @@ const app = new Elysia()
     const limited = agentLimit(request);
     if (limited) return limited;
     try {
-      const answer = await oauth.startDeviceAuthorization(await formOf(request));
+      const answer = await oauth.startDeviceAuthorization(await formOf(request), {
+        address: clientIp(request),
+      });
       // The device code is a secret and the user code half of one: neither goes to the trace.
       trace({
         channel: "oauth",

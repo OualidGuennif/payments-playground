@@ -5,10 +5,12 @@ import {
   correlationIdFor,
   createPlatformApi,
   type PlatformContext,
+  REQUEST_BODY_MAX_BYTES,
+  serveSecurely,
   visitorTimeline,
 } from "./base-api.ts";
 import { signedValue } from "./security.ts";
-import { Repository } from "./storage.ts";
+import { MAX_LOG_ROWS, Repository } from "./storage.ts";
 import type { JsonValue, TimelineEntry } from "./types.ts";
 
 const SIGNING_SECRET = "made-up-signing-secret-for-these-tests";
@@ -147,5 +149,89 @@ test("an id the server mints is its visitor's; an id a body names is nobody's", 
     assertEquals(await emailSeenBy(other, named), "[redacted]");
   } finally {
     context.repository.close();
+  }
+});
+
+// F11, F15: a callback adds to a timeline every visitor's Back Office draws, so only the session
+// that made the correlation id adds to it, with a bounded name and payload.
+test("only the visitor who made a correlation id records its callbacks, bounded", async () => {
+  const context = timelineContext();
+  try {
+    const app = createPlatformApi(context);
+    const maker = await from("maker-session");
+    const minted = await correlationIdFor(context, maker, undefined);
+    const post = async (sessionId: string, body: Record<string, unknown>) => {
+      const request = await from(sessionId, "/api/callbacks");
+      const headers = new Headers(request.headers);
+      headers.set("content-type", "application/json");
+      const response = await app.handle(
+        new Request(request.url, { method: "POST", headers, body: JSON.stringify(body) }),
+      );
+      return response.status;
+    };
+    const callbacks = () =>
+      context.repository.timeline(minted).filter((e) => e.kind === "frontend_callback");
+    const ok = { correlationId: minted, name: "onChange", payload: { isValid: true } };
+    assertEquals(await post("other-session", ok), 404);
+    assertEquals(callbacks().length, 0);
+    assertEquals(await post("maker-session", { ...ok, name: "n".repeat(65) }), 400);
+    assertEquals(await post("maker-session", { ...ok, correlationId: "c".repeat(101) }), 400);
+    const big = Object.fromEntries([0, 1, 2].map((i) => [`k${i}`, "x".repeat(30_000)]));
+    assertEquals(await post("maker-session", { ...ok, payload: big }), 413);
+    assertEquals(await post("maker-session", { ...ok, occurredAt: "not a date" }), 201);
+    const [recorded] = callbacks();
+    assertEquals(Number.isFinite(Date.parse(recorded?.occurredAt ?? "")), true);
+  } finally {
+    context.repository.close();
+  }
+});
+
+test("a request body over the cap is refused before any route reads it", async () => {
+  let seen = "";
+  const serve = serveSecurely(
+    {
+      async handle(request: Request) {
+        seen = await request.text();
+        return new Response("ok");
+      },
+    },
+    { config: { signingSecret: SIGNING_SECRET, publicOrigin: "http://127.0.0.1" } },
+  );
+  const post = (body: string) =>
+    serve(new Request("http://127.0.0.1/webhook", { method: "POST", body }));
+  assertEquals((await post("x".repeat(REQUEST_BODY_MAX_BYTES + 1))).status, 413);
+  assertEquals(seen, "");
+  const small = await post('{"notificationItems":[]}');
+  assertEquals(small.status, 200);
+  assertEquals(seen, '{"notificationItems":[]}');
+});
+
+// F13, F15: rows any visitor's requests add are kept newest first; signed webhooks stay.
+test("log rows are trimmed to the newest, and a signed webhook is never trimmed", () => {
+  const repository = new Repository(":memory:");
+  try {
+    const webhook = (n: number, hmacValid: boolean) =>
+      repository.recordWebhook({
+        appId: "digital",
+        dedupeKey: `k${n}:${hmacValid}`,
+        correlationId: "order",
+        eventType: "AUTHORISATION",
+        hmacValid,
+        payload: {},
+      });
+    webhook(0, true);
+    for (let i = 0; i < MAX_LOG_ROWS + 20; i++) {
+      repository.audit({ appId: "digital", correlationId: "c", action: "a", outcome: "o" });
+      webhook(i + 1, false);
+    }
+    const count = (sql: string) => (repository.database.prepare(sql).get() as { n: number }).n;
+    assertEquals(count("SELECT count(*) AS n FROM audit_log"), MAX_LOG_ROWS);
+    assertEquals(count("SELECT count(*) AS n FROM webhooks WHERE hmac_valid = 1"), 1);
+    assertEquals(
+      count("SELECT count(*) AS n FROM webhooks WHERE hmac_valid = 0") <= MAX_LOG_ROWS,
+      true,
+    );
+  } finally {
+    repository.close();
   }
 });

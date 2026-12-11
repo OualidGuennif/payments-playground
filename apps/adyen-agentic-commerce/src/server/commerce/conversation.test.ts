@@ -730,7 +730,7 @@ describe("an account's checkout answers that account's proof only", () => {
   });
 
   // Review 39: an account that took a guest's checkout read the guest's name and street.
-  test("an account that takes a guest's checkout gets the guest's address only with the guest's own email", async () => {
+  test("an account that takes a guest's checkout never gets the guest's address", async () => {
     const pageView = async (id: string, cookie: string) =>
       (await (
         await handle(
@@ -809,7 +809,8 @@ describe("an account's checkout answers that account's proof only", () => {
     expect(stored(bare).shipTo).toBeUndefined();
     expect(JSON.stringify(await pageView(bare, other.cookie))).not.toContain(ADDRESS.street);
 
-    // The guest who then signs in with the email they gave keeps what they typed.
+    // F32: an account with the email the guest gave is no proof of the guest: sign-up confirms no
+    // email, so anyone could have made it. The address is asked again, the guest's never shown.
     const kept = await toReview(guestPage);
     const same = await signUpCustomer(CONTACT.email);
     const mine = await page(
@@ -817,8 +818,29 @@ describe("an account's checkout answers that account's proof only", () => {
       { mode: "account", checkout_id: kept.id },
       same.cookie,
     );
-    expect(mine.body.checkout.missing).not.toContain("destination");
-    expect((await pageView(kept.id, same.cookie)).shipsTo).toContain(ADDRESS.street);
+    expect(mine.body.checkout.missing).toContain("destination");
+    expect(stored(kept.id).shipTo).toBeUndefined();
+    const view = JSON.stringify(await pageView(kept.id, same.cookie));
+    expect(view).not.toContain(ADDRESS.street);
+    expect(view).not.toContain(ADDRESS.name);
+  });
+
+  // F6: a link holder who swaps the email of a checkout no account holds, then claims it with an
+  // account under that email, would otherwise take the guest's name and phone along.
+  test("an email sent to a guest's checkout starts its contact again", async () => {
+    const begun = await mcp("begin_checkout", { mode: "guest", line_items: items });
+    const id = begun.body.checkout.checkout_id;
+    const typed = await mcp("set_checkout_contact", {
+      checkout_id: id,
+      revision: begun.body.checkout.revision,
+      ...CONTACT,
+    });
+    await mcp("set_checkout_contact", {
+      checkout_id: id,
+      revision: typed.body.checkout.revision,
+      email: "mallory@example.com",
+    });
+    expect(stored(id).buyer).toEqual({ email: "mallory@example.com" });
   });
 
   test("a guest's draft made on one channel is not reached from the other", async () => {
@@ -848,6 +870,43 @@ describe("retries", () => {
     const rows = JSON.stringify(database().query("select * from idempotency").all());
     expect(rows).not.toContain(CONTACT.email);
     expect(rows).not.toContain("Lovelace");
+  });
+
+  // F10: the caller chooses the scope's id and the key, so neither is kept as sent, and a row
+  // older than a day is gone before the next one is written.
+  test("a stored answer keeps only digests, and expires after a day", async () => {
+    const begun = await mcp("begin_checkout", { mode: "guest", line_items: items });
+    const key = crypto.randomUUID();
+    const input = {
+      checkout_id: begun.body.checkout.checkout_id,
+      revision: begun.body.checkout.revision,
+      ...CONTACT,
+      meta: { "idempotency-key": key },
+    };
+    await mcp("set_checkout_contact", input);
+    const rows = database().query<{ scope: string; key: string }, []>(
+      "select scope, key from idempotency",
+    );
+    const stored = JSON.stringify(rows.all());
+    expect(stored).not.toContain(key);
+    expect(stored).not.toContain(begun.body.checkout.checkout_id);
+    for (const row of rows.all())
+      expect([row.scope, row.key]).toEqual([
+        expect.stringMatching(/^[0-9a-f]{64}$/),
+        expect.stringMatching(/^[0-9a-f]{64}$/),
+      ]);
+    database()
+      .query("update idempotency set created_at = $at")
+      .run({ at: new Date(Date.now() - 25 * 60 * 60_000).toISOString() });
+    await mcp("begin_checkout", {
+      mode: "guest",
+      line_items: items,
+      meta: { "idempotency-key": crypto.randomUUID() },
+    });
+    const left = database()
+      .query<{ created_at: string }, []>("select created_at from idempotency")
+      .all();
+    for (const row of left) expect(Date.parse(row.created_at)).toBeGreaterThan(Date.now() - 60_000);
   });
 });
 

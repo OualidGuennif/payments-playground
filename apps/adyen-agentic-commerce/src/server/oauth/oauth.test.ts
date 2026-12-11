@@ -689,6 +689,80 @@ describe("dynamic registration", () => {
     expect(body.token_endpoint_auth_method).toBe("none");
   });
 
+  // F29: the store's own agent is a registered client too, shown by its name alone.
+  test("a name that reads as the store's is refused", async () => {
+    for (const name of ["Atelier Velune Ask", "VELUNE helper", "Vé1une", "Vеlune", "v e l u n e"]) {
+      const response = await register({
+        client_name: name,
+        redirect_uris: ["http://127.0.0.1:33418/callback"],
+      });
+      expect([name, response.status]).toEqual([name, 400]);
+      expect((await response.json()).error).toBe("invalid_client_metadata");
+    }
+    const other = await register({
+      client_name: "Atelier assistant",
+      redirect_uris: ["http://127.0.0.1:33418/callback"],
+    });
+    expect(other.status).toBe(201);
+  });
+
+  // F2, F42: a client document is read up to its bound as it arrives, and the caller learns
+  // neither how the store resolved the host nor what the host answered.
+  test("a client document over the bound, compressed or on a private host is refused plainly", async () => {
+    const lookup = spyOn(dns, "lookup").mockImplementation((async (host: string) =>
+      host === "inside.agent.example"
+        ? [{ address: "10.1.2.3", family: 4 }]
+        : [{ address: "203.0.113.7", family: 4 }]) as never);
+    const bodies: Record<string, () => Response> = {
+      "/big.json": () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              for (let i = 0; i < 100; i++) controller.enqueue(new Uint8Array(1000).fill(32));
+              controller.close();
+            },
+          }),
+        ),
+      "/gzip.json": () => new Response("{}", { headers: { "content-encoding": "gzip" } }),
+    };
+    const fetches = spyOn(globalThis, "fetch").mockImplementation((async (input: unknown) =>
+      (
+        bodies[new URL(String(input)).pathname] ?? (() => new Response("", { status: 404 }))
+      )()) as never);
+    try {
+      const authorize = async (clientId: string) => {
+        const url = new URL(`${ORIGIN}/oauth/authorize`);
+        url.search = new URLSearchParams({
+          response_type: "code",
+          client_id: clientId,
+          redirect_uri: "https://agent.example/cb",
+          code_challenge: sha256b64url(VERIFIER),
+          code_challenge_method: "S256",
+        }).toString();
+        const response = await handle(
+          new Request(url, { headers: { "x-forwarded-for": randomIp() } }),
+        );
+        return { status: response.status, text: await response.text() };
+      };
+      const big = await authorize("https://agent.example/big.json");
+      expect([big.status, big.text]).toEqual([400, expect.stringContaining("is too large")]);
+      for (const path of ["/gzip.json", "/missing.json"]) {
+        const refused = await authorize(`https://agent.example${path}`);
+        expect(refused.status).toBe(400);
+        expect(refused.text).toContain("could not be fetched or read");
+        expect(refused.text).not.toContain("404");
+      }
+      const inside = await authorize("https://inside.agent.example/client.json");
+      expect(inside.status).toBe(400);
+      expect(inside.text).toContain("could not be fetched or read");
+      expect(inside.text).not.toContain("10.1.2.3");
+      expect(inside.text).not.toContain("not a public address");
+    } finally {
+      lookup.mockRestore();
+      fetches.mockRestore();
+    }
+  });
+
   test("plain http off loopback is refused", async () => {
     const response = await register({
       client_name: "Bad",

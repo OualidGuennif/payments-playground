@@ -1,13 +1,16 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 // The device authorization grant (RFC 8628): the request, the user code and the limits on guessing
 // it.
-import { count, findBy, get, put, removeExpired } from "../core/db";
-import { newId, secret, sha256 } from "../core/util";
+import { count, database, findBy, get, put, removeExpired } from "../core/db";
+import { newId, secret, sha256, sha256b64url } from "../core/util";
 import {
   type AuthRequest,
   DEVICE_GRANT,
   DEVICE_INTERVAL,
   DEVICE_REQUESTS_MAX,
+  DEVICE_REQUESTS_PER_ADDRESS,
+  DEVICE_REQUESTS_PER_CLIENT,
+  DEVICE_REQUESTS_RESERVE,
   DEVICE_TTL,
   type DeviceRequest,
   issuer,
@@ -39,8 +42,27 @@ export function pendingDevice(id: string): DeviceRequest | undefined {
   return device?.status === "pending" && device.expiresAt >= nowSec() ? device : undefined;
 }
 
+// Live device requests whose `field` is `value`.
+function liveRequests(field: "clientId" | "from", value: string): number {
+  return (
+    database()
+      .query<{ n: number }, { path: string; value: string; now: number }>(
+        `select count(*) as n from docs where collection = 'device_requests'
+           and json_extract(data, $path) = $value and json_extract(data, '$.expiresAt') >= $now`,
+      )
+      .get({ path: `$.${field}`, value, now: nowSec() })?.n ?? 0
+  );
+}
+
+const busy = (description: string, status: number) =>
+  new OAuthError("temporarily_unavailable", description, status);
+
 // Starts a device sign-in for a client that declared the grant; returns the RFC 8628 §3.2 answer.
-export async function startDeviceAuthorization(form: URLSearchParams) {
+// `from` is the caller's address on the public endpoint, or "store" for the store's own agent.
+export async function startDeviceAuthorization(
+  form: URLSearchParams,
+  from: { address: string } | "store",
+) {
   const client = await authenticateClient(form);
   if (!clientGrants(client).includes(DEVICE_GRANT))
     throw new OAuthError(
@@ -62,12 +84,14 @@ export async function startDeviceAuthorization(form: URLSearchParams) {
   // The per-address limit cannot stop a caller with many addresses (an IPv6 prefix, a botnet):
   // this bounds the store and every user-code scan whatever the addresses, at the cost of new
   // starts during a flood.
-  if (count("device_requests") >= DEVICE_REQUESTS_MAX)
-    throw new OAuthError(
-      "temporarily_unavailable",
-      "Too many device sign-ins in progress; try again later",
-      503,
-    );
+  const store = from === "store";
+  if (count("device_requests") >= DEVICE_REQUESTS_MAX + (store ? DEVICE_REQUESTS_RESERVE : 0))
+    throw busy("Too many device sign-ins in progress; try again later", 503);
+  const address = store ? undefined : sha256b64url(`device-request:${from.address}`).slice(0, 22);
+  if (address && liveRequests("from", address) >= DEVICE_REQUESTS_PER_ADDRESS)
+    throw busy("Too many device sign-ins in progress from this address", 429);
+  if (!store && liveRequests("clientId", client.clientId) >= DEVICE_REQUESTS_PER_CLIENT)
+    throw busy("Too many device sign-ins in progress for this client", 429);
   const deviceCode = secret();
   let userCode = newUserCode();
   // Two pending requests must never share a user code; with 20^8 codes a retry is rare.
@@ -85,6 +109,7 @@ export async function startDeviceAuthorization(form: URLSearchParams) {
     expiresAt: nowSec() + DEVICE_TTL,
     interval: DEVICE_INTERVAL,
     status: "pending",
+    from: address,
   });
   const verification = `${issuer()}/device`;
   return {

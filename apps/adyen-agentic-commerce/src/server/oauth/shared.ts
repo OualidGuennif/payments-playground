@@ -63,6 +63,12 @@ export const DEVICE_TTL = 600;
 export const DEVICE_INTERVAL = 5;
 // Device requests kept at once, expired ones included until they are pruned.
 export const DEVICE_REQUESTS_MAX = 1000;
+// Live device requests one address, or one client, may hold: a TV or a CLI starts one at a time,
+// so neither can take the whole store (F4). The store's own agent starts its requests in-process
+// for many shoppers under one client: it has a reserve above the cap instead.
+export const DEVICE_REQUESTS_PER_ADDRESS = 10;
+export const DEVICE_REQUESTS_PER_CLIENT = 20;
+export const DEVICE_REQUESTS_RESERVE = 200;
 // Consent requests kept at once; expired and answered ones are pruned before each new one.
 export const AUTH_REQUESTS_MAX = 1000;
 // Open consent requests one address or session may hold. Under the agents' limit one address could
@@ -84,6 +90,8 @@ export type DeviceRequest = {
   status: "pending" | "approved" | "denied" | "used";
   grantId?: string;
   grantedScopes?: Scope[];
+  // A hash of the address that started it, never the address itself; none for the store's agent.
+  from?: string;
 };
 
 export type Code = {

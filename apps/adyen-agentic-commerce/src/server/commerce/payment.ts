@@ -27,15 +27,7 @@ import { settleOrder, settles } from "./bag-settle";
 import { accountPaying, refusalReopens, sameLines } from "./lock";
 import { price } from "./pricing";
 import { savedCards } from "./saved-cards";
-import {
-  assess,
-  buyerOf,
-  confirmWelcomeOffer,
-  loadCheckout,
-  ownContact,
-  ownShipTo,
-  saveCheckout,
-} from "./checkouts";
+import { assess, buyerOf, confirmWelcomeOffer, loadCheckout, saveCheckout } from "./checkouts";
 
 function snapshot(lines: Line[]): OrderLine[] {
   return lines.map((l) => {
@@ -364,10 +356,8 @@ export async function completeCheckout(
     clientId: live.token.clientId,
     customerId: live.grant.customerId,
     // A checkout no account held comes without a contact that is not this account's.
-    buyer: checkout.customerId
-      ? checkout.buyer
-      : ownContact(checkout.buyer, customerById(live.grant.customerId)),
-    shipTo: ownShipTo(checkout, customerById(live.grant.customerId)),
+    buyer: checkout.customerId ? checkout.buyer : undefined,
+    shipTo: checkout.customerId ? checkout.shipTo : undefined,
   });
   chargeGrant(live.grant.id, assessment.total);
   const grantId = live.grant.id;

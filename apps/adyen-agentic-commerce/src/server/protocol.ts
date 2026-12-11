@@ -201,13 +201,23 @@ function withFingerprints(value: unknown): unknown {
 // keys are free-form: a stored answer belongs to the client and the account it was made for.
 const actorScope = (auth: Auth) => `${auth.token.clientId}:${auth.grant.customerId ?? "-"}`;
 
+// A stored answer replays for a day; the scope and the key are the caller's to choose, so only
+// their digests are kept, and the table holds a bounded number of rows (F10).
+export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60_000;
+export const IDEMPOTENCY_ROWS_MAX = 20_000;
+
 function idempotent(
-  scope: string,
-  key: string,
+  rawScope: string,
+  rawKey: string,
   payload: unknown,
   run: () => Promise<OpResult>,
 ): Promise<OpResult> {
+  const scope = sha256(rawScope);
+  const key = sha256(rawKey);
   const hash = sha256(canonicalJson(withFingerprints(payload)));
+  database()
+    .query("delete from idempotency where created_at < $before")
+    .run({ before: new Date(Date.now() - IDEMPOTENCY_TTL_MS).toISOString() });
   const row = database()
     .query<{ request_hash: string; status: number; response: string }, { s: string; k: string }>(
       "select request_hash, status, response from idempotency where scope = $s and key = $k",
@@ -235,7 +245,7 @@ function idempotent(
   return run().then((result) => {
     // A refused token never ran the operation: a retry with a better token must run it.
     if (result.status < 500 && result.status !== 401 && result.status !== 403) {
-      database()
+      const { lastInsertRowid } = database()
         .query(
           "insert or ignore into idempotency (scope, key, request_hash, status, response, created_at) values ($s, $k, $h, $st, $r, $at)",
         )
@@ -247,6 +257,9 @@ function idempotent(
           r: JSON.stringify(result.body),
           at: new Date().toISOString(),
         });
+      database()
+        .query("delete from idempotency where rowid <= $last")
+        .run({ last: Number(lastInsertRowid) - IDEMPOTENCY_ROWS_MAX });
     }
     return result;
   });

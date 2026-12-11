@@ -57,7 +57,7 @@ sources:
     title: "OpenCode integration and its live note"
 generated:
   by: aeion-template/1.6
-  at: 2026-12-11T18:24:00Z
+  at: 2026-12-11T19:11:00Z
 verified:
   - at: 2026-12-11
     what: "Template v4.5.1's runner: tools/template-tests passes in this project after the update; reviews 0351 and 0351b ran through `run pi -p` with `< /dev/null`"
@@ -112,7 +112,9 @@ copying a directory does not establish loaded hooks or identical runtime guarant
   and exits 124. With a custom agent or session folder (`--agent-dir`, `--session-dir`,
   `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR`, a `sessionDir` setting) only the deadline
   applies. `codex exec` and `opencode run` get an empty input the same
-  way. Without `-e`, a headless Pi session runs with no Æion Template hook at all and nothing in
+  way. Only the subcommand counts (template v4.5.2): the first word that is neither an option nor
+  the value of one of the CLI's root options (`codex -m x exec` is one-shot; `codex review the exec
+  path` and `opencode --prompt run` keep the terminal). Without `-e`, a headless Pi session runs with no Æion Template hook at all and nothing in
   the transcript says so. The extension sends `before_agent_start` (once per
   session, and again after a compaction) as SessionStart, `tool_call` as PreToolUse
   (`{block: true, reason}`, also on any hook failure), `tool_result` as PostToolUse (feedback

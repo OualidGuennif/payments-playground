@@ -5,6 +5,11 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Æion Template 4.5.2.** A headless review started by `tools/agents/run` (Pi, `codex exec`,
+  `opencode run`) gets an empty input and no longer hangs from a background shell; a Pi run that
+  writes no session in 120 s stops then. An interactive Codex or OpenCode session keeps its
+  terminal whatever words its prompt holds.
+
 ## [0.35.1] - 2026-12-11
 
 - **Atelier Velune's snow is quiet.** The store takes digital's quiet tone: under half the flakes

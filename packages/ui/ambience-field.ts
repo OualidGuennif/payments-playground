@@ -104,9 +104,31 @@ const MODELS: Record<AmbienceSeason, SeasonModel> = {
   },
 };
 
-/** How many particles a page of this size gets. */
-export function particleCount(season: AmbienceSeason, width: number, height: number): number {
+/** "quiet" is for a working page, a flow or a form: under half the particles, a third smaller,
+ *  none out of focus (owner, 2026-12-11); a front page keeps "full". */
+export type AmbienceTone = "full" | "quiet";
+
+function modelFor(season: AmbienceSeason, tone: AmbienceTone): SeasonModel {
   const model = MODELS[season];
+  if (tone === "full") return model;
+  return {
+    ...model,
+    areaPer: model.areaPer / 0.45,
+    min: Math.ceil(model.min * 0.5),
+    max: Math.round(model.max * 0.45),
+    size: [model.size[0] * 0.65, model.size[1] * 0.65],
+    soft: 0,
+  };
+}
+
+/** How many particles a page of this size gets. */
+export function particleCount(
+  season: AmbienceSeason,
+  width: number,
+  height: number,
+  tone: AmbienceTone = "full",
+): number {
+  const model = modelFor(season, tone);
   const wanted = Math.round((Math.max(0, width) * Math.max(0, height)) / model.areaPer);
   return Math.min(model.max, Math.max(model.min, wanted));
 }
@@ -251,12 +273,13 @@ export function startAmbienceField(
   season: AmbienceSeason,
   colour: () => string,
   bank?: Bank,
+  tone: AmbienceTone = "full",
 ): () => void {
   const context = canvases.back.getContext("2d");
   if (!context) return () => {};
   const front = canvases.front?.getContext("2d") ?? null;
   let strip = 0;
-  const model = MODELS[season];
+  const model = modelFor(season, tone);
   let width = 0;
   let height = 0;
   let particles: Particle[] = [];
@@ -283,7 +306,7 @@ export function startAmbienceField(
       // The strip draws in the page's coordinates: its top is the page's height less its own.
       front.setTransform(ratio, 0, 0, ratio, 0, -(height - strip) * ratio);
     }
-    const count = particleCount(season, width, height);
+    const count = particleCount(season, width, height, tone);
     particles = particles.slice(0, count);
     while (particles.length < count) particles.push(spawn(model, width, height, true));
   };

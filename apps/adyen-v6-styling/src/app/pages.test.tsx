@@ -9,7 +9,7 @@ import Disclaimer from "./disclaimer/page.tsx";
 // on the page where it plays (UI policy, motion; ADR-029). A file under src/app that mounts the
 // layer therefore mounts the switch too, and the root layout mounts neither: it also wraps
 // routes that have no footer to carry a switch, the 404 for one.
-const LAYER = "<SeasonalAmbience />";
+const LAYER = /<SeasonalAmbience[\s/]/;
 const SWITCH = "<AmbienceToggle />";
 
 function routeFiles(directory: string): string[] {
@@ -26,7 +26,7 @@ const files = routeFiles(import.meta.dir).map((path) => ({
 }));
 
 test("a route file that mounts the ambience mounts its switch", () => {
-  const withLayer = files.filter((file) => file.source.includes(LAYER));
+  const withLayer = files.filter((file) => LAYER.test(file.source));
   expect(withLayer.map((file) => file.path).sort()).toEqual(
     files
       .filter((file) => file.path.endsWith("page.tsx"))

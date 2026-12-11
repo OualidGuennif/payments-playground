@@ -9,8 +9,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   on a phone, at most 110, soft-edged, far ones smaller and slower) that lands on a bright drift at
   the foot of the page with a small puff; petals and leaves bounce and lie down, summer's motes
   rise from a haze. The drift's strip stays in front of the page and its forms, under dialogs, and
-  never takes a click. Digital, styling and the agentic store; hidden under reduced motion and by
-  "Hide ambience".
+  never takes a click. A flow, a form or the Back Office gets under half the flakes, a third
+  smaller; the digital front page keeps the full snow. Digital, styling and the agentic store;
+  hidden under reduced motion and by "Hide ambience".
 - **One security policy.** The root `SECURITY.md` (#65) named npm, pip and Maven rules this Bun
   repository never runs and repeated `docs/SECURITY.md`; its 14-day rule now sits there as a Supply
   chain section, written for Bun, Renovate, the Action SHAs and the image digests.

@@ -32,6 +32,13 @@ test("the snow stays light: a phone gets its floor, a wide screen at most 110 fl
   expect(particleCount("winter", 0, 0)).toBe(22);
 });
 
+test("a working page gets under half the particles of the front page", () => {
+  expect(particleCount("winter", 1440, 900, "quiet")).toBe(39);
+  expect(particleCount("winter", 375, 812, "quiet")).toBe(11);
+  expect(particleCount("winter", 3840, 2160, "quiet")).toBe(50);
+  expect(particleCount("autumn", 1440, 900, "quiet")).toBeLessThanOrEqual(18);
+});
+
 test("a particle fades in under the top, and a rising one out under it", () => {
   expect(topFade(-5)).toBe(0);
   expect(topFade(20)).toBe(0.5);

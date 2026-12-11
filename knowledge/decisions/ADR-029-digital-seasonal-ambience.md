@@ -101,4 +101,6 @@ only, no script moves a particle" (a canvas animated by `requestAnimationFrame` 
 for the drift strip alone, "the ambience over the content: not chosen". The store took the same
 canvas, strip and drift through its own copy of the file (it builds without `packages/`), at
 z 45 under its open Shopper (50) and modal (60); `packages/ui/ambience-field.test.ts` keeps the
-copies equal.
+copies equal. A working page asks for the quiet tone (owner, the same day): under half the
+particles, a third smaller, none out of focus. Digital's front page keeps the full snow and every
+other digital page is quiet; both styling pages are working pages, so quiet; the store keeps full.

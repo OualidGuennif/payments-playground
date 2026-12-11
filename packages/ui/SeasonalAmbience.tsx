@@ -5,7 +5,12 @@
 // browser's day, read after mount, so a page built last week shows today's season; before that,
 // with reduced motion or once the reader hides it, nothing is drawn.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { driftPath, driftProfile, startAmbienceField } from "./ambience-field.ts";
+import {
+  type AmbienceTone,
+  driftPath,
+  driftProfile,
+  startAmbienceField,
+} from "./ambience-field.ts";
 import { isSeasonId, type SeasonId, seasonIdFor } from "./seasons.ts";
 
 const STORAGE_KEY = "playground-ambience";
@@ -60,7 +65,8 @@ export function useSeason(): SeasonId | null {
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function SeasonalAmbience() {
+/** `tone="quiet"` on a working page (a flow, a form): fewer and smaller particles. */
+export function SeasonalAmbience({ tone = "full" }: { tone?: AmbienceTone }) {
   const hidden = useAmbienceHidden();
   const season = useSeason();
   const layer = useRef<HTMLDivElement>(null);
@@ -78,8 +84,9 @@ export function SeasonalAmbience() {
       season,
       () => getComputedStyle(root).color,
       { profile: PROFILE, height: () => drift.current?.getBoundingClientRect().height ?? 0 },
+      tone,
     );
-  }, [season, hidden]);
+  }, [season, hidden, tone]);
 
   if (!season || hidden) return null;
   return (

@@ -5,10 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
-- **Æion Template 4.5.2.** A headless review started by `tools/agents/run` (Pi, `codex exec`,
-  `opencode run`) gets an empty input and no longer hangs from a background shell; a Pi run that
-  writes no session in 120 s stops then. An interactive Codex or OpenCode session keeps its
-  terminal whatever words its prompt holds.
+- **Æion Template 4.5.1 and 4.5.2.** 4.5.1: a headless review started by `tools/agents/run`
+  (Pi, `codex exec`, `opencode run`) gets an empty input and no longer hangs from a background
+  shell, and a Pi run whose session `run` named stays unwritten for 120 s stops then. 4.5.2: an
+  interactive Codex or OpenCode session keeps its terminal whatever words its prompt holds.
 
 ## [0.35.1] - 2026-12-11
 

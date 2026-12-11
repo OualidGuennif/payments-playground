@@ -60,6 +60,8 @@ generated:
   at: 2026-12-11T19:11:00Z
 verified:
   - at: 2026-12-11
+    what: "Template v4.5.2: adapter-check --ref v4.5.2 PASS from the template checkout, test_hooks.py OK, tools/template-tests PASS"
+  - at: 2026-12-11
     what: "Template v4.5.1's runner: tools/template-tests passes in this project after the update; reviews 0351 and 0351b ran through `run pi -p` with `< /dev/null`"
   - at: 2026-11-06
     what: "tools/agents/tests/test_hooks.py: 65 passed; the gate reads signals.json contextTokensUsed, and a large usage.json ledger does not latch"

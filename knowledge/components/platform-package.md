@@ -185,7 +185,7 @@ visitor's stored cards stay listed for 30 days at most, and for that visitor alo
   profile the one in use; preferred 404 on a profile this browser cannot open; delete 404 likewise,
   and at once, unaudited, for an id that is no UUID; else the key cookie expires, its waiting
   webhooks go and one `profile.delete` audit row is written, never for a miss);
-  `/api/callbacks` (400 without a `correlationId` of ≤ 100 safe characters and an event `name` of ≤ 64, 413 past a 64 KiB sanitized payload, 404 unless the requesting session made the id, `visitorMade`, else 201; F11, F15);
+  `/api/callbacks` (400 without a `correlationId` of ≤ 100 safe characters and an event `name` of ≤ 64, 413 past 16 KiB of sanitized payload, counted in bytes, 404 unless the requesting session made the id, `visitorMade`, else 201; F11, F15);
   `/api/timeline/:correlationId` (in full only for the visitor session `timeline_owners` names as
   the id's maker, `visitorMade`; anyone else gets `withoutVisitorData` payloads).
 

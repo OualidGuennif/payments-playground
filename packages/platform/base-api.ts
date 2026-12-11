@@ -249,7 +249,8 @@ export function createPlatformContext(appId: AppId): PlatformContext {
 // Web's event names. Both are bounded so a row stays small.
 const CORRELATION_ID = /^[A-Za-z0-9_.:-]{1,100}$/;
 const CALLBACK_NAME = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/;
-const CALLBACK_PAYLOAD_MAX = 64 * 1024;
+// An Adyen Web event is a few KiB; with 50 rows an order and 5,000 others the table stays small.
+const CALLBACK_PAYLOAD_MAX = 16 * 1024;
 
 // The largest real body, a payment's state.data with a wallet token, stays well under this; anyone
 // may post to /webhook and /api/*, and an unbounded body is held whole before any check (F15).

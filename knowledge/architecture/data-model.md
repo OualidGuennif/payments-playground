@@ -57,7 +57,7 @@ state.
 
 Each app keeps its 70 most recently updated orders; older ones are purged on the next order
 creation, with their attempts, parts and sessions (cascade). `api_calls`, `frontend_callbacks` and
-`audit_log` keep the rows of every retained order, its newest 500 (`MAX_LOG_ROWS_PER_ORDER`), and
+`audit_log` keep the rows of every retained order, its newest 50 (`MAX_LOG_ROWS_PER_ORDER`), and
 the newest 5,000 others (`MAX_LOG_ROWS`); `timeline_owners` keeps the owner of every retained order
 and the newest 5,000 others. So a flood under other ids never erases the timeline of an order its
 visitor still has. `webhooks` keeps its newest 5,000 unsigned rows; signed webhooks stay, since the

@@ -139,7 +139,8 @@ const MAX_AWAITING_WEBHOOKS_PER_PROFILE = 200;
 // orders (F13, F15). Far more than the retained orders' timelines need. Signed webhooks are
 // Adyen's alone and the ledger reads them, so only unsigned ones are trimmed.
 export const MAX_LOG_ROWS = 5000;
-export const MAX_LOG_ROWS_PER_ORDER = 500;
+// Enough for a flow's calls and events; 70 orders × 50 rows keeps the exempt rows few and small.
+export const MAX_LOG_ROWS_PER_ORDER = 50;
 type LogTable = "api_calls" | "frontend_callbacks" | "audit_log";
 
 export class Repository {

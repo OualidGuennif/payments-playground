@@ -190,11 +190,8 @@ test("only the visitor who made a correlation id records its callbacks, bounded"
     assertEquals(await post("maker-session", { ...ok, correlationId: "c".repeat(101) }), 400);
     const big = Object.fromEntries([0, 1, 2].map((i) => [`k${i}`, "x".repeat(30_000)]));
     assertEquals(await post("maker-session", { ...ok, payload: big }), 413);
-    // 22,000 three-byte characters: under 64 Ki as a string's length, over it in bytes.
-    assertEquals(
-      await post("maker-session", { ...ok, payload: { note: "€".repeat(22_000) } }),
-      413,
-    );
+    // 6,000 three-byte characters: under 16 Ki as a string's length, over it in bytes.
+    assertEquals(await post("maker-session", { ...ok, payload: { note: "€".repeat(6_000) } }), 413);
     assertEquals(callbacks().length, 0);
     assertEquals(await post("maker-session", { ...ok, occurredAt: "not a date" }), 201);
     const [recorded] = callbacks();

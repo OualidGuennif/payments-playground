@@ -5,6 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **One security policy.** The root `SECURITY.md` (#65) named npm, pip and Maven rules this Bun
+  repository never runs and repeated `docs/SECURITY.md`; its 14-day rule now sits there as a Supply
+  chain section, written for Bun, Renovate, the Action SHAs and the image digests.
+
 ## [0.34.3] - 2026-12-11
 
 - **The security scan's remaining findings, fixed.** The store fetches an agent's URL from the

@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-08T11:00:00Z
+  at: 2026-12-08T17:30:00Z
 sources:
   - id: tasks
     resource: ../../package.json
@@ -74,9 +74,12 @@ bun run verify             # build, then start the standalone servers and check 
 `check` runs: `knowledge:check`, `docs:links`, `repo:health`, `biome:ci`, `types` (`tsc -p .` over
 packages, testing and tools, then each app's `tsc --noEmit`), `test`, `build`, `ssr:assert`,
 `template:test`. It is the local gate; run it before every push. CI repeats it on pull requests and
-`main` after `bun install --frozen-lockfile`. `bunfig.toml` sets `minimumReleaseAge` to one week: an
-install never resolves a version published in the last seven days (CI's semgrep asks for it), so a
-new pin must be at least that old.
+`main` after `bun install --frozen-lockfile`. `bunfig.toml` sets `minimumReleaseAge` to two weeks (one week until 2026-12-08): an
+install never resolves a version published in the last fourteen days (CI's semgrep asks for it), so
+a new pin must be at least that old. A version already in `bun.lock` installs as it is: a clean
+`bun install --frozen-lockfile` passed on 2026-12-08 with the two-week rule. `template:test` runs the
+crypto check's own tests; the check itself, `tools/security/crypto-check --diff BASE`, runs from
+skill `security-scan` or by hand ([crypto policy](../policies/crypto.md)).
 
 Biome (2.6.6, 2.6.8 since 2026-12-01) replaced `deno fmt` and `deno lint` on 2026-11-15 with the same style (`biome.json`:
 spaces, indent 2, line width 100, double quotes, semicolons) and its recommended rules. `biome:ci`

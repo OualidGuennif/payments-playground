@@ -5,11 +5,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setSystemTime, test 
 import { agentState } from "../../lib/agent-status";
 import { accountView, handle } from "../api";
 import { customerFromCookies } from "../accounts/customers";
-import { count, get, put } from "../core/db";
+import { count, database, get, put } from "../core/db";
+import { startConnect } from "../ask/house";
 import {
   AUTH_REQUESTS_MAX,
   DEVICE_GRANT,
   DEVICE_REQUESTS_MAX,
+  DEVICE_REQUESTS_PER_ADDRESS,
+  DEVICE_REQUESTS_PER_CLIENT,
   grants,
   pendingRequest,
   trackedMissAddresses,
@@ -69,9 +72,13 @@ const assertionOf = async (agent: TestAgent) => ({
   client_assertion: await agent.assertion(),
 });
 
-async function start(agent: TestAgent, scope = `${CART} ${CHECKOUT}`) {
+async function start(agent: TestAgent, scope = `${CART} ${CHECKOUT}`, address = randomIp()) {
   return answer(
-    await post("/oauth/device_authorization", { ...(await assertionOf(agent)), scope }),
+    await post(
+      "/oauth/device_authorization",
+      { ...(await assertionOf(agent)), scope },
+      { "x-forwarded-for": address },
+    ),
   );
 }
 
@@ -368,6 +375,34 @@ describe("the codes", () => {
     expect(refused.status).toBe(503);
     expect(refused.body.error).toBe("temporarily_unavailable");
     expect(count("device_requests")).toBe(DEVICE_REQUESTS_MAX);
+  });
+
+  // F4: one address, or one client, holds a small share; the store's agent keeps a reserve.
+  test("an address and a client each hold a share of the device requests", async () => {
+    const address = randomIp();
+    for (let i = 0; i < DEVICE_REQUESTS_PER_ADDRESS; i++)
+      expect((await start(tv, undefined, address)).status).toBe(200);
+    const fromAddress = await start(tv, undefined, address);
+    expect([fromAddress.status, fromAddress.body.error]).toEqual([429, "temporarily_unavailable"]);
+    for (let i = DEVICE_REQUESTS_PER_ADDRESS; i < DEVICE_REQUESTS_PER_CLIENT; i++)
+      expect((await start(tv)).status).toBe(200);
+    const forClient = await start(tv);
+    expect([forClient.status, forClient.body.error]).toEqual([429, "temporarily_unavailable"]);
+    // An expired request no longer counts, though it stays to answer a late poll.
+    database()
+      .query(
+        "update docs set data = json_set(data, '$.expiresAt', $at) where collection = 'device_requests'",
+      )
+      .run({ at: Math.floor(Date.now() / 1000) - 1 });
+    expect((await start(tv, undefined, address)).status).toBe(200);
+    expect(count("device_requests")).toBe(DEVICE_REQUESTS_PER_CLIENT + 1);
+  });
+
+  test("the store's own agent still starts a sign-in when the store is full", async () => {
+    const live = { status: "pending", userCode: "ZZZZZZZZ", expiresAt: Date.now() / 1000 + 600 };
+    for (let i = 0; i < DEVICE_REQUESTS_MAX; i++) put("device_requests", `flood-${i}`, live);
+    const started = await startConnect("ask-session-reserve");
+    expect(started.userCode).toMatch(/^[A-Z]{4}-[A-Z]{4}$/);
   });
 
   test("a right code waits while the consent requests are at their cap, and is no miss", async () => {

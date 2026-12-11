@@ -7,7 +7,7 @@ status: stable
 scope: docker-and-render
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-06T10:25:00Z
+  at: 2026-12-08T16:00:00Z
 sources:
   - id: dockerfile
     resource: ../../apps/adyen-digital/Dockerfile
@@ -86,7 +86,7 @@ is pushed to a registry.
 The static site sets `SKIP_INSTALL_DEPS=true`: it has no build and needs no package. Without it
 Render sees the root `bun.lock` and runs `bun install` with the service's default Bun (1.3.14 for
 a service of that age), which does not read this lockfile's version, resolves every package
-afresh and stops on `minimumReleaseAge` when one is younger than a week. That failed the landing
+afresh and stops on `minimumReleaseAge` when one is too young (a week then). That failed the landing
 deploy of v0.32.0 (2026-12-05) and left the page on its previous deploy; the three Docker services
 install with the image's Bun and the lockfile, and were not affected. The variable did not stop
 the install on the deploy of v0.32.1 either (same log, same failure), whether the Blueprint did

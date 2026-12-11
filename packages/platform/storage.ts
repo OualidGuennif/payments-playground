@@ -135,6 +135,14 @@ const MAX_RETAINED_ORDERS_PER_APP = 70;
 // Webhook items one stored profile may have waiting for its browser key (ADR-024).
 const MAX_AWAITING_WEBHOOKS_PER_PROFILE = 200;
 
+// Rows any visitor's requests add, the newest kept per table: the 1 GB data disk also holds the
+// orders (F13, F15). Far more than the retained orders' timelines need. Signed webhooks are
+// Adyen's alone and the ledger reads them, so only unsigned ones are trimmed.
+export const MAX_LOG_ROWS = 5000;
+// Enough for a flow's calls and events; 70 orders × 50 rows keeps the exempt rows few and small.
+export const MAX_LOG_ROWS_PER_ORDER = 50;
+type LogTable = "api_calls" | "frontend_callbacks" | "audit_log";
+
 export class Repository {
   readonly database: Database;
 
@@ -192,6 +200,29 @@ export class Repository {
        )`,
       )
       .run(appId, appId, keep);
+  }
+
+  /**
+   * A retained order's rows stay, its newest MAX_LOG_ROWS_PER_ORDER: a flood under other ids never
+   * erases the timeline of an order its visitor still has. Every other row keeps the newest
+   * MAX_LOG_ROWS of the table.
+   */
+  private trim(table: LogTable, correlationId: string): void {
+    this.database
+      .prepare(
+        `DELETE FROM ${table}
+         WHERE correlation_id NOT IN (SELECT id FROM orders)
+           AND rowid <= (SELECT max(rowid) FROM ${table}) - ?`,
+      )
+      .run(MAX_LOG_ROWS);
+    this.database
+      .prepare(
+        `DELETE FROM ${table} WHERE correlation_id = ? AND correlation_id IN (SELECT id FROM orders)
+           AND rowid NOT IN (
+           SELECT rowid FROM ${table} WHERE correlation_id = ? ORDER BY rowid DESC LIMIT ?
+         )`,
+      )
+      .run(correlationId, correlationId, MAX_LOG_ROWS_PER_ORDER);
   }
 
   getOrder(id: string): OrderAggregate | undefined {
@@ -502,6 +533,7 @@ export class Repository {
         input.error ?? null,
         new Date().toISOString(),
       );
+    this.trim("api_calls", input.correlationId);
     return id;
   }
 
@@ -527,6 +559,7 @@ export class Repository {
         json(input.payload),
         input.occurredAt ?? new Date().toISOString(),
       );
+    this.trim("frontend_callbacks", input.correlationId);
     return id;
   }
 
@@ -563,6 +596,12 @@ export class Repository {
         new Date().toISOString(),
         new Date().toISOString(),
       );
+    if (!input.hmacValid)
+      this.database
+        .prepare(
+          "DELETE FROM webhooks WHERE hmac_valid = 0 AND rowid <= (SELECT max(rowid) FROM webhooks) - ?",
+        )
+        .run(MAX_LOG_ROWS);
     return { id, duplicate: changes === 0 };
   }
 
@@ -771,6 +810,7 @@ export class Repository {
         json(input.payload ?? {}),
         new Date().toISOString(),
       );
+    this.trim("audit_log", input.correlationId);
     return id;
   }
 
@@ -784,6 +824,15 @@ export class Repository {
         "INSERT OR IGNORE INTO timeline_owners (correlation_id, visitor, created_at) VALUES (?, ?, ?)",
       )
       .run(correlationId, visitor, new Date().toISOString());
+    // A retained order's owner is never trimmed: a flood of new correlation ids would otherwise
+    // take its timeline and its callbacks from the visitor who made it. The order sweep bounds those.
+    this.database
+      .prepare(
+        `DELETE FROM timeline_owners
+         WHERE correlation_id NOT IN (SELECT id FROM orders)
+           AND rowid <= (SELECT max(rowid) FROM timeline_owners) - ?`,
+      )
+      .run(MAX_LOG_ROWS);
   }
 
   /** The visitor a correlation id was made for, when this server recorded one. */

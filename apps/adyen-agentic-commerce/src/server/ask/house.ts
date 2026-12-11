@@ -41,11 +41,14 @@ type HouseRecord = { id: string; clientId: string };
 export function houseClientId(): string {
   const known = get<HouseRecord>("ask_settings", HOUSE_DOC);
   if (known && get("clients", known.clientId)) return known.clientId;
-  const client = registerClient({
-    client_name: HOUSE_CLIENT_NAME,
-    grant_types: [DEVICE_GRANT],
-    token_endpoint_auth_method: "none",
-  });
+  const client = registerClient(
+    {
+      client_name: HOUSE_CLIENT_NAME,
+      grant_types: [DEVICE_GRANT],
+      token_endpoint_auth_method: "none",
+    },
+    true,
+  );
   put<HouseRecord>("ask_settings", HOUSE_DOC, { id: HOUSE_DOC, clientId: client.clientId });
   return client.clientId;
 }
@@ -136,6 +139,7 @@ export type ConnectStart = { verificationUri: string; userCode: string; expiresI
 export async function startConnect(sessionId: string, now = Date.now()): Promise<ConnectStart> {
   const answer = await startDeviceAuthorization(
     new URLSearchParams({ client_id: houseClientId(), scope: SCOPES.join(" ") }),
+    "store",
   );
   pending.set(sessionId, {
     deviceCode: answer.device_code,

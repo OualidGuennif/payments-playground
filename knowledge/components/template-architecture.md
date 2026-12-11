@@ -5,7 +5,7 @@ description: "Complete specification of Æion Template's authority, execution, K
 status: stable
 generated:
   by: aeion-template/3.0
-  at: 2026-12-07T21:00:00Z
+  at: 2026-12-11T18:00:00Z
 verified:
   - at: 2026-11-12
     what: "tools/template-tests and the knowledge, link and health checks passed with no embedded spec engine"
@@ -40,7 +40,8 @@ adapters to the existing secret guards, edit checks and handover checkpoints (De
 have no compaction checkpoint; Droid measures its session record and auto-compacts natively at 355k
 (`compactionTokenLimit`) right after the 340k verified handover, resuming on compact `SessionStart`;
 Grok cannot refuse compaction). Grok's hooks live in `.grok/`. During closure, plain read commands
-(`cat`, `head`, `sed -n`, `rg` and the like, without operators, globs or secret files) are closure
+(`cat`, `head`, `sed -n`, `rg` and the like, without operators, globs or secret files; an operator
+inside quotes is text) are closure
 tools, because Codex reads only through its shell. Droid owns `.factory/`, so Æion Template's local
 state lives in the ignored `.aeion/`. A per-clone flow mode selects local mode, the default (local
 commits, no sign-off reminder), or the team flow (`aeion.mode team`: develop, review, release PR);
@@ -76,7 +77,9 @@ accidental-read/command patterns; they are not complete sandbox isolation.
 
 Context events have a validated session ID, event kind, tool input where applicable and that
 session's transcript path. Counts are nonnegative native integers; cache categories count once. The
-bootstrap admits one first prompt; unavailable subsequent usage refuses further work. An
+bootstrap admits one first prompt; unavailable subsequent usage refuses further work, except
+closure's own calls and the first 20 calls of a just-compacted epoch, whose transcript holds no
+count yet. An
 asynchronous transcript delay blocks the current action without permanently stopping the session; a
 later valid observation can recover. Invalid complete records and the observed hard limit remain
 terminal. Every event, including PreCompact, latches a warning crossing. Subagent tool events key
@@ -101,7 +104,7 @@ that child's profile without contaminating the parent's state.
 | Context budget                 | Usage, closure-only state, checkpoint receipt (with per-file digests, so a stale one names what changed), 390k forced compaction                                             | `.aeion/context/<session>.json`; per-session file lock                                                                                                                                                                                          |
 | Handover                       | Recovery facts for the current session                                                                                                                                       | Ignored `work/handovers/<session>.md`, created atomically only when closure needs it                                                                                                                                                            |
 | Knowledge/link/health checkers | Frontmatter, caps, traceability and diff coverage                                                                                                                            | Exit code + bounded diagnostics; no provider                                                                                                                                                                                                    |
-| Optional loops                 | Select prompt/model/tools and run a managed headless task                                                                                                                    | Off unless enabled; outer loop reads production only through its configured read path; `AEION_LOOP` keeps file tools in the project, writing jobs get named git subcommands only, inner needs a maintainer-written issue                        |
+| Optional loops                 | Select prompt/model/tools and run a managed headless task                                                                                                                    | Off unless enabled; outer loop reads production only through its configured read path; `AEION_LOOP` keeps file tools in the project and bounds git and gh (`loop_rules.py`); writing jobs run in their own worktree with exact commands; the retro only proposes; the orchestrator publishes the watch; inner needs a maintainer-written issue that a person with write access marked `agent-ready` |
 | GitHub workflows               | PR and branch checks                                                                                                                                                         | Read-only checkout/job permissions; no generated-source push                                                                                                                                                                                    |
 | Native language servers        | Editor diagnostics for their registered language                                                                                                                             | Local processes; explicit plugin enablement                                                                                                                                                                                                     |
 
@@ -167,7 +170,7 @@ because Claude compacts at the same 340k that raises the alert. Observing 340k l
 HANDOVER_REQUIRED and emits one alert to user and agent. Code/subtask tools are refused; reads
 (files, background output, plain git reads, browser page reads), stopping the session's own
 background tasks, closure docs, `work/current.md`, a commit of staged docs (or an empty one carrying
-only `Docs-Checked:` trailers) and fixed check commands remain, at 390k (COMPACT_REQUIRED) too,
+only `Docs-Checked:` trailers, with `--only` when code is staged) and fixed check commands remain, at 390k (COMPACT_REQUIRED) too,
 because the checkpoint verifies them. A checkpoint validates handover sections and size, Knowledge, doc links,
 repository health and current task updates, then hashes the tree's bytes (not HEAD, so a commit of
 them keeps it) and the handover's. Any later source or handover change invalidates readiness,

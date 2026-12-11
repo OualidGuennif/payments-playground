@@ -7,7 +7,7 @@ status: stable
 scope: adyen-web-upgrade
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-01T09:30:00Z
+  at: 2026-12-08T16:00:00Z
 sources:
   - id: root
     resource: ../../package.json
@@ -29,7 +29,7 @@ verified:
 
 1. **Read the release notes** for every version in between
    (`gh api repos/Adyen/adyen-web/releases`). Note breaking changes and versions flagged "do not
-   use" (6.45.1 was). The version must be at least a week old: `bunfig.toml`'s
+   use" (6.45.1 was). The version must be at least two weeks old: `bunfig.toml`'s
    `minimumReleaseAge` keeps `bun install` from resolving anything newer.
 2. **Bump the one pin**: `@adyen/adyen-web` in the root `package.json`'s `workspaces.catalog`,
    which `packages/ui` and every app name as `"catalog:"` since 2026-12-01

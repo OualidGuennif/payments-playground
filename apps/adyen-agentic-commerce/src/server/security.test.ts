@@ -18,9 +18,16 @@ import { handle } from "./api";
 import * as commerce from "./commerce/commerce";
 import { ConfigError, readConfig } from "./core/config";
 import { basicAuthAllows, crossSiteRefused } from "../proxy";
-import { list, put } from "./core/db";
+import { database, list, put } from "./core/db";
 import { clientIp, rateLimited, trackedRateAddresses } from "./protocol";
-import { recentTrace, redact } from "./core/trace";
+import {
+  recentTrace,
+  redact,
+  trace,
+  TRACE_DETAIL_MAX,
+  TRACE_FIELD_MAX,
+  TRACE_ROWS_MAX,
+} from "./core/trace";
 import { JSON_BODY_MAX_BYTES, readJson } from "./core/util";
 import { freshStore, ORIGIN, randomIp, TestAgent } from "./testing/agent";
 import { fake } from "./testing/fake-adyen";
@@ -112,6 +119,42 @@ describe("redaction", () => {
   test("long strings are cut", () => {
     expect(String(redact("x".repeat(1000))).length).toBeLessThan(410);
   });
+
+  // F1: an MCP caller chooses the method, the tool name and the params; none of them grows a row.
+  test("a trace row is bounded in every field, and the table in rows", () => {
+    const wide = Object.fromEntries(
+      Array.from({ length: 500 }, (_, i) => [`k${i}`, "v".repeat(300)]),
+    );
+    trace({
+      channel: "agent",
+      actor: "a".repeat(5000),
+      method: "m".repeat(5000),
+      path: "p".repeat(5000),
+      status: 400,
+      ref: "r".repeat(5000),
+      detail: wide,
+    });
+    const [row] = recentTrace(1);
+    for (const field of [row?.actor, row?.method, row?.path, row?.ref])
+      expect(String(field).length).toBeLessThanOrEqual(TRACE_FIELD_MAX + 1);
+    expect(JSON.stringify(row?.detail).length).toBeLessThanOrEqual(TRACE_DETAIL_MAX);
+    const insert = database().query(
+      "insert into trace (at, channel, actor, method, path, status, ref, detail) values ('x', 'agent', 'a', 'm', 'p', 200, null, 'null')",
+    );
+    for (let i = 0; i < TRACE_ROWS_MAX; i++) insert.run();
+    trace({
+      channel: "agent",
+      actor: "a",
+      method: "m",
+      path: "p",
+      status: 200,
+      ref: null,
+      detail: {},
+    });
+    expect(database().query<{ n: number }, []>("select count(*) as n from trace").get()?.n).toBe(
+      TRACE_ROWS_MAX,
+    );
+  });
 });
 
 describe("an agent payment leaves no secret behind", () => {
@@ -193,6 +236,31 @@ describe("webhooks", () => {
       new Request(`${ORIGIN}/api/webhooks/adyen`, { method: "POST", body: "{}" }),
     );
     expect(empty.status).toBe(401);
+  });
+
+  // F5: anyone can post here. Forged items leave one bounded row a request, however many there are;
+  // a long list is no refusal, since a batch of Adyen's own must still be applied.
+  test("forged items are traced as one summary row, however many", async () => {
+    const forged = (count: number, reference: string) =>
+      handle(
+        new Request(`${ORIGIN}/api/webhooks/adyen`, {
+          method: "POST",
+          body: JSON.stringify({
+            notificationItems: Array.from({ length: count }, () => ({
+              NotificationRequestItem: authorisation(reference, true),
+            })),
+          }),
+        }),
+      );
+    const before = recentTrace(500).length;
+    expect((await forged(5, "r".repeat(5000))).status).toBe(401);
+    const rows = recentTrace(500).slice(0, recentTrace(500).length - before);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: 401, ref: null });
+    expect(rows[0]?.detail).toEqual({ hmacValid: false, rejected: 5, outcome: "rejected: HMAC" });
+    expect(JSON.stringify(rows)).not.toContain("rrrrr");
+    expect((await forged(200, "x")).status).toBe(401);
+    expect(recentTrace(500).length).toBe(before + 2);
   });
 
   test("a tampered amount breaks the signature", async () => {
@@ -566,6 +634,15 @@ describe("request body cap", () => {
     });
     return { seen, stream };
   };
+
+  test("a compressed body is refused unread, and a GET's body never read", async () => {
+    const { seen, stream } = endless(1024);
+    const gzip = await handle(post(stream, { "content-encoding": "gzip" }));
+    expect(gzip.status).toBe(415);
+    expect(seen.bytes).toBeLessThanOrEqual(1024);
+    const health = await handle(new Request(`${ORIGIN}/healthz`, { method: "GET" }));
+    expect(health.status).toBe(200);
+  });
 
   test("a body up to the cap reads as before; one byte more is refused", async () => {
     const filler = "x".repeat(JSON_BODY_MAX_BYTES - 8);

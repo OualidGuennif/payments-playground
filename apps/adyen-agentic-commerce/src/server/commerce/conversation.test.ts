@@ -6,6 +6,8 @@ import { saveCheckout } from "./checkouts";
 import * as commerce from "./commerce";
 import { handle } from "../api";
 import { database, get, list } from "../core/db";
+import { sha256 } from "../core/util";
+import { IDEMPOTENCY_ROWS_MAX, IDEMPOTENCY_ROWS_PER_ACTOR } from "../protocol";
 import { DEFAULT_DELIVERY } from "../../lib/delivery";
 import { freshStore, MCP, ORIGIN, randomIp, signUpCustomer, TestAgent } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
@@ -730,7 +732,7 @@ describe("an account's checkout answers that account's proof only", () => {
   });
 
   // Review 39: an account that took a guest's checkout read the guest's name and street.
-  test("an account that takes a guest's checkout gets the guest's address only with the guest's own email", async () => {
+  test("an account that takes a guest's checkout never gets the guest's address", async () => {
     const pageView = async (id: string, cookie: string) =>
       (await (
         await handle(
@@ -809,7 +811,8 @@ describe("an account's checkout answers that account's proof only", () => {
     expect(stored(bare).shipTo).toBeUndefined();
     expect(JSON.stringify(await pageView(bare, other.cookie))).not.toContain(ADDRESS.street);
 
-    // The guest who then signs in with the email they gave keeps what they typed.
+    // F32: an account with the email the guest gave is no proof of the guest: sign-up confirms no
+    // email, so anyone could have made it. The address is asked again, the guest's never shown.
     const kept = await toReview(guestPage);
     const same = await signUpCustomer(CONTACT.email);
     const mine = await page(
@@ -817,8 +820,60 @@ describe("an account's checkout answers that account's proof only", () => {
       { mode: "account", checkout_id: kept.id },
       same.cookie,
     );
-    expect(mine.body.checkout.missing).not.toContain("destination");
-    expect((await pageView(kept.id, same.cookie)).shipsTo).toContain(ADDRESS.street);
+    expect(mine.body.checkout.missing).toContain("destination");
+    expect(stored(kept.id).shipTo).toBeUndefined();
+    const view = JSON.stringify(await pageView(kept.id, same.cookie));
+    expect(view).not.toContain(ADDRESS.street);
+    expect(view).not.toContain(ADDRESS.name);
+  });
+
+  // F6: a link holder who swaps the email of a checkout no account holds, then claims it with an
+  // account under that email, would otherwise take the guest's name and phone along.
+  test("an email sent to a guest's checkout starts its contact again", async () => {
+    const begun = await mcp("begin_checkout", { mode: "guest", line_items: items });
+    const id = begun.body.checkout.checkout_id;
+    const typed = await mcp("set_checkout_contact", {
+      checkout_id: id,
+      revision: begun.body.checkout.revision,
+      ...CONTACT,
+    });
+    const chosen = await mcp("select_delivery_option", {
+      checkout_id: id,
+      revision: typed.body.checkout.revision,
+      option_id: "standard",
+    });
+    const placed = await mcp("set_checkout_destination", {
+      checkout_id: id,
+      revision: chosen.body.checkout.revision,
+      address: ADDRESS,
+    });
+    expect(stored(id).shipTo).toBeDefined();
+    await mcp("set_checkout_contact", {
+      checkout_id: id,
+      revision: placed.body.checkout.revision,
+      email: "mallory@example.com",
+    });
+    expect(stored(id).buyer).toEqual({ email: "mallory@example.com" });
+    // The address stays with the store: whoever holds the link reads the town, never the recipient
+    // or the street, before or after the swap.
+    const status = JSON.stringify((await mcp("get_checkout_status", { checkout_id: id })).body);
+    expect(status).toContain(ADDRESS.city);
+    expect(status).not.toContain(ADDRESS.street);
+    expect(status).not.toContain(ADDRESS.name);
+    // The guest's own email sent back starts it again too: nothing tells it from another one.
+    const again = await mcp("begin_checkout", { mode: "guest", line_items: items });
+    const other = again.body.checkout.checkout_id;
+    const retyped = await mcp("set_checkout_contact", {
+      checkout_id: other,
+      revision: again.body.checkout.revision,
+      ...CONTACT,
+    });
+    await mcp("set_checkout_contact", {
+      checkout_id: other,
+      revision: retyped.body.checkout.revision,
+      email: CONTACT.email,
+    });
+    expect(stored(other).buyer).toEqual({ email: CONTACT.email });
   });
 
   test("a guest's draft made on one channel is not reached from the other", async () => {
@@ -848,6 +903,102 @@ describe("retries", () => {
     const rows = JSON.stringify(database().query("select * from idempotency").all());
     expect(rows).not.toContain(CONTACT.email);
     expect(rows).not.toContain("Lovelace");
+  });
+
+  // F10: the caller chooses the scope's id and the key, so neither is kept as sent, and a row
+  // older than a day is gone before the next one is written.
+  test("a stored answer keeps only digests, and expires after a day", async () => {
+    const begun = await mcp("begin_checkout", { mode: "guest", line_items: items });
+    const key = crypto.randomUUID();
+    const input = {
+      checkout_id: begun.body.checkout.checkout_id,
+      revision: begun.body.checkout.revision,
+      ...CONTACT,
+      meta: { "idempotency-key": key },
+    };
+    await mcp("set_checkout_contact", input);
+    const rows = database().query<{ scope: string; key: string }, []>(
+      "select scope, key from idempotency",
+    );
+    const stored = JSON.stringify(rows.all());
+    expect(stored).not.toContain(key);
+    expect(stored).not.toContain(begun.body.checkout.checkout_id);
+    expect(rows.all().length).toBeGreaterThan(0);
+    for (const row of rows.all())
+      expect([row.scope, row.key]).toEqual([
+        expect.stringMatching(/^[0-9a-f]{16}:[0-9a-f]{64}$/),
+        expect.stringMatching(/^[0-9a-f]{64}$/),
+      ]);
+    database()
+      .query("update idempotency set created_at = $at")
+      .run({ at: new Date(Date.now() - 25 * 60 * 60_000).toISOString() });
+    const now = await mcp("get_checkout_status", { checkout_id: input.checkout_id });
+    const fresh = crypto.randomUUID();
+    await mcp("set_checkout_contact", {
+      ...input,
+      revision: now.body.checkout.revision,
+      meta: { "idempotency-key": fresh },
+    });
+    const left = database()
+      .query<{ created_at: string }, []>("select created_at from idempotency")
+      .all();
+    expect(left).toHaveLength(1);
+    expect(Date.parse(left[0]!.created_at)).toBeGreaterThan(Date.now() - 60_000);
+  });
+
+  // F10: an actor makes room among its own answers only; another's live answer stays for its retry.
+  test("an actor's answers are bounded by its own share, never by another's", async () => {
+    const owner = (actor: string) => sha256(`idempotency-actor:${actor}`).slice(0, 16);
+    const at = new Date().toISOString();
+    const insert = database().query(
+      "insert into idempotency (scope, key, request_hash, status, response, created_at) values ($s, $k, 'h', 200, '{}', $at)",
+    );
+    insert.run({ s: `${owner("rest:someone")}:x`, k: "kept", at });
+    for (let i = 0; i < IDEMPOTENCY_ROWS_PER_ACTOR; i++)
+      insert.run({ s: `${owner("mcp:guest")}:${i}`, k: "k", at });
+    const begun = await mcp("begin_checkout", { mode: "guest", line_items: items });
+    await mcp("set_checkout_contact", {
+      checkout_id: begun.body.checkout.checkout_id,
+      revision: begun.body.checkout.revision,
+      ...CONTACT,
+      meta: { "idempotency-key": crypto.randomUUID() },
+    });
+    // The keyed step wrote its own answer under the guest's share, and made room there only.
+    const rows = (scope: string) =>
+      database()
+        .query<{ n: number }, { s: string }>(
+          "select count(*) as n from idempotency where scope like $s",
+        )
+        .get({ s: scope })?.n;
+    expect(rows(`${owner("mcp:guest")}:${"_".repeat(64)}`)).toBe(1);
+    expect(rows(`${owner("mcp:guest")}:0`)).toBe(0);
+    const count = (prefix: string) =>
+      database()
+        .query<{ n: number }, { p: string }>(
+          "select count(*) as n from idempotency where substr(scope, 1, 16) = $p",
+        )
+        .get({ p: prefix })?.n;
+    expect(count(owner("mcp:guest"))).toBe(IDEMPOTENCY_ROWS_PER_ACTOR);
+    expect(count(owner("rest:someone"))).toBe(1);
+  });
+
+  test("past the table's ceiling a keyed step is refused, never run unrecorded", async () => {
+    const begun = await mcp("begin_checkout", { mode: "guest", line_items: items });
+    const at = new Date().toISOString();
+    const insert = database().query(
+      "insert into idempotency (scope, key, request_hash, status, response, created_at) values ($s, 'k', 'h', 200, '{}', $at)",
+    );
+    database().transaction(() => {
+      for (let i = 0; i < IDEMPOTENCY_ROWS_MAX; i++) insert.run({ s: `filler:${i}`, at });
+    })();
+    const refused = await mcp("set_checkout_contact", {
+      checkout_id: begun.body.checkout.checkout_id,
+      revision: begun.body.checkout.revision,
+      ...CONTACT,
+      meta: { "idempotency-key": crypto.randomUUID() },
+    });
+    expect(JSON.stringify(refused.raw)).toContain("temporarily_unavailable");
+    expect(stored(begun.body.checkout.checkout_id).buyer).toBeUndefined();
   });
 });
 

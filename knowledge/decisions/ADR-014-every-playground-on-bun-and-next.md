@@ -6,7 +6,7 @@ tags: [decision, bun, nextjs, elysia, eden, workspace]
 status: stable
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-05T17:20:00Z
+  at: 2026-12-08T16:00:00Z
 sources:
   - id: workspace
     resource: ../../package.json
@@ -54,8 +54,9 @@ had to be kept in step by hand.
 repository health, Biome, `tsc` per package and app, `bun test`, the three builds, an SSR assertion
 on each standalone server and the template suites. Biome 2.6.6 (owner's yes, 2026-11-15) replaces
 `deno fmt` and `deno lint` with the same style; Markdown stays unformatted because Biome's Markdown
-formatter rewrites YAML frontmatter. `bunfig.toml` sets `minimumReleaseAge` to one week, so an
-install never resolves a version published in the last seven days (CI's semgrep asks for it). Docker images build inside the workspace on `oven/bun:1.4.5` (1.4.4 until 2026-12-01) and run
+formatter rewrites YAML frontmatter. `bunfig.toml` sets `minimumReleaseAge` to two weeks (one week until
+2026-12-08), so an install never resolves a version published in the last fourteen days (CI's
+semgrep asks for it). Docker images build inside the workspace on `oven/bun:1.4.5` (1.4.4 until 2026-12-01) and run
 `bun apps/<app>/server.js` as uid 1993. The required CI check "Deno check" became "Bun check".
 
 **Amended 2026-11-17.** The root `bun.lock` gains `@simplewebauthn/server` 14.1.0 and
@@ -113,3 +114,8 @@ handler responses: on the built standalone servers the agentic `/api/catalog` we
 its five chunks came at 0, 2.9, 3.9, 5.4 and 5.4 seconds. `next dev` 16.5 also writes upgrade
 reminders into an `AGENTS.md` in each app; `experimental.agentUpgrade: false` joins
 `agentRules: false` in the three `next.config.ts`, since tech-watch owns the upgrades.
+
+**Amended 2026-12-08.** On the owner's ask `minimumReleaseAge` goes from one week to two (1,209,600
+seconds): a new pin, Adyen Web 6.49.0 and Pi 1.8.0 included, waits fourteen days after its release.
+The Next.js entries in `minimumReleaseAgeExcludes` now end on 2026-12-16, `cross-spawn`'s on
+2026-12-13. Locked versions are not checked again: a clean `bun install --frozen-lockfile` passed.

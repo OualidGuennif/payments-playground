@@ -3,7 +3,7 @@
 import { variantById } from "../catalog/catalog";
 import { config, CURRENCY, paymentsConfigured } from "../core/config";
 import { type Customer, customerById } from "../accounts/customers";
-import { findBy, get, put } from "../core/db";
+import { findBy, get, put, removeAbandonedCheckouts } from "../core/db";
 import { allows, type Auth } from "../oauth/oauth";
 import { isRecord, newId } from "../core/util";
 import {
@@ -33,11 +33,9 @@ export function createCheckout(
   // payload's overlapping fields, so they are not even parsed.
   const cart = typeof body.cart_id === "string" ? loadCart(body.cart_id, auth) : undefined;
   // A cart made without a token is anyone's who holds its id: an account's agent takes its lines,
-  // and its contact only when that is the account's own (ownContact).
+  // and its contact only when the account held the cart (ownContact).
   const cartBuyer =
-    cart && auth && !cart.clientId
-      ? ownContact(cart.buyer, customerById(auth.grant.customerId))
-      : cart?.buyer;
+    cart && auth && !cart.clientId ? ownContact(cart, auth.grant.customerId) : cart?.buyer;
   const checkout: Checkout = {
     id: newId("chk"),
     cartId: cart?.id,
@@ -59,7 +57,17 @@ export function createCheckout(
     updatedAt: now(),
     expiresAt: new Date(Date.now() + CHECKOUT_TTL_MS).toISOString(),
   };
+  sweep();
   return put("checkouts", checkout.id, checkout);
+}
+
+// Run when a checkout is made, at most once a minute, as carts are swept. A day past its expiry,
+// an abandoned checkout has no page or agent left to ask for it.
+let swept = 0;
+function sweep(at = Date.now()) {
+  if (at - swept < 60_000) return;
+  swept = at;
+  removeAbandonedCheckouts(new Date(at - 24 * 3600_000).toISOString());
 }
 
 export function loadCheckout(id: string, auth?: Auth | "browser"): Checkout {
@@ -171,31 +179,30 @@ export function claimCheckout(
   });
 }
 
-// The contact on a record no account held (owner, 2026-12-03) is whoever typed it's. The account
-// that takes the record keeps it only when its email is the account's own, the same person
-// signing in: any other contact is someone else's, never read with the record.
-export const ownContact = (buyer: Buyer | undefined, customer: Customer | undefined) =>
-  buyer && customer && buyer.email?.trim().toLowerCase() === customer.email.trim().toLowerCase()
-    ? buyer
-    : undefined;
+// The contact on a record no account held (owner, 2026-12-03) is whoever typed it's. No account's
+// email is proven (sign-up sends no confirmation), so an email that matches proves nothing either
+// (F32): a record's contact is an account's only when that account held the record as it was
+// typed. An account that takes a guest's record brings its own contact; the guest's is dropped.
+export const ownContact = (
+  record: { customerId?: string; buyer?: Buyer },
+  customerId: string | undefined,
+): Buyer | undefined =>
+  record.customerId !== undefined && record.customerId === customerId ? record.buyer : undefined;
 
 export const emailKey = (email: string | undefined): string | undefined =>
   email?.trim().toLowerCase() || undefined;
 
-// An address typed in a conversation follows the email it was typed under, never the email the
-// checkout holds now: anyone can put an email on a checkout no account holds (setAccountEmail),
-// so a match made afterwards proves nothing. An account that takes the record keeps the address
-// only when it was typed under the account's own email; otherwise a guest's name and street are
-// dropped and the destination is asked again.
+// An address follows the same rule: a guest's name and street stay with a record an account held,
+// and are asked again of an account that takes a guest's record (no sign-up confirms an email, so
+// a matching one proves nothing). shipToEmail only records the email an address was typed under.
 export const ownShipTo = (checkout: Checkout, customer: Customer | undefined) =>
-  checkout.customerId ||
-  (checkout.shipToEmail !== undefined && checkout.shipToEmail === emailKey(customer?.email))
+  checkout.customerId !== undefined && checkout.customerId === customer?.id
     ? checkout.shipTo
     : undefined;
 
 // The buyer of a checkout an account takes on the site: its own contact, in place of a guest's.
 export function accountBuyer(checkout: Checkout, customer: Customer): Buyer {
-  const kept = ownContact(checkout.buyer, customer);
+  const kept = ownContact(checkout, customer.id);
   return {
     ...kept,
     email: customer.email,

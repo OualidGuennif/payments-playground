@@ -5,7 +5,7 @@ description: "Durable project preferences: Render at the root, TEST only, the fa
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-07T21:00:00Z
+  at: 2026-12-11T18:00:00Z
 sources:
   - resource: ../../AGENTS.md
     title: "Project rules and owner"
@@ -78,7 +78,7 @@ What the owner asked for that a reviewer should not have to ask again.
 - The apps' shared dependencies are managed in one place, the root `package.json`'s
   `workspaces.catalog`; the latest versions are wanted, majors included, once checks pass
   (2026-12-01).
-- Æion Template v4.3.0 through `template-update` (2026-12-07, owner's yes; v4.1.1 since 2026-11-27, v4.0.3 since 2026-11-15); Graphify and Archify are removed and
+- Æion Template v4.5.0 through `template-update` (2026-12-11, owner's ask; v4.4.0 since 2026-12-08, v4.3.0 since 2026-12-07, v4.1.1 since 2026-11-27, v4.0.3 since 2026-11-15); Graphify and Archify are removed and
   must not come back; aeion-framework mode stays off by default
   ([ADR-013](../decisions/ADR-013-aeion-template-v4-without-source-analysis.md)). The owner sets
   `aeion.mode team` in each clone.

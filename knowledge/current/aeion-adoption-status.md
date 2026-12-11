@@ -6,7 +6,7 @@ status: stable
 stale_after: 2026-12-31
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-07T21:00:00Z
+  at: 2026-12-11T19:00:00Z
 sources:
   - resource: ../../AGENTS.md
     title: "The merged agent rules and repository map"
@@ -59,6 +59,18 @@ production or Adyen TEST call was made by the adoption itself.
   OWASP checklists and the `pr-review` workflow moved to `.github/workflow-examples/` (it was never
   enabled here, so the active copy was removed). The Bun `knowledge-check` stayed the project's and
   gained the template's warning for a component with screens but no `## Interface` section.
+- 2026-12-08: updated to Æion Template v4.4.0 (`.aeion-template`): the crypto policy
+  (`knowledge/policies/crypto.md`) and `tools/security/crypto-check`, which skill `security-scan` runs;
+  closure admits a `git commit --only` trailer commit with code staged and reads quoted operators as
+  text; the first 20 calls after a compaction pass unmeasured; a headless Pi run keeps its session,
+  so a review stopped at its deadline can be reopened. AGENTS.md kept its wording and, on the
+  owner's yes, gained a row pointing hashes, signatures and keys to the crypto policy.
+- 2026-12-11: updated to Æion Template v4.5.0 on the owner's ask: the optional loops (off here) run
+  with narrower rights (`.claude/hooks/loop_rules.py` bounds their git and gh calls, the retro only
+  proposes, writing jobs run in their own worktree), and the path guard also runs on Glob, which
+  `.claude/settings.json` now wires. `.github/renovate.json` is the owner's, merged on `main` in
+  PR #65 (read: the template's file, its `extends` list on one line), and came to `develop` with
+  `main`; no Renovate pull request has appeared since, so whether the app runs it is not verified.
 
 ## Open
 

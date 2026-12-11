@@ -1,6 +1,12 @@
 import { test } from "bun:test";
 import { assertEquals, assertThrows } from "../../testing/assert.ts";
-import { rejectRawCardData, sanitize, withoutVisitorData } from "./sanitize.ts";
+import {
+  rejectRawCardData,
+  SANITIZED_DEPTH_MAX,
+  SANITIZED_STRING_MAX,
+  sanitize,
+  withoutVisitorData,
+} from "./sanitize.ts";
 import type { JsonValue } from "./types.ts";
 
 test("only real infrastructure credentials are redacted before persistence", () => {
@@ -129,4 +135,33 @@ test("raw PAN and CVC are rejected while Adyen encrypted fields are accepted", (
       encryptedSecurityCode: "adyenjs_0_1_25$encrypted",
     },
   });
+});
+
+// F15: a recorded payload is often a visitor's own text.
+test("a long string is cut and deep nesting is not followed", () => {
+  const cut = sanitize({ note: "x".repeat(SANITIZED_STRING_MAX + 10) }) as Record<string, string>;
+  assertEquals(cut.note?.length, SANITIZED_STRING_MAX + 1);
+  let deep: unknown = "bottom";
+  for (let i = 0; i < 100; i++) deep = { next: deep };
+  const text = JSON.stringify(sanitize(deep));
+  assertEquals(text.includes("bottom"), false);
+  assertEquals(text.split("next").length - 1, SANITIZED_DEPTH_MAX);
+});
+
+// The cuts bound a visitor's text, never a notification field the ledger or the timeline reads.
+test("a notification item passes the cuts whole", () => {
+  const item = {
+    NotificationRequestItem: {
+      amount: { value: 1000, currency: "EUR" },
+      eventCode: "AUTHORISATION",
+      eventDate: "2026-12-11T10:00:00+01:00",
+      merchantAccountCode: "TestMerchant",
+      merchantReference: "digital-1796983410415-abcd1234",
+      pspReference: "MADEUPPSP0000001",
+      reason: "082:1111:03/2030",
+      success: "true",
+      additionalData: { paymentMethodVariant: "visa", nested: { level: { deep: "kept" } } },
+    },
+  };
+  assertEquals(sanitize(item), item as unknown as JsonValue);
 });

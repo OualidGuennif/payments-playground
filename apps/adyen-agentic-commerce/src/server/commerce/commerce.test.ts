@@ -1,10 +1,10 @@
 // Prices, line parsing and the checkout assessment: everything the server decides instead of the
 // agent, and the shopper's Drop-in path.
 // Spec: knowledge/components/adyen-agentic-commerce.md
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import * as commerce from "./commerce";
 import { handle } from "../api";
-import { list, put, removeIdle } from "../core/db";
+import { list, put, removeAbandonedCheckouts, removeIdle } from "../core/db";
 import { freshStore, GUEST, ORIGIN, randomIp, signUpCustomer } from "../testing/agent";
 import { fake } from "../testing/fake-adyen";
 import { sessionWebhook } from "../testing/session-webhook";
@@ -256,6 +256,46 @@ describe("a guest cart", () => {
         .map((c) => (c as { id: string }).id)
         .sort(),
     ).toEqual([fresh.id, held.id].sort());
+  });
+});
+
+// F12: any caller may make a checkout, so one that expired and never reached a payment attempt or
+// an order is dropped, an account's too; one with an attempt stays for a late webhook.
+describe("an abandoned checkout", () => {
+  const aged = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
+
+  test("is swept a day after it expired, and none with an attempt or an order is", () => {
+    const base = commerce.createCheckout({
+      line_items: [{ item: { id: "velune-rib-socks-oat-one-size" }, quantity: 1 }],
+    });
+    const make = (id: string, extra: Record<string, unknown>) =>
+      put("checkouts", id, { ...base, id, expiresAt: aged(30), ...extra });
+    make("chk_abandoned", {});
+    make("chk_recent", { expiresAt: aged(1) });
+    make("chk_account", { customerId: "cus_1" });
+    make("chk_ordered", { orderId: "ord_1" });
+    make("chk_tried", { attempts: 1 });
+    removeAbandonedCheckouts(aged(24));
+    expect(
+      list("checkouts")
+        .map((c) => (c as { id: string }).id)
+        .filter((id) => id !== base.id)
+        .sort(),
+    ).toEqual(["chk_ordered", "chk_recent", "chk_tried"]);
+    expect(list("checkouts").some((c) => (c as { id: string }).id === base.id)).toBe(true);
+  });
+
+  test("is swept by the next checkout made a minute later", () => {
+    const line = { line_items: [{ item: { id: "velune-rib-socks-oat-one-size" }, quantity: 1 }] };
+    const base = commerce.createCheckout(line);
+    put("checkouts", "chk_left", { ...base, id: "chk_left", expiresAt: aged(30) });
+    try {
+      setSystemTime(new Date(Date.now() + 2 * 60_000));
+      commerce.createCheckout(line);
+    } finally {
+      setSystemTime();
+    }
+    expect(list("checkouts").some((c) => (c as { id: string }).id === "chk_left")).toBe(false);
   });
 });
 

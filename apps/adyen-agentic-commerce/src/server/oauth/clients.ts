@@ -3,7 +3,7 @@
 // authentication.
 import { createLocalJWKSet, decodeJwt, type JSONWebKeySet, jwtVerify } from "jose";
 import { claimJti, database, get, put } from "../core/db";
-import { assertPublicHost, OutboundRefused } from "../core/outbound";
+import { BodyRefused, fetchPublic, readBounded } from "../core/outbound";
 import { isRecord, newId } from "../core/util";
 import {
   ASSERTION_SKEW,
@@ -23,26 +23,23 @@ function sameSite(a: URL, b: URL) {
 }
 
 // A client's documents and keys are the agent's to serve: whatever goes wrong fetching or reading
-// them is the client's failure, never the store's.
+// them is the client's failure, never the store's. The caller learns that much and no more: how
+// the store resolved the host or what it answered stays here (F42, F45).
+const DOCUMENT_MAX_BYTES = 64_000;
 async function fetchNoRedirect(url: string): Promise<unknown> {
+  const unreadable = () => new OAuthError("invalid_client", `${url} could not be fetched or read`);
   try {
-    await assertPublicHost(new URL(url));
-    const response = await fetch(url, {
-      redirect: "manual",
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(5000),
-    });
+    const response = await fetchPublic(new URL(url), { accept: "application/json" }, 5000);
     if (response.status !== 200) {
       await response.body?.cancel();
-      throw new OAuthError("invalid_client", `${url} answered ${response.status}`);
+      throw unreadable();
     }
-    const text = await response.text();
-    if (text.length > 64_000) throw new OAuthError("invalid_client", `${url} is too large`);
-    return JSON.parse(text);
+    // Counted as the bytes arrive, so the store never holds more than the bound (F2).
+    return JSON.parse(await readBounded(response, DOCUMENT_MAX_BYTES));
   } catch (error) {
-    if (error instanceof OAuthError) throw error;
-    if (error instanceof OutboundRefused) throw new OAuthError("invalid_client", error.message);
-    throw new OAuthError("invalid_client", `${url} could not be fetched or read`);
+    if (error instanceof BodyRefused && error.reason === "too_large")
+      throw new OAuthError("invalid_client", `${url} is too large`);
+    throw unreadable();
   }
 }
 
@@ -107,6 +104,9 @@ export async function resolveClient(clientId: string): Promise<Client> {
   if (!grantTypes.length) throw new OAuthError("invalid_client", "No supported grant_types");
   if (!redirectUris.length && grantTypes.includes("authorization_code"))
     throw new OAuthError("invalid_client", "redirect_uris is required");
+  // Its host is shown beside its name, but the name is what a shopper reads first.
+  if (typeof doc.client_name === "string" && soundsLikeStore(doc.client_name))
+    throw new OAuthError("invalid_client", "client_name names this store");
   let jwksUri: string | undefined;
   if (authMethod === "private_key_jwt") {
     const j = urlOrUndefined(doc.jwks_uri);
@@ -162,8 +162,61 @@ function makeRoomForClient(kind: "registered" | "metadata-document") {
     .run({ kind, now: nowSec(), keep: UNUSED_CLIENTS_MAX - 1 });
 }
 
-export function registerClient(body: unknown): Client {
+// Letters other scripts or digits draw like the Latin ones in the store's name.
+const LOOKALIKES: Record<string, string> = {
+  "0": "o",
+  "1": "l",
+  "3": "e",
+  "4": "a",
+  "5": "s",
+  "7": "t",
+  "|": "l",
+  "!": "l",
+  а: "a",
+  е: "e",
+  о: "o",
+  р: "p",
+  с: "c",
+  у: "y",
+  х: "x",
+  і: "i",
+  ӏ: "l",
+  ν: "v",
+  υ: "u",
+  ο: "o",
+  ε: "e",
+  α: "a",
+  ι: "i",
+};
+
+// The consent page shows a registered client by its name alone, and the store's own agent is one
+// (ask/house.ts): a name that reads as the store's would look exactly like it (F29). A letter no
+// rule folds to Latin may be drawn like any of them, so it matches any letter of the name: six in
+// a row with at least four of the store's own refuse the name. Separators are dropped.
+const STORE_NAME = "velune";
+export function soundsLikeStore(name: string): boolean {
+  const plain = [...name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()]
+    .map((c) => LOOKALIKES[c] ?? c)
+    .map((c) => (/[a-z]/.test(c) ? c : /\p{L}/u.test(c) ? "?" : ""))
+    .join("");
+  for (let start = 0; start + STORE_NAME.length <= plain.length; start++) {
+    let own = 0;
+    let fits = true;
+    for (let i = 0; i < STORE_NAME.length && fits; i++) {
+      const c = plain[start + i];
+      if (c === STORE_NAME[i]) own += 1;
+      else fits = c === "?";
+    }
+    if (fits && own >= 4) return true;
+  }
+  return false;
+}
+
+// `store` is set only by the store's own agent, registered in-process; the endpoint never sets it.
+export function registerClient(body: unknown, store = false): Client {
   if (!isRecord(body)) throw new OAuthError("invalid_client_metadata", "JSON body required");
+  if (!store && typeof body.client_name === "string" && soundsLikeStore(body.client_name))
+    throw new OAuthError("invalid_client_metadata", "client_name names this store");
   const grantTypes = grantTypesOf(body.grant_types);
   if (!grantTypes?.length || grantTypes.some((g) => !SUPPORTED_GRANTS.includes(g))) {
     throw new OAuthError(

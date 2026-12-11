@@ -189,6 +189,9 @@ const browserApi = new Elysia({ prefix: "/api" })
     };
   })
   .post("/checkouts", ({ request, body }) => {
+    // Every other checkout route spends this budget; making one is no cheaper (F12).
+    const limited = sessionLimit(request, "payment");
+    if (limited) return limited;
     try {
       const input = isRecord(body) ? body : {};
       const lines = Array.isArray(input.lines) ? input.lines : [];
@@ -515,26 +518,39 @@ const browserApi = new Elysia({ prefix: "/api" })
         | adyen.NotificationItem
         | undefined;
       if (!item) continue;
-      const valid = adyen.validHmac(item);
-      const outcome = valid ? commerce.applyNotification(item) : "rejected: HMAC";
-      if (!valid) invalid += 1;
+      // An item without a valid signature is no one's word: it is counted, not traced one by one.
+      if (!adyen.validHmac(item)) {
+        invalid += 1;
+        continue;
+      }
+      const outcome = commerce.applyNotification(item);
       trace({
         channel: "webhook",
         actor: "adyen",
         method: "POST",
         path: "/api/webhooks/adyen",
-        status: valid ? 200 : 401,
+        status: 200,
         ref: item.merchantReference ?? null,
         detail: {
           eventCode: item.eventCode,
           success: item.success,
           pspReference: item.pspReference,
           merchantReference: item.merchantReference,
-          hmacValid: valid,
+          hmacValid: true,
           outcome,
         },
       });
     }
+    if (invalid)
+      trace({
+        channel: "webhook",
+        actor: "adyen",
+        method: "POST",
+        path: "/api/webhooks/adyen",
+        status: 401,
+        ref: null,
+        detail: { hmacValid: false, rejected: invalid, outcome: "rejected: HMAC" },
+      });
     if (!items.length || invalid) return status(401, "[rejected]");
     return new Response("[accepted]", { headers: { "content-type": "text/plain" } });
   });
@@ -752,7 +768,9 @@ const app = new Elysia()
     const limited = agentLimit(request);
     if (limited) return limited;
     try {
-      const answer = await oauth.startDeviceAuthorization(await formOf(request));
+      const answer = await oauth.startDeviceAuthorization(await formOf(request), {
+        address: clientIp(request),
+      });
       // The device code is a secret and the user code half of one: neither goes to the trace.
       trace({
         channel: "oauth",
@@ -903,14 +921,24 @@ export type App = typeof app;
 // Every route, and Elysia's own body parser, reads the body after this point, so it is read here
 // once, bounded: a body past the cap is refused before any of it is held whole.
 export async function handle(request: Request): Promise<Response> {
-  if (request.body === null) return app.fetch(request);
+  // A GET or HEAD body is never read by a route.
+  if (request.body === null || request.method === "GET" || request.method === "HEAD")
+    return app.fetch(request);
+  // The cap counts the bytes as sent: a compressed body would grow past it once inflated.
+  const encoding = request.headers.get("content-encoding")?.trim().toLowerCase();
+  if (encoding && encoding !== "identity")
+    return json(415, { error: "unsupported_encoding", message: "Send the body uncompressed." });
   const text = await boundedText(request).catch(() => undefined);
   if (text === undefined)
     return json(413, { error: "payload_too_large", message: "The request body is too large." });
+  // The length is the one just counted; the client's headers no longer describe the body.
+  const headers = new Headers(request.headers);
+  headers.delete("content-length");
+  headers.delete("transfer-encoding");
   return app.fetch(
     new Request(request.url, {
       method: request.method,
-      headers: request.headers,
+      headers,
       body: text,
       signal: request.signal,
     }),

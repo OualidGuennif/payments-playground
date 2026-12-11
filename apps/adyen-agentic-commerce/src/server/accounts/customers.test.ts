@@ -676,7 +676,8 @@ describe("agents act for an account", () => {
     expect(order.buyer?.email).toBe(account.email);
     const again = await agent.tool("get_checkout", { id: open.body.id });
     expect(JSON.stringify([paid.content, again.content, order])).not.toMatch(PII);
-    // The account's own contact, typed before it signed in, stays.
+    // F32: a contact under the account's email, typed with no token, is no proof of the account:
+    // anyone may type any email. It is dropped like any other guest's.
     const own = { ...guest, email: account.email.toUpperCase() };
     const mine = await rest("POST", "/checkout-sessions", { line_items, buyer: own });
     const kept = await agent.tool("complete_checkout", {
@@ -684,7 +685,8 @@ describe("agents act for an account", () => {
       checkout: { payment: { instruments: [{ id: seen.content.payment.instruments[0].id }] } },
     });
     expect(kept.content.status).toBe("completed");
-    expect(get<Checkout>("checkouts", mine.body.id)?.buyer?.last_name).toBe("Lovelace");
+    expect(get<Checkout>("checkouts", mine.body.id)?.buyer).toBeUndefined();
+    expect(JSON.stringify(kept.content)).not.toMatch(/Lovelace|612345678/);
   });
 
   test("a checkout an account took on the site is out of another account's agent's reach", async () => {
@@ -887,16 +889,16 @@ describe("web channel", () => {
         /ada@example|Ada|Lovelace|612345678|12 34 56 78/,
       );
     }
-    // The same person signing in keeps what they typed as a guest: the email is their account's.
+    // F32: a guest contact under an account's email is no proof of that account, since sign-up
+    // confirms no email: whoever made the account brings its own contact, and the rest is asked.
     const ada = await signUpCustomer();
     const { body } = await call("POST", "/api/checkouts", {
       body: { ...checkoutBody, email: ada.email.toUpperCase() },
     });
     await call("POST", `/api/checkouts/${body.id}/claim`, { cookie: ada.cookie, body: {} });
-    expect(get<Checkout>("checkouts", body.id)?.buyer).toMatchObject({
+    expect(get<Checkout>("checkouts", body.id)?.buyer).toEqual({
       email: ada.email,
-      first_name: "Ada",
-      last_name: "Lovelace",
+      first_name: "Test shopper",
     });
   });
 
@@ -1074,6 +1076,18 @@ describe("web channel", () => {
     const { cookie } = await signUpCustomer();
     expect((await call("POST", "/api/account/card-session", { cookie, ip })).status).toBe(429);
     expect((await call("POST", "/api/account/card-session", { cookie })).status).toBe(200);
+  });
+
+  // F12: making a checkout writes a document and a trace row, so it spends the same budget.
+  test(`at most ${SESSIONS_PER_MINUTE} checkouts a minute per address`, async () => {
+    const ip = randomIp();
+    for (let i = 0; i < SESSIONS_PER_MINUTE; i++)
+      expect((await call("POST", "/api/checkouts", { body: checkoutBody, ip })).status).toBe(200);
+    const limited = await call("POST", "/api/checkouts", { body: checkoutBody, ip });
+    expect([limited.status, limited.body.error]).toEqual([429, "rate_limited"]);
+    // The budget is the address's: another address still makes one.
+    const other = await call("POST", "/api/checkouts", { body: checkoutBody, ip: randomIp() });
+    expect(other.status).toBe(200);
   });
 
   test("the Back Office filters by channel", async () => {

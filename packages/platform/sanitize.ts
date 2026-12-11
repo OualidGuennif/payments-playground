@@ -18,16 +18,23 @@ export function mask(value: unknown): string {
   return `${text.slice(0, 4)}…${text.slice(-4)}`;
 }
 
-function sanitizeInternal(value: unknown, seen: WeakSet<object>): JsonValue {
+// A recorded payload is often a visitor's own text: a string past this is cut, and nesting past
+// this depth is not followed (F15). Adyen's own longest values (a wallet token, sessionData) fit.
+export const SANITIZED_STRING_MAX = 32 * 1024;
+export const SANITIZED_DEPTH_MAX = 16;
+
+function sanitizeInternal(value: unknown, seen: WeakSet<object>, depth = 0): JsonValue {
   if (value === null || value === undefined) return null;
-  if (typeof value === "string") return value;
+  if (typeof value === "string")
+    return value.length > SANITIZED_STRING_MAX ? `${value.slice(0, SANITIZED_STRING_MAX)}…` : value;
+  if (depth >= SANITIZED_DEPTH_MAX && typeof value === "object") return "[depth]";
   if (typeof value === "number" || typeof value === "boolean") return value;
   if (typeof value === "bigint") return value.toString();
   if (value instanceof Date) return value.toISOString();
   if (value instanceof Uint8Array) return `[binary ${value.byteLength} bytes]`;
 
   if (Array.isArray(value)) {
-    return value.slice(0, 100).map((entry) => sanitizeInternal(entry, seen));
+    return value.slice(0, 100).map((entry) => sanitizeInternal(entry, seen, depth + 1));
   }
 
   if (typeof value === "object") {
@@ -38,7 +45,7 @@ function sanitizeInternal(value: unknown, seen: WeakSet<object>): JsonValue {
       const normalized = normalizedKey(key);
       output[key] = DROP_KEYS.some((sensitive) => normalized.includes(sensitive))
         ? "[redacted]"
-        : sanitizeInternal(entry, seen);
+        : sanitizeInternal(entry, seen, depth + 1);
     }
     return output;
   }

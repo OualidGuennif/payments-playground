@@ -15,13 +15,17 @@ import {
 } from "../webhook-items.ts";
 import { Elysia } from "elysia";
 
+// Anyone may post here: past this many unsigned items in one delivery, the rest are refused
+// without a row. Signed items are Adyen's and are all applied, however many a batch holds.
+const UNSIGNED_RECORDED_MAX = 10;
+
 export const webhookRoutes = new Elysia()
   .post(
     "/webhook",
     async ({ body: payload }) => {
       // Only the default profile's HMAC key opens without a browser (ADR-024).
       const hmacKey = context.config.defaultSecrets.hmacKey;
-      let invalid = false;
+      let invalid = 0;
 
       for (const item of webhookItems(payload)) {
         if (await verifyStandardHmac(item, hmacKey)) {
@@ -49,8 +53,8 @@ export const webhookRoutes = new Elysia()
         ) {
           continue;
         }
-        applyWebhookItem(item, false, payload);
-        invalid = true;
+        invalid += 1;
+        if (invalid <= UNSIGNED_RECORDED_MAX) applyWebhookItem(item, false, payload);
       }
 
       if (invalid) return status(401, { error: "Invalid or missing HMAC signature." });

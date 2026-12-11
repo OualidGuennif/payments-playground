@@ -4,7 +4,7 @@
 import { isIP } from "node:net";
 import { UCP_VERSION } from "../core/config";
 import { metadataUrlAllowed } from "../oauth/oauth";
-import { assertPublicHost, OutboundRefused } from "../core/outbound";
+import { BodyRefused, fetchPublic, OutboundRefused, readBounded } from "../core/outbound";
 import { isRecord } from "../core/util";
 
 // UCP's negotiation errors: REST status; MCP answers each with JSON-RPC -32001.
@@ -85,52 +85,16 @@ function ttlOf(cacheControl: string | null): number {
   return maxAge === undefined ? DEFAULT_TTL : Math.min(Number(maxAge), MAX_TTL);
 }
 
-async function readBounded(response: Response): Promise<string> {
-  // The bound counts bytes as sent: an inflated chunk would be allocated before it was counted.
-  const encoding = response.headers.get("content-encoding")?.trim().toLowerCase();
-  if (encoding && encoding !== "identity") {
-    await response.body?.cancel();
-    throw new ProfileError("profile_malformed", "The profile must be sent uncompressed");
-  }
-  const declared = Number(response.headers.get("content-length") ?? "0");
-  if (declared > MAX_BYTES)
-    throw new ProfileError("profile_malformed", "The profile is over 256 KiB");
-  const reader = response.body?.getReader();
-  if (!reader) return "";
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_BYTES) {
-      await reader.cancel();
-      throw new ProfileError("profile_malformed", "The profile is over 256 KiB");
-    }
-    chunks.push(value);
-  }
-  return new TextDecoder().decode(Buffer.concat(chunks));
-}
-
 async function fetchProfile(url: URL): Promise<{ doc: unknown; ttl: number }> {
+  let response: Response;
   try {
-    await assertPublicHost(url);
+    response = await fetchPublic(url, { accept: "application/json" }, TIMEOUT_MS);
   } catch (error) {
-    if (!(error instanceof OutboundRefused)) throw error;
+    if (!(error instanceof OutboundRefused))
+      throw new ProfileError("profile_unreachable", "The profile could not be fetched");
     throw error.reason === "not_public"
       ? new ProfileError("invalid_profile_url", "The profile URL's host is not a public address")
       : new ProfileError("profile_unreachable", "The profile URL's host does not resolve");
-  }
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      redirect: "manual",
-      decompress: false,
-      headers: { accept: "application/json", "accept-encoding": "identity" },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch {
-    throw new ProfileError("profile_unreachable", "The profile could not be fetched");
   }
   if (response.status !== 200) {
     await response.body?.cancel();
@@ -143,10 +107,16 @@ async function fetchProfile(url: URL): Promise<{ doc: unknown; ttl: number }> {
   }
   let text: string;
   try {
-    text = await readBounded(response);
+    text = await readBounded(response, MAX_BYTES);
   } catch (error) {
-    if (error instanceof ProfileError) throw error;
-    throw new ProfileError("profile_unreachable", "The profile could not be read");
+    if (!(error instanceof BodyRefused))
+      throw new ProfileError("profile_unreachable", "The profile could not be read");
+    throw new ProfileError(
+      "profile_malformed",
+      error.reason === "encoded"
+        ? "The profile must be sent uncompressed"
+        : "The profile is over 256 KiB",
+    );
   }
   try {
     return { doc: JSON.parse(text), ttl: ttlOf(response.headers.get("cache-control")) };

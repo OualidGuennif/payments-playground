@@ -68,8 +68,9 @@ export function refusedAddress(
   return NOT_PUBLIC.check(address, type) ? `${address} is not a public address` : undefined;
 }
 
-// Throws OutboundRefused unless every address the URL's host resolves to may be reached.
-export async function assertPublicHost(url: URL): Promise<void> {
+// Throws OutboundRefused unless every address the URL's host resolves to may be reached; returns
+// those addresses.
+export async function assertPublicHost(url: URL): Promise<string[]> {
   const host = url.hostname.replace(/^\[|\]$/g, "");
   let addresses: { address: string }[];
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -90,4 +91,59 @@ export async function assertPublicHost(url: URL): Promise<void> {
     const why = refusedAddress(address);
     if (why) throw new OutboundRefused(`${url.host}: ${why}`, "not_public");
   }
+  return addresses.map(({ address }) => address);
+}
+
+// A GET to a URL an agent gave, connected to an address assertPublicHost just checked (F49): a
+// fetch by name would resolve again, and a name with a short TTL could then answer a private
+// address. The host name still goes in Host and in TLS's server name, which the certificate is
+// checked against. No redirect is followed and nothing is decompressed: readBounded counts the
+// bytes as sent.
+export async function fetchPublic(url: URL, headers: Record<string, string>, timeoutMs: number) {
+  const [address] = await assertPublicHost(url);
+  if (!address) throw new OutboundRefused(`${url.host} does not resolve`, "unresolved");
+  const target = new URL(url.href);
+  target.hostname = isIP(address) === 6 ? `[${address}]` : address;
+  return fetch(target, {
+    redirect: "manual",
+    decompress: false,
+    headers: { ...headers, host: url.host, "accept-encoding": "identity" },
+    signal: AbortSignal.timeout(timeoutMs),
+    ...(url.protocol === "https:" ? { tls: { serverName: url.hostname } } : {}),
+  });
+}
+
+export class BodyRefused extends Error {
+  constructor(readonly reason: "encoded" | "too_large") {
+    super(reason === "encoded" ? "the body is compressed" : "the body is too large");
+  }
+}
+
+// The body as text, refused past maxBytes as sent or when it comes compressed: an inflated chunk
+// would be allocated before it was counted.
+export async function readBounded(response: Response, maxBytes: number): Promise<string> {
+  const encoding = response.headers.get("content-encoding")?.trim().toLowerCase();
+  if (encoding && encoding !== "identity") {
+    await response.body?.cancel();
+    throw new BodyRefused("encoded");
+  }
+  if (Number(response.headers.get("content-length") ?? "0") > maxBytes) {
+    await response.body?.cancel();
+    throw new BodyRefused("too_large");
+  }
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new BodyRefused("too_large");
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
 }

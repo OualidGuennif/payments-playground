@@ -478,7 +478,10 @@ function contact(caller: Caller, input: Record<string, unknown>): Checkout {
     throw refuse(400, "invalid_request", `Send at least one of ${CONTACT.join(", ")}`);
   const account = checkout.customerId ? customerById(checkout.customerId) : undefined;
   const problems: FieldProblem[] = [];
-  const next: Buyer = { ...checkout.buyer };
+  // On a checkout no account holds, an email starts the contact again: a name and a phone typed
+  // under another one are someone else's and do not stay under it (F6), as setAccountEmail. The
+  // same email starts it again too, so the answer never tells a right guess from a wrong one (F33).
+  const next: Buyer = !account && input.email !== undefined ? {} : { ...checkout.buyer };
   for (const field of sent) {
     const value = input[field];
     const typed = typeof value === "string" ? value.trim() : "";

@@ -84,6 +84,8 @@ the last build. CI runs `check` on pull requests and on `main`.
 | Eden                 | 1.4.10  | Typed browser client for that API                 |
 | Adyen Web            | 6.48.1  | Client-side components                            |
 | `@adyen/api-library` | 32.3.0  | Server-side calls, over its own node:https client |
+| Flue                 | 2.3.1   | Runs the store's Ask agent in its own process     |
+| Pi (`pi-ai`)         | 1.7.0   | The Ask agent's model providers, no LiteLLM       |
 | Checkout API         | v72     | Explicit TEST endpoints                           |
 
 ## Layout
@@ -128,6 +130,7 @@ Storage is SQLite in WAL mode on a persistent disk, for a single instance. The s
 - In the apps: `/wiki` in Digital, `/docs` in the agentic store.
 
 References: [Next.js](https://nextjs.org/docs), [Elysia](https://elysiajs.com),
+[Flue](https://www.npmjs.com/package/%40flue/runtime), [Pi](https://www.npmjs.com/package/%40earendil-works/pi-ai),
 [Adyen Web](https://www.npmjs.com/package/%40adyen/adyen-web),
 [Node API library](https://www.npmjs.com/package/%40adyen/api-library?activeTab=versions),
 [Checkout API v72](https://docs.adyen.com/api-explorer/Checkout/72/post/sessions),

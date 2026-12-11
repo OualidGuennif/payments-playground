@@ -201,52 +201,75 @@ function withFingerprints(value: unknown): unknown {
 // keys are free-form: a stored answer belongs to the client and the account it was made for.
 const actorScope = (auth: Auth) => `${auth.token.clientId}:${auth.grant.customerId ?? "-"}`;
 
+// A stored answer replays for a day; the scope and the key are the caller's to choose, so only
+// their digests are kept (F10). Each actor (a client and account, or an unsigned caller) holds a
+// share and makes room only among its own answers: no one evicts another's live answer, which a
+// retry within the day relies on. Past the table's ceiling a new keyed call is refused, never run
+// unrecorded.
+export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60_000;
+export const IDEMPOTENCY_ROWS_PER_ACTOR = 1000;
+export const IDEMPOTENCY_ROWS_MAX = 50_000;
+
+const refusal = (status: number, code: string, content: string): OpResult => ({
+  status,
+  body: ucpError(code, content, "unrecoverable"),
+});
+
 function idempotent(
-  scope: string,
-  key: string,
+  actor: string,
+  rawScope: string,
+  rawKey: string,
   payload: unknown,
   run: () => Promise<OpResult>,
 ): Promise<OpResult> {
+  // The actor's digest leads the stored scope, so its rows are one range of the primary key.
+  const owner = sha256(`idempotency-actor:${actor}`).slice(0, 16);
+  const scope = `${owner}:${sha256(rawScope)}`;
+  const key = sha256(rawKey);
   const hash = sha256(canonicalJson(withFingerprints(payload)));
-  const row = database()
+  const db = database();
+  db.query("delete from idempotency where created_at < $before").run({
+    before: new Date(Date.now() - IDEMPOTENCY_TTL_MS).toISOString(),
+  });
+  const row = db
     .query<{ request_hash: string; status: number; response: string }, { s: string; k: string }>(
       "select request_hash, status, response from idempotency where scope = $s and key = $k",
     )
     .get({ s: scope, k: key });
   if (row) {
-    if (row.request_hash !== hash) {
-      return Promise.resolve({
-        status: 409,
-        body: {
-          ucp: { version: UCP_VERSION, status: "error" },
-          messages: [
-            {
-              type: "error",
-              code: "idempotency_key_reused",
-              content: "This Idempotency-Key was used with another request body",
-              severity: "unrecoverable",
-            },
-          ],
-        },
-      });
-    }
+    if (row.request_hash !== hash)
+      return Promise.resolve(
+        refusal(
+          409,
+          "idempotency_key_reused",
+          "This Idempotency-Key was used with another request body",
+        ),
+      );
     return Promise.resolve({ status: row.status, body: JSON.parse(row.response) });
   }
+  const held = db.query<{ n: number }, []>("select count(*) as n from idempotency").get()?.n ?? 0;
+  if (held >= IDEMPOTENCY_ROWS_MAX)
+    return Promise.resolve(
+      refusal(503, "temporarily_unavailable", "Too many requests in progress; try again later"),
+    );
   return run().then((result) => {
     // A refused token never ran the operation: a retry with a better token must run it.
     if (result.status < 500 && result.status !== 401 && result.status !== 403) {
-      database()
-        .query(
-          "insert or ignore into idempotency (scope, key, request_hash, status, response, created_at) values ($s, $k, $h, $st, $r, $at)",
-        )
-        .run({
-          s: scope,
-          k: key,
-          h: hash,
-          st: result.status,
-          r: JSON.stringify(result.body),
-          at: new Date().toISOString(),
-        });
+      db.query(
+        "insert or ignore into idempotency (scope, key, request_hash, status, response, created_at) values ($s, $k, $h, $st, $r, $at)",
+      ).run({
+        s: scope,
+        k: key,
+        h: hash,
+        st: result.status,
+        r: JSON.stringify(result.body),
+        at: new Date().toISOString(),
+      });
+      db.query(
+        `delete from idempotency where scope > $lo and scope < $hi and rowid not in
+           (select rowid from idempotency where scope > $lo and scope < $hi
+            order by rowid desc limit $keep)`,
+      ).run({ lo: `${owner}:`, hi: `${owner};`, keep: IDEMPOTENCY_ROWS_PER_ACTOR });
     }
     return result;
   });
@@ -459,8 +482,10 @@ export async function handleRest(request: Request, path: string): Promise<Respon
   if (refusal) return finish(refusal.status, refusal.body, headers, route.op);
   let result: OpResult;
   if (MUTATIONS.has(route.op) && isUuid(key)) {
+    const actor = `rest:${e.auth ? actorScope(e.auth) : agent}`;
     result = await idempotent(
-      `rest:${e.auth ? actorScope(e.auth) : agent}:${route.op}:${String(args.id ?? "")}`,
+      actor,
+      `${actor}:${route.op}:${String(args.id ?? "")}`,
       key,
       body,
       () => runOp(route.op, args, e.auth),
@@ -827,6 +852,7 @@ async function serveMcp(request: Request, e: Edge): Promise<Response> {
             typeof sentKey === "string" &&
             (who !== "guest" || isUuid(sentKey))
             ? await idempotent(
+                `mcp:${who}`,
                 `mcp:${who}:${name}:${String(sent.checkout_id ?? "")}`,
                 sentKey,
                 PERSONAL_TOOLS.has(name) ? { credential: sentPayload } : sentPayload,
@@ -876,7 +902,9 @@ async function serveMcp(request: Request, e: Edge): Promise<Response> {
       const { meta: _meta, ...payload } = args;
       const result =
         MUTATIONS.has(name) && key !== undefined && (actor !== "guest" || isUuid(key))
-          ? await idempotent(scope, key, payload, () => runOp(name, args, e.auth, e.site))
+          ? await idempotent(`mcp:${actor}`, scope, key, payload, () =>
+              runOp(name, args, e.auth, e.site),
+            )
           : await runOp(name, args, e.auth, e.site);
       return answer(result);
     }

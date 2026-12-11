@@ -6,8 +6,8 @@ tags: [component, agentic, checkout, mcp, webmcp, adyen, hosted-checkout]
 status: draft
 scope: component-conversational-checkout
 generated:
-  by: claude-code/fable-5.2
-  at: 2026-12-08T10:30:00Z
+  by: claude-code/opus-5.5
+  at: 2026-12-11T18:00:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -179,17 +179,19 @@ part of a call that asks for an account's checkout.
   channel: the bag). The shopper types on the store's page. Back in the chat the agent calls
   `start_sign_in` (OAuth), then `begin_checkout` with `mode: account` and the same
   `checkout_id`: the draft becomes that account's (`claimCheckout`), and from then on a caller
-  with no token is asked to sign in. The account takes the guest's contact and address only
-  when the guest's email is the account's own, the same person signing in (`ownContact`), and
-  the address only when it was typed under that email (`shipToEmail`, `ownShipTo`): an email put
-  on the checkout afterwards proves nothing. Otherwise they are dropped and the destination is
-  asked again. A draft that expired or is being paid is not taken;
+  with no token is asked to sign in. The account never takes a guest's contact or address, even
+  when the guest's email is the account's own: sign-up confirms no email, so a match proves
+  nothing (F32, replacing the 2026-12-03 email match). It brings its own contact; a record's
+  contact and address stay only on a record the account already held (`ownContact`,
+  `ownShipTo`), and the destination is asked again. A draft that expired or is being paid is not taken;
   `mode: guest` stays open throughout.
 
 **Contact.** A guest gives a first name, a last name, an email and a phone, in any number of
 calls; each field sent is checked alone, and a refusal names the field and the problem
 (`required`, `invalid`, `too_long`), never the value. A guest may correct any of them while the
-checkout is open and no payment holds it. An account's contact is the account's: its email does
+checkout is open and no payment holds it. On a checkout no account holds, any email sent starts
+the contact again, the same email too: a name and a phone typed under another one are dropped (F6),
+and a right guess answers like a wrong one. An account's contact is the account's: its email does
 not change here; a name or a phone may be added for the delivery.
 
 **Delivery.** `list_delivery_options` is computed by the store for this checkout: `standard` and
@@ -318,8 +320,9 @@ way, once: the agent reads the cart again and never removes the paid lines itsel
     names another one in its place. Test: `conversation.test.ts` "the checkout page says where
     the conversation's address ships, and its own form ships there too".
 11. An account that takes a guest's checkout, in the conversation, on the checkout page or by an
-    agent's payment, never reads the guest's name or street. Test: "an account that takes a
-    guest's checkout gets the guest's address only with the guest's own email".
+    agent's payment, never reads the guest's name or street. Tests: "an account that takes a
+    guest's checkout never gets the guest's address", "an email sent to a guest's checkout
+    starts its contact again".
 12. A start is never a resume: the mode's question carries the call each choice leads to,
     `sign_in_required` on a start shows no checkout, and a finished checkout is only read.
     Tests: `conversation.test.ts`, the group "starting is not resuming"; `webmcp.test.ts`, the

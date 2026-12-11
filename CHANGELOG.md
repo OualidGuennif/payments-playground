@@ -5,6 +5,33 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.34.3] - 2026-12-11
+
+- **The security scan's remaining findings, fixed.** The store fetches an agent's URL from the
+  address it checked, uncompressed, at most 64,000 bytes for a client document and 256 KiB for a
+  profile, and no longer echoes how a host resolved; trace, idempotency and unsigned webhook rows
+  are bounded and kept for a while only; device sign-ins have a share per address and per client;
+  no client may take a name that reads as the store's; checkout creation is rate-limited and
+  abandoned checkouts are swept; a guest's contact and address never pass to an account by a
+  matching email, since none is confirmed. Both servers refuse a compressed body with 415. In the
+  playground, request bodies stop at 256 KiB, Adyen Web events are recorded only from the session
+  that made the order (whose claim and events no flood of ids evicts), and unsigned webhooks keep a
+  short summary, ten rows a delivery at most (F1, F2, F4 to F6, F8 to F13, F15, F29, F32, F42, F45, F49).
+- **A dependency now waits two weeks.** `bunfig.toml`'s `minimumReleaseAge` goes from one week to
+  fourteen days on the owner's ask; locked versions install as before, and the Next.js and
+  `cross-spawn` exceptions end on 16 and 13 December.
+- **The README's stack names Flue and Pi**, the Ask agent's runtime (Flue 2.3.1) and model providers
+  (`@earendil-works/pi-ai` 1.7.0).
+- **Æion Template v4.5.0.** The optional loops, off here, run with narrower rights: a loop's git
+  and gh calls are bounded by `.claude/hooks/loop_rules.py`, the retro only proposes, and the path
+  guard also runs on Glob.
+- **From `main`, merged by the owner:** a Renovate configuration with a 14-day quarantine and a
+  root `SECURITY.md` (#65), the app Dockerfiles pinned to sha256 digests (#67), and `harden-runner` auditing the
+  CI job's egress (#68).
+- **Æion Template v4.4.0.** A cryptography policy and `tools/security/crypto-check`, which refuses a
+  forbidden algorithm in a change; a headless Pi review stopped at its deadline keeps its session;
+  closure and the first calls after a compaction no longer deadlock.
+
 ## [0.34.2] - 2026-12-08
 
 - **Security: local servers listen on loopback only.** `dev:<app>`, `dev:all` and `start:all` pass

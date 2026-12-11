@@ -19,6 +19,8 @@ export {
   type Client,
   DEVICE_GRANT,
   DEVICE_REQUESTS_MAX,
+  DEVICE_REQUESTS_PER_ADDRESS,
+  DEVICE_REQUESTS_PER_CLIENT,
   type Grant,
   issuer,
   limitOf,

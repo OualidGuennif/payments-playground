@@ -27,6 +27,7 @@
       "!tools/repo-health",
       "!tools/skills",
       "!opencode.json",
+      "!.github/workflows/outer-loop.yml",
       "!apps/adyen-agentic-commerce/src/server/mcp/widgets.gen.ts"
     ]
   },

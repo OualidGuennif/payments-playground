@@ -9,8 +9,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   refresh token already replaced, or a code already exchanged for tokens, presented again by its
   own client revokes the grant and every token under it, with the same `invalid_grant` answer and
   a `refresh_reuse_detected` or `code_reuse_detected` trace row (RFC 9700 §4.14.2, RFC 6749
-  §4.1.2). A code burned without giving tokens, a refresh token revoked at `/oauth/revoke`
-  without a rotation, or another client's token, ends nothing.
+  §4.1.2). A code counts only when the replay passes its TTL, `redirect_uri` and PKCE checks: a
+  code replayed after its TTL or with a wrong verifier or `redirect_uri`, a code burned without
+  giving tokens, a refresh token revoked at `/oauth/revoke` without a rotation, or another
+  client's token, ends nothing.
 
 ## [0.35.2] - 2026-12-11
 

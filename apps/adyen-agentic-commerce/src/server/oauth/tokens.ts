@@ -146,9 +146,19 @@ export async function tokenEndpoint(form: URLSearchParams) {
   if (grantType === "authorization_code") {
     const raw = form.get("code") ?? "";
     const code = get<Code>("codes", sha256(raw));
-    // Only a code that gave tokens counts as reused: one burned by a wrong verifier or another
-    // refusal ends nothing, so a thief without the verifier cannot end the shopper's grant.
-    if (code && code.clientId === client.clientId && code.used && code.redeemed)
+    // A replay counts as reuse only when it would have been accepted had the code been unused: a
+    // code that gave tokens, its own client, within its TTL, its redirect_uri and the right
+    // verifier. The grant is shared by every sign-in of the agent on the account (ADR-031), so a
+    // thief without the verifier, or after the TTL, must not end it. The answer stays the same.
+    if (
+      code &&
+      code.clientId === client.clientId &&
+      code.used &&
+      code.redeemed &&
+      code.expiresAt >= nowSec() &&
+      form.get("redirect_uri") === code.redirectUri &&
+      sha256b64url(form.get("code_verifier") ?? "") === code.codeChallenge
+    )
       revokeReusedGrant(code.grantId, "code_reuse_detected");
     if (!code || code.used || code.expiresAt < nowSec() || code.clientId !== client.clientId) {
       throw new OAuthError("invalid_grant", "Code is invalid, used or expired");

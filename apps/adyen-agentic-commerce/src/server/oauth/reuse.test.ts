@@ -3,6 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { handle } from "../api";
 import { grants, type Token } from "./oauth";
+import type { Code } from "./shared";
 import { get, put } from "../core/db";
 import { freshStore, ORIGIN, randomIp, TestAgent } from "../testing/agent";
 import { recentTrace } from "../core/trace";
@@ -98,6 +99,46 @@ describe("token endpoint", () => {
     expect(refreshed.status).toBe(200);
     expect(reuseRows(grant!.id, "code_reuse_detected")).toEqual([]);
   });
+
+  // A replay the endpoint would refuse even for an unused code proves no theft: a thief holding
+  // only the code, or holding it past its TTL, must not end the grant every sign-in shares.
+  const WRONG_VERIFIER = "wrong-wrong-wrong-wrong-wrong-wrong-wrong-0000";
+  const refusedReplays: [string, boolean, Record<string, string>][] = [
+    ["expired, with a wrong verifier", true, { code_verifier: WRONG_VERIFIER }],
+    ["within its TTL, with a wrong verifier", false, { code_verifier: WRONG_VERIFIER }],
+    ["expired, with the right verifier", true, {}],
+    ["within its TTL, with a wrong redirect_uri", false, { redirect_uri: `${ORIGIN}/elsewhere` }],
+  ];
+  for (const [name, expired, extra] of refusedReplays) {
+    test(`a code that gave tokens, replayed ${name}, ends nothing`, async () => {
+      // An earlier sign-in of the same agent on the same account: the same grant (ADR-031).
+      const live = (await exchange(await code())).body;
+      const c = await code();
+      const first = (await exchange(c)).body;
+      expect(grants()).toHaveLength(1);
+      if (expired) {
+        const stored = get<Code>("codes", sha256(c))!;
+        put("codes", stored.id, { ...stored, expiresAt: Math.floor(Date.now() / 1000) - 60 });
+      }
+      const again = await exchange(c, extra);
+      expect([again.status, again.body.error, again.body.error_description]).toEqual([
+        400,
+        "invalid_grant",
+        "Code is invalid, used or expired",
+      ]);
+      const [grant, ...none] = grants();
+      expect(none).toEqual([]);
+      expect(grant?.revoked).toBe(false);
+      expect(await mcpWith(live.access_token!)).toBe(200);
+      expect(await mcpWith(first.access_token!)).toBe(200);
+      const refreshed = await agent.token({
+        grant_type: "refresh_token",
+        refresh_token: live.refresh_token!,
+      });
+      expect(refreshed.status).toBe(200);
+      expect(reuseRows(grant!.id, "code_reuse_detected")).toEqual([]);
+    });
+  }
 });
 
 describe("refresh", () => {

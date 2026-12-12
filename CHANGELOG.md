@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.35.3] - 2026-12-12
+
 - **A reused refresh token or code ends its grant.** At the agentic store's token endpoint, a
   refresh token already replaced, or a code already exchanged for tokens, presented again by its
   own client revokes the grant and every token under it, with the same `invalid_grant` answer and

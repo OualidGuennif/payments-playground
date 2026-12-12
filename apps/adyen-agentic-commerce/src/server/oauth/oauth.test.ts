@@ -77,6 +77,17 @@ const exchange = (c: string, extra: Record<string, string> = {}, assertion?: str
     assertion,
   );
 
+// The status /mcp gives a bearer token: 200, or 401 once it no longer authenticates.
+async function mcpWith(accessToken: string) {
+  agent.accessToken = accessToken;
+  agent.delegation = await agent.makeDelegation();
+  return (await agent.mcp("ping")).status;
+}
+
+// The token endpoint's reuse rows for a grant (RFC 9700 §4.14.2, RFC 6749 §4.1.2).
+const reuseRows = (grantId: string, event: string) =>
+  recentTrace(150, grantId).filter((t) => (t.detail as { event?: string }).event === event);
+
 describe("authorize", () => {
   test("a valid request reaches the shopper's consent page", async () => {
     const { response, location, requestId } = await agent.authorize();
@@ -418,11 +429,26 @@ describe("refresh", () => {
     });
     expect(next.status).toBe(200);
     expect(next.body.refresh_token).not.toBe(first.refresh_token);
+    expect(await mcpWith(next.body.access_token!)).toBe(200);
     const reused = await agent.token({
       grant_type: "refresh_token",
       refresh_token: first.refresh_token!,
     });
     expect(reused.body.error).toBe("invalid_grant");
+    // RFC 9700 §4.14.2: the replay ends the grant, so the rotation's tokens stop as well.
+    expect(
+      (await agent.token({ grant_type: "refresh_token", refresh_token: next.body.refresh_token! }))
+        .body.error,
+    ).toBe("invalid_grant");
+    expect(await mcpWith(next.body.access_token!)).toBe(401);
+    const [grant] = grants();
+    expect(grant?.revoked).toBe(true);
+    expect(reuseRows(grant!.id, "refresh_reuse_detected")).toMatchObject([
+      { channel: "oauth", path: "/oauth/token", status: 400, ref: grant!.id },
+    ]);
+    // A grant already ended is not written or traced again.
+    await agent.token({ grant_type: "refresh_token", refresh_token: first.refresh_token! });
+    expect(reuseRows(grant!.id, "refresh_reuse_detected")).toHaveLength(1);
   });
 
   test("a refresh can narrow the scope but not widen it, and the next refresh gets the rest back", async () => {

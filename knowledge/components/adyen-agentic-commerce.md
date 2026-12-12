@@ -7,14 +7,14 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T21:00:00Z
+  at: 2026-12-12T13:30:00Z
 verified:
+  - at: 2026-12-12
+    check: "AEI-13 reuse, cycle 5: 115 oauth tests pass; without the rotated check the revoked-without-rotation test fails; app tests 1292 pass, 2 customers.test.ts 5 s timeouts pass at --timeout 30000; types, biome ci, docs:links, knowledge-check, repo:health pass. Full check not run."
   - at: 2026-11-19
     check: "v0.7.1 on develop: bun run check green (413 agentic tests, 107 workspace tests, biome ci 0 errors, tsc clean, 3 Next builds + SSR, template-tests PASS); bridge dedup, silent setWidgetState, /api/return, MCP prompts and OpenAI ZIP schema tested."
   - at: 2026-11-18
     check: "v0.7.0 on develop: bun run check green; 26 new tests (resources, tool _meta, ZIP, widget logic). Stand-in host in a browser, under the host CSP: MCP Apps and window.openai bridges, both modes, search to saved-card payment, over-budget links, 375 and 1440 px, light and dark. Not yet in ChatGPT."
-  - at: 2026-11-18
-    check: "v0.6.0 on develop: bun run check green, 379 agentic tests (budget, ucp-rest filter, email masking tests fail before). Localhost browser: consent, account, Back Office, Docs at 375 and 1440 px, light and dark; no page-wide scroll; a stale limit opened the step-up."
 sources:
   - id: app
     resource: ../../apps/adyen-agentic-commerce
@@ -367,9 +367,8 @@ before, every deploy or restart emptied orders, agents and grants.
   "unverified agent"; the text is shown, never acted on. Both check `Poppy-Version` and a
   `Poppy-Session` when one is sent, with PAP's JSON errors, and share the agents' limit per
   address. They need no access token; when one is sent, the Session's `ath` must cover it.
-- **Sign-out (RFC 7009):** revoking a live refresh token at `/oauth/revoke` revokes its grant, so
-  every token of that sign-in stops and the account shows the agent disconnected; revoking an
-  access token, or a refresh token already replaced, stops that token only.
+- **Sign-out (RFC 7009):** revoking a live refresh token at `/oauth/revoke` revokes its grant, so every token of that sign-in stops and the account shows the agent disconnected; revoking an
+  access token, or a refresh token already replaced, stops that token only. **Reuse (RFC 9700 §4.14.2, RFC 6749 §4.1.2):** at `/oauth/token`, a refresh token already replaced, or a code already exchanged for tokens, presented again by its own client revokes its grant, since the store cannot tell which holder is the shopper's agent; the shopper connects the agent again. The answer is the same `invalid_grant` as before, and the trace (channel `oauth`, the grant as `ref`) says `refresh_reuse_detected` or `code_reuse_detected`. A code burned without giving tokens (wrong verifier, `redirect_uri`, `resource`, revoked grant), a refresh token revoked at `/oauth/revoke` without a rotation, another client's token or code, or a grant already revoked ends nothing.
 - **Signals:** an anonymous open checkout carries an `identity_optional` info message naming the
   agent's three choices: no instrument to hand the shopper `continue_url`, the payment page
   (`prepare_payment`), or signing in for the account's saved card.
@@ -576,6 +575,7 @@ before, every deploy or restart emptied orders, agents and grants.
     plain sentence that names no field, code or state, and an unknown code reads as a general
     sentence (`src/lib/shopper-words.test.ts`; `src/server/browser-words.test.ts`).
 32. Every request body is read once in `handle`, bounded: past 256 KiB, chunked or not, 413; a compressed one (a `Content-Encoding` other than `identity`) is 415 `unsupported_encoding` unread; a GET or HEAD body is never read (`src/server/security.test.ts`).
+33. A refresh token already replaced, or a code that already gave tokens, presented again by its own client revokes its grant, so no token of it authenticates again, with the same `invalid_grant`; a code burned without giving tokens, a refresh token revoked at `/oauth/revoke` without a rotation, or another client's token, revokes nothing (`src/server/oauth/oauth.test.ts`, "a refresh rotates the refresh token"; `src/server/oauth/reuse.test.ts`, "a code replayed after it gave tokens ends the grant and every token it gave", "a code burned without giving tokens, presented again, ends nothing", "another client presenting a replaced refresh token ends nothing", "a refresh token revoked at /oauth/revoke without a rotation, presented again, ends nothing", "a refresh token replaced by a rotation and then revoked at /oauth/revoke still counts as reused").
 
 ## Determinism
 

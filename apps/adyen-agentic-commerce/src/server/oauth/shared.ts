@@ -104,6 +104,8 @@ export type Code = {
   resources?: string[];
   expiresAt: number;
   used: boolean;
+  // Set once tokens were issued for the code: only then is its reuse a theft (RFC 6749 §4.1.2).
+  redeemed?: boolean;
 };
 
 export type Token = {

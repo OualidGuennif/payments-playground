@@ -118,12 +118,38 @@ export function issueAccessTokenForGrant(
   return { access_token: accessToken, expires_in: ACCESS_TTL };
 }
 
+// RFC 9700 §4.14.2 and RFC 6749 §4.1.2: a refresh token already rotated, or a code already
+// exchanged for tokens, that comes back means two holders have it. The server cannot tell which
+// one is the shopper's agent, so the whole grant ends and the shopper connects the agent again.
+// A grant already revoked is left as it is. The caller then refuses as before: no oracle.
+function revokeReusedGrant(
+  grantId: string,
+  event: "refresh_reuse_detected" | "code_reuse_detected",
+) {
+  const grant = get<Grant>("grants", grantId);
+  if (!grant || grant.revoked) return;
+  put("grants", grant.id, { ...grant, revoked: true });
+  trace({
+    channel: "oauth",
+    actor: grant.clientName,
+    method: "POST",
+    path: "/oauth/token",
+    status: 400,
+    ref: grant.id,
+    detail: { event, account: grant.customerId },
+  });
+}
+
 export async function tokenEndpoint(form: URLSearchParams) {
   const client = await authenticateClient(form);
   const grantType = form.get("grant_type");
   if (grantType === "authorization_code") {
     const raw = form.get("code") ?? "";
     const code = get<Code>("codes", sha256(raw));
+    // Only a code that gave tokens counts as reused: one burned by a wrong verifier or another
+    // refusal ends nothing, so a thief without the verifier cannot end the shopper's grant.
+    if (code && code.clientId === client.clientId && code.used && code.redeemed)
+      revokeReusedGrant(code.grantId, "code_reuse_detected");
     if (!code || code.used || code.expiresAt < nowSec() || code.clientId !== client.clientId) {
       throw new OAuthError("invalid_grant", "Code is invalid, used or expired");
     }
@@ -137,16 +163,20 @@ export async function tokenEndpoint(form: URLSearchParams) {
     if (!grant || grant.revoked || !grant.customerId)
       throw new OAuthError("invalid_grant", "Grant revoked");
     const resources = grantedResources(code.resources, form.getAll("resource"));
-    return issueTokens(
+    const issued = issueTokens(
       client.clientId,
       grant,
       { scopes: code.scopes, resources: code.resources },
       { scopes: code.scopes, resources },
     );
+    put("codes", code.id, { ...code, used: true, redeemed: true });
+    return issued;
   }
   if (grantType === "refresh_token") {
     const raw = form.get("refresh_token") ?? "";
     const token = get<Token>("tokens", sha256(raw));
+    if (token && token.kind === "refresh" && token.clientId === client.clientId && token.revoked)
+      revokeReusedGrant(token.grantId, "refresh_reuse_detected");
     if (
       !token ||
       token.kind !== "refresh" ||

@@ -77,6 +77,17 @@ const exchange = (c: string, extra: Record<string, string> = {}, assertion?: str
     assertion,
   );
 
+// The status /mcp gives a bearer token: 200, or 401 once it no longer authenticates.
+async function mcpWith(accessToken: string) {
+  agent.accessToken = accessToken;
+  agent.delegation = await agent.makeDelegation();
+  return (await agent.mcp("ping")).status;
+}
+
+// The token endpoint's reuse rows for a grant (RFC 9700 §4.14.2, RFC 6749 §4.1.2).
+const reuseRows = (grantId: string, event: string) =>
+  recentTrace(150, grantId).filter((t) => (t.detail as { event?: string }).event === event);
+
 describe("authorize", () => {
   test("a valid request reaches the shopper's consent page", async () => {
     const { response, location, requestId } = await agent.authorize();
@@ -315,6 +326,51 @@ describe("token endpoint", () => {
     expect(again.body.error).toBe("invalid_grant");
   });
 
+  test("a code replayed after it gave tokens ends the grant and every token it gave", async () => {
+    const c = await code();
+    const first = (await exchange(c)).body;
+    expect(await mcpWith(first.access_token!)).toBe(200);
+    const again = await exchange(c);
+    // The same refusal as any used code: the answer tells the replayer nothing.
+    expect([again.status, again.body.error, again.body.error_description]).toEqual([
+      400,
+      "invalid_grant",
+      "Code is invalid, used or expired",
+    ]);
+    const [grant, ...none] = grants();
+    expect(none).toEqual([]);
+    expect(grant?.revoked).toBe(true);
+    expect(await mcpWith(first.access_token!)).toBe(401);
+    expect(
+      (await agent.token({ grant_type: "refresh_token", refresh_token: first.refresh_token! })).body
+        .error,
+    ).toBe("invalid_grant");
+    expect(reuseRows(grant!.id, "code_reuse_detected")).toMatchObject([
+      { channel: "oauth", path: "/oauth/token", status: 400, ref: grant!.id },
+    ]);
+  });
+
+  test("a code burned without giving tokens, presented again, ends nothing", async () => {
+    // An earlier sign-in of the same agent on the same account: the same grant (ADR-031).
+    const live = (await exchange(await code())).body;
+    const c = await code();
+    expect(grants()).toHaveLength(1);
+    expect(
+      (await exchange(c, { code_verifier: "wrong-wrong-wrong-wrong-wrong-wrong-wrong-0000" })).body
+        .error,
+    ).toBe("invalid_grant");
+    expect((await exchange(c)).body.error).toBe("invalid_grant");
+    const [grant] = grants();
+    expect(grant?.revoked).toBe(false);
+    expect(await mcpWith(live.access_token!)).toBe(200);
+    const refreshed = await agent.token({
+      grant_type: "refresh_token",
+      refresh_token: live.refresh_token!,
+    });
+    expect(refreshed.status).toBe(200);
+    expect(reuseRows(grant!.id, "code_reuse_detected")).toEqual([]);
+  });
+
   test("the redirect_uri must match the one the code was issued for", async () => {
     expect(
       (await exchange(await code(), { redirect_uri: `${agent.redirectUri}/other` })).body.error,
@@ -418,11 +474,53 @@ describe("refresh", () => {
     });
     expect(next.status).toBe(200);
     expect(next.body.refresh_token).not.toBe(first.refresh_token);
+    expect(await mcpWith(next.body.access_token!)).toBe(200);
     const reused = await agent.token({
       grant_type: "refresh_token",
       refresh_token: first.refresh_token!,
     });
     expect(reused.body.error).toBe("invalid_grant");
+    // RFC 9700 §4.14.2: the replay ends the grant, so the rotation's tokens stop as well.
+    expect(
+      (await agent.token({ grant_type: "refresh_token", refresh_token: next.body.refresh_token! }))
+        .body.error,
+    ).toBe("invalid_grant");
+    expect(await mcpWith(next.body.access_token!)).toBe(401);
+    const [grant] = grants();
+    expect(grant?.revoked).toBe(true);
+    expect(reuseRows(grant!.id, "refresh_reuse_detected")).toMatchObject([
+      { channel: "oauth", path: "/oauth/token", status: 400, ref: grant!.id },
+    ]);
+    // A grant already ended is not written or traced again.
+    await agent.token({ grant_type: "refresh_token", refresh_token: first.refresh_token! });
+    expect(reuseRows(grant!.id, "refresh_reuse_detected")).toHaveLength(1);
+  });
+
+  test("another client presenting a replaced refresh token ends nothing", async () => {
+    const first = (await exchange(await code())).body;
+    const next = (
+      await agent.token({ grant_type: "refresh_token", refresh_token: first.refresh_token! })
+    ).body;
+    const another = await TestAgent.start("Another agent");
+    try {
+      another.ip = randomIp();
+      const stolen = await another.token({
+        grant_type: "refresh_token",
+        refresh_token: first.refresh_token!,
+      });
+      expect(stolen.body.error).toBe("invalid_grant");
+    } finally {
+      another.stop();
+    }
+    const [grant] = grants();
+    expect(grant?.revoked).toBe(false);
+    expect(reuseRows(grant!.id, "refresh_reuse_detected")).toEqual([]);
+    expect(await mcpWith(next.access_token!)).toBe(200);
+    const again = await agent.token({
+      grant_type: "refresh_token",
+      refresh_token: next.refresh_token!,
+    });
+    expect(again.status).toBe(200);
   });
 
   test("a refresh can narrow the scope but not widen it, and the next refresh gets the rest back", async () => {

@@ -175,7 +175,14 @@ export async function tokenEndpoint(form: URLSearchParams) {
   if (grantType === "refresh_token") {
     const raw = form.get("refresh_token") ?? "";
     const token = get<Token>("tokens", sha256(raw));
-    if (token && token.kind === "refresh" && token.clientId === client.clientId && token.revoked)
+    // Only a token a rotation replaced counts as reused: one revoked at /oauth/revoke ends nothing.
+    if (
+      token &&
+      token.kind === "refresh" &&
+      token.clientId === client.clientId &&
+      token.revoked &&
+      token.rotated
+    )
       revokeReusedGrant(token.grantId, "refresh_reuse_detected");
     if (
       !token ||
@@ -193,7 +200,7 @@ export async function tokenEndpoint(form: URLSearchParams) {
     if (asked.some((s) => !token.scopes.includes(s as Scope)))
       throw new OAuthError("invalid_scope", "Scope exceeds the grant");
     const resources = grantedResources(token.resources, form.getAll("resource"));
-    put("tokens", token.id, { ...token, revoked: true });
+    put("tokens", token.id, { ...token, revoked: true, rotated: true });
     return issueTokens(
       client.clientId,
       grant,

@@ -118,6 +118,9 @@ export type Token = {
   resources?: string[];
   expiresAt: number;
   revoked: boolean;
+  // Set when a refresh replaced this refresh token: only then is its return a theft (RFC 9700
+  // §4.14.2). One revoked at /oauth/revoke is not.
+  rotated?: boolean;
 };
 
 export type Auth = { token: Token; grant: Grant; accessToken: string };

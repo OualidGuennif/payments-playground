@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.35.4] - 2026-12-13
+
 - **Agentic Render Docker build no longer times out on Argon2id tests, and CI builds all three
   Render images.** `apps/adyen-agentic-commerce/package.json` runs `bun test --timeout=60000` and
   `apps/adyen-agentic-commerce/Dockerfile` calls `bun run test` so Argon2id-heavy tests in

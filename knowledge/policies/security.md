@@ -66,6 +66,10 @@ Requirements for a change, not claims about what production already satisfies.
   property directly followed by `)`, `]`, `}`, `;` or `,` (a Deno KV `entry.key)`) is not a file
   name. The delimiter must be quoted (`<<'EOF'`), because an unquoted body runs `$(…)`. A heredoc
   fed to a shell, `xargs` or a read loop is never exempt.
+- The doc gate's mode, execution profile and framework address in `.aeion/settings.json` are the
+  owner's, like `aeion.mode`: `guard-path.py` refuses Edit or Write of that file, and
+  `guard-bash.py` refuses writing it and `tools/aeion-settings doc-gate|framework|profile|--profile`.
+  Showing settings, listing active skills and running `sign-off` stay allowed.
 - The Bash guard refuses skipping Git hooks or force-pushing in its common spellings: `-n` in a
   commit cluster, any unambiguous prefix of `--no-verify`, a `core.hooksPath` override (`-c`,
   `--config-env`, `GIT_CONFIG_*`, or `git config` set to anything but `tools/git-hooks`; reading it

@@ -1,7 +1,7 @@
 ---
 type: Component
 title: "Framework mode and the owner's settings"
-description: "The owner's per-clone settings (the doc gate, the aeion-framework address), and what framework mode adds once an address is set: a bounded API client and the @req briefs the doc gate waits for."
+description: "The owner's per-clone settings (the doc gate, execution profile, aeion-framework address), and what framework mode adds once an address is set: a bounded API client and the @req briefs the doc gate waits for."
 status: draft
 generated:
   by: aeion-template/4.0
@@ -48,7 +48,8 @@ project's choice.
 
 | Source                                                            | What is read                                                                                                     | Owner                                     | Freshness                                                                                                  |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `.aeion/settings.json` (ignored local state, with or without git) | `doc_gate`, `framework`                                                                                          | the owner, through `tools/aeion-settings` | each read                                                                                                  |
+| `.aeion/settings.json` (ignored local state, with or without git) | `doc_gate`, `framework`, `profile`                                                                               | the owner, through `tools/aeion-settings` | each read                                                                                                  |
+| `AEION_PROFILE`                                                   | `human` or `factory`, overriding the file for one process tree (CI, container, sandbox, Orca)                    | whoever starts the process                | each read                                                                                                  |
 | `AEION_FRAMEWORK_URL`                                             | an address overriding the file for one process tree (CI, a container, a sandbox)                                 | whoever starts the process                | each read                                                                                                  |
 | `AEION_FRAMEWORK_TOKEN`                                           | a gateway token, sent as `Authorization: Bearer` over https or to this machine only; never stored, never printed | the owner's environment                   | each request                                                                                               |
 | `{address}/health/ready`                                          | `version` of the running aeion-framework service                                                                 | the service                               | at connect, which clears the cache; at session start, cached ten minutes in `.aeion/framework-health.json` |
@@ -59,6 +60,9 @@ project's choice.
 
 - `tools/aeion-settings` with no argument shows the settings and where each comes from.
 - `tools/aeion-settings doc-gate enforce|warn|off`.
+- `tools/aeion-settings --profile human|factory` (or `tools/aeion-settings profile human|factory`): switches the execution profile between interactive `human` (default) and headless `factory`.
+- `tools/aeion-settings skills [--json]`: prints the active and muted native skills for the active profile.
+- `tools/aeion-settings sign-off <session> [--run] [--json]`: read-only check of a factory session's sign-off receipt (or on-demand `--run` in `factory` profile only, writing `.aeion/sign-off/<session>.json`).
 - `tools/aeion-settings framework [URL]`: without a URL it asks on a terminal, and refuses (exit 2)
   without one. An address is an `http://` or `https://` URL with a host, a numeric port if any, no
   credentials, no query or fragment, at most 2,048 characters. A malformed URL, including an invalid
@@ -74,6 +78,10 @@ project's choice.
 
 - `doc_gate()` answers `enforce`, `warn` or `off`; `enforce` when absent. The
   [doc gate](doc-gate.md) reads it at each event.
+- `profile()` answers `human` or `factory` and its source (`env`, `file`, or `None`); defaults and
+  fails closed to `human`. `skill_set()` partitions native skills under `.agents/skills/` into
+  `active` and `muted` (`factory` activates `factory-run` and `goldfish-spec` while muting
+  human-only maintenance skills; `human` does the inverse).
 - `framework()` answers the address and its source, or none: no address means framework mode is off.
 - Connect saves the address only after `/health/ready` answers 200 with a `version` from 1.1 up to,
   not including, 2.0 (tested 1.1.9), then prints the Claude Code MCP command for `{address}/mcp/`
@@ -85,8 +93,8 @@ project's choice.
   `on` naming the skill `framework`; and when the code carries `@req` IDs but no address is set, the
   hint to connect.
 - The guards refuse an agent's write of `.aeion/settings.json` (Edit, Write, a redirection, a copy,
-  an interpreter) and an agent's `tools/aeion-settings doc-gate|framework`; reading and showing stay
-  open.
+  an interpreter) and an agent's `tools/aeion-settings doc-gate|framework|profile|--profile`;
+  reading, showing active skills, and running `sign-off` stay open.
 - `axiom-api` prints the service's JSON answer on stdout, exit 0. The paged reads follow
   `next_cursor` up to `--pages` and merge the pages (`items`, `omissions`); a page left over is
   named on stderr with the command that continues it. A problem document prints
@@ -103,8 +111,8 @@ project's choice.
 
 ## Invariants
 
-1. A settings file that cannot be read, or holds an unknown gate, fails closed: the gate enforces,
-   framework mode is off, and session start names the problem.
+1. A settings file that cannot be read, or holds an unknown gate or profile, fails closed: the gate
+   enforces, framework mode is off, profile is `human`, and session start names the problem.
 2. An address is saved only from a ready service in the supported range; unknown is never ready.
 3. The token never reaches a file or the output, never travels in clear text off this machine (plain
    `http://` only to a loopback host), and never follows a redirect: a redirect is answered as a

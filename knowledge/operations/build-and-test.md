@@ -51,6 +51,8 @@ sources:
     title: The session start context
   - resource: ../../.claude/hooks/sign-off.py
     title: The stop-time sign-off
+  - resource: ../../tools/aeion-settings
+    title: The owner's settings and factory sign-off receipt check
 ---
 
 # Build and test
@@ -79,7 +81,10 @@ install never resolves a version published in the last fourteen days (CI's semgr
 a new pin must be at least that old. A version already in `bun.lock` installs as it is: a clean
 `bun install --frozen-lockfile` passed on 2026-12-08 with the two-week rule. `template:test` runs the
 crypto check's own tests; the check itself, `tools/security/crypto-check --diff BASE`, runs from
-skill `security-scan` or by hand ([crypto policy](../policies/crypto.md)).
+skill `security-scan` or by hand ([crypto policy](../policies/crypto.md)). Under
+`AEION_PROFILE=factory`, `.claude/hooks/sign-off.py` runs headlessly and records a session-bound
+JSON receipt under `.aeion/sign-off/<session>.json` checked by `tools/aeion-settings sign-off`
+([framework mode](../components/framework-mode.md)).
 
 Biome (2.6.6, 2.6.8 since 2026-12-01) replaced `deno fmt` and `deno lint` on 2026-11-15 with the same style (`biome.json`:
 spaces, indent 2, line width 100, double quotes, semicolons) and its recommended rules. `biome:ci`

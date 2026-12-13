@@ -76,6 +76,11 @@ production or Adyen TEST call was made by the adoption itself.
   shell hung 20 minutes on the open pipe), stops a headless Pi with no session after 120 s, and
   (4.5.2) reads the one-shot subcommand only where the CLI does. Taken byte for byte: `run`, its
   tests; `agent-compatibility.md` carries the note by hand.
+- 2026-12-13: updated to Æion Template v4.6.1 via `template-update --ref v4.6.1` on the owner's ask:
+  adds the headless `factory` execution profile (`AEION_PROFILE=factory`, `factory-run` and
+  `goldfish-spec` skills, session-bound `.aeion/sign-off/<session>.json` receipts) and fixes
+  `.claude/hooks/guard-path.py` so `retro` reads and `test_hooks.py` pass inside linked git
+  worktrees. `adapter-check --ref v4.6.1` PASS (33/33 matching) and `bun run template:test` PASS.
 
 ## Open
 

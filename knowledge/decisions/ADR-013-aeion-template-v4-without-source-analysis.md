@@ -48,7 +48,9 @@ Amended 2026-11-27: the project follows v4.1.1, updated the same way (`--ref v4.
 decisions above are unchanged. Amended 2026-12-07: v4.3.0, the same way (`--ref v4.3.0`); the
 decisions above still hold. Amended 2026-12-08: v4.4.0, the same way (`--ref v4.4.0`); they still
 hold. Amended 2026-12-11: v4.5.0, the same way (`--ref v4.5.0`); they still hold. Then v4.5.1 and
-v4.5.2 the same day, the same way: the headless runner's open-input fix; they still hold.
+v4.5.2 the same day, the same way: the headless runner's open-input fix; they still hold. Amended
+2026-12-13: v4.6.1 (`--ref v4.6.1`), adding the headless `factory` execution profile and linked
+worktree transcript support in `guard-path.py`; the decisions above still hold.
 
 ## Consequences
 

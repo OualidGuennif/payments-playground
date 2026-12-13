@@ -5,6 +5,12 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Updated Æion Template to v4.6.1** (from v4.5.2): adds the headless `factory` execution profile
+  (`AEION_PROFILE=factory` / `tools/aeion-settings --profile factory`, `factory-run` and
+  `goldfish-spec` skills, session-bound sign-off receipts in `.aeion/sign-off/<session>.json`) and
+  fixes `.claude/hooks/guard-path.py` so `retro` reads and `test_hooks.py` pass cleanly inside
+  linked git worktrees (such as Orca agent workspaces).
+
 ## [0.35.5] - 2026-12-13
 
 - **The three Next.js apps send `Strict-Transport-Security: max-age=31536000` (AEI-18).** One

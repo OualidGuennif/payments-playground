@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.35.5] - 2026-12-13
+
 - **The three Next.js apps send `Strict-Transport-Security: max-age=31536000` (AEI-18).** One
   year, without `includeSubDomains` or `preload`, on every page and API answer of digital, styling
   (`SECURITY_HEADERS` in `packages/platform/security.ts`) and the agentic store (its

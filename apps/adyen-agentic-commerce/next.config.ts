@@ -14,6 +14,8 @@ const SECURITY_HEADERS: Record<string, string> = {
   "X-Frame-Options": "DENY",
   "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
   "Content-Security-Policy": contentSecurityPolicy(),
+  // One year, without includeSubDomains or preload (owner's decision, AEI-18); ignored over HTTP.
+  "Strict-Transport-Security": "max-age=31536000",
 };
 
 // The workspace root: the one root bun.lock and the hoisted node_modules live there.

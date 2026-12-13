@@ -5,6 +5,12 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **The three Next.js apps send `Strict-Transport-Security: max-age=31536000` (AEI-18).** One
+  year, without `includeSubDomains` or `preload`, on every page and API answer of digital, styling
+  (`SECURITY_HEADERS` in `packages/platform/security.ts`) and the agentic store (its
+  `next.config.ts` copy, checked against the platform's in `security.test.ts`). The static landing,
+  whose headers `render.yaml` sets, is not covered by this change.
+
 ## [0.35.4] - 2026-12-13
 
 - **Agentic Render Docker build no longer times out on Argon2id tests, and CI builds all three

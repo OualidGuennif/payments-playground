@@ -20,3 +20,12 @@ test("a screenshot's answer ends with its own Content-Security-Policy, not the p
   // Every other answer keeps the pages' policy.
   expect(policy("/sessions")).toBe(SECURITY_HEADERS["Content-Security-Policy"]);
 });
+
+test("every page and API answer asks for HTTPS for one year, nothing wider (AEI-18)", async () => {
+  const rules = (await config.headers?.()) ?? [];
+  const hsts = rules
+    .filter((rule) => rule.source === "/:path*")
+    .flatMap((rule) => rule.headers)
+    .filter((header) => header.key.toLowerCase() === "strict-transport-security");
+  expect(hsts).toEqual([{ key: "Strict-Transport-Security", value: "max-age=31536000" }]);
+});

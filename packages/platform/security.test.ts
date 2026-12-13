@@ -2,6 +2,7 @@ import { test } from "bun:test";
 import { assertEquals } from "../../testing/assert.ts";
 import { Elysia } from "elysia";
 import { contentSecurityPolicy as agenticPolicy } from "../../apps/adyen-agentic-commerce/src/lib/csp.ts";
+import agenticConfig from "../../apps/adyen-agentic-commerce/next.config.ts";
 import { serveSecurely, visitorShopperReference } from "./base-api.ts";
 import {
   basicAuthChallenge,
@@ -417,6 +418,35 @@ test("only next dev may evaluate code, and every answer carries the policy", () 
 test("the agentic app, which builds without this package, sends the same policy", () => {
   assertEquals(agenticPolicy(false), contentSecurityPolicy(false));
   assertEquals(agenticPolicy(true), contentSecurityPolicy(true));
+});
+
+test("every answer, refused ones too, asks for HTTPS for one year and nothing wider (AEI-18)", async () => {
+  // Exact: includeSubDomains or preload would reach hosts this playground does not own.
+  assertEquals(SECURITY_HEADERS["Strict-Transport-Security"], "max-age=31536000");
+  const app = serveSecurely(
+    new Elysia().get("/api/x", () => ({ ok: true })).post("/api/x", () => ({ ok: true })),
+    OPTIONS,
+  );
+  const served = await app(new Request("http://127.0.0.1:8001/api/x"));
+  assertEquals(served.status, 200);
+  assertEquals(served.headers.get("strict-transport-security"), "max-age=31536000");
+  const refused = await app(new Request("http://127.0.0.1:8001/api/x", { method: "POST" }));
+  assertEquals(refused.status, 403);
+  assertEquals(refused.headers.get("strict-transport-security"), "max-age=31536000");
+});
+
+test("the agentic app's pages carry these headers, the store's own microphone apart", async () => {
+  const rules = (await agenticConfig.headers?.()) ?? [];
+  const sent = Object.fromEntries(
+    rules
+      .filter((rule) => rule.source === "/:path*")
+      .flatMap((rule) => rule.headers)
+      .map((header) => [header.key, header.value]),
+  );
+  assertEquals(sent, {
+    ...SECURITY_HEADERS,
+    "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
+  });
 });
 
 test("the rate limit counts a long made-up path segment as one path", () => {

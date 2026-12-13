@@ -31,12 +31,12 @@ sources:
     resource: ../../render.yaml
     title: Blueprint for the landing page and the three services
 verified:
-  - at: 2026-10-31
-    check: "All four images built; a root:root 644 volume became 1993:1993 and the digital, IPP and agentic apps answered /healthz as uid 1993; styling wrote its disk; Render measured /var/data root:1000 2775 and the SQLite files 644."
   - at: 2026-11-15
     check: "All three Bun workspace images built with the SSR assertion in the build stage; each ran as uid 1993 with /healthz 200; digital served six pages and its CSS, wrote /app/data, reported healthy; agentic six pages; no env file in the app folders."
   - at: 2026-11-27
     check: "After v0.10.0's agentic build failed on Render (tsc: packages/ui/testData not found), the agentic image built locally from the fixed tree: type check, 831 tests, Next build and the SSR assertion passed."
+  - at: 2026-12-13
+    check: "After v0.35.3's agentic build failed on Render on two Argon2id-heavy customers.test.ts tests exceeding Bun's 5 s default timeout, apps/adyen-agentic-commerce/package.json sets bun test --timeout=60000, the Dockerfile runs bun run test, and CI builds all three Render Dockerfiles."
 ---
 
 # Docker images and the Render deployment
@@ -55,8 +55,11 @@ as environment variables. `--env-file` keeps quotes around values; the app strip
 
 Every image builds inside the Bun workspace on `oven/bun:1.4.5`: it copies the root manifests and
 every member's `package.json`, runs `bun install --frozen-lockfile`, copies `packages`, `testing`,
-`tools/build` and the app, type-checks and builds it (the agentic store also runs `bun test`), then
-boots the standalone server once for the SSR assertion. The agentic image copies only `tools/build`
+`tools/build` and the app, type-checks and builds it (the agentic store also runs `bun run test`,
+which sets `--timeout=60000` so Argon2id-heavy tests in `customers.test.ts` never hit Bun's 5 s
+default on slower Render builders), then
+boots the standalone server once for the SSR assertion. CI's `Docker build (Render images)` job
+builds all three Dockerfiles on every pull request so a Render image failure is caught before merge. The agentic image copies only `tools/build`
 and its own app, no `packages` or `testing` source: a file in it that imports one by path passes
 `bun run check` and CI, which run on the whole repository, then fails the Render build (v0.10.0's
 did, a test importing `packages/ui/testData.ts`). `src/selfContained.test.ts` refuses such an import. The runtime stage keeps only

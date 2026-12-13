@@ -5,6 +5,13 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Agentic Render Docker build no longer times out on Argon2id tests, and CI builds all three
+  Render images.** `apps/adyen-agentic-commerce/package.json` runs `bun test --timeout=60000` and
+  `apps/adyen-agentic-commerce/Dockerfile` calls `bun run test` so Argon2id-heavy tests in
+  `customers.test.ts` never hit Bun's 5 s default timeout on Render builders. `.github/workflows/ci.yml`
+  now runs `Docker build (Render images)` on every pull request so any Render Docker build failure is
+  caught before merge.
+
 ## [0.35.3] - 2026-12-12
 
 - **A reused refresh token or code ends its grant.** At the agentic store's token endpoint, a

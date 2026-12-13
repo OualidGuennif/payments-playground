@@ -15,7 +15,7 @@ RUN bun install --frozen-lockfile
 COPY tools/build ./tools/build
 COPY apps/adyen-agentic-commerce ./apps/adyen-agentic-commerce
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN cd apps/adyen-agentic-commerce && bun run typecheck && bun test && bun run build
+RUN cd apps/adyen-agentic-commerce && bun run typecheck && bun run test && bun run build
 RUN bun tools/build/assert-built-ssr.ts apps/adyen-agentic-commerce "Agentic Commerce"
 
 FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18

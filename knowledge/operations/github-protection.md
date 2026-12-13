@@ -16,6 +16,8 @@ sources:
 verified:
   - at: 2026-11-16
     check: "gh api branches/main/protection read back after the PUT: five checks pinned to app 15368, strict, PR with 0 approvals, conversations, enforce_admins, no force-push or deletion; rulesets []."
+  - at: 2026-12-13
+    check: "Added Docker build (Render images) to .github/workflows/ci.yml and verified delete_branch_on_merge stays off so develop survives release merges."
 ---
 
 # GitHub main protection
@@ -31,7 +33,8 @@ deletion. Preserve stronger existing rules. Pin required checks to their actual 
 available; do not invent check names or require disabled optional jobs.
 
 The checks to require are the CI jobs "Knowledge, links and repository health", "Bun check",
-secret-scan, dependency-scan and sast-scan; the Graphify/Archify check is gone since 2026-11-15. The
+"Docker build (Render images)", secret-scan, dependency-scan and sast-scan; the Graphify/Archify
+check is gone since 2026-11-15. The
 fresh `Review: OK` comment remains required by the delivery workflow; it is not an approving forge
 review. The solo-owner workflow uses zero required human approvals, rather than making the author
 approve their own PR. This distinction is explicit: CI/PR requirements are server-enforced; the

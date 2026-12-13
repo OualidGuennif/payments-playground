@@ -475,6 +475,9 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "X-Frame-Options": "DENY",
   "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
   "Content-Security-Policy": contentSecurityPolicy(),
+  // One year, without includeSubDomains or preload (owner's decision, AEI-18). Browsers ignore it
+  // on a plain-HTTP answer, so local dev on 127.0.0.1 is unaffected.
+  "Strict-Transport-Security": "max-age=31536000",
 };
 
 // A route may answer with a stricter policy than the pages' (a feedback screenshot's

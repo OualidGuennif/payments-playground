@@ -7,7 +7,7 @@ scope: component-platform
 tags: [component, platform, server]
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T17:32:00Z
+  at: 2026-12-13T12:00:00Z
 sources:
   - resource: ../../packages/platform
     title: "The package, its tests next to each module, and its migrations"
@@ -113,7 +113,11 @@ digital's config ends with a rule giving `ATTACHMENT_SOURCE` (`console-auth.ts`,
 screenshot's path) `ATTACHMENT_POLICY`, `default-src 'none'; sandbox` (`page-headers.test.ts`). `SECURITY_HEADERS` includes the Content-Security-Policy `contentSecurityPolicy` builds
 ([ADR-035](../decisions/ADR-035-content-security-policy-from-adyens-list.md)): Adyen's recommended
 list plus what the pages need, `'unsafe-eval'` in `next dev` only; each app's `next.config.ts`
-sends the same headers on its pages (`security.test.ts` "the Content-Security-Policy").
+sends the same headers on its pages (`security.test.ts` "the Content-Security-Policy"). It also
+includes `Strict-Transport-Security: max-age=31536000`, one year without `includeSubDomains` or
+`preload` (AEI-18; browsers ignore it over plain HTTP, so local dev is unaffected; `security.test.ts`
+"every answer, refused ones too", `page-headers.test.ts`). The static landing's headers come from
+`render.yaml` and do not include it.
 
 ### Entry points, module by module
 

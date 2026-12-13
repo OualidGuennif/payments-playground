@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-12T16:00:00Z
+  at: 2026-12-13T12:00:00Z
 verified:
   - at: 2026-12-12
     check: "AEI-13 code replay: 4 new reuse cases fail on 239b639, pass fixed; dropping expiry or PKCE fails its case; 119 oauth, 1296 app tests pass (2 customers timeouts pass at 30 s); types, biome ci, docs:links, knowledge-check, repo:health pass. Full check: host timeouts, next build os error 11."
@@ -622,15 +622,15 @@ is whatever LLM the shopper points at it.
 - Clear card numbers from agents (UCP's PAN credential) and Adyen's own UCP tokenizer or ACP
   delegated payments, which need roles Adyen grants; a network token an agent brings (retired,
   ADR-032); a wallet inside an assistant (no host payment API is called).
-- Sign-in, consent, account and Back Office are also behind the playground's basic auth when it
-  is set (the proxy strips the quotes
-  `docker run --env-file` keeps, like the config reader; `src/server/security.test.ts`, and
-  `src/proxy.test.ts` through the proxy itself). Because a
-  browser attaches that basic auth to a cross-site form POST, the proxy also refuses a state-changing
-  request on those paths whose `Sec-Fetch-Site`, or else `Origin`, names another site; the consent
-  decision cannot be forged from another page. Every response carries the platform's security
-  headers (`X-Frame-Options: DENY` among them), so the consent page cannot be framed; only the
-  microphone is allowed to the store's own pages, for the Ask agent's voice.
+- Sign-in, consent, account and Back Office are also behind the playground's basic auth when it is
+  set (the proxy strips the quotes `docker run --env-file` keeps, like the config reader;
+  `src/server/security.test.ts`, and `src/proxy.test.ts` through the proxy itself). Because a
+  browser attaches that basic auth to a cross-site form POST, the proxy also refuses a
+  state-changing request on those paths whose `Sec-Fetch-Site`, or else `Origin`, names another
+  site; the consent decision cannot be forged from another page. Every response carries the
+  platform's security headers (`X-Frame-Options: DENY` among them), so the consent page cannot be
+  framed; only the microphone is allowed to the store's own pages, for the Ask agent's voice. HSTS
+  is `max-age=31536000`, no subdomains or preload (AEI-18; `src/pageHeaders.test.ts`).
 - Conversations, browser sign-in and the Operations extension of PAP; `skill_index`, and feedback
   answered with an alternative (every report gets 202).
 - A host whose DNS answer changes between the address check and the fetch's own lookup (DNS

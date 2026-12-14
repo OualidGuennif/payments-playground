@@ -5,7 +5,7 @@ description: "The docs a file names or is named by are read in the session befor
 status: draft
 generated:
   by: aeion-template/4.0
-  at: 2026-11-27T11:32:00Z
+  at: 2026-12-14
 verified:
   - at: 2026-11-12
     what: "tools/framework/tests/test_axiom_api.py: 16 passed; shell reads load briefs, retain unserved refusals and share the eight-ID cap"
@@ -45,7 +45,8 @@ gate asks for the reading before it, when the doc can still shape the change.
 - **SessionStart** from a compaction, a resume or a clear (any source but `startup`): the read set
   and the warned set are forgotten, since the agent no longer holds the text it read. A startup
   keeps them: a new session already has its own empty set, and OpenCode sends a startup before every
-  prompt.
+  prompt. Antigravity's SessionStart, sent once when a conversation starts, reaches the gate as a
+  startup.
 - **PostToolUse Read** of a `.md` file inside the project: recorded as read, whatever the range.
 - **PostToolUse Bash**: a `.md` path given to `cat`, `head`, `tail`, `sed`, `less`, `more`, `bat` or
   `nl` is recorded, so a harness that reads through its shell (Codex) passes the gate the same way.

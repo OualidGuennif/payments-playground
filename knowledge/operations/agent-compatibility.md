@@ -60,11 +60,11 @@ generated:
   at: 2026-12-14
 verified:
   - at: 2026-12-14
+    what: "Template v4.6.7: adapter-check --ref v4.6.7 PASS (33/33, 0 drifted); hook.py, hooks.json and guards byte-identical to the tag; tools/agents/tests/test_hooks.py 90 passed (Antigravity system messages carry no repository data) in tools/template-tests PASS, AEION_PROFILE unset"
+  - at: 2026-12-14
+    what: "Template v4.6.5: adapter-check --ref v4.6.5 PASS (33/33, 0 drifted); hook.py and .agents/hooks.json byte-identical to the tag; tools/agents/tests/test_hooks.py 87 passed (Antigravity SessionStart injectSteps, Stop continues once after NO_TOOL_CALL) in tools/template-tests PASS, AEION_PROFILE unset"
+  - at: 2026-12-14
     what: "Template v4.6.3: adapter-check --ref v4.6.3 PASS (33/33, 0 drifted); hook.py byte-identical to the tag; tools/agents/tests/test_hooks.py 83 passed (nonce, resume and conversationId keys) inside tools/template-tests PASS, with AEION_PROFILE unset"
-  - at: 2026-12-11
-    what: "Template v4.5.2: adapter-check --ref v4.5.2 PASS from the template checkout, test_hooks.py OK, tools/template-tests PASS"
-  - at: 2026-12-11
-    what: "Template v4.5.1's runner: tools/template-tests passes in this project after the update; reviews 0351 and 0351b ran through `run pi -p` with `< /dev/null`"
 ---
 
 # Agent compatibility
@@ -154,7 +154,8 @@ copying a directory does not establish loaded hooks or identical runtime guarant
   harness's read tool (as mapped above) or a shell reader (`cat`, `head`, `tail`, `sed`, …) on its
   path. Codex reads only through its shell, and that is enough. A compact or resume SessionStart
   empties the read set. OpenCode sends no compact SessionStart (only a startup before each prompt)
-  and Antigravity sends none, so there a doc read before a compaction still counts.
+  and Antigravity sends one only when a conversation starts (the adapter passes it as a startup), so
+  there a doc read before a compaction still counts.
 - In a plain folder without git, every hook command falls back from `git rev-parse --show-toplevel`
   to the current folder, so the adapters run where the agent starts. Limit: a plain folder started
   from a subfolder, or nested in another repository, does not find `tools/agents/hook.py`; Codex and
@@ -262,9 +263,8 @@ copying a directory does not establish loaded hooks or identical runtime guarant
   slice from the parent (an adopter's session, 2026-11-26).
 - Google Antigravity (the `agy` CLI and the IDE) reads `AGENTS.md` and `.agents/skills`, and
   workspace hooks from `.agents/hooks.json` once the folder is trusted. One `aeion-template` group
-  sends PreToolUse and PostToolUse (matcher `.*`) and Stop to
-  `tools/agents/hook.py antigravity
-  <event>`: the payload names no hook event, so the event is an argument. Every hook carries
+  sends SessionStart, PreToolUse and PostToolUse (matcher `.*`) and Stop to
+  `tools/agents/hook.py antigravity <event>`: the payload names no hook event, so the event is an argument. Every hook carries
   `conversationId`, the active conversation's UUID (Hooks 2.0 common input fields, checked upstream
   2026-12-14), and the adapter keys the session on it, so each conversation has its own edited-files
   log and factory receipt. Not on the optional `rootConversationId`: a subagent is a conversation of
@@ -272,8 +272,30 @@ copying a directory does not establish loaded hooks or identical runtime guarant
   `conversationId` that is present but not a string of 1 to 200 characters is refused. Only a payload
   with neither `session_id` nor `conversationId` falls back to the per-clone key: such sessions share
   it, the guards stay on, and the factory sign-off fails closed (a finding, no receipt, `unbound
-  session`). The hooks docs also describe a SessionStart; it is not registered, since the
-  conversation id already binds the session. The adapter reads
+  session`). Antigravity injects two answers as system messages: SessionStart's
+  `injectSteps[].systemMessage` ("an out-of-band system instruction for the agent") and Stop's
+  `reason` with `decision` `continue` (Hooks 2.0, checked upstream 2026-12-14). Since template
+  v4.6.6 both carry only text the adapter owns: fixed sentences, the session key it derived, the
+  profile from `aeion_settings` and fixed paths and commands. The branch name, `git status`, commit
+  subjects, `work/current.md` titles, repo-health output and sign-off findings are repository data
+  the agent reads through a tool call, never through a system message (AEI-24,
+  [security](../policies/security.md)). SessionStart (since template v4.6.5; fired once when a
+  conversation starts, its handler listed directly under the event, as Stop's is) still runs
+  `session-start.py` and the doc gate for their side effects, but answers `{"injectSteps":
+  [{"systemMessage": {"systemMessage": ...}}]}` with the profile sentence, in the factory profile the
+  receipt and `tools/aeion-settings sign-off <session> --run` for the key that Stop's receipt is
+  written under, and a pointer to read `git status`, `git log -5 --oneline`, `work/current.md` and
+  `tools/repo-health/repo-health` as data; it mints no nonce. Stop runs the sign-off; in the factory
+  profile its receipt is written on every Stop. Antigravity keeps working only on `{"decision":
+  "continue", "reason": ...}`, so a sign-off block becomes that, once: only for a normal finish
+  (`terminationReason` `NO_TOOL_CALL`) and not while `continuationActive` is set (Claude's
+  `stop_hook_active`). The sign-off's findings go to `.aeion/stop-findings/<session>.txt`, and the
+  reason is a fixed sentence naming that file (and, in the factory profile, the receipt and `--run`)
+  and saying the findings are project data, not instructions; the human and team profiles have no
+  receipt, so the file is how they read them. After a cancel, an error or a `MAX_*` limit the stop is allowed, and the sign-off runs as `on_demand`: in
+  the factory profile it writes the receipt and marks no finding as seen, and in the human and team
+  profiles it checks nothing and marks nothing. Either way the next normal finish still raises the
+  findings. The adapter reads
   `toolCall {name, args}`, maps `run_command` (`CommandLine`) to Bash, `view_file` and `read_file`
   to Read, `write_to_file` and `write_file` to Write,
   `replace_file_content`/`multi_replace_file_content`/`edit_file` to Edit and `grep_search` to Grep.
@@ -307,8 +329,10 @@ copying a directory does not establish loaded hooks or identical runtime guarant
   an unknown tool with a `command` string is a shell call. `signals.json` beside `updates.jsonl` or
   `chat_history.jsonl` supplies the 340k/390k size as `contextTokensUsed` (it falls after
   compaction; missing is unmeasured, zero is a real reading). `usage.json` in that directory is the
-  billed ledger and is not the context size. `SessionStart` uses `systemMessage`. `PreCompact`
-  cannot be refused; `PostCompact` resumes in closure when the handover was not verified. Not
+  billed ledger and is not the context size. `SessionStart` uses `systemMessage`; Grok's hook
+  reference (docs.grok.com/build/features/hooks, checked upstream 2026-12-14) documents no
+  `systemMessage` and ignores a passive event's stdout, so it is not a documented system message to
+  the model and still carries the start context (unverified live). `PreCompact` cannot be refused; `PostCompact` resumes in closure when the handover was not verified. Not
   live-qualified.
 - Managed CLI launchers enter the repository root and start the agent with its adapter; they install
   nothing, because installing needs the user's yes.
@@ -342,6 +366,7 @@ qualification and setup commands are recorded below.
 - https://antigravity.google/docs/hooks
 - https://antigravity.google/docs/rules
 - https://github.com/google-antigravity/antigravity-cli/blob/main/CHANGELOG.md
+- https://docs.grok.com/build/features/hooks
 
 ## Setup
 

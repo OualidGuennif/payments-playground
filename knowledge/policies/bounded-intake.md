@@ -5,7 +5,7 @@ description: "Refuse obvious large dumps before execution; use targeted reads an
 status: stable
 generated:
   by: aeion-template/4.0.3
-  at: 2026-11-27T11:32:00Z
+  at: 2026-12-14T12:00:00Z
 sources:
   - resource: ../../.claude/hooks/guard-path.py
   - resource: ../../.claude/hooks/guard-bash.py
@@ -99,7 +99,9 @@ Local regular-file metadata and bounded reads establish the decision; no model o
 involved. Owner tuning changes the checked-in constants and tests, not an ambient override. Durable
 facts belong in Knowledge; session noise stays out of AGENTS.md and handovers. The session start
 shows these intake limits first, then the flow mode, the doc gate's mode and framework mode; the
-owner's settings never change an intake limit.
+owner's settings never change an intake limit. Antigravity's start message is the exception: a
+system message carries only the adapter's own text, so it shows none of these, and the guards still
+enforce the limits ([agent compatibility](../operations/agent-compatibility.md)).
 
 ## Acceptance
 

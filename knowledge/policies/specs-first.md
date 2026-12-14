@@ -5,7 +5,10 @@ description: "The OKF format: the eight sections a component doc carries as its 
 status: stable
 generated:
   by: aeion-template/4.0.3
-  at: 2026-11-27T11:32:00Z
+  at: 2026-12-14
+verified:
+  - at: 2026-12-14
+    what: "Template v4.6.5: tools/knowledge/tests/test_doc_links.py 67 passed (--worktree checks the tree a commit would take against the merge base) in tools/template-tests PASS; doc-links --diff origin/develop PASS"
 sources:
   - id: tool
     resource: ../../tools/knowledge/doc-links
@@ -74,6 +77,16 @@ that run both ways between docs and code (below).
   doc's sources omit the file that names it, and with `--diff origin/develop` (or `origin/main`
   without develop) when a file changed while a doc covering it did not. Updating the doc, or a
   commit trailer `Docs-Checked: knowledge/<doc>.md -- <why no documented fact changed>`, passes.
+  With `--worktree` the change is the tree a commit would take, against the merge base (the same
+  rename settings as CI's `base...HEAD`), never a union of the committed, staged and unstaged diffs.
+  `git commit` takes the index, so when something is staged (`git diff --cached HEAD` is not empty)
+  that tree is the index, `git diff --cached <merge-base>`, without untracked files. With nothing
+  staged it is what a later `git add -A` stages, built in a copy of the index and compared the same
+  way: untracked, non-ignored files count, a file a commit deleted and the working tree restored
+  unchanged is unchanged, and a file moved without git is a rename, as CI sees it. A doc reverted
+  since its commit is unchanged, so its L3 fails before the commit, as it does in CI after. Code
+  reverted since its commit asks for nothing; code staged and then reverted in the working tree still
+  does, since the index commit carries it. L1, L2 and L4 still read the files in the working tree.
 - A link is a pointer, never copied content.
 - The same links decide what an agent reads first: the [doc gate](../components/doc-gate.md) refuses
   an edit of a covered file until each covering doc was read in the session (the owner can set it to
@@ -90,7 +103,8 @@ that run both ways between docs and code (below).
   relative `sources` work for any file format; only a path beginning with `./` or `../` may contain
   whitespace.
 - Header discovery reads at most 8 KiB of leading comments/docstrings in tracked regular UTF-8 text
-  files, regardless of suffix. It excludes Markdown, `knowledge/`, vendored/dependency/cache folders
+  files, regardless of suffix; with `--worktree`, in untracked, non-ignored ones too, so a new file's
+  header is checked before it is added. It excludes Markdown, `knowledge/`, vendored/dependency/cache folders
   and secret paths (the shared list in `.claude/hooks/secret_names.py`). It never follows file
   symlinks. Use explicit sources for other formats or metadata after executable code; directory
   sources count for the doc gate, not for L3.

@@ -5,6 +5,36 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.35.6] - 2026-12-14
+
+- **Updated Æion Template to v4.6.7** (from v4.5.2): adds the headless `factory` execution profile
+  (`AEION_PROFILE=factory` / `tools/aeion-settings --profile factory`, `factory-run` and
+  `goldfish-spec` skills, session-bound sign-off receipts in `.aeion/sign-off/<session>.json`) and
+  fixes `.claude/hooks/guard-path.py` so `retro` reads and `test_hooks.py` pass cleanly inside
+  linked git worktrees (such as Orca agent workspaces) (v4.6.0, v4.6.1).
+- **Æion Template v4.6.7: the factory sign-off examines every change since the base and binds each
+  session (AEI-20).** Files changed through the shell, a generator or a script are checked too, not
+  only those an edit hook logged; Devin and Droid sessions without a native id get a per-session
+  nonce, Antigravity sessions are keyed on `conversationId`, and the shared per-clone fallback key
+  gets a finding and no receipt; a partly staged index is a finding; every `doc-links` `RULE` line
+  is kept. v4.6.2 is skipped: its sign-off always reported a listing failure when `.aeion/` is
+  ignored, which v4.6.3 fixes.
+- **Æion Template v4.6.7: `doc-links --worktree` matches CI's L3 and Antigravity gets a
+  SessionStart (AEI-23).** `doc-links --diff BASE --worktree` checks the tree a commit would take
+  against the merge base (the index when something is staged, otherwise what `git add -A` would
+  stage) instead of a union of diffs, so a doc reverted after its commit fails the factory sign-off
+  as CI fails it. Antigravity registers SessionStart and is told its sign-off receipt and
+  `tools/aeion-settings sign-off <session> --run`; a Stop with findings answers `decision: continue`
+  once, after a normal finish only. v4.6.4 makes the template suites ignore the caller's `AEION_`
+  profile and use a private temporary folder.
+- **Æion Template v4.6.7: Antigravity system messages carry no repository data, and the guards
+  refuse CLI credential stores (AEI-23).** Antigravity's SessionStart `injectSteps` and Stop
+  `continue` reason now hold only adapter-owned text; the branch, status, commits, task titles,
+  repo-health output and sign-off findings are read as data through a tool call, the findings from
+  `.aeion/stop-findings/<session>.txt` (v4.6.6). The shared guards refuse the CLIs' credential
+  stores (gh, Docker, kube, gcloud, Gemini CLI) and commands that print a stored credential, such
+  as `gh auth token`, `git credential fill` and `kubectl config view --raw` (v4.6.7).
+
 ## [0.35.5] - 2026-12-13
 
 - **The three Next.js apps send `Strict-Transport-Security: max-age=31536000` (AEI-18).** One

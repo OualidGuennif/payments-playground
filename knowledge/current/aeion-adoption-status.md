@@ -94,6 +94,13 @@ production or Adyen TEST call was made by the adoption itself.
   and registers an Antigravity SessionStart that names the factory receipt and its `--run` command.
   Taken byte for byte: the contract hooks, `doc-links` and their tests; `tools/template-tests` and
   the four edited knowledge docs merged by hand.
+- 2026-12-14: updated to Æion Template v4.6.7 via `template-update --ref v4.6.7` (AEI-23), through
+  v4.6.6. v4.6.6 makes Antigravity's two system messages (the SessionStart `injectSteps` and the
+  Stop `continue` reason) carry only the adapter's own text, never repository data: sign-off
+  findings go to `.aeion/stop-findings/<session>.txt`. v4.6.7 makes the shared guards refuse the
+  CLIs' credential stores and the commands that print a stored credential. Taken byte for byte: the
+  guards, `secret_names.py`, `hook.py` and their tests; the three edited knowledge docs
+  (agent compatibility, security, bounded intake) merged by hand.
 
 ## Open
 

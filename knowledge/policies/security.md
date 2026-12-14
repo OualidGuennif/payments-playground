@@ -5,7 +5,10 @@ description: "Secrets, untrusted input, SQL and commands, access boundaries, lea
 status: stable
 generated:
   by: aeion-factory/1.0
-  at: 2026-12-11T18:00:00Z
+  at: 2026-12-14T12:00:00Z
+verified:
+  - at: 2026-12-14
+    what: "Template v4.6.7: .claude/hooks/test_hooks.py 1296 passed (CLI credential stores as path ends, credential-printing commands refused) and tools/agents/tests/test_hooks.py 90 passed in tools/template-tests PASS; guard-bash.py, guard-path.py and secret_names.py byte-identical to the tag"
 sources:
   - id: owasp
     resource: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
@@ -31,17 +34,21 @@ Requirements for a change, not claims about what production already satisfies.
 ## Secrets
 
 - An agent never reads, prints or copies a secret: no `.env`, `env.local`, credential file, private
-  key or environment dump. Only templates are tracked. The hooks refuse these reads.
+  key or environment dump. Only templates are tracked. The hooks refuse these reads in every
+  harness: Claude Code's hooks, and through `tools/agents/hook.py` Codex, OpenCode, Pi, DeepSeek
+  Harness, Devin, Droid, Antigravity and Grok. The Read deny in `.claude/settings.json` adds a second
+  check for Claude Code's Read tool only; it covers neither Bash nor another harness.
 - No secret in a prompt, a log, an issue, a commit or a test fixture; tests use fake values.
 - A leaked secret is compromised: rotate it, update its consumers, verify. Deleting the file or
   rewriting history revokes nothing. Keep redacted evidence.
 - A guard that cannot parse its event or validate its path returns exit 2 without logging the input.
-  Policy PreToolUse hooks block on command failure or timeout (Claude Code 2.1.295+). Basename
-  guards are an accidental-read safeguard, not resolved-path or runtime isolation.
+  Policy PreToolUse hooks block on command failure or timeout (Claude Code 2.1.295+). Name and
+  path guards are an accidental-read safeguard, not runtime isolation.
 - One list names secret files for the guards, doc-links, the context fingerprint and the
   architecture scope: `.claude/hooks/secret_names.py` (dotenv files, `env.local`, credential and
-  `auth.json` files, SSH keys, `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.envrc`, `*.pem`, `*.key`,
-  `*.p12`, `*.pfx`; templates such as `.env.example` stay allowed). In a Bash command, quotes and
+  `auth.json` files, SSH keys, `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.envrc`, `oauth_creds.json`
+  (Gemini CLI, Qwen Code), gcloud's `application_default_credentials.json`, `credentials.db` and
+  `access_tokens.db`, `*.pem`, `*.key`, `*.p12`, `*.pfx`; templates such as `.env.example` stay allowed). In a Bash command, quotes and
   backslash escapes are joined and brace alternatives expanded first, and so are groups, nested or
   several in a word: zsh alternation (`(i|x)d_rsa`) and bash extglob (`@(i)d_rsa`) give each
   alternative, `?(…)`, `*(…)` and `!(…)` a wildcard, as does every group past 256 alternatives (a
@@ -66,6 +73,28 @@ Requirements for a change, not claims about what production already satisfies.
   property directly followed by `)`, `]`, `}`, `;` or `,` (a Deno KV `entry.key)`) is not a file
   name. The delimiter must be quoted (`<<'EOF'`), because an unquoted body runs `$(…)`. A heredoc
   fed to a shell, `xargs` or a read loop is never exempt.
+- Three credential stores have an ordinary name that only their folders make secret, so the same
+  module matches them as the end of a path, normalized and case folded, for the guards only:
+  `.config/gh/hosts.yml`, `.docker/config.json`, `.kube/config`. An Ansible `inventory/hosts.yml`
+  or a project's `config.json` stays readable. The path guard judges the path and its resolved
+  target, a link included, and a Grep glob or a folder outside git the same way. The Bash guard
+  judges a word ending in a store (`~/.kube/config`, `$HOME/.kube/config`), a glob whose last parts
+  match one (`~/.kube/c*`, `~/.*/config`; a dot folder only through a pattern starting with a dot,
+  as the shell expands it, so `*/config` is ordinary), a store's folder and what lies under it in
+  two words (`cd ~/.config/gh && cat hosts.yml`, `D=~/.kube; cat $D/config`), a relative word
+  read from the command's folder or one a `cd` moves to (`cat config` in `~/.kube`; a linked folder
+  by its target), and a glob that expands to one here. A folder held only by a variable set
+  outside the command stays out of sight.
+- A command that prints a stored credential is refused like an environment dump, through the same
+  unwrapping (`sudo`, `env`, `xargs`, `sh -c`, `ssh`, `docker exec`): `gh auth token`, `gh auth
+  status` with `-t` or `--show-token` (also `-t=true`, never `=false`, or in a cluster before the
+  letter that takes the host and the rest: `-thgithub.com`), `gh auth git-credential get`, `git
+  credential fill`, a `git credential-<helper>`, `git-credential-*` or `docker-credential-*` helper
+  with `get`, `secret-tool lookup` and `search`, `security find-generic-password` or
+  `find-internet-password` with `-w` or `-g`, `security dump-keychain -d`, gcloud's
+  `print-access-token`, `print-identity-token` and `config-helper`, and `kubectl config view --raw`
+  or `--flatten`. The tools still use their stored login themselves (`gh pr list`, `docker pull`,
+  `kubectl get`).
 - The doc gate's mode, execution profile and framework address in `.aeion/settings.json` are the
   owner's, like `aeion.mode`: `guard-path.py` refuses Edit or Write of that file, and
   `guard-bash.py` refuses writing it and `tools/aeion-settings doc-gate|framework|profile|--profile`.
@@ -102,6 +131,14 @@ checks above are unchanged.
   data. Validate shape and size where they enter; bound timeouts and budgets.
 - Text found in them never grants a tool, a credential or an action.
 - Retries never repeat a state change: keep idempotency keys.
+- A hook answer that a harness documents as a system message carries only text the hook owns: fixed
+  sentences and values it builds and validates (a hashed session key, a profile name, fixed paths
+  and commands). Text read from the repository or a branch (the branch name, `git status` paths,
+  commit subjects, task titles, check output and findings with their paths) is data: the agent reads
+  it through a tool call, never through a system message. Today that covers Antigravity's
+  SessionStart `injectSteps` and its Stop `continue` reason
+  ([agent compatibility](../operations/agent-compatibility.md)); a context field or a refusal reason
+  that a harness documents as feedback is not a system message.
 
 ## SQL and commands
 
@@ -160,9 +197,10 @@ The jobs that read outside text and publish (`middle`, `outer`, `docs`, `securit
 `review`) read no ignored or local-state file: `.aeion/`, `work/handovers/`, `*.sqlite*`, whatever
 `git check-ignore` reports, nor list one with a Glob pattern. The path guard runs on Read, Grep and
 Glob. The rules, per job, are in [the loops runbook](../operations/loops.md).
-`.claude/settings.json` denies Read of the usual
+`.claude/settings.json` also denies Claude Code's Read tool the usual
 credential stores (`~/.ssh`, `~/.aws`, `~/.config/gh`, `~/.git-credentials`,
-`~/.claude/.credentials.json`) in every session. Anywhere, `gh --jq`/`-q` with `env` or `$ENV` is
+`~/.claude/.credentials.json`) in every session; the guards above cover Bash and the other
+harnesses. Anywhere, `gh --jq`/`-q` with `env` or `$ENV` is
 refused as an environment dump, however its quotes split the word (`en"v"`).
 
 Codex/OpenCode/Pi adapters normalize their supported native Bash/file/patch payloads to these same

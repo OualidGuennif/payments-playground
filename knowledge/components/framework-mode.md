@@ -5,8 +5,10 @@ description: "The owner's per-clone settings (the doc gate, execution profile, a
 status: draft
 generated:
   by: aeion-template/4.0
-  at: 2026-11-12
+  at: 2026-12-14
 verified:
+  - at: 2026-12-14
+    what: "Template v4.6.3: tools/framework/tests/test_settings.py 43 passed (base resolved without logged edits, unbound per-clone key reads unbound session), inside tools/template-tests PASS with AEION_PROFILE unset"
   - at: 2026-11-13
     what: "tools/framework/tests/test_settings.py: 24 passed, including malformed URL refusals and a connect that clears a stale probe"
   - at: 2026-11-12
@@ -62,7 +64,14 @@ project's choice.
 - `tools/aeion-settings doc-gate enforce|warn|off`.
 - `tools/aeion-settings --profile human|factory` (or `tools/aeion-settings profile human|factory`): switches the execution profile between interactive `human` (default) and headless `factory`.
 - `tools/aeion-settings skills [--json]`: prints the active and muted native skills for the active profile.
-- `tools/aeion-settings sign-off <session> [--run] [--json]`: read-only check of a factory session's sign-off receipt (or on-demand `--run` in `factory` profile only, writing `.aeion/sign-off/<session>.json`).
+- `tools/aeion-settings sign-off <session> [--run] [--json]`: read-only check of a factory session's
+  sign-off receipt (or on-demand `--run` in `factory` profile only, writing
+  `.aeion/sign-off/<session>.json`). Its inputs, `sign_off_inputs()`, are HEAD, the edited-files
+  digest, `work_state()` and the base, always resolved by `resolve_base()`; besides `missing`,
+  `other session`, `needs_fix` and the `stale: ...` answers, it answers `unbound session` (exit 1)
+  for `unbound_session()`, the per-clone key of a Devin, Droid or Antigravity session without a
+  native id or nonce, which names no receipt
+  ([agent compatibility](../operations/agent-compatibility.md)).
 - `tools/aeion-settings framework [URL]`: without a URL it asks on a terminal, and refuses (exit 2)
   without one. An address is an `http://` or `https://` URL with a host, a numeric port if any, no
   credentials, no query or fragment, at most 2,048 characters. A malformed URL, including an invalid

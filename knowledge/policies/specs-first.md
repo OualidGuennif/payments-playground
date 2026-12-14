@@ -5,7 +5,7 @@ description: "The OKF format: the eight sections a component doc carries as its 
 status: stable
 generated:
   by: aeion-template/4.0.3
-  at: 2026-11-27T11:32:00Z
+  at: 2026-12-14
 sources:
   - id: tool
     resource: ../../tools/knowledge/doc-links
@@ -90,7 +90,8 @@ that run both ways between docs and code (below).
   relative `sources` work for any file format; only a path beginning with `./` or `../` may contain
   whitespace.
 - Header discovery reads at most 8 KiB of leading comments/docstrings in tracked regular UTF-8 text
-  files, regardless of suffix. It excludes Markdown, `knowledge/`, vendored/dependency/cache folders
+  files, regardless of suffix; with `--worktree`, in untracked, non-ignored ones too, so a new file's
+  header is checked before it is added. It excludes Markdown, `knowledge/`, vendored/dependency/cache folders
   and secret paths (the shared list in `.claude/hooks/secret_names.py`). It never follows file
   symlinks. Use explicit sources for other formats or metadata after executable code; directory
   sources count for the doc gate, not for L3.

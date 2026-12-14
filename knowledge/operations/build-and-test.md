@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-08T17:30:00Z
+  at: 2026-12-14
 sources:
   - id: tasks
     resource: ../../package.json
@@ -85,6 +85,20 @@ skill `security-scan` or by hand ([crypto policy](../policies/crypto.md)). Under
 `AEION_PROFILE=factory`, `.claude/hooks/sign-off.py` runs headlessly and records a session-bound
 JSON receipt under `.aeion/sign-off/<session>.json` checked by `tools/aeion-settings sign-off`
 ([framework mode](../components/framework-mode.md)).
+
+The factory sign-off (since template v4.6.2, fixed in v4.6.3) examines every file changed since the
+base, the merge-base with the first of `origin/develop`, `develop`, `origin/main`, `main` that exists
+(committed, staged, unstaged and untracked, leaving out `.aeion/`), whether an edit hook logged it or
+the shell, a generator or a script wrote it; the receipt's `edited_code` and `ui_files_changed` list
+them. The base is always required in that profile: none is a finding, never a pass. It runs
+`doc-links --worktree` for any change, docs alone included, and keeps every `RULE` line it prints
+(L1 to L4, any path), as CI does; `--worktree` also reads the `Spec:` headers of untracked,
+non-ignored files. When something is staged, each path where the index tree differs from the working
+tree's (built by `git add -A` into a temporary index, `.aeion/` left out without naming it, since git
+refuses a pathspec for an ignored path) is a partly staged finding. The per-clone key a Devin, Droid
+or Antigravity session falls back to without a native id or nonce gets a finding and no receipt
+([agent compatibility](agent-compatibility.md)). The human team-flow reminder still looks only at
+the files this session's edit hooks logged.
 
 Biome (2.6.6, 2.6.8 since 2026-12-01) replaced `deno fmt` and `deno lint` on 2026-11-15 with the same style (`biome.json`:
 spaces, indent 2, line width 100, double quotes, semicolons) and its recommended rules. `biome:ci`

@@ -6,7 +6,7 @@ tags: [decision, template, tooling]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T19:24:00Z
+  at: 2026-12-14
 sources:
   - id: marker
     resource: ../../.aeion-template
@@ -50,7 +50,9 @@ decisions above still hold. Amended 2026-12-08: v4.4.0, the same way (`--ref v4.
 hold. Amended 2026-12-11: v4.5.0, the same way (`--ref v4.5.0`); they still hold. Then v4.5.1 and
 v4.5.2 the same day, the same way: the headless runner's open-input fix; they still hold. Amended
 2026-12-13: v4.6.1 (`--ref v4.6.1`), adding the headless `factory` execution profile and linked
-worktree transcript support in `guard-path.py`; the decisions above still hold.
+worktree transcript support in `guard-path.py`; the decisions above still hold. Amended
+2026-12-14: v4.6.3 (`--ref v4.6.3`, v4.6.2 skipped for its sign-off regression), binding each
+factory sign-off to every change since the base and to its own session; they still hold.
 
 ## Consequences
 

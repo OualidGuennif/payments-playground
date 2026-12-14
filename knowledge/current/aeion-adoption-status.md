@@ -87,6 +87,13 @@ production or Adyen TEST call was made by the adoption itself.
   sessions without a native id get a per-session nonce, Antigravity is keyed on `conversationId`,
   a partly staged index is a finding and every `doc-links` `RULE` line is kept. Taken byte for byte:
   the contract hooks and their tests; the four edited knowledge docs merged by hand.
+- 2026-12-14: updated to Æion Template v4.6.5 via `template-update --ref v4.6.5` (AEI-23), through
+  v4.6.4. v4.6.4 makes the template suites ignore the caller's `AEION_` profile and use a private
+  temporary folder. v4.6.5 makes `doc-links --diff BASE --worktree` check the tree a commit would
+  take against the merge base, so a doc reverted after its commit is an L3 before the push as in CI,
+  and registers an Antigravity SessionStart that names the factory receipt and its `--run` command.
+  Taken byte for byte: the contract hooks, `doc-links` and their tests; `tools/template-tests` and
+  the four edited knowledge docs merged by hand.
 
 ## Open
 

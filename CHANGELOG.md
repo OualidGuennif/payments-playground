@@ -7,18 +7,26 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [0.35.6] - 2026-12-14
 
-- **Updated Æion Template to v4.6.3** (from v4.5.2): adds the headless `factory` execution profile
+- **Updated Æion Template to v4.6.5** (from v4.5.2): adds the headless `factory` execution profile
   (`AEION_PROFILE=factory` / `tools/aeion-settings --profile factory`, `factory-run` and
   `goldfish-spec` skills, session-bound sign-off receipts in `.aeion/sign-off/<session>.json`) and
   fixes `.claude/hooks/guard-path.py` so `retro` reads and `test_hooks.py` pass cleanly inside
   linked git worktrees (such as Orca agent workspaces) (v4.6.0, v4.6.1).
-- **Æion Template v4.6.3: the factory sign-off examines every change since the base and binds each
+- **Æion Template v4.6.5: the factory sign-off examines every change since the base and binds each
   session (AEI-20).** Files changed through the shell, a generator or a script are checked too, not
   only those an edit hook logged; Devin and Droid sessions without a native id get a per-session
   nonce, Antigravity sessions are keyed on `conversationId`, and the shared per-clone fallback key
   gets a finding and no receipt; a partly staged index is a finding; every `doc-links` `RULE` line
   is kept. v4.6.2 is skipped: its sign-off always reported a listing failure when `.aeion/` is
   ignored, which v4.6.3 fixes.
+- **Æion Template v4.6.5: `doc-links --worktree` matches CI's L3 and Antigravity gets a
+  SessionStart (AEI-23).** `doc-links --diff BASE --worktree` checks the tree a commit would take
+  against the merge base (the index when something is staged, otherwise what `git add -A` would
+  stage) instead of a union of diffs, so a doc reverted after its commit fails the factory sign-off
+  as CI fails it. Antigravity registers SessionStart and is told its sign-off receipt and
+  `tools/aeion-settings sign-off <session> --run`; a Stop with findings answers `decision: continue`
+  once, after a normal finish only. v4.6.4 makes the template suites ignore the caller's `AEION_`
+  profile and use a private temporary folder.
 
 ## [0.35.5] - 2026-12-13
 

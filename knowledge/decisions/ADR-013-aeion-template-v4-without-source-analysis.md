@@ -52,7 +52,9 @@ v4.5.2 the same day, the same way: the headless runner's open-input fix; they st
 2026-12-13: v4.6.1 (`--ref v4.6.1`), adding the headless `factory` execution profile and linked
 worktree transcript support in `guard-path.py`; the decisions above still hold. Amended
 2026-12-14: v4.6.3 (`--ref v4.6.3`, v4.6.2 skipped for its sign-off regression), binding each
-factory sign-off to every change since the base and to its own session; they still hold.
+factory sign-off to every change since the base and to its own session; they still hold. Then
+v4.6.5 the same day (`--ref v4.6.5`, through v4.6.4): `doc-links --worktree` parity with CI's L3
+and an Antigravity SessionStart; they still hold.
 
 ## Consequences
 

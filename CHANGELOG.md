@@ -5,6 +5,19 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Updated Æion Template to v4.6.3** (from v4.5.2): adds the headless `factory` execution profile
+  (`AEION_PROFILE=factory` / `tools/aeion-settings --profile factory`, `factory-run` and
+  `goldfish-spec` skills, session-bound sign-off receipts in `.aeion/sign-off/<session>.json`) and
+  fixes `.claude/hooks/guard-path.py` so `retro` reads and `test_hooks.py` pass cleanly inside
+  linked git worktrees (such as Orca agent workspaces) (v4.6.0, v4.6.1).
+- **Æion Template v4.6.3: the factory sign-off examines every change since the base and binds each
+  session (AEI-20).** Files changed through the shell, a generator or a script are checked too, not
+  only those an edit hook logged; Devin and Droid sessions without a native id get a per-session
+  nonce, Antigravity sessions are keyed on `conversationId`, and the shared per-clone fallback key
+  gets a finding and no receipt; a partly staged index is a finding; every `doc-links` `RULE` line
+  is kept. v4.6.2 is skipped: its sign-off always reported a listing failure when `.aeion/` is
+  ignored, which v4.6.3 fixes.
+
 ## [0.35.5] - 2026-12-13
 
 - **The three Next.js apps send `Strict-Transport-Security: max-age=31536000` (AEI-18).** One

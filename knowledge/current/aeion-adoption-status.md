@@ -6,7 +6,7 @@ status: stable
 stale_after: 2026-12-31
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-11T19:24:00Z
+  at: 2026-12-14
 sources:
   - resource: ../../AGENTS.md
     title: "The merged agent rules and repository map"
@@ -76,6 +76,17 @@ production or Adyen TEST call was made by the adoption itself.
   shell hung 20 minutes on the open pipe), stops a headless Pi with no session after 120 s, and
   (4.5.2) reads the one-shot subcommand only where the CLI does. Taken byte for byte: `run`, its
   tests; `agent-compatibility.md` carries the note by hand.
+- 2026-12-13: updated to Æion Template v4.6.1 via `template-update --ref v4.6.1` on the owner's ask:
+  adds the headless `factory` execution profile (`AEION_PROFILE=factory`, `factory-run` and
+  `goldfish-spec` skills, session-bound `.aeion/sign-off/<session>.json` receipts) and fixes
+  `.claude/hooks/guard-path.py` so `retro` reads and `test_hooks.py` pass inside linked git
+  worktrees. `adapter-check --ref v4.6.1` PASS (33/33 matching) and `bun run template:test` PASS.
+- 2026-12-14: updated to Æion Template v4.6.3 via `template-update --ref v4.6.3` (AEI-20), skipping
+  v4.6.2, whose factory sign-off got a listing finding whenever `.aeion/` is ignored. The factory
+  sign-off now examines every change since the base however it was written, Devin and Droid
+  sessions without a native id get a per-session nonce, Antigravity is keyed on `conversationId`,
+  a partly staged index is a finding and every `doc-links` `RULE` line is kept. Taken byte for byte:
+  the contract hooks and their tests; the four edited knowledge docs merged by hand.
 
 ## Open
 

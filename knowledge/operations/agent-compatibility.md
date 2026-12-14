@@ -57,14 +57,14 @@ sources:
     title: "OpenCode integration and its live note"
 generated:
   by: aeion-template/1.6
-  at: 2026-12-11T19:11:00Z
+  at: 2026-12-14
 verified:
+  - at: 2026-12-14
+    what: "Template v4.6.3: adapter-check --ref v4.6.3 PASS (33/33, 0 drifted); hook.py byte-identical to the tag; tools/agents/tests/test_hooks.py 83 passed (nonce, resume and conversationId keys) inside tools/template-tests PASS, with AEION_PROFILE unset"
   - at: 2026-12-11
     what: "Template v4.5.2: adapter-check --ref v4.5.2 PASS from the template checkout, test_hooks.py OK, tools/template-tests PASS"
   - at: 2026-12-11
     what: "Template v4.5.1's runner: tools/template-tests passes in this project after the update; reviews 0351 and 0351b ran through `run pi -p` with `< /dev/null`"
-  - at: 2026-11-06
-    what: "tools/agents/tests/test_hooks.py: 65 passed; the gate reads signals.json contextTokensUsed, and a large usage.json ledger does not latch"
 ---
 
 # Agent compatibility
@@ -210,9 +210,19 @@ copying a directory does not establish loaded hooks or identical runtime guarant
   any case) to the shared guards; an unknown tool carrying a `command` string goes through the shell
   guard, and through the path guard too if it names a file. A refused tool call gets Devin's
   `{"decision": "block", "reason": ...}`; a failed Stop or SessionStart gets `continue: false`,
-  because Devin's block on Stop means "keep going". A payload without `session_id` uses one key per
-  clone, so sign-off reminders are shared across that clone's Devin sessions. Each registration also
-  passes its event name (`hook.py devin
+  because Devin's block on Stop means "keep going". A payload without `session_id` is keyed by a
+  session nonce: a fresh SessionStart (any `source` but `compact`, which continues the session;
+  `resume` included) writes a random one atomically to `.aeion/sessions/devin.nonce`, and every later
+  hook keys on it (`devin-session-<digest>`), so two successive sessions never share an edited-files
+  log, a sign-off run marker or a receipt. A nonce that is missing, a symlink or malformed falls back
+  to the per-clone key `devin-local-<digest>`, which keeps the guards on but is shared, so the
+  factory sign-off refuses it: a finding, no receipt, and `tools/aeion-settings sign-off` answers
+  `unbound session`. Concurrent sessions in one clone without a native id stay unsupported: the
+  second SessionStart replaces the nonce the first keys on. A resume mints its own, since another
+  session may have replaced the nonce in between: the resumed session gets a new key and a new
+  edited-files log, so in the human profile the sign-off reminder sees only the edits made after the
+  resume (the factory sign-off loses nothing: it examines every change since the base). Each
+  registration also passes its event name (`hook.py devin
   PreToolUse`), used when a payload names none, so such a
   payload is judged as that event instead of stopping the session. Devin has no Æion Template
   compaction checkpoint or token stop.
@@ -223,9 +233,12 @@ copying a directory does not establish loaded hooks or identical runtime guarant
   Claude-shaped; the adapter maps `Execute`, `Create` and `ApplyPatch` (patch text in `command`,
   `patchText`, `patch` or `input`) to the shared guards; a tool outside the known names carrying a
   `command` string goes through the shell guard (and the path guard for a file). It refuses with
-  `permissionDecision: deny`. As for Devin, each registration passes its event name and a payload
-  without `session_id` uses one key per clone, so a missing field refuses nothing by itself. Droid's
-  context size is `lastCallTokenUsage` (input, cache read, cache creation
+  `permissionDecision: deny`. As for Devin, each registration passes its event name, and a payload
+  without `session_id` is keyed by a session nonce (`.aeion/sessions/droid.nonce`, minted on every
+  SessionStart but `compact`, a `resume` included, with the same human-profile consequence as for
+  Devin), so a missing field refuses nothing by itself; without a readable nonce the per-clone
+  fallback key fails the factory sign-off closed, and concurrent sessions in one clone stay
+  unsupported. Droid's context size is `lastCallTokenUsage` (input, cache read, cache creation
   and output tokens) in `<session_id>.settings.json` beside the hook's `transcript_path`
   (`~/.factory/sessions/<project>/<session_id>.jsonl`, live 2026-11-23). That file is Droid's own
   session record, not a documented API: another session's file or a symlink is refused, and a missing
@@ -251,8 +264,16 @@ copying a directory does not establish loaded hooks or identical runtime guarant
   workspace hooks from `.agents/hooks.json` once the folder is trusted. One `aeion-template` group
   sends PreToolUse and PostToolUse (matcher `.*`) and Stop to
   `tools/agents/hook.py antigravity
-  <event>`: the payload names no hook event or session, so the
-  event is an argument and the session key is per clone, as for Devin. The adapter reads
+  <event>`: the payload names no hook event, so the event is an argument. Every hook carries
+  `conversationId`, the active conversation's UUID (Hooks 2.0 common input fields, checked upstream
+  2026-12-14), and the adapter keys the session on it, so each conversation has its own edited-files
+  log and factory receipt. Not on the optional `rootConversationId`: a subagent is a conversation of
+  its own, and the factory sign-off, which examines every change since the base, loses nothing. A
+  `conversationId` that is present but not a string of 1 to 200 characters is refused. Only a payload
+  with neither `session_id` nor `conversationId` falls back to the per-clone key: such sessions share
+  it, the guards stay on, and the factory sign-off fails closed (a finding, no receipt, `unbound
+  session`). The hooks docs also describe a SessionStart; it is not registered, since the
+  conversation id already binds the session. The adapter reads
   `toolCall {name, args}`, maps `run_command` (`CommandLine`) to Bash, `view_file` and `read_file`
   to Read, `write_to_file` and `write_file` to Write,
   `replace_file_content`/`multi_replace_file_content`/`edit_file` to Edit and `grep_search` to Grep.

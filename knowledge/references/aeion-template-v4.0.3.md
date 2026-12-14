@@ -1,11 +1,11 @@
 ---
 type: Reference
 title: "Æion Template v4.0.3: upstream and local adaptations"
-description: "The template release this repository adopted (v4.0.3, now v4.5.0), how it got there from Æion Factory v1.7.0, what was kept, what was omitted and where the local adaptations live."
+description: "The template release this repository adopted (v4.0.3, now v4.6.3), how it got there from Æion Factory v1.7.0, what was kept, what was omitted and where the local adaptations live."
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T18:00:00Z
+  at: 2026-12-14
 sources:
   - resource: https://github.com/OualidGuennif/aeion-template/releases/tag/v4.0.3
     title: "Release v4.0.3"
@@ -29,7 +29,9 @@ the commit `chore: update Æion Template to v4.1.1` and in
 [the adoption status](../current/aeion-adoption-status.md); the adoption described below holds.
 Updated to `v4.3.0` (commit `e7f8e2f`) on 2026-12-07 the same way, in the commit
 `chore: update Æion Template to v4.3.0`, then to `v4.4.0` (commit `c0d0044`) on 2026-12-08 and
-to `v4.5.0` (commit `d1452d3`) on 2026-12-11.
+to `v4.5.0` (commit `d1452d3`) on 2026-12-11, `v4.5.2` (commit `dc58d70`) the same day, and
+`v4.6.1` (commit `55b1297`) on 2026-12-13, then `v4.6.3` (commit `28d03cd`) on 2026-12-14,
+skipping `v4.6.2`.
 
 ## Adopted
 

@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.35.6] - 2026-12-14
+
 - **Updated Æion Template to v4.6.3** (from v4.5.2): adds the headless `factory` execution profile
   (`AEION_PROFILE=factory` / `tools/aeion-settings --profile factory`, `factory-run` and
   `goldfish-spec` skills, session-bound sign-off receipts in `.aeion/sign-off/<session>.json`) and

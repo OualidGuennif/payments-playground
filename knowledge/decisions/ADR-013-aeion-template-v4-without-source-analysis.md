@@ -56,7 +56,9 @@ factory sign-off to every change since the base and to its own session; they sti
 v4.6.5 the same day (`--ref v4.6.5`, through v4.6.4): `doc-links --worktree` parity with CI's L3
 and an Antigravity SessionStart; they still hold. Then v4.6.7 the same day (`--ref v4.6.7`,
 through v4.6.6): Antigravity system messages carry only adapter-owned text, and the guards refuse
-CLI credential stores and credential-printing commands; they still hold.
+CLI credential stores and credential-printing commands; they still hold. Amended 2026-12-15:
+v4.7.0 (`--ref v4.7.0`), adding declarative `Aeion Packs` (`packs/`, `tools/aeion-pack`,
+`aeion_packs.py`) with `/packs export-ignore` in `.gitattributes`; they still hold.
 
 ## Consequences
 

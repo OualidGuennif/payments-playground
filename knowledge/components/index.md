@@ -25,8 +25,7 @@ generated:
 | [landing](landing.md)                               | stable | Static front door linking to the three apps         |
 | [packages/platform](platform-package.md)            | stable | Server library, module by module                    |
 | [packages/ui](ui-package.md)                        | stable | Browser-safe components and Adyen Web configuration |
-
-| [Æion Template architecture](template-architecture.md) | stable | The template's authority, hooks,
-checkpoints, delivery | | [Doc gate](doc-gate.md) | draft | Covering docs are read before a file is
-edited | | [Framework mode](framework-mode.md) | draft | Off here: no aeion-framework address is set
-|
+| [Æion Template architecture](template-architecture.md) | stable | The template's authority, hooks, checkpoints, delivery |
+| [Doc gate](doc-gate.md)                             | draft  | Covering docs are read before a file is edited      |
+| [Framework mode](framework-mode.md)                 | draft  | Off here: no aeion-framework address is set         |
+| [Aeion Packs](aeion-packs.md)                       | stable | Declarative `aeion-pack/v1` bundles (skills, formulas, roles, checks) |

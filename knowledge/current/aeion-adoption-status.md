@@ -101,6 +101,11 @@ production or Adyen TEST call was made by the adoption itself.
   CLIs' credential stores and the commands that print a stored credential. Taken byte for byte: the
   guards, `secret_names.py`, `hook.py` and their tests; the three edited knowledge docs
   (agent compatibility, security, bounded intake) merged by hand.
+- 2026-12-15: updated to Æion Template v4.7.0 via `template-update --ref v4.7.0`. v4.7.0 adds
+  declarative `Aeion Packs` (`packs/human-dev/pack.toml`, `packs/autonomous-factory/pack.toml` and
+  canonical `aeion-formula/v1` DAGs), `.claude/hooks/aeion_packs.py`, `tools/aeion-pack` CLI and
+  its tests (`tools/framework/tests/test_packs.py`). `/packs export-ignore` in `.gitattributes`
+  keeps dev-only harness packs out of app release archives and within the 9-folder repo-health cap.
 
 ## Open
 

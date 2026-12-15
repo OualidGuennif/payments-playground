@@ -84,7 +84,9 @@ install never resolves a version published in the last fourteen days (CI's semgr
 a new pin must be at least that old. A version already in `bun.lock` installs as it is: a clean
 `bun install --frozen-lockfile` passed on 2026-12-08 with the two-week rule. `template:test` runs the
 crypto check's own tests; the check itself, `tools/security/crypto-check --diff BASE`, runs from
-skill `security-scan` or by hand ([crypto policy](../policies/crypto.md)). Under
+skill `security-scan` or by hand ([crypto policy](../policies/crypto.md)). `tools/template-tests` runs the template's own suites (hooks, settings, packs via
+`tools/framework/tests/test_packs.py` and `tools/aeion-pack validate`, crypto check, knowledge,
+adapters and loops). Under
 `AEION_PROFILE=factory`, `.claude/hooks/sign-off.py` runs headlessly and records a session-bound
 JSON receipt under `.aeion/sign-off/<session>.json` checked by `tools/aeion-settings sign-off`
 ([framework mode](../components/framework-mode.md)); outside the factory, the hook exits 0 on an

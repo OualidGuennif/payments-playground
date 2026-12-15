@@ -1,1 +1,3 @@
 # The guide bundle is generated from the chapter files; edit those, not this.
+# Agent harness pack definitions belong to the dev workflow, not shipped app release archives.
+/packs export-ignore

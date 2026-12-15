@@ -28,4 +28,4 @@ minimumReleaseAgeExcludes = [
 
 [test]
 # Root suites run on an in-memory database, never the developer's data/*.sqlite.
-preload = ["./testing/preload.ts"]
+preload = ["./tools/testing/preload.ts"]

@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assertEquals } from "../../testing/assert.ts";
+import { assertEquals } from "../../tools/testing/assert.ts";
 import { ledgerOf, reconcile } from "./modifications.ts";
 import type { ModificationEvent, ModificationRequest } from "./types.ts";
 

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { assert, assertEquals, assertRejects } from "../../testing/assert.ts";
+import { assert, assertEquals, assertRejects } from "../../tools/testing/assert.ts";
 import { SCHEMA_SQL } from "./migrations.ts";
 import { ProfileStore } from "./profiles.ts";
 import { Repository } from "./storage.ts";

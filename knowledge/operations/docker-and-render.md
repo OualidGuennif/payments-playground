@@ -7,7 +7,7 @@ status: stable
 scope: docker-and-render
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-08T16:00:00Z
+  at: 2026-12-15T16:00:00Z
 sources:
   - id: dockerfile
     resource: ../../apps/adyen-digital/Dockerfile
@@ -54,13 +54,13 @@ SQLite file, `.next`, `node_modules` and `.git` out of it
 as environment variables. `--env-file` keeps quotes around values; the app strips them.
 
 Every image builds inside the Bun workspace on `oven/bun:1.4.5`: it copies the root manifests and
-every member's `package.json`, runs `bun install --frozen-lockfile`, copies `packages`, `testing`,
+every member's `package.json`, runs `bun install --frozen-lockfile`, copies `packages`, `tools/testing`,
 `tools/build` and the app, type-checks and builds it (the agentic store also runs `bun run test`,
 which sets `--timeout=60000` so Argon2id-heavy tests in `customers.test.ts` never hit Bun's 5 s
 default on slower Render builders), then
 boots the standalone server once for the SSR assertion. CI's `Docker build (Render images)` job
 builds all three Dockerfiles on every pull request so a Render image failure is caught before merge. The agentic image copies only `tools/build`
-and its own app, no `packages` or `testing` source: a file in it that imports one by path passes
+and its own app, no `packages` or `tools/testing` source: a file in it that imports one by path passes
 `bun run check` and CI, which run on the whole repository, then fails the Render build (v0.10.0's
 did, a test importing `packages/ui/testData.ts`). `src/selfContained.test.ts` refuses such an import. The runtime stage keeps only
 `.next/standalone` and `.next/static`, runs `bun apps/<app>/server.js` on `PORT` (8000) with

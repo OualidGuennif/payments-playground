@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assert, assertEquals } from "../../testing/assert.ts";
+import { assert, assertEquals } from "../../tools/testing/assert.ts";
 import {
   currencyForCountry,
   defaultAmountForCurrency,

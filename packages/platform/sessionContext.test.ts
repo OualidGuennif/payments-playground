@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assertEquals } from "../../testing/assert.ts";
+import { assertEquals } from "../../tools/testing/assert.ts";
 import { paymentsRiskFields, sessionRiskFields } from "./sessionContext.ts";
 import { addressDataset } from "./addresses.ts";
 

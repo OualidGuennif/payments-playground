@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assertEquals } from "../../testing/assert.ts";
+import { assertEquals } from "../../tools/testing/assert.ts";
 import { Elysia } from "elysia";
 import { contentSecurityPolicy as agenticPolicy } from "../../apps/adyen-agentic-commerce/src/lib/csp.ts";
 import agenticConfig from "../../apps/adyen-agentic-commerce/next.config.ts";

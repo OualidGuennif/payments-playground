@@ -2,7 +2,7 @@ import { test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assertEquals } from "../../testing/assert.ts";
+import { assertEquals } from "../../tools/testing/assert.ts";
 import { restoreDevEnvFile, unquoteEnvValue } from "./config.ts";
 
 test("a dev .env reloaded by Next gets its `$` values back, and the shell's keys stay", () => {

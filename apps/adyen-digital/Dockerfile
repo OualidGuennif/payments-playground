@@ -12,7 +12,7 @@ COPY apps/adyen-v6-styling/package.json apps/adyen-v6-styling/
 COPY apps/adyen-agentic-commerce/package.json apps/adyen-agentic-commerce/
 RUN bun install --frozen-lockfile
 COPY packages ./packages
-COPY testing ./testing
+COPY tools/testing ./tools/testing
 COPY tools/build ./tools/build
 COPY apps/adyen-digital ./apps/adyen-digital
 ENV NEXT_TELEMETRY_DISABLED=1

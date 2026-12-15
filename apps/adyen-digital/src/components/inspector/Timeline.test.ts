@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assertEquals } from "../../../../../testing/assert.ts";
+import { assertEquals } from "../../../../../tools/testing/assert.ts";
 import { rowOf, type TimelineEntry } from "./Timeline.tsx";
 
 const callback = (name: string, payload: unknown): TimelineEntry => ({

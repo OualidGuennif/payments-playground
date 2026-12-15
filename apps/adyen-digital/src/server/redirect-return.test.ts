@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assertEquals } from "../../../../testing/assert.ts";
+import { assertEquals } from "../../../../tools/testing/assert.ts";
 import type { AttemptAggregate, AttemptState, TimelineEntry } from "@suite/platform/types.ts";
 import { attemptForRedirect, earlierRedirectAnswer, reloadedResult } from "./redirect-return.ts";
 import { RESULT_CODE_FOR_STATE } from "./orders.ts";

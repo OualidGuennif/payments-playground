@@ -88,9 +88,10 @@ project's choice.
 - `doc_gate()` answers `enforce`, `warn` or `off`; `enforce` when absent. The
   [doc gate](doc-gate.md) reads it at each event.
 - `profile()` answers `human` or `factory` and its source (`env`, `file`, or `None`); defaults and
-  fails closed to `human`. `skill_set()` partitions native skills under `.agents/skills/` into
-  `active` and `muted` (`factory` activates `factory-run` and `goldfish-spec` while muting
-  human-only maintenance skills; `human` does the inverse).
+  fails closed to `human`. `skill_set()` resolves `human`/`factory` through
+  [Aeion Packs](aeion-packs.md) (`packs/human-dev/pack.toml`, `packs/autonomous-factory/pack.toml`)
+  and partitions native skills under `.agents/skills/` into `active` and `muted` (failing closed to
+  `human` on pack corruption).
 - `framework()` answers the address and its source, or none: no address means framework mode is off.
 - Connect saves the address only after `/health/ready` answers 200 with a `version` from 1.1 up to,
   not including, 2.0 (tested 1.1.9), then prints the Claude Code MCP command for `{address}/mcp/`

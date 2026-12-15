@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assertEquals, assertThrows } from "../../testing/assert.ts";
+import { assertEquals, assertThrows } from "../../tools/testing/assert.ts";
 import {
   rejectRawCardData,
   SANITIZED_DEPTH_MAX,

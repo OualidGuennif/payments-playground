@@ -8,7 +8,7 @@ import { test } from "bun:test";
  * These read the real adyen.css for the pinned version and fail on drift, so
  * an SDK bump has to be looked at rather than merged on green.
  */
-import { assertEquals } from "../../../../testing/assert.ts";
+import { assertEquals } from "../../../../tools/testing/assert.ts";
 import { ADYEN_CSS_URL, ADYEN_WEB_VERSION } from "./controls.ts";
 import { CSS_TOKEN_SPECS } from "./css-tokens.ts";
 

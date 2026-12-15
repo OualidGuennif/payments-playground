@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assertEquals, assertExists, assertThrows } from "../../testing/assert.ts";
+import { assertEquals, assertExists, assertThrows } from "../../tools/testing/assert.ts";
 import { Repository } from "./storage.ts";
 
 test("webhooks and lifecycle actions are deduplicated idempotently", () => {

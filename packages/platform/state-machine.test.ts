@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assertEquals, assertStringIncludes } from "../../testing/assert.ts";
+import { assertEquals, assertStringIncludes } from "../../tools/testing/assert.ts";
 import { resolveOrder } from "./state-machine.ts";
 
 test("a refused attempt never closes a still-valid order", () => {

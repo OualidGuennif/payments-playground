@@ -6,7 +6,7 @@ status: stable
 stale_after: 2026-12-31
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-14
+  at: 2026-12-15
 sources:
   - resource: ../../AGENTS.md
     title: "The merged agent rules and repository map"
@@ -104,8 +104,9 @@ production or Adyen TEST call was made by the adoption itself.
 - 2026-12-15: updated to Æion Template v4.7.0 via `template-update --ref v4.7.0`. v4.7.0 adds
   declarative `Aeion Packs` (`packs/human-dev/pack.toml`, `packs/autonomous-factory/pack.toml` and
   canonical `aeion-formula/v1` DAGs), `.claude/hooks/aeion_packs.py`, `tools/aeion-pack` CLI and
-  its tests (`tools/framework/tests/test_packs.py`). `/packs export-ignore` in `.gitattributes`
-  keeps dev-only harness packs out of app release archives and within the 9-folder repo-health cap.
+  its tests (`tools/framework/tests/test_packs.py`). `packs/` ships in the source archive, which
+  stays self-consistent (its docs, hook, CLI and tests find the packs); the project's root test
+  helpers moved to `tools/testing/` to keep the 9-folder repo-health cap (AEI-33).
 
 ## Open
 

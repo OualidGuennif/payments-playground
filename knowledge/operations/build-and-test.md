@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-14
+  at: 2026-12-15
 verified:
   - at: 2026-12-14
     what: "Template v4.6.4: env -u AEION_PROFILE TMPDIR=<private folder> bun run template:test PASS; its hook suite, run with AEION_PROFILE=factory exported, 1110 passed"
@@ -38,7 +38,7 @@ sources:
     title: "The Bun app runner that loads its env file without $ expansion"
   - resource: ../../tools/dev/listen.ts
     title: "Where a local run listens: loopback unless PLAYGROUND_DEV_HOST says otherwise"
-  - resource: ../../testing/assert.ts
+  - resource: ../../tools/testing/assert.ts
     title: "The @std/assert subset the bun:test suites import"
   - resource: ../../tools/template-tests
     title: The template test runner
@@ -77,7 +77,7 @@ bun run verify             # build, then start the standalone servers and check 
 ```
 
 `check` runs: `knowledge:check`, `docs:links`, `repo:health`, `biome:ci`, `types` (`tsc -p .` over
-packages, testing and tools, then each app's `tsc --noEmit`), `test`, `build`, `ssr:assert`,
+packages and tools, then each app's `tsc --noEmit`), `test`, `build`, `ssr:assert`,
 `template:test`. It is the local gate; run it before every push. CI repeats it on pull requests and
 `main` after `bun install --frozen-lockfile`. `bunfig.toml` sets `minimumReleaseAge` to two weeks (one week until 2026-12-08): an
 install never resolves a version published in the last fourteen days (CI's semgrep asks for it), so
@@ -135,8 +135,8 @@ would let a neighbour aim its fetches at the developer's own services. `PLAYGROU
 opens a run on purpose, for a phone on the same network. A client that looks `localhost` up as `::1` alone and
 never tries 127.0.0.1 cannot reach such a run: `PLAYGROUND_DEV_HOST=::1` serves it. Bun 1.4.5's
 and Node 26's `fetch` and curl reach a 127.0.0.1-only server at `localhost` (measured 2026-12-08). The containers set `HOSTNAME=0.0.0.0`. The agentic store's `bun test` preload sets fixed settings and a fake
-Adyen client; the root one, `testing/preload.ts`, points both playgrounds at an in-memory database.
-Suites import `testing/assert.ts`, a small `@std/assert`-shaped helper on `bun:test`.
+Adyen client; the root one, `tools/testing/preload.ts`, points both playgrounds at an in-memory database.
+Suites import `tools/testing/assert.ts`, a small `@std/assert`-shaped helper on `bun:test`.
 
 Per app: `bun run --cwd apps/<app> <dev|build|start|test|typecheck>`.
 

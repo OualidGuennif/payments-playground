@@ -7,7 +7,7 @@ status: stable
 scope: system-overview
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-08T16:00:00Z
+  at: 2026-12-15T16:00:00Z
 sources:
   - id: architecture-doc
     resource: git-history:docs/ARCHITECTURE.md
@@ -39,8 +39,8 @@ payments-playground/
 ├── packages/
 │   ├── platform/                server only: Adyen calls, SQLite, security, state machine
 │   └── ui/                      browser-safe: React components, tokens, Eden client, Adyen Web setup
-├── testing/                     the assert helpers the bun:test suites share
-├── tools/                       dev/start/verify orchestration, build checks, repository checks
+├── tools/                       dev/start/verify orchestration, build and repository checks, the
+│                                shared bun:test helpers (tools/testing/)
 ├── knowledge/                   this bundle
 ├── docs/                        public SECURITY.md and KNOWN_LIMITS.md
 └── render.yaml                  one Blueprint for the landing page and the three services

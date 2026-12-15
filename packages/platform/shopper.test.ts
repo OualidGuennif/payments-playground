@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assert, assertEquals, assertNotEquals } from "../../testing/assert.ts";
+import { assert, assertEquals, assertNotEquals } from "../../tools/testing/assert.ts";
 import { shopperReferenceFor } from "./shopper.ts";
 
 const SECRET = "test-signing-secret";

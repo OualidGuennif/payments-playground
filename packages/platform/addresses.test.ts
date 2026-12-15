@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assert, assertEquals } from "../../testing/assert.ts";
+import { assert, assertEquals } from "../../tools/testing/assert.ts";
 import { addressDataset, buildCheckoutAddresses, SUPPORTED_COUNTRY_CODES } from "./addresses.ts";
 
 test("every selectable country has separate billing and delivery fixtures", () => {

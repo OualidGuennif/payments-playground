@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assertEquals, assertExists, assertRejects } from "../../testing/assert.ts";
+import { assertEquals, assertExists, assertRejects } from "../../tools/testing/assert.ts";
 import adyenApiLibrary from "@adyen/api-library";
 import { type AdyenHttpClient, AdyenRequestError, AdyenTestClient } from "./adyen.ts";
 

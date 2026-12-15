@@ -1,6 +1,6 @@
 import { test } from "bun:test";
 import type { OrderAggregate } from "@suite/platform/types.ts";
-import { assertEquals } from "../../../../testing/assert.ts";
+import { assertEquals } from "../../../../tools/testing/assert.ts";
 import { mayContinue } from "./payments.ts";
 
 const order = (flow: string) => ({ id: "order-1", flow }) as OrderAggregate;

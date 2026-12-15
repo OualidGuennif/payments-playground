@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assertEquals, assertExists } from "../../testing/assert.ts";
+import { assertEquals, assertExists } from "../../tools/testing/assert.ts";
 import {
   claimTimeline,
   correlationIdFor,

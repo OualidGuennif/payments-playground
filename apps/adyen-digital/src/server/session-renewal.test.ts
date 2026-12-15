@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assertEquals } from "../../../../testing/assert.ts";
+import { assertEquals } from "../../../../tools/testing/assert.ts";
 import type { OrderState } from "@suite/platform/types.ts";
 import { renewalDecision } from "./session-renewal.ts";
 

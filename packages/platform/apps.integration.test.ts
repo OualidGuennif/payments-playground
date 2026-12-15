@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, spyOn, test } from "bun:test";
-import { assertEquals } from "../../testing/assert.ts";
+import { assertEquals } from "../../tools/testing/assert.ts";
 import { handle as digitalHandle } from "../../apps/adyen-digital/src/server/api.ts";
 import { context as digitalContext } from "../../apps/adyen-digital/src/server/context.ts";
 import { orderOfAnswer } from "../../apps/adyen-digital/src/server/orders.ts";

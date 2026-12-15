@@ -2,7 +2,7 @@ import { test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { assert, assertEquals } from "../../testing/assert.ts";
+import { assert, assertEquals } from "../testing/assert.ts";
 import { checkKnowledge } from "./knowledge-check.ts";
 
 const NOW = new Date("2026-10-09T12:00:00Z");

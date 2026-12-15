@@ -1,6 +1,6 @@
 // Spec: knowledge/components/adyen-digital.md
 import { test } from "bun:test";
-import { assertEquals } from "../../../../testing/assert.ts";
+import { assertEquals } from "../../../../tools/testing/assert.ts";
 import type { StandardWebhookItem } from "@suite/platform/hmac.ts";
 import { unsignedSummary } from "./webhook-items.ts";
 

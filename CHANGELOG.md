@@ -8,6 +8,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 ## [0.35.7] - 2026-12-15
 
 - chore: update Æion Template to v4.7.0 (#81)
+- **`packs/` ships in the source archive (AEI-33)**: the root test helpers moved to `tools/testing/` so
+  the repository keeps nine top-level folders without leaving the Aeion Packs out of `git archive`.
 
 ## [0.35.6] - 2026-12-14
 

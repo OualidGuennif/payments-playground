@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assertEquals } from "../../../../testing/assert.ts";
+import { assertEquals } from "../../../../tools/testing/assert.ts";
 import { orderProgress, partialAmount } from "./partial.ts";
 
 test("an order reads as paid and left from its amount and remainingAmount", () => {

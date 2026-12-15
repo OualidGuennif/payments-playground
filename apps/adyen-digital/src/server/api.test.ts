@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { assert, assertEquals, assertThrows } from "../../../../testing/assert.ts";
+import { assert, assertEquals, assertThrows } from "../../../../tools/testing/assert.ts";
 import type { OrderAggregate, ProfileSecrets } from "@suite/platform/types.ts";
 import { buildPaymentRequest, buildSessionRequest, requestBase } from "./requests.ts";
 

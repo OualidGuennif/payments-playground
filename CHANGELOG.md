@@ -5,6 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.35.7] - 2026-12-15
+
+- chore: update Æion Template to v4.7.0 (#81)
+
 ## [0.35.6] - 2026-12-14
 
 - **Updated Æion Template to v4.6.7** (from v4.5.2): adds the headless `factory` execution profile

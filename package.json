@@ -48,10 +48,13 @@
     "lint": "biome lint .",
     "biome:ci": "biome ci --diagnostic-level=error .",
     "verify": "bun run build && bun tools/dev/verify.ts",
+    "e2e": "bun tools/e2e/run.ts smoke",
+    "e2e:paypal": "bun tools/e2e/run.ts paypal",
     "check": "bun run knowledge:check && bun run docs:links && bun run repo:health && bun run biome:ci && bun run types && bun run test && bun run build && bun run ssr:assert && bun run template:test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
+    "@playwright/test": "1.65.2",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

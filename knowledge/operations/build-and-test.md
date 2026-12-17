@@ -1,16 +1,18 @@
 ---
 type: Runbook
 title: "Build and test"
-description: "The root scripts, what bun run check runs and in which order, which tests reach the network, and the Bun version involved."
-tags: [runbook, build, test]
+description: "The root scripts, what bun run check runs and in which order, the Playwright e2e suites (smoke and PayPal Express), which tests reach the network, and the Bun version involved."
+tags: [runbook, build, test, e2e]
 status: stable
 scope: build-and-test
 generated:
-  by: aeion-adoption/1.0
-  at: 2026-12-15
+  by: claude-code/opus-5.5
+  at: 2026-12-17
 verified:
   - at: 2026-12-14
     what: "Template v4.6.4: env -u AEION_PROFILE TMPDIR=<private folder> bun run template:test PASS; its hook suite, run with AEION_PROFILE=factory exported, 1110 passed"
+  - at: 2026-12-17
+    what: "AEI-54, Hetzner, aeion-env: e2e 6/6 in 66 s (cold build); e2e:paypal 1/1, Authorised (order not checked locally); an invalid client key failed 5 tests naming CORS; busy port 8003 refused at once"
 sources:
   - id: tasks
     resource: ../../package.json
@@ -28,6 +30,22 @@ sources:
     title: dev:all and start:all
   - resource: ../../tools/dev/verify.ts
     title: Starts every standalone build and checks health and pages
+  - resource: ../../tools/e2e/run.ts
+    title: "bun run e2e and e2e:paypal: keys, ports, build, servers, Playwright, teardown"
+  - resource: ../../tools/e2e/playwright.config.ts
+    title: "The Playwright projects: headless Chromium, no trace, video or screenshot of its own"
+  - resource: ../../tools/e2e/fixtures.ts
+    title: "Browser errors fail a test; the masked failure screenshot; Drop-in or its named cause"
+  - resource: ../../tools/e2e/digital.e2e.ts
+    title: "Digital: Drop-in mounts, a TEST card is Authorised"
+  - resource: ../../tools/e2e/agentic.e2e.ts
+    title: "Agentic: PayPal Express order creation, guest Drop-in, the console"
+  - resource: ../../tools/e2e/styling.e2e.ts
+    title: "Styling: the styled Drop-in mounts"
+  - resource: ../../tools/e2e/paypal.e2e.ts
+    title: "PayPal Express end to end with the sandbox buyer"
+  - resource: ../../package.json
+    title: "The pinned @playwright/test version"
   - resource: ../../tools/dev/migrate-legacy-env.ts
     title: Writes each app's .env from the legacy playground's
   - resource: ../../tools/knowledge/knowledge-check.ts
@@ -144,6 +162,74 @@ Bun 1.4.5 (`oven/bun:1.4.5` in the images, `bun-version: 1.4.5` in CI, `.bun-ver
 static site) and Python 3.12+ (excluding
 3.14.1) are required; `bun.lock` is the source of truth for dependency versions; see
 [the upgrade runbook](adyen-web-upgrade.md) before touching it.
+
+## End-to-end tests (Playwright)
+
+`bun run verify` and `ssr:assert` read server-rendered HTML only: a Drop-in that never mounts, or a
+PayPal Express button that does nothing, passes them. Two Playwright suites drive headless Chromium
+(`@playwright/test` 1.65.2, the owner's yes of 2026-12-17; no BrowserStack, no staging):
+
+```bash
+bunx playwright install chromium   # once per machine, no --with-deps (no root)
+bun run e2e                        # smoke: before every push of develop and every pull request
+bun run e2e:paypal                 # PayPal Express end to end: before every release
+aeion-env --app adyen-agentic-commerce -- bun run e2e   # on the Hetzner host, from the root
+```
+
+`tools/e2e/run.ts` checks the keys first and stops, naming each missing variable and its app, before
+anything starts (fail closed, never a skip): `ADYEN_API_KEY`, `ADYEN_MERCHANT_ACCOUNT`,
+`ADYEN_CLIENT_KEY` per app, `CONSOLE_PASSWORD` for the smoke, `PAYPAL_SANDBOX_BUYER_EMAIL` and
+`PAYPAL_SANDBOX_BUYER_PASSWORD` for `e2e:paypal`. It reads each `apps/<app>/.env` as `bun-app.ts`
+does, the shell winning. It then builds the apps (`e2e:paypal`: the agentic store alone), starts
+their standalone servers (`startAll` in `tools/build/standalone.ts`, shared with `verify.ts`) on
+temporary databases under `.aeion/tmp/e2e/` without basic auth, runs Playwright under Node, and
+stops the servers in a `finally`, after a failure, Ctrl-C or a SIGTERM sent to the runner alone.
+The runner copies `.next/static` into each standalone tree, as each Dockerfile does: without it a
+browser got 404s for every script and style. `startStandalone` does not, since the image build runs
+it too (`assert-built-ssr.ts`) and its `COPY` of `.next/static` must find nothing there.
+
+**Ports.** The servers listen on 127.0.0.1 at the dev ports 8001, 8003 and 8004, because Drop-in
+only mounts on an origin the TEST client key allows: Adyen refused `http://127.0.0.1:8201` and
+`:8101` and allowed 8001, 8003 and 8004 on both `127.0.0.1` and `localhost` (preflight checked on
+2026-12-17). A server already on one of those ports, a dev server or another worktree's run, stops
+the run at once with a message naming the port, before the build and again before the start: a
+server the suite did not start may run other code than the commit, and testing it would be a false
+green. Stop it and run again; two worktrees on one host run their e2e one after the other.
+
+**Smoke** (6 tests, 3 workers; 66 s with a cold build, 17 s of tests, on the Hetzner host,
+2026-12-17; budget under 3 minutes). Every test fails on a console error or an uncaught page error.
+- digital: `/sessions?integration=dropin` mounts Drop-in with its methods (Cards among them); the
+  TEST Visa `4111 1111 1111 1111` pays and Adyen answers `Authorised` (no 3DS on this account).
+- agentic: shop, first product, bag; the PayPal Express button shows, a click creates the PayPal
+  order through Adyen (`/sessions/{id}/payments` answers PayPal's SDK action with its token) and
+  opens PayPal's sandbox window, closed without a login; a guest checkout (email, "Pay as guest",
+  name and phone) mounts Drop-in; `/console` opens with `CONSOLE_PASSWORD`.
+- styling: `/` mounts the styled Drop-in with its methods.
+
+**PayPal** (1 test, about 40 s): the same bag, PayPal's window, the sandbox buyer's login, the
+approval, `/sessions/{id}/paymentDetails` answering `Authorised` and the store's "Adyen accepted the
+payment". The order itself is placed by the AUTHORISATION webhook (ADR-034), which reaches a deployed
+store only: with `E2E_BASE_URL` the test also waits for `/orders/`; a local run prints that the order
+was not checked. Only the store's own frames count for console errors there: PayPal's sandbox logs a
+404 of its own. A captcha, an anti-bot check or a 2FA step is never worked around: the test fails,
+saying PayPal showed no approval button after the login.
+
+**A deployed app.** `E2E_BASE_URL=https://agentic.payments-playground.com E2E_APP=agentic bun run e2e`
+starts nothing and runs that app's tests; `E2E_APP` (`digital`, `agentic` or `styling`) is required
+with it. `e2e:paypal` needs only `E2E_BASE_URL` (the store's URL); the 3-hourly probe of the live
+site reuses it. The console test then needs the deployed `CONSOLE_PASSWORD`.
+
+**Secrets and artifacts.** No trace, no video, no Playwright screenshot anywhere (passwords are
+typed). A failed test leaves one screenshot of the store page, never PayPal's window, with any text
+showing a client key masked, under `.aeion/tmp/e2e/results/` (ignored); messages pass through
+`redact` in `tools/e2e/fixtures.ts`. The runner sets `PLAYWRIGHT_NO_COPY_PROMPT`, which keeps the
+page's text out of `error-context.md` (undocumented; read in Playwright 1.65.2's runner).
+
+**When it fails.** Read the first error: "Drop-in did not mount" quotes what the page and the browser
+said (a CORS refusal names the origin the client key does not allow; a 401 names the API key). A
+missing key or a busy port fails before any build. Fix the cause; never retry until green or loosen
+an assertion (rule 5). A real application bug is reported with file, symptom and evidence, the test
+left as it is.
 
 ## Tests that reach the network
 

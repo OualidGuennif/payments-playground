@@ -5,6 +5,12 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Playwright e2e before every push and release (AEI-54)**: `bun run e2e` (headless Chromium, under
+  3 minutes) proves in a real browser that each app mounts Drop-in, a TEST card is `Authorised`, the
+  agentic store's PayPal Express creates its PayPal order and its console opens; `bun run e2e:paypal`
+  pays with PayPal's sandbox buyer. `@playwright/test` 1.65.2 (owner's yes). AGENTS.md, `pr-review`
+  and `ship` require them.
+
 ## [0.35.7] - 2026-12-15
 
 - chore: update Æion Template to v4.7.0 (#81)

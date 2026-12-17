@@ -3,17 +3,21 @@
 // store): builds and starts the apps' standalone servers on temporary databases and the dev ports,
 // as verify.ts does, runs Playwright on headless Chromium against them, and stops them whatever
 // happens. With E2E_BASE_URL it starts nothing and tests that deployed app instead.
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import type { Subprocess } from "bun";
 import { parseDotenv } from "../../packages/platform/dotenv.ts";
 import { type Standalone, startAll } from "../build/standalone.ts";
 import {
+  APP_KEY_NAMES,
   MIN_SECRET_LENGTH,
+  playwrightEnv,
   refusedArgument,
+  refusedEnvironment,
   runPlaywright,
   secretsOf,
+  unsafeAppKeys,
   unsafeSecrets,
 } from "./launch.ts";
 
@@ -29,6 +33,17 @@ if (refused) {
   fail(
     `${refused} is refused: the runner keeps the config, the artifacts and the reporter. Allowed: ` +
       "test filters, --grep/-g, --grep-invert, --repeat-each, --workers/-j, --max-failures, -x, --list.",
+  );
+}
+// The same holds for Playwright's own variables (a reporter, a last-run file, a remote browser,
+// the inspector): the child never inherits them, and one set here is named rather than dropped.
+const inherited = refusedEnvironment(process.env);
+if (inherited.length > 0) {
+  const [verb, them] = inherited.length > 1 ? ["are", "them"] : ["is", "it"];
+  fail(
+    `${inherited.join(", ")} ${verb} set: Playwright reads ${them} to change its reporter, ` +
+      `artifacts, browser or debugging, which the runner keeps. Unset ${them}, then run again. ` +
+      "Nothing was started.",
   );
 }
 
@@ -118,23 +133,26 @@ if (unsafe.length > 0) {
       "run could not keep it out of its output. Nothing was started.",
   );
 }
+// The started apps' Adyen keys are scrubbed too, under the same rule.
+const unsafeKeys = baseUrl ? [] : unsafeAppKeys(selected, setting);
+if (unsafeKeys.length > 0) {
+  fail(
+    `${unsafeKeys.join(", ")} must hold at least ${MIN_SECRET_LENGTH} characters on one line, or ` +
+      "the run could not keep it out of its output. Nothing was started.",
+  );
+}
 // Every value the run holds that must never reach its output.
 const secrets = secretsOf([
   ...Object.values(testEnv),
-  ...APPS.flatMap((app) =>
-    ["ADYEN_API_KEY", "ADYEN_CLIENT_KEY", "ADYEN_HMAC_KEY"].map((key) => setting(app, key)),
-  ),
+  ...APPS.flatMap((app) => APP_KEY_NAMES.map((key) => setting(app, key))),
   process.env.E2E_BASIC_AUTH_PASSWORD,
 ]);
 
 // Scratch and failure artifacts stay in the ignored .aeion/tmp (AGENTS.md rule 12).
 const scratch = join(root, ".aeion/tmp/e2e");
 const results = join(scratch, "results");
-// Playwright writes error-context.md from the worker, with no supported switch, and a runner killed
-// with SIGKILL cannot delete it: the next run removes what the last one left before anything else.
-rmSync(results, { recursive: true, force: true });
 mkdirSync(scratch, { recursive: true });
-const data = mkdtempSync(join(scratch, "data-"));
+let data: string | undefined;
 let servers: Standalone[] = [];
 let child: Subprocess | undefined;
 let interrupted = false;
@@ -185,15 +203,29 @@ async function assertPortsFree(): Promise<void> {
   }
 }
 
+/** What a run killed with SIGKILL left: its results (error-context.md is sanitized by the fixture
+ * but still written) and its databases. Only once this run is known to proceed, so a refused run
+ * never removes the files of one in progress. */
+function removeLeftovers(): void {
+  rmSync(results, { recursive: true, force: true });
+  for (const entry of readdirSync(scratch)) {
+    if (entry.startsWith("data-")) rmSync(join(scratch, entry), { recursive: true, force: true });
+  }
+}
+
 let exitCode = 1;
 const started = Date.now();
 try {
   const urls: Record<string, string> = {};
   if (baseUrl) {
+    removeLeftovers();
     for (const app of selected) urls[`E2E_URL_${app.project.toUpperCase()}`] = baseUrl;
   } else {
     // Before the build, so a busy port fails at once, and again just before the servers start.
     await assertPortsFree();
+    removeLeftovers();
+    data = mkdtempSync(join(scratch, "data-"));
+    const databases = data;
     for (const app of selected) {
       if (interrupted) break;
       const code = await run(["bun", "run", app.build]);
@@ -218,7 +250,7 @@ try {
             ...files.get(app.project),
             PORT: String(app.port),
             PUBLIC_ORIGIN: `http://127.0.0.1:${app.port}`,
-            DATABASE_PATH: join(data, `${app.project}.sqlite`),
+            DATABASE_PATH: join(databases, `${app.project}.sqlite`),
             // A throwaway local server: its own .env's basic auth would only answer 401.
             PLAYGROUND_BASIC_AUTH_USER: "",
             PLAYGROUND_BASIC_AUTH_PASSWORD: "",
@@ -246,7 +278,8 @@ try {
         ...playwrightArgs,
       ],
       cwd: root,
-      env: { ...process.env, ...urls, ...testEnv },
+      // Built here, never inherited whole: the vault's other keys and Playwright's variables stay out.
+      env: playwrightEnv(process.env, { ...urls, ...testEnv }),
       secrets,
       results,
       onSpawn: (spawned) => {
@@ -260,7 +293,7 @@ try {
   exitCode = 1;
 } finally {
   await Promise.allSettled(servers.map((server) => server.stop()));
-  rmSync(data, { recursive: true, force: true });
+  if (data) rmSync(data, { recursive: true, force: true });
 }
 const seconds = Math.round((Date.now() - started) / 1000);
 console.log(

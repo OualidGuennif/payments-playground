@@ -1,8 +1,17 @@
 // Spec: knowledge/operations/build-and-test.md
 // What every e2e test shares: the browser's errors fail the test, a failure leaves a screenshot of
-// the store page with the client key masked, and Drop-in either mounts or the failure says why.
-import { test as base, expect, type Locator, type Page } from "@playwright/test";
-import { formsOf } from "./launch.ts";
+// the store page with the client key masked and errors with no typed value or page snapshot, and
+// Drop-in either mounts or the failure says why.
+import {
+  test as base,
+  expect,
+  type Locator,
+  type Page,
+  type TestInfo,
+  type TestInfoError,
+} from "@playwright/test";
+import process from "node:process";
+import { formsOf, scrub, secretsOf, TYPED_NAMES } from "./launch.ts";
 
 /** fill() for a password or an account. Playwright's error quotes the value in its call log, in a
  * form a cut can miss (a second line comes back indented), so none of its text is passed on but its
@@ -27,6 +36,26 @@ export function redact(text: string): string {
     .replace(/\btest_[A-Za-z0-9]{8,}/g, "test_…");
 }
 
+const WITHHELD = "page snapshot withheld by tools/e2e";
+
+/** Playwright writes each error, and a failing matcher's snapshot of the page, to error-context.md
+ * after the auto fixtures' teardown (1.65.2). So the teardown rewrites them first: every snapshot
+ * becomes WITHHELD, which also stops Playwright taking its own of the page, and every form of a
+ * typed value, and a client key, leaves the message, stack and value. */
+function sanitizeErrors(testInfo: TestInfo): void {
+  const values = secretsOf(TYPED_NAMES.map((name) => process.env[name]));
+  const clean = (text: string | undefined) =>
+    text === undefined ? text : redact(scrub(text, values));
+  const visit = (error: TestInfoError) => {
+    error.message = clean(error.message);
+    error.stack = clean(error.stack);
+    error.value = clean(error.value);
+    error.errorContext = WITHHELD;
+    if (error.cause) visit(error.cause);
+  };
+  for (const error of testInfo.errors) visit(error);
+}
+
 type Options = {
   /** Count only console errors whose script URL starts with the app's origin, whatever frame logged
    * them (PayPal's sandbox logs errors of its own). */
@@ -46,15 +75,21 @@ export const test = base.extend<Options & { browserErrors: string[] }>({
       });
       page.on("pageerror", (error) => errors.push(`page: ${redact(error.message)}`));
       await use(errors);
-      if (testInfo.status !== testInfo.expectedStatus && !page.isClosed()) {
-        // Only this page, never a PayPal window: its login page shows the buyer's account.
-        await page.screenshot({
-          path: testInfo.outputPath("failure.png"),
-          fullPage: true,
-          mask: [page.getByText(/clientKey=|test_[A-Za-z0-9]{8}/)],
-        });
+      try {
+        const failed = testInfo.status !== testInfo.expectedStatus || errors.length > 0;
+        if (failed && !page.isClosed()) {
+          // Only this page, never a PayPal window: its login page shows the buyer's account.
+          await page.screenshot({
+            path: testInfo.outputPath("failure.png"),
+            fullPage: true,
+            mask: [page.getByText(/clientKey=|test_[A-Za-z0-9]{8}/)],
+          });
+        }
+        // Soft, so its failure is recorded before the sanitizing below rather than after it.
+        expect.soft(errors, "the browser reported errors").toEqual([]);
+      } finally {
+        sanitizeErrors(testInfo);
       }
-      expect(errors, "the browser reported errors").toEqual([]);
     },
     { auto: true },
   ],

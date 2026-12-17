@@ -47,6 +47,74 @@ export function secretsOf(values: readonly (string | undefined)[]): string[] {
   return [...new Set(kept.flatMap(formsOf))].sort((a, b) => b.length - a.length);
 }
 
+/** What the tests type: the Playwright worker holds these in its environment. */
+export const TYPED_NAMES = [
+  "CONSOLE_PASSWORD",
+  "PAYPAL_SANDBOX_BUYER_EMAIL",
+  "PAYPAL_SANDBOX_BUYER_PASSWORD",
+  "E2E_BASIC_AUTH_PASSWORD",
+];
+
+/** Each started app's Adyen keys: its server holds them and its pages can show them. */
+export const APP_KEY_NAMES = ["ADYEN_API_KEY", "ADYEN_CLIENT_KEY", "ADYEN_HMAC_KEY"];
+
+/** unsafeSecrets for each started app's Adyen keys, named with the app's folder. */
+export function unsafeAppKeys<App extends { directory: string }>(
+  apps: readonly App[],
+  setting: (app: App, key: string) => string | undefined,
+): string[] {
+  const values: Record<string, string | undefined> = {};
+  for (const app of apps) {
+    for (const key of APP_KEY_NAMES) values[`${key} (${app.directory})`] = setting(app, key);
+  }
+  return unsafeSecrets(values);
+}
+
+// What the Playwright child inherits from the caller, and nothing else: the system basics Node and
+// Chromium use, where the browsers are installed, and the deployed app's settings the config reads.
+const PASSED_NAMES = [
+  "PATH",
+  "HOME",
+  "TMPDIR",
+  "LANG",
+  "LC_ALL",
+  "TZ",
+  "XDG_CACHE_HOME",
+  "XDG_RUNTIME_DIR",
+  "PLAYWRIGHT_BROWSERS_PATH",
+  "E2E_BASE_URL",
+  "E2E_BASIC_AUTH_USER",
+  "E2E_BASIC_AUTH_PASSWORD",
+];
+
+/** Variables Playwright 1.65.2 reads that change its reporters, artifacts, browser or debugging
+ * (PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT, PWDEBUG,
+ * SELENIUM_REMOTE_URL...), and Node's own NODE_OPTIONS: set by the caller, they stop the run. */
+export function refusedEnvironment(env: Record<string, string | undefined>): string[] {
+  return Object.keys(env)
+    .filter((name) => env[name] !== undefined)
+    .filter(
+      (name) =>
+        /^(PW_|PWTEST_|PWDEBUG|PLAYWRIGHT_|SELENIUM_REMOTE_)/.test(name) ||
+        ["DEBUG", "DEBUG_FILE", "NODE_OPTIONS"].includes(name),
+    )
+    .filter((name) => name !== "PLAYWRIGHT_BROWSERS_PATH")
+    .sort();
+}
+
+/** The Playwright child's whole environment: PASSED_NAMES from the caller, then the runner's own. */
+export function playwrightEnv(
+  caller: Record<string, string | undefined>,
+  own: Record<string, string>,
+): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const name of PASSED_NAMES) {
+    const value = caller[name];
+    if (value !== undefined) env[name] = value;
+  }
+  return { ...env, ...own };
+}
+
 // What may reach Playwright's command line: test filters and options that write no artifact. The
 // runner alone sets the config, the output folder and the reporter.
 const VALUE_OPTIONS = new Set([
@@ -66,9 +134,10 @@ export function refusedArgument(args: readonly string[]): string | undefined {
     const arg = args[index];
     if (!arg.startsWith("-")) continue;
     if (FLAG_OPTIONS.has(arg)) continue;
-    const [name, inline] = arg.includes("=")
-      ? [arg.slice(0, arg.indexOf("=")), true]
-      : [arg, false];
+    // Only a long option takes `=value`: Playwright reads `-j=1` as the value "=1".
+    const inline = arg.startsWith("--") && arg.includes("=");
+    if (!arg.startsWith("--") && arg.includes("=")) return arg;
+    const name = inline ? arg.slice(0, arg.indexOf("=")) : arg;
     if (!VALUE_OPTIONS.has(name)) return arg;
     if (inline) continue;
     // A value that looks like an option could be read as one: `-g --config x.ts`.

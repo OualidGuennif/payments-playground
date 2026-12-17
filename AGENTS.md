@@ -43,8 +43,9 @@ bun run e2e:paypal         # PayPal Express end to end with the sandbox buyer
 
 `bun run e2e` passes on the exact commit before every push of `develop` and before a pull request
 is opened; `bun run e2e:paypal` passes as well before a release. Both need the TEST keys (on the
-Hetzner host: `aeion-env --app adyen-agentic-commerce -- bun run e2e`) and free ports 8001, 8003
-and 8004. CI repeats the checks on pull requests and `main`. Runbooks:
+Hetzner host: `aeion-env --app adyen-agentic-commerce -- bun run e2e`) and free ports: 8001, 8003
+and 8004 for the smoke, 8003 for a local `e2e:paypal`, none with `E2E_BASE_URL`. CI does not run
+them: they run locally; CI repeats the other checks on pull requests and `main`. Runbooks:
 [knowledge/operations/index.md](knowledge/operations/index.md).
 
 ## Load by task

@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-17
+  at: 2026-12-17T21:52:46Z
 verified:
   - at: 2026-12-14
     what: "Template v4.6.4: env -u AEION_PROFILE TMPDIR=<private folder> bun run template:test PASS; its hook suite, run with AEION_PROFILE=factory exported, 1110 passed"
@@ -32,6 +32,10 @@ sources:
     title: Starts every standalone build and checks health and pages
   - resource: ../../tools/e2e/run.ts
     title: "bun run e2e and e2e:paypal: keys, ports, build, servers, Playwright, teardown"
+  - resource: ../../tools/e2e/launch.ts
+    title: "Runs Playwright with its output scrubbed of held values and no error-context.md kept"
+  - resource: ../../tools/e2e/launch.test.ts
+    title: "The scrubber and the error-context cleanup, tested"
   - resource: ../../tools/e2e/playwright.config.ts
     title: "The Playwright projects: headless Chromium, no trace, video or screenshot of its own"
   - resource: ../../tools/e2e/fixtures.ts
@@ -185,8 +189,7 @@ their standalone servers (`startAll` in `tools/build/standalone.ts`, shared with
 temporary databases under `.aeion/tmp/e2e/` without basic auth, runs Playwright under Node, and
 stops the servers in a `finally`, after a failure, Ctrl-C or a SIGTERM sent to the runner alone.
 The runner copies `.next/static` into each standalone tree, as each Dockerfile does: without it a
-browser got 404s for every script and style. `startStandalone` does not, since the image build runs
-it too (`assert-built-ssr.ts`) and its `COPY` of `.next/static` must find nothing there.
+browser got 404s for every script and style.
 
 **Ports.** The servers listen on 127.0.0.1 at the dev ports 8001, 8003 and 8004, because Drop-in
 only mounts on an origin the TEST client key allows: Adyen refused `http://127.0.0.1:8201` and
@@ -203,27 +206,44 @@ green. Stop it and run again; two worktrees on one host run their e2e one after 
 - agentic: shop, first product, bag; the PayPal Express button shows, a click creates the PayPal
   order through Adyen (`/sessions/{id}/payments` answers PayPal's SDK action with its token) and
   opens PayPal's sandbox window, closed without a login; a guest checkout (email, "Pay as guest",
-  name and phone) mounts Drop-in; `/console` opens with `CONSOLE_PASSWORD`.
-- styling: `/` mounts the styled Drop-in with its methods.
+  name and phone) mounts Drop-in; `/console` signs in with `CONSOLE_PASSWORD` (its Sign out button
+  shows and the password field is gone: the sign-in form shows the same heading).
+- styling: `/` mounts Drop-in with its methods. That proves the mount, not the styling.
 
 **PayPal** (1 test, about 40 s): the same bag, PayPal's window, the sandbox buyer's login, the
 approval, `/sessions/{id}/paymentDetails` answering `Authorised` and the store's "Adyen accepted the
 payment". The order itself is placed by the AUTHORISATION webhook (ADR-034), which reaches a deployed
-store only: with `E2E_BASE_URL` the test also waits for `/orders/`; a local run prints that the order
-was not checked. Only the store's own frames count for console errors there: PayPal's sandbox logs a
-404 of its own. A captcha, an anti-bot check or a 2FA step is never worked around: the test fails,
-saying PayPal showed no approval button after the login.
+store only: with `E2E_BASE_URL` the test also waits for `/orders/`; a local run stops at `Authorised`
+and prints that the order was not checked. The order confirmation is therefore proven only after a
+release deploys, by `e2e:paypal` against the deployed store (the ship skill; until it passes the
+release is "order not verified"):
+
+```bash
+aeion-env --app adyen-agentic-commerce -- env E2E_BASE_URL=https://agentic.payments-playground.com bun run e2e:paypal
+```
+
+Only console errors whose source URL starts with the store's origin count there (a filter on the
+message's URL, not on its frame): PayPal's sandbox logs a 404 of its own. A captcha, an anti-bot
+check or a 2FA step is never worked around: the test fails, saying PayPal showed no approval button
+after the login.
 
 **A deployed app.** `E2E_BASE_URL=https://agentic.payments-playground.com E2E_APP=agentic bun run e2e`
 starts nothing and runs that app's tests; `E2E_APP` (`digital`, `agentic` or `styling`) is required
 with it. `e2e:paypal` needs only `E2E_BASE_URL` (the store's URL); the 3-hourly probe of the live
-site reuses it. The console test then needs the deployed `CONSOLE_PASSWORD`.
+site reuses it. The console test then needs the deployed `CONSOLE_PASSWORD`. A deployment behind
+basic auth takes `E2E_BASIC_AUTH_USER` and `E2E_BASIC_AUTH_PASSWORD`, sent to that origin only
+(`httpCredentials` in `playwright.config.ts`), never to Adyen or PayPal.
 
-**Secrets and artifacts.** No trace, no video, no Playwright screenshot anywhere (passwords are
-typed). A failed test leaves one screenshot of the store page, never PayPal's window, with any text
-showing a client key masked, under `.aeion/tmp/e2e/results/` (ignored); messages pass through
-`redact` in `tools/e2e/fixtures.ts`. The runner sets `PLAYWRIGHT_NO_COPY_PROMPT`, which keeps the
-page's text out of `error-context.md` (undocumented; read in Playwright 1.65.2's runner).
+**Secrets and artifacts.** No trace, no video, no Playwright screenshot: the config turns them off
+and the runner refuses `--trace`, `--video` and `--screenshot`, naming the argument. A failed test
+leaves one screenshot of the store page, never PayPal's window, with any text showing a client key
+masked, under `.aeion/tmp/e2e/results/` (ignored); messages pass through `redact` in
+`tools/e2e/fixtures.ts`. Playwright's call log prints each `fill()` value and writes the failing
+page's text to `error-context.md`, so `tools/e2e/launch.ts` relays Playwright's output line by line
+with every value the run holds (the test passwords, the PayPal buyer, each app's API, client and HMAC
+key, the basic auth password) replaced by `…`, and deletes every `error-context.md` under the results
+when Playwright exits, passed or failed. `fillSecret` types the passwords and the buyer's email and
+cuts the value out of its own error.
 
 **When it fails.** Read the first error: "Drop-in did not mount" quotes what the page and the browser
 said (a CORS refusal names the origin the client key does not allow; a 401 names the API key). A

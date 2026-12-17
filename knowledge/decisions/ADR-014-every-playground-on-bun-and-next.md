@@ -6,7 +6,7 @@ tags: [decision, bun, nextjs, elysia, eden, workspace]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-17T21:10:00Z
+  at: 2026-12-17T21:52:46Z
 sources:
   - id: workspace
     resource: ../../package.json

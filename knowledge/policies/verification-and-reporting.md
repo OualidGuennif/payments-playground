@@ -7,7 +7,7 @@ status: stable
 scope: verification-and-reporting
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-17T21:30:00Z
+  at: 2026-12-17T21:52:46Z
 sources:
   - id: oualstreet
     resource: git-history:knowledge/operations/reporting-and-confidence-levels.md
@@ -40,7 +40,8 @@ BROWSER VERIFIED evidence, in headless Chromium against the built standalone ser
 app with `E2E_BASE_URL`). `e2e` proves that Drop-in mounts with its payment methods in the three
 apps, that digital's TEST card comes back `Authorised` from Adyen, that the agentic store's PayPal
 Express button shows and a click creates the PayPal order through Adyen (its SDK action and token),
-that its guest checkout mounts Drop-in and that its console opens. `e2e:paypal` proves that the
+that its guest checkout mounts Drop-in and that its console signs in with `CONSOLE_PASSWORD`. In
+the styling app it proves the mount, not the styling. `e2e:paypal` proves that the
 sandbox buyer's login and approval come back `Authorised` and that the store says Adyen accepted the
 payment. Neither is WEBHOOK VERIFIED on a local run: the order the AUTHORISATION webhook places is
 checked only against a deployed store, and a local `e2e:paypal` prints that it did not check it.

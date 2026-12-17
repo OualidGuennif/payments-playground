@@ -5,7 +5,7 @@ description: "Steps that read top to bottom, comments that say why, no needless 
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-17T21:30:00Z
+  at: 2026-12-17T21:52:46Z
 sources:
   - resource: ../../tools/git-hooks/pre-push
     title: "pre-push, which names this doc as its spec"

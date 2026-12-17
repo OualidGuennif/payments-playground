@@ -7,7 +7,7 @@ status: stable
 scope: adyen-web-upgrade
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-17T21:30:00Z
+  at: 2026-12-17T21:52:46Z
 sources:
   - id: root
     resource: ../../package.json

@@ -6,7 +6,7 @@ status: stable
 review_after: 2027-01-29
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-17T21:10:00Z
+  at: 2026-12-17T21:52:46Z
 sources:
   - resource: ../../README.md
     title: "Project setup and deployment"

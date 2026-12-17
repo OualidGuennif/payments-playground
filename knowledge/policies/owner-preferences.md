@@ -5,7 +5,7 @@ description: "Durable project preferences: Render at the root, TEST only, the fa
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-17
+  at: 2026-12-17T21:52:46Z
 sources:
   - resource: ../../AGENTS.md
     title: "Project rules and owner"

@@ -22,6 +22,9 @@ description: Cuts a release from develop to main behind a review and a green CI,
    hook accepts commits already on `main`). Fast-forward local `main` too.
 7. Deploy only through the project's deploy procedure and its guards, with a human's go when the project
    requires it; afterwards read the result through the read-only path and record it in `work/current.md`.
+   Project rule: the local `e2e:paypal` stops at `Authorised`; once the release is deployed, run it
+   against the deployed store (`E2E_BASE_URL`, build-and-test runbook). Until that passes, the release
+   is declared "order not verified".
 Without git: steps 1 and 7 only; the version lives in `VERSION` and `CHANGELOG.md`.
 
 ## Red flags

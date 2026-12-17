@@ -1,5 +1,5 @@
 // Spec: knowledge/operations/build-and-test.md
-import { expect, expectDropin, fillBag, payPalButton, test } from "./fixtures.ts";
+import { expect, expectDropin, fillBag, fillSecret, payPalButton, test } from "./fixtures.ts";
 
 test("shop, bag, PayPal Express: Adyen creates the PayPal order", async ({ page, context }) => {
   await fillBag(page);
@@ -41,9 +41,11 @@ test("a guest checkout mounts Drop-in with its payment methods", async ({
   expect(methods).toContain("Cards");
 });
 
-test("the console opens with CONSOLE_PASSWORD", async ({ page }) => {
+test("the console signs in with CONSOLE_PASSWORD", async ({ page }) => {
   await page.goto("/console");
-  await page.getByLabel("Console password").fill(process.env.CONSOLE_PASSWORD ?? "");
+  await fillSecret(page.getByLabel("Console password"), process.env.CONSOLE_PASSWORD ?? "");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Atelier Velune console" })).toBeVisible();
+  // The sign-in form shows the console's heading too: only the signed-in console offers Sign out.
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(page.getByLabel("Console password")).toHaveCount(0);
 });

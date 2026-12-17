@@ -6,6 +6,17 @@ import { defineConfig, devices } from "@playwright/test";
 
 const url = (project: string) => process.env[`E2E_URL_${project.toUpperCase()}`];
 
+// A deployed app behind basic auth: the credentials go to its origin only, never to Adyen or PayPal.
+const deployed = process.env.E2E_BASE_URL;
+const httpCredentials =
+  deployed && process.env.E2E_BASIC_AUTH_USER
+    ? {
+        username: process.env.E2E_BASIC_AUTH_USER,
+        password: process.env.E2E_BASIC_AUTH_PASSWORD ?? "",
+        origin: new URL(deployed).origin,
+      }
+    : undefined;
+
 export default defineConfig({
   testDir: ".",
   outputDir: "../../.aeion/tmp/e2e/results",
@@ -23,6 +34,7 @@ export default defineConfig({
     video: "off",
     screenshot: "off",
     locale: "en-US",
+    httpCredentials,
   },
   projects: [
     { name: "digital", testMatch: "digital.e2e.ts", use: { baseURL: url("digital") } },

@@ -1,7 +1,7 @@
 // Spec: knowledge/operations/build-and-test.md
 // PayPal Express end to end with the sandbox buyer. The password is typed here: the config keeps
 // trace and video off, and the failure screenshot is of the store page, never PayPal's window.
-import { expect, fillBag, payPalButton, test } from "./fixtures.ts";
+import { expect, fillBag, fillSecret, payPalButton, test } from "./fixtures.ts";
 
 // PayPal's sandbox logs errors of its own (a 404 on its order lookup) in its frames.
 test.use({ ownConsoleOnly: true });
@@ -18,10 +18,10 @@ test("PayPal Express: login, approval, Adyen authorises; a deployed store places
   const paypal = await popup;
   await paypal.waitForURL(/^https:\/\/www\.sandbox\.paypal\.com\//);
 
-  await paypal.locator("#email").fill(process.env.PAYPAL_SANDBOX_BUYER_EMAIL ?? "");
+  await fillSecret(paypal.locator("#email"), process.env.PAYPAL_SANDBOX_BUYER_EMAIL ?? "");
   // PayPal asks the email and the password on one page or on two.
   if (await paypal.locator("#btnNext").isVisible()) await paypal.locator("#btnNext").click();
-  await paypal.locator("#password").fill(process.env.PAYPAL_SANDBOX_BUYER_PASSWORD ?? "");
+  await fillSecret(paypal.locator("#password"), process.env.PAYPAL_SANDBOX_BUYER_PASSWORD ?? "");
   await paypal.locator("#btnLogin").click();
 
   const approve = paypal.getByTestId("submit-button-initial");

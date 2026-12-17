@@ -9,12 +9,16 @@ import process from "node:process";
 import type { Subprocess } from "bun";
 import { parseDotenv } from "../../packages/platform/dotenv.ts";
 import { type Standalone, startAll } from "../build/standalone.ts";
+import { runPlaywright, secretsOf } from "./launch.ts";
 
 const root = resolve(import.meta.dir, "../..");
 const [suite, ...playwrightArgs] = process.argv.slice(2);
 if (suite !== "smoke" && suite !== "paypal") {
   throw new Error("Usage: bun tools/e2e/run.ts <smoke|paypal> [playwright arguments]");
 }
+// A trace, video or screenshot records the page and the typed values the scrubber cannot reach.
+const recording = playwrightArgs.find((arg) => /^--(trace|video|screenshot)(=|$)/.test(arg));
+if (recording) fail(`${recording} is refused: it would record the TEST keys and passwords.`);
 
 // The documented dev ports: the TEST client key's allowed origins name them (Adyen refuses
 // http://127.0.0.1:8201, checked 2026-12-17), and Drop-in only mounts on an allowed origin. A dev
@@ -91,6 +95,14 @@ if (missing.length > 0) {
 
 const testEnv: Record<string, string> = {};
 for (const name of TEST_NAMES) testEnv[name] = setting(APPS[1], name) ?? "";
+// Every value the run holds that must never reach its output.
+const secrets = secretsOf([
+  ...Object.values(testEnv),
+  ...APPS.flatMap((app) =>
+    ["ADYEN_API_KEY", "ADYEN_CLIENT_KEY", "ADYEN_HMAC_KEY"].map((key) => setting(app, key)),
+  ),
+  process.env.E2E_BASIC_AUTH_PASSWORD,
+]);
 
 // Scratch and failure artifacts stay in the ignored .aeion/tmp (AGENTS.md rule 12).
 const scratch = join(root, ".aeion/tmp/e2e");
@@ -194,8 +206,10 @@ try {
   if (!interrupted) {
     const node = Bun.which("node");
     if (!node) throw new Error("Playwright's test runner needs Node.js on the PATH.");
-    exitCode = await run(
-      [
+    // Playwright's call log prints every fill() value and error-context.md holds the failing page's
+    // text: runPlaywright scrubs the first and deletes the second.
+    exitCode = await runPlaywright({
+      command: [
         node,
         join(root, "node_modules/@playwright/test/cli.js"),
         "test",
@@ -204,14 +218,15 @@ try {
         ...selected.map((app) => `--project=${suite === "paypal" ? "paypal" : app.project}`),
         ...playwrightArgs,
       ],
-      {
-        ...urls,
-        ...testEnv,
-        // Playwright otherwise writes the failing page's text to error-context.md, where Adyen's
-        // error shows the client key. Undocumented; read in @playwright/test 1.65.2's runner.
-        PLAYWRIGHT_NO_COPY_PROMPT: "1",
+      cwd: root,
+      env: { ...process.env, ...urls, ...testEnv },
+      secrets,
+      results: join(scratch, "results"),
+      onSpawn: (spawned) => {
+        child = spawned;
       },
-    );
+    });
+    child = undefined;
   }
 } catch (error) {
   console.error(`e2e: ${error instanceof Error ? error.message : String(error)}`);

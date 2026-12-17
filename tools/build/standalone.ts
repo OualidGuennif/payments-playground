@@ -38,15 +38,19 @@ export async function startStandalone(
     await child.exited;
   };
   let lastError = "the server did not answer";
+  // A child killed by a signal keeps exitCode null and sets signalCode instead.
+  const running = () => child.exitCode === null && child.signalCode === null;
   for (let attempt = 0; attempt < 80; attempt++) {
-    if (child.exitCode !== null) {
-      throw new Error(`${app}: the server exited with code ${child.exitCode}.`);
+    if (!running()) {
+      throw new Error(`${app}: the server exited (${child.exitCode ?? child.signalCode}).`);
     }
     try {
       const response = await fetch(`${origin}/healthz`, { signal: AbortSignal.timeout(1_000) });
       const body = (await response.json()) as { status?: string };
-      // A server that exited (its port taken) must not borrow another one's answer.
-      if (response.ok && body.status === "ok" && child.exitCode === null) return { origin, stop };
+      // Only rules out a child that already exited or was killed answering through another
+      // process; a foreign server on the port while this child still starts can still answer
+      // (tools/e2e/run.ts refuses a busy port before it starts anything).
+      if (response.ok && body.status === "ok" && running()) return { origin, stop };
       lastError = `${response.status} ${JSON.stringify(body)}`;
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);

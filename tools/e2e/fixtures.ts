@@ -1,7 +1,18 @@
 // Spec: knowledge/operations/build-and-test.md
 // What every e2e test shares: the browser's errors fail the test, a failure leaves a screenshot of
 // the store page with the client key masked, and Drop-in either mounts or the failure says why.
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
+
+/** fill() for a password or an account: Playwright's error quotes the value it was filling, so the
+ * error is rethrown with the value cut out, and without its cause, which still holds it. */
+export async function fillSecret(locator: Locator, value: string): Promise<void> {
+  try {
+    await locator.fill(value);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(value ? message.split(value).join("…") : message);
+  }
+}
 
 /** Adyen Web prints the client key in its URLs and errors; nothing the suite writes may hold it. */
 export function redact(text: string): string {

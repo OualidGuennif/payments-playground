@@ -7,12 +7,14 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-17T22:41:04Z
+  at: 2026-12-17T23:31:26Z
 verified:
   - at: 2026-12-14
     what: "Template v4.6.4: env -u AEION_PROFILE TMPDIR=<private folder> bun run template:test PASS; its hook suite, run with AEION_PROFILE=factory exported, 1110 passed"
   - at: 2026-12-17
     what: "AEI-54, Hetzner, aeion-env: e2e 6/6 in 66 s (cold build); e2e:paypal 1/1, Authorised (order not checked locally); an invalid client key failed 5 tests naming CORS; busy port 8003 refused at once"
+  - at: 2026-12-17
+    what: "AEI-54 R3, dummy values: PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT and PWDEBUG refused by name, nothing started; kill -9 after a matcher failure and a plain error left 0 typed values and no page snapshot"
 sources:
   - id: tasks
     resource: ../../package.json
@@ -241,32 +243,56 @@ basic auth takes `E2E_BASIC_AUTH_USER` and `E2E_BASIC_AUTH_PASSWORD`, sent to th
 and the runner alone sets the config, the output folder and the reporter. It passes Playwright test
 filters and `--grep`/`-g`, `--grep-invert`, `--repeat-each`, `--workers`/`-j`, `--max-failures`, `-x`
 and `--list`, and refuses any other argument (`--config`, `--output`, `--reporter`, `--trace`, `--ui`,
-`--headed`...) or an option-shaped value, naming it, before anything starts. A failed test leaves one
-screenshot of the store page, never PayPal's window, with any text showing a client key masked,
-under `.aeion/tmp/e2e/results/` (ignored); messages pass through `redact` in `tools/e2e/fixtures.ts`.
-Playwright's call log prints each `fill()` value and `error-context.md` holds the failing page's text,
-so `tools/e2e/launch.ts` relays Playwright's output line by line with every value the run holds (the
-test passwords, the PayPal buyer, each app's API, client and HMAC key, the basic auth password)
-replaced by `…` in each form Playwright 1.65.2 prints (as typed, JSON-escaped, newlines as `\n`,
-URL-encoded), and deletes every `error-context.md` under the results when Playwright exits, passed or
-failed. A value it could not recognise is refused before anything starts: the test values and
-`E2E_BASIC_AUTH_PASSWORD` need at least 8 characters on one line, and the message names the variable.
-`fillSecret` types the passwords and the buyer's email; its error names the field and passes on none
-of Playwright's text but a first line that holds no form of the value (the call log indents a second
-line of a value, which a cut would miss).
+`--headed`...) or an option-shaped value, naming it, before anything starts; a short option takes
+its value as the next argument (`-j 1`), never `-j=1`, which Playwright would read as "=1".
 
-Playwright writes `error-context.md` from its worker with no supported switch (1.65.2;
-`PLAYWRIGHT_NO_COPY_PROMPT` only drops the page snapshot), and a failing matcher stores its page
-snapshot in the error before any fixture can clear the page. So each run also deletes
-`.aeion/tmp/e2e/results/` at its start. The residual risk: a runner killed with SIGKILL deletes
-nothing, so the last failure's `error-context.md`, page text included, stays under `.aeion/tmp/`
-(ignored by git) until the next run starts; the Playwright CLI it started can outlive it and should
-be stopped.
+The Playwright process gets an environment the runner builds, never the caller's: `PATH`, `HOME`,
+`TMPDIR`, `LANG`, `LC_ALL`, `TZ`, `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR` and `PLAYWRIGHT_BROWSERS_PATH`
+when set, `E2E_BASE_URL` and `E2E_BASIC_AUTH_*`, then the apps' URLs and the test values. So the
+vault's other keys stay out of it. A variable Playwright 1.65.2 reads to change its reporter,
+artifacts, browser or debugging stops the run, named, before anything starts: any `PW_*`,
+`PWTEST_*`, `PWDEBUG*`, `PLAYWRIGHT_*` but `PLAYWRIGHT_BROWSERS_PATH`, `SELENIUM_REMOTE_*`, `DEBUG`,
+`DEBUG_FILE` and `NODE_OPTIONS` (an inherited `PW_TEST_REPORTER=json` wrote a report outside the
+results, `PLAYWRIGHT_LAST_RUN_OUTPUT_FILE` moved the last-run file, `PW_TEST_CONNECT_WS_ENDPOINT`
+reached for a remote browser, `PWDEBUG=1` launched a headed one).
+
+A failed test leaves one screenshot of the store page, never PayPal's window, with any text showing
+a client key masked, under `.aeion/tmp/e2e/results/` (ignored); so does a test that fails only on
+browser errors. Messages pass through `redact` in `tools/e2e/fixtures.ts`. Playwright's call log
+prints each `fill()` value, so `tools/e2e/launch.ts` relays Playwright's output line by line with
+every value the run holds (the test passwords, the PayPal buyer, each app's API, client and HMAC key,
+the basic auth password) replaced by `…` in each form Playwright 1.65.2 prints (as typed,
+JSON-escaped, newlines as `\n`, URL-encoded). A value it could not recognise is refused before
+anything starts, the message naming the variable (and the app, for a key): the test values,
+`E2E_BASIC_AUTH_PASSWORD` and each started app's `ADYEN_API_KEY`, `ADYEN_CLIENT_KEY` and
+`ADYEN_HMAC_KEY` need at least 8 characters on one line. `fillSecret` types the passwords and the
+buyer's email; its error names the field and passes on none of Playwright's text but a first line
+that holds no form of the value (the call log indents a second line of a value, which a cut would
+miss).
+
+**error-context.md.** Playwright writes it from its worker after the auto fixtures' teardown, with no
+supported switch (1.65.2). The auto fixture in `fixtures.ts` rewrites every test error first
+(`TestInfo.errors`): each page snapshot a failing matcher kept becomes "page snapshot withheld by
+tools/e2e", which also stops Playwright taking its own snapshot of the page, and every form of a
+typed value, and a client key, leaves the message, stack and value. The runner then deletes every
+`error-context.md` when Playwright exits, passed or failed. Once a run is known to proceed (its
+arguments, environment and values accepted and, locally, its ports free, so a refused second run
+removes nothing of one in progress), it also deletes `.aeion/tmp/e2e/results/` and the `data-*`
+databases a killed run left. After a SIGKILL of the runner, what stays under `.aeion/tmp/` (ignored
+by git) until the next run is the sanitized `error-context.md` of a failure, with no typed value and
+no page snapshot, its failure screenshot and the run's databases; the Playwright CLI, and locally the
+servers, outlive the runner and must be stopped (a server left on a port stops the next run).
 
 **When it fails.** Read the first error: "Drop-in did not mount" quotes what the page and the browser
 said (a CORS refusal names the origin the client key does not allow; a 401 names the API key). A
-missing key, a value under 8 characters, a refused argument or a busy port fails before any build. Fix the cause; never retry until green or loosen
-an assertion (rule 5). A real application bug is reported with file, symptom and evidence, the test
+missing key, a value under 8 characters, a refused argument or variable, or a busy port fails before
+any build. Fix the cause; never retry until green or loosen an assertion (rule 5). Two external
+limits can fail the PayPal Express tests when runs follow each other within a minute (measured
+2026-12-17): the store allows 20 payment sessions a minute per address (`SESSIONS_PER_MINUTE`),
+and the 7th repetition of the smoke's PayPal test got 429 and no PayPal button; and PayPal's sandbox,
+after about 20 orders in a few minutes, closed its window with "Something went wrong during PayPal
+payment" after Adyen had answered `/payments`. Unhurried, the steps took: bag 3 s, PayPal button
+5.2 to 6.4 s, Adyen `/payments` 1.1 to 1.8 s after the click, PayPal's sandbox page 2.7 s later. A real application bug is reported with file, symptom and evidence, the test
 left as it is.
 
 ## Tests that reach the network

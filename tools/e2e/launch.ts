@@ -1,6 +1,7 @@
 // Spec: knowledge/operations/build-and-test.md
 // Runs Playwright for tools/e2e/run.ts so that nothing it prints or leaves behind holds a value the
-// runner knows: its output is scrubbed line by line, and every error-context.md is deleted.
+// runner knows: the arguments are allowlisted, the values checked, the output scrubbed line by line
+// in every form Playwright prints, and every error-context.md deleted.
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import process from "node:process";
@@ -13,11 +14,69 @@ export function scrub(text: string, secrets: readonly string[]): string {
   return scrubbed;
 }
 
-/** The values worth scrubbing: set, at least 8 characters (shorter would garble plain words),
- * longest first so a secret that contains another is replaced whole. */
+/** Shorter values would garble plain words when scrubbed, so the runner refuses them instead. */
+export const MIN_SECRET_LENGTH = 8;
+
+/** How Playwright 1.65.2 can print a value: as typed (the call log's `fill("…")`), JSON-escaped
+ * (serialized diagnostics), with newlines as `\n` (a step title, formatProtocolParam) and
+ * URL-encoded. It truncates none of them. */
+export function formsOf(value: string): string[] {
+  const forms = [
+    value,
+    JSON.stringify(value).slice(1, -1),
+    value.replaceAll("\n", "\\n"),
+    encodeURIComponent(value),
+  ];
+  return [...new Set(forms.filter(Boolean))];
+}
+
+/** The names whose value the runner could not keep out of its output: too short to scrub, or on
+ * more than one line (the call log indents the second line, so no form matches it). */
+export function unsafeSecrets(values: Record<string, string | undefined>): string[] {
+  return Object.entries(values)
+    .filter(([, value]) => !!value && (value.length < MIN_SECRET_LENGTH || /[\r\n]/.test(value)))
+    .map(([name]) => name);
+}
+
+/** The forms to scrub of every value set and long enough, longest first so a secret that contains
+ * another is replaced whole. */
 export function secretsOf(values: readonly (string | undefined)[]): string[] {
-  const kept = values.filter((value): value is string => !!value && value.length >= 8);
-  return [...new Set(kept)].sort((a, b) => b.length - a.length);
+  const kept = values.filter(
+    (value): value is string => !!value && value.length >= MIN_SECRET_LENGTH,
+  );
+  return [...new Set(kept.flatMap(formsOf))].sort((a, b) => b.length - a.length);
+}
+
+// What may reach Playwright's command line: test filters and options that write no artifact. The
+// runner alone sets the config, the output folder and the reporter.
+const VALUE_OPTIONS = new Set([
+  "--grep",
+  "-g",
+  "--grep-invert",
+  "--repeat-each",
+  "--workers",
+  "-j",
+  "--max-failures",
+]);
+const FLAG_OPTIONS = new Set(["--list", "-x"]);
+
+/** The first argument the runner refuses, or undefined when every one is allowed. */
+export function refusedArgument(args: readonly string[]): string | undefined {
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+    if (!arg.startsWith("-")) continue;
+    if (FLAG_OPTIONS.has(arg)) continue;
+    const [name, inline] = arg.includes("=")
+      ? [arg.slice(0, arg.indexOf("=")), true]
+      : [arg, false];
+    if (!VALUE_OPTIONS.has(name)) return arg;
+    if (inline) continue;
+    // A value that looks like an option could be read as one: `-g --config x.ts`.
+    const value = args[index + 1];
+    if (value === undefined || value.startsWith("-")) return arg;
+    index++;
+  }
+  return undefined;
 }
 
 /** Scrubs whole lines only, so a value split across two chunks of output is still caught. */

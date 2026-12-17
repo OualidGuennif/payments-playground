@@ -2,15 +2,21 @@
 // What every e2e test shares: the browser's errors fail the test, a failure leaves a screenshot of
 // the store page with the client key masked, and Drop-in either mounts or the failure says why.
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
+import { formsOf } from "./launch.ts";
 
-/** fill() for a password or an account: Playwright's error quotes the value it was filling, so the
- * error is rethrown with the value cut out, and without its cause, which still holds it. */
+/** fill() for a password or an account. Playwright's error quotes the value in its call log, in a
+ * form a cut can miss (a second line comes back indented), so none of its text is passed on but its
+ * first line, and only when no form of the value is in it; no cause, no original stack. */
 export async function fillSecret(locator: Locator, value: string): Promise<void> {
   try {
     await locator.fill(value);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(value ? message.split(value).join("…") : message);
+    const first = (error instanceof Error ? error.message : String(error)).split("\n")[0].trim();
+    const forms = [...formsOf(value), ...value.split(/\r?\n/)].filter(Boolean);
+    const safe = first && !forms.some((form) => first.includes(form));
+    throw new Error(
+      `Typing into ${locator} failed; the value is withheld.${safe ? ` ${first}` : ""}`,
+    );
   }
 }
 
@@ -22,7 +28,8 @@ export function redact(text: string): string {
 }
 
 type Options = {
-  /** Count console errors from the app's own frames only (PayPal's sandbox logs its own). */
+  /** Count only console errors whose script URL starts with the app's origin, whatever frame logged
+   * them (PayPal's sandbox logs errors of its own). */
   ownConsoleOnly: boolean;
 };
 

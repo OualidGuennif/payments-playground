@@ -9,16 +9,28 @@ import process from "node:process";
 import type { Subprocess } from "bun";
 import { parseDotenv } from "../../packages/platform/dotenv.ts";
 import { type Standalone, startAll } from "../build/standalone.ts";
-import { runPlaywright, secretsOf } from "./launch.ts";
+import {
+  MIN_SECRET_LENGTH,
+  refusedArgument,
+  runPlaywright,
+  secretsOf,
+  unsafeSecrets,
+} from "./launch.ts";
 
 const root = resolve(import.meta.dir, "../..");
 const [suite, ...playwrightArgs] = process.argv.slice(2);
 if (suite !== "smoke" && suite !== "paypal") {
   throw new Error("Usage: bun tools/e2e/run.ts <smoke|paypal> [playwright arguments]");
 }
-// A trace, video or screenshot records the page and the typed values the scrubber cannot reach.
-const recording = playwrightArgs.find((arg) => /^--(trace|video|screenshot)(=|$)/.test(arg));
-if (recording) fail(`${recording} is refused: it would record the TEST keys and passwords.`);
+// Another config, output folder or reporter would write what the scrubber never sees: a trace, a
+// raw error-context.md, a JSON report holding a typed value. Only filters pass.
+const refused = refusedArgument(playwrightArgs);
+if (refused) {
+  fail(
+    `${refused} is refused: the runner keeps the config, the artifacts and the reporter. Allowed: ` +
+      "test filters, --grep/-g, --grep-invert, --repeat-each, --workers/-j, --max-failures, -x, --list.",
+  );
+}
 
 // The documented dev ports: the TEST client key's allowed origins name them (Adyen refuses
 // http://127.0.0.1:8201, checked 2026-12-17), and Drop-in only mounts on an allowed origin. A dev
@@ -95,6 +107,17 @@ if (missing.length > 0) {
 
 const testEnv: Record<string, string> = {};
 for (const name of TEST_NAMES) testEnv[name] = setting(APPS[1], name) ?? "";
+// A value the scrubber cannot recognise is refused before anything starts (fail closed).
+const unsafe = unsafeSecrets({
+  ...testEnv,
+  E2E_BASIC_AUTH_PASSWORD: process.env.E2E_BASIC_AUTH_PASSWORD,
+});
+if (unsafe.length > 0) {
+  fail(
+    `${unsafe.join(", ")} must hold at least ${MIN_SECRET_LENGTH} characters on one line, or the ` +
+      "run could not keep it out of its output. Nothing was started.",
+  );
+}
 // Every value the run holds that must never reach its output.
 const secrets = secretsOf([
   ...Object.values(testEnv),
@@ -106,6 +129,10 @@ const secrets = secretsOf([
 
 // Scratch and failure artifacts stay in the ignored .aeion/tmp (AGENTS.md rule 12).
 const scratch = join(root, ".aeion/tmp/e2e");
+const results = join(scratch, "results");
+// Playwright writes error-context.md from the worker, with no supported switch, and a runner killed
+// with SIGKILL cannot delete it: the next run removes what the last one left before anything else.
+rmSync(results, { recursive: true, force: true });
 mkdirSync(scratch, { recursive: true });
 const data = mkdtempSync(join(scratch, "data-"));
 let servers: Standalone[] = [];
@@ -221,7 +248,7 @@ try {
       cwd: root,
       env: { ...process.env, ...urls, ...testEnv },
       secrets,
-      results: join(scratch, "results"),
+      results,
       onSpawn: (spawned) => {
         child = spawned;
       },

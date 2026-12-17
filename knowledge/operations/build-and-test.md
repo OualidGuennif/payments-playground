@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-17T21:52:46Z
+  at: 2026-12-17T22:41:04Z
 verified:
   - at: 2026-12-14
     what: "Template v4.6.4: env -u AEION_PROFILE TMPDIR=<private folder> bun run template:test PASS; its hook suite, run with AEION_PROFILE=factory exported, 1110 passed"
@@ -33,9 +33,11 @@ sources:
   - resource: ../../tools/e2e/run.ts
     title: "bun run e2e and e2e:paypal: keys, ports, build, servers, Playwright, teardown"
   - resource: ../../tools/e2e/launch.ts
-    title: "Runs Playwright with its output scrubbed of held values and no error-context.md kept"
+    title: "The argument allowlist, the value check, and Playwright run with its output scrubbed"
   - resource: ../../tools/e2e/launch.test.ts
     title: "The scrubber and the error-context cleanup, tested"
+  - resource: ../../tools/e2e/guards.test.ts
+    title: "The refused values, the printed forms and the argument allowlist, tested"
   - resource: ../../tools/e2e/playwright.config.ts
     title: "The Playwright projects: headless Chromium, no trace, video or screenshot of its own"
   - resource: ../../tools/e2e/fixtures.ts
@@ -194,7 +196,8 @@ browser got 404s for every script and style.
 **Ports.** The servers listen on 127.0.0.1 at the dev ports 8001, 8003 and 8004, because Drop-in
 only mounts on an origin the TEST client key allows: Adyen refused `http://127.0.0.1:8201` and
 `:8101` and allowed 8001, 8003 and 8004 on both `127.0.0.1` and `localhost` (preflight checked on
-2026-12-17). A server already on one of those ports, a dev server or another worktree's run, stops
+2026-12-17). The smoke needs all three, a local `e2e:paypal` only 8003, a run with `E2E_BASE_URL`
+none. A server already on a port the run needs, a dev server or another worktree's run, stops
 the run at once with a message naming the port, before the build and again before the start: a
 server the suite did not start may run other code than the commit, and testing it would be a false
 green. Stop it and run again; two worktrees on one host run their e2e one after the other.
@@ -234,20 +237,35 @@ site reuses it. The console test then needs the deployed `CONSOLE_PASSWORD`. A d
 basic auth takes `E2E_BASIC_AUTH_USER` and `E2E_BASIC_AUTH_PASSWORD`, sent to that origin only
 (`httpCredentials` in `playwright.config.ts`), never to Adyen or PayPal.
 
-**Secrets and artifacts.** No trace, no video, no Playwright screenshot: the config turns them off
-and the runner refuses `--trace`, `--video` and `--screenshot`, naming the argument. A failed test
-leaves one screenshot of the store page, never PayPal's window, with any text showing a client key
-masked, under `.aeion/tmp/e2e/results/` (ignored); messages pass through `redact` in
-`tools/e2e/fixtures.ts`. Playwright's call log prints each `fill()` value and writes the failing
-page's text to `error-context.md`, so `tools/e2e/launch.ts` relays Playwright's output line by line
-with every value the run holds (the test passwords, the PayPal buyer, each app's API, client and HMAC
-key, the basic auth password) replaced by `…`, and deletes every `error-context.md` under the results
-when Playwright exits, passed or failed. `fillSecret` types the passwords and the buyer's email and
-cuts the value out of its own error.
+**Secrets and artifacts.** No trace, no video, no Playwright screenshot: the config turns them off,
+and the runner alone sets the config, the output folder and the reporter. It passes Playwright test
+filters and `--grep`/`-g`, `--grep-invert`, `--repeat-each`, `--workers`/`-j`, `--max-failures`, `-x`
+and `--list`, and refuses any other argument (`--config`, `--output`, `--reporter`, `--trace`, `--ui`,
+`--headed`...) or an option-shaped value, naming it, before anything starts. A failed test leaves one
+screenshot of the store page, never PayPal's window, with any text showing a client key masked,
+under `.aeion/tmp/e2e/results/` (ignored); messages pass through `redact` in `tools/e2e/fixtures.ts`.
+Playwright's call log prints each `fill()` value and `error-context.md` holds the failing page's text,
+so `tools/e2e/launch.ts` relays Playwright's output line by line with every value the run holds (the
+test passwords, the PayPal buyer, each app's API, client and HMAC key, the basic auth password)
+replaced by `…` in each form Playwright 1.65.2 prints (as typed, JSON-escaped, newlines as `\n`,
+URL-encoded), and deletes every `error-context.md` under the results when Playwright exits, passed or
+failed. A value it could not recognise is refused before anything starts: the test values and
+`E2E_BASIC_AUTH_PASSWORD` need at least 8 characters on one line, and the message names the variable.
+`fillSecret` types the passwords and the buyer's email; its error names the field and passes on none
+of Playwright's text but a first line that holds no form of the value (the call log indents a second
+line of a value, which a cut would miss).
+
+Playwright writes `error-context.md` from its worker with no supported switch (1.65.2;
+`PLAYWRIGHT_NO_COPY_PROMPT` only drops the page snapshot), and a failing matcher stores its page
+snapshot in the error before any fixture can clear the page. So each run also deletes
+`.aeion/tmp/e2e/results/` at its start. The residual risk: a runner killed with SIGKILL deletes
+nothing, so the last failure's `error-context.md`, page text included, stays under `.aeion/tmp/`
+(ignored by git) until the next run starts; the Playwright CLI it started can outlive it and should
+be stopped.
 
 **When it fails.** Read the first error: "Drop-in did not mount" quotes what the page and the browser
 said (a CORS refusal names the origin the client key does not allow; a 401 names the API key). A
-missing key or a busy port fails before any build. Fix the cause; never retry until green or loosen
+missing key, a value under 8 characters, a refused argument or a busy port fails before any build. Fix the cause; never retry until green or loosen
 an assertion (rule 5). A real application bug is reported with file, symptom and evidence, the test
 left as it is.
 

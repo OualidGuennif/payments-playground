@@ -7,7 +7,7 @@ status: stable
 scope: dev-build-pipeline
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T17:32:00Z
+  at: 2026-12-17T21:30:00Z
 sources:
   - id: next-config
     resource: ../../apps/adyen-digital/next.config.ts
@@ -20,7 +20,10 @@ sources:
     title: "Working-directory paths marked turbopackIgnore"
   - id: standalone
     resource: ../../tools/build/standalone.ts
-    title: Starts a standalone server for the build checks
+    title: "Starts a standalone server, or several with startAll, for the build checks and e2e"
+  - id: e2e
+    resource: ../../tools/e2e/run.ts
+    title: "bun run e2e: builds, starts the standalone servers or targets E2E_BASE_URL"
   - id: vite-era
     resource: git-history:apps/adyen-digital/vite.config.ts
     title: "The Vite and Fresh configuration this replaced on 2026-11-15"
@@ -82,3 +85,12 @@ dependency; pages, components and `src/server/` reload on their own.
 the home page answers 200 with a `<main>`, the TEST marker and the app's name
 (`tools/build/assert-built-ssr.ts`); each Dockerfile runs the same assertion in its build stage.
 `bun run verify` starts all three standalone servers and checks `/healthz` and every listed page.
+Both it and `tools/e2e/run.ts` start them through `startAll` (`tools/build/standalone.ts`): the
+servers start at once, and when one fails the others that did start are stopped before the error
+goes on. `startStandalone` takes a healthy `/healthz` only while its own process is still running,
+so a server that exited, its port taken, never passes on another server's answer. `bun run e2e`
+builds the three apps and starts their standalone servers on temporary databases at ports 8001, 8003
+and 8004, the origins the TEST client key allows, after copying each app's `.next/static` into its
+standalone tree as the Dockerfiles do (`e2e:paypal`: the agentic store alone); with `E2E_BASE_URL`
+it builds and starts nothing and tests that deployed app
+([build and test](../operations/build-and-test.md)).

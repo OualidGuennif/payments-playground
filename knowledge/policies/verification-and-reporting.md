@@ -7,7 +7,7 @@ status: stable
 scope: verification-and-reporting
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-16T03:00:00Z
+  at: 2026-12-17T21:30:00Z
 sources:
   - id: oualstreet
     resource: git-history:knowledge/operations/reporting-and-confidence-levels.md
@@ -15,6 +15,8 @@ sources:
   - id: check
     resource: ../../package.json
     title: The check script behind CODE VERIFIED
+  - resource: ../../tools/e2e/run.ts
+    title: "bun run e2e and e2e:paypal, the BROWSER VERIFIED suites"
 ---
 
 # Verification and reporting
@@ -32,6 +34,18 @@ sources:
 For the agentic store, CODE VERIFIED is the same `bun run check`, which runs Biome over it, its
 types and `bun test`; its TEST API evidence is the app's `payments` record and Back Office
 trace (result code and PSP reference), not an `api_calls` row.
+
+`bun run e2e` and `bun run e2e:paypal` ([build and test](../operations/build-and-test.md)) give
+BROWSER VERIFIED evidence, in headless Chromium against the built standalone servers (or a deployed
+app with `E2E_BASE_URL`). `e2e` proves that Drop-in mounts with its payment methods in the three
+apps, that digital's TEST card comes back `Authorised` from Adyen, that the agentic store's PayPal
+Express button shows and a click creates the PayPal order through Adyen (its SDK action and token),
+that its guest checkout mounts Drop-in and that its console opens. `e2e:paypal` proves that the
+sandbox buyer's login and approval come back `Authorised` and that the store says Adyen accepted the
+payment. Neither is WEBHOOK VERIFIED on a local run: the order the AUTHORISATION webhook places is
+checked only against a deployed store, and a local `e2e:paypal` prints that it did not check it.
+`bun run e2e` is outside `bun run check` and passes at the exact commit before a push of `develop`
+or a pull request; `e2e:paypal` as well before a release.
 
 A level is never claimed from the one below it. A build is not a payment; an accepted capture
 (`status: received`) is not a captured payment; a simulated notification signed with the local key

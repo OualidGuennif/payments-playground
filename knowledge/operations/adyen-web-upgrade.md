@@ -7,11 +7,11 @@ status: stable
 scope: adyen-web-upgrade
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-08T16:00:00Z
+  at: 2026-12-17T21:30:00Z
 sources:
   - id: root
     resource: ../../package.json
-    title: "The workspace catalog that pins Adyen Web once"
+    title: "The workspace catalog that pins Adyen Web once, and the e2e scripts"
   - id: audit
     resource: ../../apps/adyen-v6-styling/src/options/css-tokens.test.ts
     title: Token audit against the real adyen.css
@@ -45,5 +45,7 @@ verified:
 5. **Update the version strings**: `ADYEN_WEB_VERSION` in `src/options/controls.ts`, `adyenWeb` in
    `packages/platform/base-api.ts`, the footer in `packages/ui/components.tsx`, the README version
    table, the wikis. `git grep -n "<old version>"` must come back empty, bar historical notes.
-6. **Prove it**: `bun run check`; restart `bun run dev:digital`; load Drop-in and pay once on TEST;
-   build a Docker image.
+6. **Prove it**: `bun run check`; `bun run e2e`, which mounts Drop-in in the three apps, pays a
+   TEST card to `Authorised` in digital and creates a PayPal Express order in the agentic store, in
+   headless Chromium ([build and test](build-and-test.md)); `bun run e2e:paypal` before the release;
+   restart `bun run dev:digital` and load Drop-in once in dev; build a Docker image.

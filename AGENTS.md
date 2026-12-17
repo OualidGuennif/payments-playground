@@ -37,9 +37,14 @@ bun run docs:links         # knowledge sources and Spec: pointers, both ways
 bun run repo:health        # size, comment and top-level-folder caps
 tools/template-tests       # the template's own suites (hooks, context, links, loops)
 bun run dev:digital        # dev server on :8001
+bun run e2e                # Playwright smoke, headless Chromium, every app on :8001/:8003/:8004
+bun run e2e:paypal         # PayPal Express end to end with the sandbox buyer
 ```
 
-CI repeats the checks on pull requests and `main`. Runbooks:
+`bun run e2e` passes on the exact commit before every push of `develop` and before a pull request
+is opened; `bun run e2e:paypal` passes as well before a release. Both need the TEST keys (on the
+Hetzner host: `aeion-env --app adyen-agentic-commerce -- bun run e2e`) and free ports 8001, 8003
+and 8004. CI repeats the checks on pull requests and `main`. Runbooks:
 [knowledge/operations/index.md](knowledge/operations/index.md).
 
 ## Load by task
@@ -96,6 +101,7 @@ CI repeats the checks on pull requests and `main`. Runbooks:
 ## Definition of done
 
 - `bun run check`, `docs:links`, `repo:health` and `tools/template-tests` pass.
+- `bun run e2e` passes on the exact commit pushed or proposed; before a release, `e2e:paypal` too.
 - The behaviour is verified at the level it needs, with evidence written down.
 - Knowledge concepts whose facts changed are updated, with `generated.at` bumped and `verified` only
   for checks actually performed; `work/current.md` is updated or cleared.

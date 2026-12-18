@@ -10,7 +10,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   agentic store's PayPal Express creates its PayPal order and its console signs in; `bun run e2e:paypal`
   pays with PayPal's sandbox buyer. `@playwright/test` 1.65.2 (owner's yes). AGENTS.md, `pr-review`
   and `ship` require them. Playwright gets an explicit environment
-  (its own debug and reporter variables are refused) and no failure keeps a page snapshot or a typed value.
+  (its own debug and reporter variables are refused) and no failure of a test or of its
+  `beforeEach`/`afterEach` keeps a page snapshot or a typed value. One run per checkout, under a lock.
 
 ## [0.35.7] - 2026-12-15
 

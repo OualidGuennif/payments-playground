@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-18T00:13:26Z
+  at: 2026-12-18T01:56:55Z
 verified:
   - at: 2026-12-14
     what: "Template v4.6.4: env -u AEION_PROFILE TMPDIR=<private folder> bun run template:test PASS; its hook suite, run with AEION_PROFILE=factory exported, 1110 passed"
@@ -191,7 +191,15 @@ anything starts (fail closed, never a skip): `ADYEN_API_KEY`, `ADYEN_MERCHANT_AC
 does, the shell winning. It then builds the apps (`e2e:paypal`: the agentic store alone), starts
 their standalone servers (`startAll` in `tools/build/standalone.ts`, shared with `verify.ts`) on
 temporary databases under `.aeion/tmp/e2e/` without basic auth, runs Playwright under Node, and
-stops the servers in a `finally`, after a failure, Ctrl-C or a SIGTERM sent to the runner alone.
+stops the servers in a `finally`, after a failure, Ctrl-C or a SIGTERM sent to the runner alone. The
+build runs in its own process group, which a signal stops whole: `bun run` does not pass a signal on
+to its script's children (a SIGTERM during a stub build left its `sleep` running before this).
+
+**One run per checkout.** A run takes `.aeion/tmp/e2e/run.lock`, which holds its pid, once its
+arguments, environment and values are accepted and before it removes anything, with `E2E_BASE_URL`
+too; it releases it on exit, Ctrl-C or SIGTERM. A second run of the same checkout while one is in
+progress stops with "another e2e run is in progress (pid N)", removing and starting nothing. A lock
+whose process is gone (a SIGKILL) is taken over by the next run.
 The runner copies `.next/static` into each standalone tree, as each Dockerfile does: without it a
 browser got 404s for every script and style.
 
@@ -258,11 +266,13 @@ reached for a remote browser, `PWDEBUG=1` launched a headed one).
 
 A failed test leaves one screenshot of the store page, never PayPal's window, with any text showing
 a client key masked, under `.aeion/tmp/e2e/results/` (ignored); so does a test that fails only on
-browser errors. Messages pass through `redact` in `tools/e2e/fixtures.ts`. Playwright's call log
+browser errors. A screenshot that fails (a page too large to capture) is listed with the browser's
+errors, so the test fails naming both. Messages pass through `redact` in `tools/e2e/launch.ts`. Playwright's call log
 prints each `fill()` value, so `tools/e2e/launch.ts` relays Playwright's output line by line with
 every value the run holds (the test passwords, the PayPal buyer, each app's API, client and HMAC key,
 the basic auth password) replaced by `…` in each form Playwright 1.65.2 prints (as typed,
-JSON-escaped, newlines as `\n`, URL-encoded). A value it could not recognise is refused before
+JSON-escaped, newlines as `\n`, URL-encoded, through `util.inspect` for a thrown value that is not
+an `Error`). A value it could not recognise is refused before
 anything starts, the message naming the variable (and the app, for a key): the test values,
 `E2E_BASIC_AUTH_PASSWORD` and each started app's `ADYEN_API_KEY`, `ADYEN_CLIENT_KEY` and
 `ADYEN_HMAC_KEY` need at least 8 characters on one line. `fillSecret` types the passwords and the
@@ -271,22 +281,25 @@ that holds no form of the value (the call log indents a second line of a value, 
 miss).
 
 **error-context.md.** Playwright writes it from its worker after the auto fixtures' teardown, with no
-supported switch (1.65.2). The auto fixture in `fixtures.ts` rewrites every test error first
-(`TestInfo.errors`): each page snapshot a failing matcher kept becomes "page snapshot withheld by
+supported switch (1.65.2). The auto fixture in `fixtures.ts` rewrites the errors of the test and of
+its `beforeEach`/`afterEach` hooks first (`TestInfo.errors`, through `sanitizeErrors` in
+`launch.ts`): each page snapshot a failing matcher kept becomes "page snapshot withheld by
 tools/e2e", which also stops Playwright taking its own snapshot of the page, and every form of a
-typed value, and a client key, leaves the message, stack and value. The runner then deletes every
-`error-context.md` when Playwright exits, passed or failed. Once a run is known to proceed (its
-arguments, environment and values accepted and, locally, its ports free, so a refused second run
-removes nothing of one in progress), it also deletes `.aeion/tmp/e2e/results/` and the `data-*`
-databases a killed run left. After a SIGKILL of the runner, what stays under `.aeion/tmp/` (ignored
+typed value, and a client key, leaves the message, stack, value and cause. A `beforeAll` or
+`afterAll` hook is outside the fixture and never sanitized: the suite has none, and
+`guards.test.ts` fails if one appears. The runner then deletes every `error-context.md` when
+Playwright exits, passed or failed. Under the lock (no other run of the checkout in progress), once
+the run is known to proceed and, locally, its ports are free, it also deletes
+`.aeion/tmp/e2e/results/` and the `data-*` databases a killed run left. After a SIGKILL of the runner, what stays under `.aeion/tmp/` (ignored
 by git) until the next run is the sanitized `error-context.md` of a failure, with no typed value and
-no page snapshot, its failure screenshot and the run's databases; the Playwright CLI, and locally the
-servers, outlive the runner and must be stopped (a server left on a port stops the next run).
+no page snapshot, its failure screenshot, the run's databases and its lock (taken over by the next
+run); the Playwright CLI, and locally the servers, outlive the runner and must be stopped (a server
+left on a port stops the next run).
 
 **When it fails.** Read the first error: "Drop-in did not mount" quotes what the page and the browser
 said (a CORS refusal names the origin the client key does not allow; a 401 names the API key). A
-missing key, a value under 8 characters, a refused argument or variable, or a busy port fails before
-any build. Fix the cause; never retry until green or loosen an assertion (rule 5). Two external
+missing key, a value under 8 characters, a refused argument or variable, another run in progress in
+the checkout, or a busy port fails before any build. Fix the cause; never retry until green or loosen an assertion (rule 5). Two external
 limits can fail the PayPal Express tests when runs follow each other within a minute (measured
 2026-12-17): the store allows 20 payment sessions a minute per address (`SESSIONS_PER_MINUTE`),
 and the 7th repetition of the smoke's PayPal test got 429 and no PayPal button; and PayPal's sandbox,
@@ -297,14 +310,17 @@ The sandbox also answers its `genericError?code=UkVUUlk=` page ("RETRY") after t
 space PayPal runs by several minutes. A real application bug is reported with file, symptom and
 evidence, the test left as it is.
 
-**The bag step runs under reduced motion.** When `/shop` hydrates, its GSAP grid
+**From the bag on, a test runs under reduced motion.** When `/shop` hydrates, its GSAP grid
 (`GsapStaggerGrid`, `autoAlpha` 0) hides the cards it rendered and fades them back in. A click
 pressed on a card before that and released after it reaches the grid, not the link, and the shop
 stays on the collection ("Add to bag" not found): seen once in `e2e:paypal` on 2026-12-17, then
 reproduced 20/20 with the CPU slowed 4 and 8 times. `fillBag` emulates `prefers-reduced-motion:
 reduce`, under which the store draws its content in place (its spec, invariant 3), and asserts that
-the product page opened; slowed the same way, it reached the bag 16/16. The same lost click can
-happen to a shopper on a slow device: an application finding, not fixed by the e2e.
+the product page opened; slowed the same way, it reached the bag 16/16. The emulation is never
+reset: in the three tests that call `fillBag`, the rest of the test on the store's page (bag,
+PayPal button, checkout dialog, Drop-in, confirmation) runs under reduced motion too; PayPal's own
+window and the other tests keep their motion. The same lost click can happen to a shopper on a slow
+device: an application finding (AEI-56), not fixed by the e2e.
 
 ## Tests that reach the network
 

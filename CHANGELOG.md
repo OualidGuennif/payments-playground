@@ -13,7 +13,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   (its own debug and reporter variables are refused) and no failure of a test or of its
   `beforeEach`/`afterEach` keeps a page snapshot or a typed value. One run per checkout, under a lock
   taken over by one run only. The PayPal Express click waits for PayPal's click handler (its frame's
-  `DOMContentLoaded`), and each PayPal step fails under its own name.
+  `DOMContentLoaded`), and each PayPal step fails under its own name. Against a deployed store,
+  `e2e:paypal` requires the confirmed receipt ("Your order is on its way!") and fails named on a 404
+  or a pending receipt; the transient "Adyen accepted the payment" is checked in a local run only.
 
 ## [0.35.7] - 2026-12-15
 

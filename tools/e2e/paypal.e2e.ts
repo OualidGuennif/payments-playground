@@ -1,6 +1,7 @@
 // Spec: knowledge/operations/build-and-test.md
 // PayPal Express end to end with the sandbox buyer. The password is typed here: the config keeps
 // trace and video off, and the failure screenshot is of the store page, never PayPal's window.
+import type { Page } from "@playwright/test";
 import {
   expect,
   fillBag,
@@ -16,6 +17,46 @@ import {
 
 // PayPal's sandbox logs errors of its own (a 404 on its order lookup) in its frames.
 test.use({ ownConsoleOnly: true });
+
+const deployed = Boolean(process.env.E2E_BASE_URL);
+
+// The receipt is a server render with no refresh of its own: one still pending is read again a
+// bounded number of times (the payment never is), well inside the project's timeout.
+const RECEIPT_READS = 4;
+const RECEIPT_WAIT_MS = 5_000;
+
+async function confirmedReceipt(page: Page): Promise<void> {
+  const path = pathOf(page.url());
+  const failed = `the order page did not show the confirmed receipt (Adyen's AUTHORISATION) at ${path}`;
+  const confirmed = page.getByRole("heading", {
+    level: 1,
+    name: "Your order is on its way!",
+    exact: true,
+  });
+  for (let read = 1; ; read++) {
+    const shown = await confirmed.waitFor({ timeout: RECEIPT_WAIT_MS }).then(
+      () => true,
+      () => false,
+    );
+    if (shown) return;
+    if (read === RECEIPT_READS) {
+      const title = await page
+        .locator("h1#receipt-title")
+        .textContent({ timeout: 1_000 })
+        .catch(() => null);
+      if (title?.includes("payment pending"))
+        throw new Error(
+          `${failed}: it still read "Order received, payment pending." after ${read} reads`,
+        );
+      throw new Error(`${failed}: it showed no receipt after ${read} reads`);
+    }
+    const response = await hop(
+      page.reload({ timeout: HOP_MS }),
+      () => `${failed}: its reload failed`,
+    );
+    if (response?.status() === 404) throw new Error(`${failed}: it is a 404`);
+  }
+}
 
 test("PayPal Express: login, approval, Adyen authorises; a deployed store places the order", async ({
   page,
@@ -111,16 +152,20 @@ test("PayPal Express: login, approval, Adyen authorises; a deployed store places
       ),
     );
     expect((await answer.json()).resultCode, "Adyen's /paymentDetails result").toBe("Authorised");
-    await expect(page.getByText("Adyen accepted the payment")).toBeVisible();
+    // A deployed store may already hold the order and leave for it before this transient line is
+    // seen: there the confirmed receipt below is the proof.
+    if (!deployed) await expect(page.getByText("Adyen accepted the payment")).toBeVisible();
   } catch (error) {
     console.log(redact(["e2e:paypal: from PayPal's window on", ...trail].join("\n  ")));
     throw error;
   }
 
   // The order is placed by Adyen's AUTHORISATION webhook (ADR-034), which only reaches a deployed
-  // store. A local run says so instead of passing over it in silence.
-  if (process.env.E2E_BASE_URL) {
+  // store: there the order page must show the confirmed receipt, not a 404 or a pending one. A
+  // local run says so instead of passing over it in silence.
+  if (deployed) {
     await expect(page).toHaveURL(/\/orders\//, { timeout: 120_000 });
+    await confirmedReceipt(page);
   } else {
     console.log(
       "e2e:paypal: order confirmation not checked locally; Adyen's webhook reaches only a " +

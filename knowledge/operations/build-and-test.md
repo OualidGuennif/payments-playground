@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-18T09:33:48Z
+  at: 2026-12-18T09:56:06Z
 verified:
   - at: 2026-12-14
     what: "Template v4.6.4: env -u AEION_PROFILE TMPDIR=<private folder> bun run template:test PASS; its hook suite, run with AEION_PROFILE=factory exported, 1110 passed"
@@ -239,10 +239,16 @@ green. Stop it and run again; two worktrees on one host run their e2e one after 
 - styling: `/` mounts Drop-in with its methods. That proves the mount, not the styling.
 
 **PayPal** (1 test, about 40 s): the same bag, PayPal's window, the sandbox buyer's login, the
-approval, `/sessions/{id}/paymentDetails` answering `Authorised` and the store's "Adyen accepted the
-payment". The order itself is placed by the AUTHORISATION webhook (ADR-034), which reaches a deployed
-store only: with `E2E_BASE_URL` the test also waits for `/orders/`; a local run stops at `Authorised`
-and prints that the order was not checked. The order confirmation is therefore proven only after a
+approval and `/sessions/{id}/paymentDetails` answering `Authorised`. The order itself is placed by
+the AUTHORISATION webhook (ADR-034), which reaches a deployed store only. A local run then checks
+the store's "Adyen accepted the payment", stops there and prints that the order was not checked.
+With `E2E_BASE_URL` that line is not checked (the store may hold the order already and leave for it
+before the line shows): the test waits for `/orders/`, then for the confirmed receipt, the heading
+"Your order is on its way!", which the order page shows only once the order is `authorised`. The
+page does not refresh itself, so the test reads it up to 4 times, 5 s each, reloading in between;
+the payment is never made again. It fails as "the order page did not show the confirmed receipt
+(Adyen's AUTHORISATION) at /orders/<id>", ending with "it is a 404", "it still read "Order
+received, payment pending."" or "it showed no receipt". The order confirmation is therefore proven only after a
 release deploys, by `e2e:paypal` against the deployed store (the ship skill; until it passes the
 release is "order not verified"):
 

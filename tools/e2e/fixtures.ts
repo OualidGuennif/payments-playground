@@ -115,11 +115,9 @@ export async function fillBag(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: "Bag" })).toBeVisible();
 }
 
-/** The PayPal button inside its own frame, drawn by Adyen Web's PayPal component, once PayPal shows
- * that frame. Until then PayPal's SDK keeps the frame hidden (class `invisible`, visibility hidden on
- * the iframe) behind a placeholder frame; the button inside already counts as visible to Playwright,
- * which does not look at the iframe, and a click on it then lands on the placeholder and is lost.
- * The class `visible` is the SDK's own sign that the button can be clicked. */
+/** The PayPal button inside its own frame, drawn by Adyen Web's PayPal component, in the frame PayPal
+ * shows (class `visible`): until then PayPal's SDK keeps it hidden behind a placeholder frame, and a
+ * click lands on the placeholder. Shown is not ready: see openPayPal. */
 export function payPalButton(page: Page) {
   return page
     .frameLocator("iframe.component-frame.visible[title*='PayPal']")
@@ -135,17 +133,38 @@ export async function hop<T>(step: Promise<T>, failed: () => string): Promise<T>
   try {
     return await step;
   } catch (error) {
+    // The first line only: Playwright's call log after it quotes URLs, PayPal's order token among them.
     const first = (error instanceof Error ? error.message : String(error)).split("\n")[0];
     throw new Error(`${failed()} (${redact(first)})`);
   }
 }
 
-/** From the bag: PayPal's button, one click, the store's express-payable answer, Adyen's
+/** A URL's path, never its query: "about:blank" for a window that has not navigated. */
+export function pathOf(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "about:" ? url : parsed.pathname;
+  } catch {
+    return "?";
+  }
+}
+
+/** From the bag: PayPal's button, once ready, one click, the store's express-payable answer, Adyen's
  * /payments answer and PayPal's window, each failing with its own message. Returns the window and
  * Adyen's answer. */
 export async function openPayPal(page: Page, context: BrowserContext) {
   const button = payPalButton(page);
-  await expect(button, "PayPal's button was not shown ready by PayPal's SDK").toBeVisible();
+  await expect(button, "PayPal's button was not shown by PayPal's SDK").toBeVisible();
+  // PayPal shows the button's frame before it binds the button's click handler: the frame's last
+  // inline script (spb.setupButton) binds it synchronously while the document still parses, so
+  // before the frame's DOMContentLoaded. A click in between is lost, a shopper's too (PayPal's gap,
+  // not the store's, which adds no handler); a slow frame widens it from about 0.1 s to seconds.
+  const frame = await (await button.elementHandle({ timeout: HOP_MS }))?.ownerFrame();
+  if (!frame) throw new Error("PayPal's button is in no frame");
+  await hop(
+    frame.waitForLoadState("domcontentloaded", { timeout: HOP_MS }),
+    () => "PayPal's button frame did not finish parsing its document",
+  );
   let opened = false;
   context.once("page", () => {
     opened = true;
@@ -159,7 +178,7 @@ export async function openPayPal(page: Page, context: BrowserContext) {
   const popup = context.waitForEvent("page", { timeout: HOP_MS });
   // Settled even when an earlier step throws first, so none rejects unheard.
   for (const step of [payable, payments, popup]) step.catch(() => {});
-  await button.click();
+  await hop(button.click({ timeout: HOP_MS }), () => "the click on PayPal's button did not happen");
   const store = await hop(
     payable,
     () =>
@@ -172,4 +191,12 @@ export async function openPayPal(page: Page, context: BrowserContext) {
   const created = await adyen.json();
   const paypal = await hop(popup, () => "PayPal's window did not open");
   return { created, paypal };
+}
+
+/** PayPal's window reaches its sandbox, or fails naming where it stopped. */
+export async function onSandbox(paypal: Page): Promise<void> {
+  await hop(
+    paypal.waitForURL(/^https:\/\/www\.sandbox\.paypal\.com\//, { timeout: HOP_MS }),
+    () => `PayPal's window did not reach its sandbox (window: ${pathOf(paypal.url())})`,
+  );
 }

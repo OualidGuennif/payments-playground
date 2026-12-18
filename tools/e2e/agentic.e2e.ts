@@ -1,5 +1,13 @@
 // Spec: knowledge/operations/build-and-test.md
-import { expect, expectDropin, fillBag, fillSecret, openPayPal, test } from "./fixtures.ts";
+import {
+  expect,
+  expectDropin,
+  fillBag,
+  fillSecret,
+  onSandbox,
+  openPayPal,
+  test,
+} from "./fixtures.ts";
 
 test("shop, bag, PayPal Express: Adyen creates the PayPal order", async ({ page, context }) => {
   await fillBag(page);
@@ -9,7 +17,7 @@ test("shop, bag, PayPal Express: Adyen creates the PayPal order", async ({ page,
   expect(created.action?.type).toBe("sdk");
   expect(created.action?.paymentMethodType).toBe("paypal");
   expect(created.action?.sdkData?.token, "PayPal order token").toBeTruthy();
-  await paypal.waitForURL(/^https:\/\/www\.sandbox\.paypal\.com\//);
+  await onSandbox(paypal);
   await paypal.close();
 });
 

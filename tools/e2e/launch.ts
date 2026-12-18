@@ -1,10 +1,22 @@
 // Spec: knowledge/operations/build-and-test.md
 // Runs Playwright for tools/e2e/run.ts so that nothing it prints or leaves behind holds a value the
 // runner knows: the arguments are allowlisted, the values checked, the output scrubbed line by line
-// in every form Playwright prints, and every error-context.md deleted.
-import { existsSync, readdirSync, rmSync } from "node:fs";
+// in every form Playwright prints, and every error-context.md deleted. Also the fixture's error
+// sanitizer and the one-run-per-checkout lock, kept here so unit tests reach them without a browser.
+import {
+  closeSync,
+  existsSync,
+  linkSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeSync,
+} from "node:fs";
 import { basename, join } from "node:path";
 import process from "node:process";
+import { inspect } from "node:util";
+import type { TestInfoError } from "@playwright/test";
 import type { Subprocess } from "bun";
 
 /** Every exact occurrence of a secret becomes "…". */
@@ -18,14 +30,16 @@ export function scrub(text: string, secrets: readonly string[]): string {
 export const MIN_SECRET_LENGTH = 8;
 
 /** How Playwright 1.65.2 can print a value: as typed (the call log's `fill("…")`), JSON-escaped
- * (serialized diagnostics), with newlines as `\n` (a step title, formatProtocolParam) and
- * URL-encoded. It truncates none of them. */
+ * (serialized diagnostics), with newlines as `\n` (a step title, formatProtocolParam), URL-encoded,
+ * and through util.inspect (a thrown value that is not an Error: a backslash doubled, a double
+ * quote left alone). It truncates none of them. */
 export function formsOf(value: string): string[] {
   const forms = [
     value,
     JSON.stringify(value).slice(1, -1),
     value.replaceAll("\n", "\\n"),
     encodeURIComponent(value),
+    inspect(value).slice(1, -1),
   ];
   return [...new Set(forms.filter(Boolean))];
 }
@@ -211,4 +225,87 @@ export async function runPlaywright(options: {
   } finally {
     removeErrorContexts(options.results);
   }
+}
+
+/** Adyen Web prints the client key in its URLs and errors; nothing the suite writes may hold it. */
+export function redact(text: string): string {
+  return text
+    .replace(/clientKey=[^&\s"'`]+/g, "clientKey=…")
+    .replace(/\btest_[A-Za-z0-9]{8,}/g, "test_…");
+}
+
+export const WITHHELD = "page snapshot withheld by tools/e2e";
+
+/** Playwright writes each error, and a failing matcher's snapshot of the page, to error-context.md
+ * after the auto fixtures' teardown (1.65.2). So the teardown rewrites them first: every snapshot
+ * becomes WITHHELD, which also stops Playwright taking its own of the page, and every form of a
+ * typed value, and a client key, leaves the message, stack, value and cause. */
+export function sanitizeErrors(errors: TestInfoError[], values: readonly string[]): void {
+  const clean = (text: string | undefined) =>
+    text === undefined ? text : redact(scrub(text, values));
+  const visit = (error: TestInfoError) => {
+    error.message = clean(error.message);
+    error.stack = clean(error.stack);
+    error.value = clean(error.value);
+    error.errorContext = WITHHELD;
+    if (error.cause) visit(error.cause);
+  };
+  for (const error of errors) visit(error);
+}
+
+const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code;
+
+function lockHolder(path: string): number | undefined {
+  try {
+    const pid = Number.parseInt(readFileSync(path, "utf8"), 10);
+    return Number.isInteger(pid) && pid > 0 ? pid : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return errorCode(error) === "EPERM";
+  }
+}
+
+/** One run per checkout: the start purge removes every leftover data folder, which would include a
+ * live run's. The lock holds the runner's pid and appears whole (written aside, then hard-linked,
+ * which fails if it exists). Returns the pid of a live holder, or undefined once this pid holds it;
+ * a lock whose process is gone (a SIGKILL) is removed and taken with one more attempt. */
+export function takeLock(path: string, pid: number = process.pid): number | undefined {
+  const aside = `${path}.${pid}`;
+  const attempt = (): boolean => {
+    try {
+      linkSync(aside, path);
+      return true;
+    } catch (error) {
+      if (errorCode(error) === "EEXIST") return false;
+      throw error;
+    }
+  };
+  const fd = openSync(aside, "w");
+  try {
+    writeSync(fd, String(pid));
+  } finally {
+    closeSync(fd);
+  }
+  try {
+    if (attempt()) return undefined;
+    const holder = lockHolder(path);
+    if (holder !== undefined && isAlive(holder)) return holder;
+    rmSync(path, { force: true });
+    return attempt() ? undefined : (lockHolder(path) ?? 0);
+  } finally {
+    rmSync(aside, { force: true });
+  }
+}
+
+/** Removes the lock only while this pid holds it. */
+export function releaseLock(path: string, pid: number = process.pid): void {
+  if (lockHolder(path) === pid) rmSync(path, { force: true });
 }

@@ -15,8 +15,10 @@ import {
   playwrightEnv,
   refusedArgument,
   refusedEnvironment,
+  releaseLock,
   runPlaywright,
   secretsOf,
+  takeLock,
   unsafeAppKeys,
   unsafeSecrets,
 } from "./launch.ts";
@@ -152,30 +154,54 @@ const secrets = secretsOf([
 const scratch = join(root, ".aeion/tmp/e2e");
 const results = join(scratch, "results");
 mkdirSync(scratch, { recursive: true });
+// One run per checkout: the purge below removes every data folder, a live run's included. Taken
+// once the run is known to proceed and before anything is removed, released in the finally below.
+const lock = join(scratch, "run.lock");
+const holder = takeLock(lock);
+if (holder !== undefined) {
+  fail(
+    `another e2e run is in progress (pid ${holder}) in this checkout: wait for it or stop it, ` +
+      "then run again. Nothing was removed or started.",
+  );
+}
 let data: string | undefined;
 let servers: Standalone[] = [];
 let child: Subprocess | undefined;
+let build: number | undefined;
 let interrupted = false;
 
-// Ctrl-C reaches the whole process group; a SIGTERM sent to this process alone (an agent runner)
-// must still stop the build or Playwright, then the servers, through the finally below.
+// A signal stops the build or Playwright, then the servers, through the finally below. The build
+// runs in its own process group, killed whole: `bun run` does not pass a signal on to its script's
+// children, which would outlive the run.
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     interrupted = true;
+    if (build) {
+      try {
+        process.kill(-build, "SIGTERM");
+      } catch {
+        // The group has already exited.
+      }
+    }
     child?.kill("SIGTERM");
   });
 }
 
-async function run(command: string[], env: Record<string, string> = {}): Promise<number> {
+async function run(command: string[]): Promise<number> {
   child = Bun.spawn(command, {
     cwd: root,
-    env: { ...process.env, ...env },
+    env: process.env,
     stdout: "inherit",
     stderr: "inherit",
+    detached: true,
   });
-  const code = await child.exited;
-  child = undefined;
-  return code;
+  build = child.pid;
+  try {
+    return await child.exited;
+  } finally {
+    build = undefined;
+    child = undefined;
+  }
 }
 
 /** A server already on a port is never reused: it may run other code than this commit. */
@@ -204,8 +230,8 @@ async function assertPortsFree(): Promise<void> {
 }
 
 /** What a run killed with SIGKILL left: its results (error-context.md is sanitized by the fixture
- * but still written) and its databases. Only once this run is known to proceed, so a refused run
- * never removes the files of one in progress. */
+ * but still written) and its databases. Only under the lock, so no other run of this checkout is
+ * in progress, and only once this run is known to proceed. */
 function removeLeftovers(): void {
   rmSync(results, { recursive: true, force: true });
   for (const entry of readdirSync(scratch)) {
@@ -294,6 +320,7 @@ try {
 } finally {
   await Promise.allSettled(servers.map((server) => server.stop()));
   if (data) rmSync(data, { recursive: true, force: true });
+  releaseLock(lock);
 }
 const seconds = Math.round((Date.now() - started) / 1000);
 console.log(

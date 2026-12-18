@@ -1,17 +1,14 @@
 // Spec: knowledge/operations/build-and-test.md
 // What every e2e test shares: the browser's errors fail the test, a failure leaves a screenshot of
 // the store page with the client key masked and errors with no typed value or page snapshot, and
-// Drop-in either mounts or the failure says why.
-import {
-  test as base,
-  expect,
-  type Locator,
-  type Page,
-  type TestInfo,
-  type TestInfoError,
-} from "@playwright/test";
+// Drop-in either mounts or the failure says why. The sanitizing runs in the auto fixture, so it
+// covers the test and its beforeEach/afterEach hooks, never beforeAll/afterAll: the suite has none
+// (guards.test.ts fails if one appears).
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import process from "node:process";
-import { formsOf, scrub, secretsOf, TYPED_NAMES } from "./launch.ts";
+import { formsOf, redact, sanitizeErrors, secretsOf, TYPED_NAMES } from "./launch.ts";
+
+export { redact };
 
 /** fill() for a password or an account. Playwright's error quotes the value in its call log, in a
  * form a cut can miss (a second line comes back indented), so none of its text is passed on but its
@@ -27,33 +24,6 @@ export async function fillSecret(locator: Locator, value: string): Promise<void>
       `Typing into ${locator} failed; the value is withheld.${safe ? ` ${first}` : ""}`,
     );
   }
-}
-
-/** Adyen Web prints the client key in its URLs and errors; nothing the suite writes may hold it. */
-export function redact(text: string): string {
-  return text
-    .replace(/clientKey=[^&\s"'`]+/g, "clientKey=…")
-    .replace(/\btest_[A-Za-z0-9]{8,}/g, "test_…");
-}
-
-const WITHHELD = "page snapshot withheld by tools/e2e";
-
-/** Playwright writes each error, and a failing matcher's snapshot of the page, to error-context.md
- * after the auto fixtures' teardown (1.65.2). So the teardown rewrites them first: every snapshot
- * becomes WITHHELD, which also stops Playwright taking its own of the page, and every form of a
- * typed value, and a client key, leaves the message, stack and value. */
-function sanitizeErrors(testInfo: TestInfo): void {
-  const values = secretsOf(TYPED_NAMES.map((name) => process.env[name]));
-  const clean = (text: string | undefined) =>
-    text === undefined ? text : redact(scrub(text, values));
-  const visit = (error: TestInfoError) => {
-    error.message = clean(error.message);
-    error.stack = clean(error.stack);
-    error.value = clean(error.value);
-    error.errorContext = WITHHELD;
-    if (error.cause) visit(error.cause);
-  };
-  for (const error of testInfo.errors) visit(error);
 }
 
 type Options = {
@@ -78,17 +48,26 @@ export const test = base.extend<Options & { browserErrors: string[] }>({
       try {
         const failed = testInfo.status !== testInfo.expectedStatus || errors.length > 0;
         if (failed && !page.isClosed()) {
-          // Only this page, never a PayPal window: its login page shows the buyer's account.
-          await page.screenshot({
-            path: testInfo.outputPath("failure.png"),
-            fullPage: true,
-            mask: [page.getByText(/clientKey=|test_[A-Za-z0-9]{8}/)],
-          });
+          try {
+            // Only this page, never a PayPal window: its login page shows the buyer's account.
+            await page.screenshot({
+              path: testInfo.outputPath("failure.png"),
+              fullPage: true,
+              mask: [page.getByText(/clientKey=|test_[A-Za-z0-9]{8}/)],
+            });
+          } catch (error) {
+            // Thrown, it would end the teardown with no error sanitized, and Playwright would take
+            // its own snapshot of the page; listed, it fails the assertion below beside the others.
+            const first = (error instanceof Error ? error.message : String(error)).split("\n")[0];
+            errors.push(`screenshot: ${redact(first)}`);
+          }
         }
         // Soft, so its failure is recorded before the sanitizing below rather than after it.
-        expect.soft(errors, "the browser reported errors").toEqual([]);
+        expect
+          .soft(errors, "the browser reported errors, or the failure screenshot failed")
+          .toEqual([]);
       } finally {
-        sanitizeErrors(testInfo);
+        sanitizeErrors(testInfo.errors, secretsOf(TYPED_NAMES.map((name) => process.env[name])));
       }
     },
     { auto: true },
@@ -119,7 +98,9 @@ export async function expectDropin(page: Page, browserErrors: string[]): Promise
 export async function fillBag(page: Page): Promise<void> {
   // When it hydrates, the store's grid hides its cards (GSAP autoAlpha 0) and fades them back in: a
   // click pressed before that and released after it reaches the grid, not the link, and nothing
-  // opens. Under reduced motion the store shows its content in place (its spec, invariant 3).
+  // opens. Under reduced motion the store shows its content in place (its spec, invariant 3). Never
+  // reset: the rest of the test on this page (bag, PayPal button, checkout, Drop-in, confirmation)
+  // runs so too; PayPal's own window and the tests that do not call this keep their motion.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/shop");
   await page.locator("a[href^='/products/']").first().click();

@@ -1,14 +1,23 @@
 // Spec: knowledge/operations/build-and-test.md
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { inspect } from "node:util";
+import type { TestInfoError } from "@playwright/test";
 import { describe, expect, test } from "bun:test";
 import {
   formsOf,
   playwrightEnv,
   refusedArgument,
   refusedEnvironment,
+  releaseLock,
+  sanitizeErrors,
   scrub,
   secretsOf,
+  takeLock,
   unsafeAppKeys,
   unsafeSecrets,
+  WITHHELD,
 } from "./launch.ts";
 
 // Dummy values are built at run time: a literal shaped like a key would trip the secret scan.
@@ -50,6 +59,16 @@ describe("formsOf and secretsOf", () => {
 
   test("keeps values under eight characters out, which the runner refuses before", () => {
     expect(secretsOf(["s".repeat(7)])).toEqual([]);
+  });
+
+  test("cover util.inspect's form of a value holding ', \" and a backslash", () => {
+    const mixed = `${"a".repeat(4)}'${"b".repeat(3)}"${"c".repeat(3)}\\${"d".repeat(3)}`;
+    const printed = `Error: ${inspect(`thrown ${mixed}`)}`;
+    expect(printed).not.toContain(mixed);
+    expect(formsOf(mixed)).toContain(inspect(mixed).slice(1, -1));
+    const scrubbed = scrub(printed, secretsOf([mixed]));
+    expect(scrubbed).not.toContain(inspect(mixed).slice(1, -1));
+    expect(scrubbed).toContain("thrown …");
   });
 });
 
@@ -157,5 +176,105 @@ describe("refusedEnvironment and playwrightEnv", () => {
       E2E_BASE_URL: "https://store.example",
       E2E_URL_AGENTIC: "http://127.0.0.1:8003",
     });
+  });
+});
+
+describe("sanitizeErrors", () => {
+  const typed = `${"t".repeat(5)}"'${"u".repeat(4)}\\${"v".repeat(3)}`;
+  const key = ["test", "k".repeat(12)].join("_");
+  const forms = formsOf(typed);
+  const holds = (error: TestInfoError) => JSON.stringify(error);
+
+  test("rewrites message, stack, value and cause, and withholds every snapshot", () => {
+    const errors: TestInfoError[] = [
+      {
+        message: `fill("${typed}") clientKey=${key}`,
+        stack: `Error: ${JSON.stringify({ typed }).slice(1, -1)}\n    at test`,
+        value: inspect(typed),
+        errorContext: "# Page snapshot\n- paragraph: secret page",
+        cause: { message: `cause ${encodeURIComponent(typed)}` },
+      },
+    ];
+    sanitizeErrors(errors, secretsOf([typed]));
+    const [error] = errors;
+    for (const form of forms) expect(holds(error)).not.toContain(form);
+    expect(holds(error)).not.toContain(key);
+    expect(error.errorContext).toBe(WITHHELD);
+    expect(error.cause?.errorContext).toBe(WITHHELD);
+    expect(error.message).toContain("clientKey=…");
+  });
+
+  test("a failed screenshot listed beside a console error: both named, nothing of the page kept", () => {
+    // The fixture's path when page.screenshot throws (R4-1): the error is a listed browser error,
+    // so the soft assertion fails with it, and no error is left without its context withheld.
+    const errors: TestInfoError[] = [
+      {
+        message:
+          'Error: the browser reported errors, or the failure screenshot failed\n- "console: boom"\n' +
+          `- "screenshot: page.screenshot: Protocol error: Unable to capture screenshot ${typed}"`,
+      },
+    ];
+    sanitizeErrors(errors, secretsOf([typed]));
+    expect(errors[0].message).toContain("console: boom");
+    expect(errors[0].message).toContain("screenshot: page.screenshot");
+    for (const form of forms) expect(errors[0].message).not.toContain(form);
+    expect(errors[0].errorContext).toBe(WITHHELD);
+  });
+});
+
+describe("the e2e files", () => {
+  test("use no beforeAll or afterAll hook, which the auto fixture's sanitizing does not cover", () => {
+    const files = readdirSync(import.meta.dir).filter((name) => name.endsWith(".e2e.ts"));
+    expect(files.length).toBeGreaterThan(0);
+    for (const name of files) {
+      const source = readFileSync(join(import.meta.dir, name), "utf8");
+      expect({ name, hook: /\b(beforeAll|afterAll)\s*\(/.test(source) }).toEqual({
+        name,
+        hook: false,
+      });
+    }
+  });
+});
+
+describe("takeLock and releaseLock", () => {
+  const dir = () => mkdtempSync(join(tmpdir(), "e2e-lock-"));
+  const deadPid = () => Bun.spawnSync(["true"]).pid;
+
+  test("takes a free lock with its pid, leaves nothing aside, and releases it", () => {
+    const folder = dir();
+    const lock = join(folder, "run.lock");
+    expect(takeLock(lock, process.pid)).toBeUndefined();
+    expect(readFileSync(lock, "utf8")).toBe(String(process.pid));
+    expect(readdirSync(folder)).toEqual(["run.lock"]);
+    releaseLock(lock, process.pid);
+    expect(existsSync(lock)).toBe(false);
+    rmSync(folder, { recursive: true });
+  });
+
+  test("names a live holder and leaves its lock", () => {
+    const folder = dir();
+    const lock = join(folder, "run.lock");
+    writeFileSync(lock, String(process.pid));
+    expect(takeLock(lock, deadPid())).toBe(process.pid);
+    expect(readFileSync(lock, "utf8")).toBe(String(process.pid));
+    rmSync(folder, { recursive: true });
+  });
+
+  test("takes over the lock of a process that is gone", () => {
+    const folder = dir();
+    const lock = join(folder, "run.lock");
+    writeFileSync(lock, String(deadPid()));
+    expect(takeLock(lock, process.pid)).toBeUndefined();
+    expect(readFileSync(lock, "utf8")).toBe(String(process.pid));
+    rmSync(folder, { recursive: true });
+  });
+
+  test("releases only its own lock", () => {
+    const folder = dir();
+    const lock = join(folder, "run.lock");
+    writeFileSync(lock, String(process.pid));
+    releaseLock(lock, deadPid());
+    expect(existsSync(lock)).toBe(true);
+    rmSync(folder, { recursive: true });
   });
 });

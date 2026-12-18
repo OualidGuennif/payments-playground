@@ -49,3 +49,24 @@ test("the console signs in with CONSOLE_PASSWORD", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await expect(page.getByLabel("Console password")).toHaveCount(0);
 });
+
+test("a product card clicked while /shop hydrates opens its page, with motion and a 4x slower CPU (AEI-56)", async ({
+  page,
+}) => {
+  // The animated path, unlike fillBag: if the grid's entrance hid its cards (visibility), a click
+  // pressed before it and released after it would reach the grid, not the link. No retry, no
+  // second click: either the first click opens the product or the test fails.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  expect(
+    await page.evaluate(() => matchMedia("(prefers-reduced-motion: no-preference)").matches),
+    "the page runs its motion",
+  ).toBe(true);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await page.goto("/shop");
+  await page.locator("a[href^='/products/']").first().click();
+  await expect(page, "the first product's link was clicked, the shop did not open it").toHaveURL(
+    /\/products\//,
+    { timeout: 10_000 },
+  );
+});

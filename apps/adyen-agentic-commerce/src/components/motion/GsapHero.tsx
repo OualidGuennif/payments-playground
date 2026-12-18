@@ -13,10 +13,10 @@ export function GsapHero({ children, className }: { children: ReactNode; classNa
       mm.add(MOTION_OK, () => {
         const timeline = gsap.timeline({ defaults: { ease: "power3.out" } });
         timeline
-          .from("[data-hero='line']", { autoAlpha: 0, y: 26, duration: 0.8, stagger: 0.1 })
+          .from("[data-hero='line']", { opacity: 0, y: 26, duration: 0.8, stagger: 0.1 })
           .from(
             "[data-hero='art']",
-            { autoAlpha: 0, scale: 0.94, duration: 1, ease: "power2.out" },
+            { opacity: 0, scale: 0.94, duration: 1, ease: "power2.out" },
             0.15,
           );
         gsap.to("[data-hero='art']", {

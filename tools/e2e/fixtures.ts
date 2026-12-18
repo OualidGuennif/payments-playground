@@ -97,11 +97,11 @@ export async function expectDropin(page: Page, browserErrors: string[]): Promise
 
 /** From the shop to the bag, as a shopper does: the first product, its default variant. */
 export async function fillBag(page: Page): Promise<void> {
-  // When it hydrates, the store's grid hides its cards (GSAP autoAlpha 0) and fades them back in: a
-  // click pressed before that and released after it reaches the grid, not the link, and nothing
-  // opens. Under reduced motion the store shows its content in place (its spec, invariant 3). Never
-  // reset: the rest of the test on this page (bag, PayPal button, checkout, Drop-in, confirmation)
-  // runs so too; PayPal's own window and the tests that do not call this keep their motion.
+  // Under reduced motion the store shows its content in place (its spec, invariant 3), so the rest
+  // of the purchase does not depend on the animations' timing; the animated click on a card has its
+  // own test (AEI-56). Never reset: the rest of the test on this page (bag, PayPal button, checkout,
+  // Drop-in, confirmation) runs so too; PayPal's own window and the tests that do not call this keep
+  // their motion.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/shop");
   await page.locator("a[href^='/products/']").first().click();

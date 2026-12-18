@@ -5,6 +5,12 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Fixed: a product card clicked while the shop arrives opens it (AEI-56)**: on a slow device, a
+  click on a product card while `/shop` was still loading sometimes opened nothing. The store's
+  GSAP entrances (shop grid, revealed sections, home hero) now animate only opacity and movement,
+  never `visibility`, so the click reaches the card's link. An e2e test clicks the first card with
+  motion on and the CPU slowed 4 times.
+
 ## [0.35.8] - 2026-12-18
 
 - **Playwright e2e before every push of develop and every release (AEI-54)**: `bun run e2e`

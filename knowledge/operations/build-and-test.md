@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-18T05:34:21Z
+  at: 2026-12-18T09:33:48Z
 verified:
   - at: 2026-12-14
     what: "Template v4.6.4: env -u AEION_PROFILE TMPDIR=<private folder> bun run template:test PASS; its hook suite, run with AEION_PROFILE=factory exported, 1110 passed"
@@ -204,9 +204,10 @@ is in progress stops with "another e2e run is in progress (pid N)", removing and
 the message names the lock file. A lock whose process is gone (a SIGKILL) is taken over by the next
 run, by one run only when several start at once: the one that links it to `run.lock.dead.<pid>`
 first, which removes it only if it still holds that pid (4 or 8 runs started together, 100 rounds:
-one holder each round; before, two or three in about half of them). The others stop with "another
-e2e run is taking over a stale lock": run again in a moment. A pid that is alive but not an e2e run
-(after a reboot, or reused by another process) keeps the lock: if pid N is not an e2e run, delete
+one holder each round; before, two or three in about half of them). The others stop with either
+message: most often "in progress (pid N)" naming the winner's pid, or "another e2e run is taking
+over a stale lock": run again in a moment. A pid that is alive but not an e2e run (after a reboot,
+or reused by another process) keeps the lock: if pid N is not an e2e run, delete
 `.aeion/tmp/e2e/run.lock`; never stop process N on the message's word. A run killed in the
 microseconds of a takeover can leave its claim (`run.lock.dead.<pid>`) beside a dead lock: every
 later run then stops with the takeover message, and the message says to delete `run.lock` when it
@@ -328,21 +329,23 @@ payment" after Adyen had answered `/payments`. Unhurried, the steps took: bag 3 
 iframe) before it binds the button's click handler: the frame's document (about 740 kB) loads PayPal's
 `sdk/js`, then an inline bundle, then an inline `spb.setupButton(...)`, which binds the handler
 synchronously while the document still parses, 7 to 16 ms before the frame's `DOMContentLoaded` (25
-loads of 25, 2026-12-18). Normally the gap is about 0.2 s; a slow frame (a slow stream of its
-document) widens it to seconds. A click inside it reaches the button, which takes the focus, and is
-lost: no window, no `express-payable`, no Adyen `/payments`, no browser error. That is how the smoke's
-PayPal Express test timed out in 2 of 4 reviewer runs (03c92f8 and 9d53c28). With the frame's parser
-held 3 s after `sdk/js`, a click once the button was visible was lost 5 times of 5 (and 3 of 3 at the
-reviewer's); `openPayPal` waits after that for the button's own frame to reach `DOMContentLoaded`
+loads of 25, 2026-12-18). Normally the gap is 84 to 365 ms (measured 2026-12-18); a slow frame (a
+slow stream of its document) widens it to seconds. A click inside it reaches the button, which takes
+the focus, and is lost: no window, no `express-payable`, no Adyen `/payments`, no browser error. The
+smoke's PayPal Express time-outs in 2 of 4 reviewer runs (03c92f8 and 9d53c28) are consistent with
+it: the gap produces that signature, but those runs were not shown to be in it. With the frame's
+parser held 3 s after `sdk/js`, a click once the button was visible was lost 5 times of 5 (and 3 of
+3 at the reviewer's); `openPayPal` waits after that for the button's own frame to reach `DOMContentLoaded`
 (`ownerFrame().waitForLoadState`), then clicks once: 5 of 5 taken under the same hold, 5 of 5
 without it. A shopper who clicks in the gap has to click again: PayPal's gap, not a store bug (the
 store adds no handler), so no ticket.
 
-After the click each step fails under its own name, within 20 s: "PayPal's button frame did not
-finish parsing its document", "the click on PayPal's button did not happen", "the click on PayPal's
-button sent the store no express-payable request" (saying whether PayPal's window opened), "the store
-refused express-payable", "Adyen's /payments did not answer" or "answered with an error", "PayPal's
-window did not open", "PayPal's window did not reach its sandbox" (naming the window's path).
+Each step fails under its own name, within 20 s. Before the click: "PayPal's button could not be
+reached in its frame", "PayPal's button frame did not finish parsing its document". From the click
+on: "the click on PayPal's button did not happen", "the click on PayPal's button sent the store no
+express-payable request" (saying whether PayPal's window opened), "the store refused
+express-payable", "Adyen's /payments did not answer" or "answered with an error", "PayPal's window
+did not open", "PayPal's window did not reach its sandbox" (naming the window's path).
 `e2e:paypal` adds "PayPal's approval click did not happen" and "Adyen's /paymentDetails did not answer
 after PayPal's approval" (60 s), each naming the window's path, and fails at once with "PayPal's
 sandbox showed its error page (RETRY) before Adyen answered the approval" when the window goes there.

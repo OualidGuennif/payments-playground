@@ -158,8 +158,13 @@ export async function openPayPal(page: Page, context: BrowserContext) {
   // PayPal shows the button's frame before it binds the button's click handler: the frame's last
   // inline script (spb.setupButton) binds it synchronously while the document still parses, so
   // before the frame's DOMContentLoaded. A click in between is lost, a shopper's too (PayPal's gap,
-  // not the store's, which adds no handler); a slow frame widens it from about 0.1 s to seconds.
-  const frame = await (await button.elementHandle({ timeout: HOP_MS }))?.ownerFrame();
+  // not the store's, which adds no handler); a slow frame widens it from its usual 84 to 365 ms
+  // to seconds.
+  const handle = await hop(
+    button.elementHandle({ timeout: HOP_MS }),
+    () => "PayPal's button could not be reached in its frame",
+  );
+  const frame = await handle.ownerFrame();
   if (!frame) throw new Error("PayPal's button is in no frame");
   await hop(
     frame.waitForLoadState("domcontentloaded", { timeout: HOP_MS }),

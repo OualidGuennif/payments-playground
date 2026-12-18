@@ -5,6 +5,20 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.35.8] - 2026-12-18
+
+- **Playwright e2e before every push of develop and every release (AEI-54)**: `bun run e2e`
+  (headless Chromium, under 3 minutes, run locally, not in CI) proves in a real browser that each app mounts Drop-in, a TEST card is `Authorised`, the
+  agentic store's PayPal Express creates its PayPal order and its console signs in; `bun run e2e:paypal`
+  pays with PayPal's sandbox buyer. `@playwright/test` 1.65.2 (owner's yes). AGENTS.md, `pr-review`
+  and `ship` require them. Playwright gets an explicit environment
+  (its own debug and reporter variables are refused) and no failure of a test or of its
+  `beforeEach`/`afterEach` keeps a page snapshot or a typed value. One run per checkout, under a lock
+  taken over by one run only. The PayPal Express click waits for PayPal's click handler (its frame's
+  `DOMContentLoaded`), and each PayPal step fails under its own name. Against a deployed store,
+  `e2e:paypal` requires the confirmed receipt ("Your order is on its way!") and fails named on a 404
+  or a pending receipt; the transient "Adyen accepted the payment" is checked in a local run only.
+
 ## [0.35.7] - 2026-12-15
 
 - chore: update Æion Template to v4.7.0 (#81)

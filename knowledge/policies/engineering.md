@@ -4,8 +4,8 @@ title: "How code is written here"
 description: "Steps that read top to bottom, comments that say why, no needless abstraction, and the branch, pull request and review flow."
 status: stable
 generated:
-  by: aeion-adoption/1.0
-  at: 2026-12-08T16:00:00Z
+  by: claude-code/opus-5.5
+  at: 2026-12-17T21:52:46Z
 sources:
   - resource: ../../tools/git-hooks/pre-push
     title: "pre-push, which names this doc as its spec"
@@ -14,7 +14,7 @@ sources:
   - resource: ../../tools/repo-health/repo-health
     title: "repo-health, which names this doc as its spec"
   - resource: ../../package.json
-    title: "The check script and its steps"
+    title: "The check script and its steps, and the e2e scripts"
 ---
 
 # How code is written here
@@ -59,7 +59,10 @@ source file over 600 lines, a folder with more than 25 source files of its own, 
 files were checked. This is a structural scorecard; each project's
 build, linter and tests provide language-specific validation. Here that is Biome (formatter and
 linter), `tsc --noEmit` per package and app, `bun test`, the three Next.js builds and an SSR
-assertion on each standalone server, all through `bun run check`.
+assertion on each standalone server, all through `bun run check`. Outside it, `bun run e2e`
+(Playwright on headless Chromium, [build and test](../operations/build-and-test.md)) passes on the
+exact commit before a push of `develop` and before a pull request; `bun run e2e:paypal` as well
+before a release.
 
 ## Branch, review, release
 

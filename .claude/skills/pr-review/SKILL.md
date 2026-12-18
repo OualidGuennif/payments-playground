@@ -26,8 +26,10 @@ Two targets, same review. **Develop push:** the range `origin/develop..HEAD` (`g
    ```
    Review: OK            (or)   Review: NOT OK
    - <high|medium|low> path:line -- the finding (at most five)
-   Checks: CI <state or "not run (develop)">; doc-links <result>; tests <what ran>
+   Checks: CI <state or "not run (develop)">; doc-links <result>; tests <what ran>; e2e <result at this SHA>
    ```
+   - Project rule: `bun run e2e` green at the exact reviewed SHA (and `bun run e2e:paypal` for a
+     release), or no `Review: OK`; the `Checks:` line gives its result.
    - Develop push: save it as `.aeion/reviews/<full HEAD sha>.md` (ignored; `tools/git-hooks/pre-push`
      reads it), then after the push post it on the commit:
      `gh api repos/{owner}/{repo}/commits/<sha>/comments -F body=@.aeion/reviews/<sha>.md`.

@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-18T01:56:55Z
+  at: 2026-12-18T03:50:28Z
 verified:
   - at: 2026-12-14
     what: "Template v4.6.4: env -u AEION_PROFILE TMPDIR=<private folder> bun run template:test PASS; its hook suite, run with AEION_PROFILE=factory exported, 1110 passed"
@@ -191,15 +191,22 @@ anything starts (fail closed, never a skip): `ADYEN_API_KEY`, `ADYEN_MERCHANT_AC
 does, the shell winning. It then builds the apps (`e2e:paypal`: the agentic store alone), starts
 their standalone servers (`startAll` in `tools/build/standalone.ts`, shared with `verify.ts`) on
 temporary databases under `.aeion/tmp/e2e/` without basic auth, runs Playwright under Node, and
-stops the servers in a `finally`, after a failure, Ctrl-C or a SIGTERM sent to the runner alone. The
-build runs in its own process group, which a signal stops whole: `bun run` does not pass a signal on
-to its script's children (a SIGTERM during a stub build left its `sleep` running before this).
+stops the servers in a `finally`, after a failure, Ctrl-C, a SIGTERM sent to the runner alone or a
+SIGHUP (a closed terminal or a dropped SSH session). The build runs in its own process group, which
+the runner stops whole on any of these signals: `bun run` does not pass a signal on to its script's
+children (a SIGTERM during a stub build left its `sleep` running before this, and a SIGHUP to the
+runner's group did until 2026-12-18; both now leave no process, lock or data folder).
 
 **One run per checkout.** A run takes `.aeion/tmp/e2e/run.lock`, which holds its pid, once its
 arguments, environment and values are accepted and before it removes anything, with `E2E_BASE_URL`
-too; it releases it on exit, Ctrl-C or SIGTERM. A second run of the same checkout while one is in
-progress stops with "another e2e run is in progress (pid N)", removing and starting nothing. A lock
-whose process is gone (a SIGKILL) is taken over by the next run.
+too; it releases it on exit, Ctrl-C, SIGTERM or SIGHUP. A second run of the same checkout while one
+is in progress stops with "another e2e run is in progress (pid N)", removing and starting nothing;
+the message names the lock file. A lock whose process is gone (a SIGKILL) is taken over by the next
+run, by one run only when several start at once: the one that links it to `run.lock.dead.<pid>`
+first, which removes it only if it still holds that pid (4 runs started together, 100 rounds: one
+holder each round; before, two or three in about half of them). A pid that is alive but not an e2e
+run (after a reboot, or reused by another process) keeps the lock: if pid N is not an e2e run, delete
+`.aeion/tmp/e2e/run.lock`; never stop process N on the message's word.
 The runner copies `.next/static` into each standalone tree, as each Dockerfile does: without it a
 browser got 404s for every script and style.
 
@@ -272,7 +279,8 @@ prints each `fill()` value, so `tools/e2e/launch.ts` relays Playwright's output 
 every value the run holds (the test passwords, the PayPal buyer, each app's API, client and HMAC key,
 the basic auth password) replaced by `…` in each form Playwright 1.65.2 prints (as typed,
 JSON-escaped, newlines as `\n`, URL-encoded, through `util.inspect` for a thrown value that is not
-an `Error`). A value it could not recognise is refused before
+an `Error`, and in its single-quoted form with each `'` escaped, which it picks for a text holding
+all three quotes). A value it could not recognise is refused before
 anything starts, the message naming the variable (and the app, for a key): the test values,
 `E2E_BASIC_AUTH_PASSWORD` and each started app's `ADYEN_API_KEY`, `ADYEN_CLIENT_KEY` and
 `ADYEN_HMAC_KEY` need at least 8 characters on one line. `fillSecret` types the passwords and the
@@ -288,13 +296,15 @@ tools/e2e", which also stops Playwright taking its own snapshot of the page, and
 typed value, and a client key, leaves the message, stack, value and cause. A `beforeAll` or
 `afterAll` hook is outside the fixture and never sanitized: the suite has none, and
 `guards.test.ts` fails if one appears. The runner then deletes every `error-context.md` when
-Playwright exits, passed or failed. Under the lock (no other run of the checkout in progress), once
+Playwright exits, passed or failed. After a signal during a test, Playwright's worker may still write
+that test's `error-context.md` (sanitized as above) and `failure.png` once the runner has exited; the
+next run removes them. Under the lock (no other run of the checkout in progress), once
 the run is known to proceed and, locally, its ports are free, it also deletes
 `.aeion/tmp/e2e/results/` and the `data-*` databases a killed run left. After a SIGKILL of the runner, what stays under `.aeion/tmp/` (ignored
 by git) until the next run is the sanitized `error-context.md` of a failure, with no typed value and
 no page snapshot, its failure screenshot, the run's databases and its lock (taken over by the next
-run); the Playwright CLI, and locally the servers, outlive the runner and must be stopped (a server
-left on a port stops the next run).
+run); the Playwright CLI, a build in progress (its own process group), and locally the servers,
+outlive the runner and must be stopped (a server left on a port stops the next run).
 
 **When it fails.** Read the first error: "Drop-in did not mount" quotes what the page and the browser
 said (a CORS refusal names the origin the client key does not allow; a 401 names the API key). A
@@ -306,8 +316,27 @@ and the 7th repetition of the smoke's PayPal test got 429 and no PayPal button; 
 after about 20 orders in a few minutes, closed its window with "Something went wrong during PayPal
 payment" after Adyen had answered `/payments`. Unhurried, the steps took: bag 3 s, PayPal button
 5.2 to 6.4 s, Adyen `/payments` 1.1 to 1.8 s after the click, PayPal's sandbox page 2.7 s later.
-The sandbox also answers its `genericError?code=UkVUUlk=` page ("RETRY") after the approval click;
-space PayPal runs by several minutes. A real application bug is reported with file, symptom and
+
+After the click each step fails under its own name, within 20 s of the click: "PayPal's button was not
+shown ready by PayPal's SDK", "the click on PayPal's button sent the store no express-payable
+request" (saying whether PayPal's window opened), "the store refused express-payable", "Adyen's
+/payments did not answer" or "answered with an error", "PayPal's window did not open"; `e2e:paypal`
+adds "Adyen's /paymentDetails did not answer after PayPal's approval" (60 s, naming the window's
+path). The smoke's PayPal Express test timed out in 2 of 4 reviewer runs (03c92f8 and 9d53c28,
+before these names): button drawn and focused, no window, no Adyen `/payments`, no browser error.
+Its cause is not established. In about 75 clicks on a harness (CPU slowed 4 and 8 times, 3 workers,
+PayPal's scripts delayed, its frame held loading, its SDK held not ready) every click made after the
+SDK showed its frame was taken; the one lost click reproduced came before that, the button present
+in a frame the SDK still hid. `payPalButton` therefore waits for the SDK's own sign,
+`iframe.component-frame.visible`, explicitly; the earlier wait got it implicitly in every sample.
+The next such failure names its step.
+
+PayPal's sandbox answered its `genericError?code=UkVUUlk=` page ("RETRY") after the approval click in
+2 of 7 `e2e:paypal` runs (2026-12-17 and 18); its cause is unknown. When `e2e:paypal` fails from the
+approval on, it prints the store page's requests (method, path and status) and PayPal's window
+navigations (paths) up to Adyen's `/paymentDetails`, never a query, header or body: read that first.
+With a checkout that ships, the store updates PayPal's order while its window is open: the page's
+POST `express-paypal`, shown there, and the server's call to Adyen `/paypal/updateOrder`, not shown. A real application bug is reported with file, symptom and
 evidence, the test left as it is.
 
 **From the bag on, a test runs under reduced motion.** When `/shop` hydrates, its GSAP grid

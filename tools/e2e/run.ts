@@ -161,7 +161,8 @@ const holder = takeLock(lock);
 if (holder !== undefined) {
   fail(
     `another e2e run is in progress (pid ${holder}) in this checkout: wait for it or stop it, ` +
-      "then run again. Nothing was removed or started.",
+      "then run again. Nothing was removed or started. The lock is .aeion/tmp/e2e/run.lock: if " +
+      `pid ${holder} is not an e2e run (a reboot or a reused pid), delete this file.`,
   );
 }
 let data: string | undefined;
@@ -170,10 +171,11 @@ let child: Subprocess | undefined;
 let build: number | undefined;
 let interrupted = false;
 
-// A signal stops the build or Playwright, then the servers, through the finally below. The build
+// A signal stops the build or Playwright, then the servers, through the finally below; SIGHUP too,
+// which a closed terminal sends and which would otherwise end the runner alone. The build
 // runs in its own process group, killed whole: `bun run` does not pass a signal on to its script's
 // children, which would outlive the run.
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
   process.on(signal, () => {
     interrupted = true;
     if (build) {

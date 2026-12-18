@@ -12,7 +12,14 @@ import {
   type Page,
 } from "@playwright/test";
 import process from "node:process";
-import { formsOf, redact, sanitizeErrors, secretsOf, TYPED_NAMES } from "./launch.ts";
+import {
+  captureFailure,
+  formsOf,
+  redact,
+  sanitizeErrors,
+  secretsOf,
+  TYPED_NAMES,
+} from "./launch.ts";
 
 export { redact };
 
@@ -53,21 +60,9 @@ export const test = base.extend<Options & { browserErrors: string[] }>({
       await use(errors);
       try {
         const failed = testInfo.status !== testInfo.expectedStatus || errors.length > 0;
-        if (failed && !page.isClosed()) {
-          try {
-            // Only this page, never a PayPal window: its login page shows the buyer's account.
-            await page.screenshot({
-              path: testInfo.outputPath("failure.png"),
-              fullPage: true,
-              mask: [page.getByText(/clientKey=|test_[A-Za-z0-9]{8}/)],
-            });
-          } catch (error) {
-            // Thrown, it would end the teardown with no error sanitized, and Playwright would take
-            // its own snapshot of the page; listed, it fails the assertion below beside the others.
-            const first = (error instanceof Error ? error.message : String(error)).split("\n")[0];
-            errors.push(`screenshot: ${redact(first)}`);
-          }
-        }
+        // Only this page, never a PayPal window: its login page shows the buyer's account.
+        if (failed && !page.isClosed())
+          await captureFailure(page, testInfo.outputPath("failure.png"), errors);
         // Soft, so its failure is recorded before the sanitizing below rather than after it.
         expect
           .soft(errors, "the browser reported errors, or the failure screenshot failed")

@@ -6,6 +6,7 @@ import { inspect } from "node:util";
 import type { TestInfoError } from "@playwright/test";
 import { describe, expect, test } from "bun:test";
 import {
+  captureFailure,
   formsOf,
   playwrightEnv,
   refusedArgument,
@@ -69,6 +70,18 @@ describe("formsOf and secretsOf", () => {
     const scrubbed = scrub(printed, secretsOf([mixed]));
     expect(scrubbed).not.toContain(inspect(mixed).slice(1, -1));
     expect(scrubbed).toContain("thrown …");
+  });
+
+  test("cover util.inspect's single-quoted form, chosen when the text holds all three quotes", () => {
+    const value = `${"e".repeat(4)}'${"f".repeat(3)}\\${"g".repeat(3)}`;
+    // A thrown string holding ', " and ` around the value: inspect falls back to single quotes and
+    // escapes the value's quote and backslash, a form the value printed alone never takes.
+    const printed = inspect(`"${value}\` thrown`);
+    expect(printed.startsWith("'")).toBe(true);
+    expect(printed).not.toContain(inspect(value).slice(1, -1));
+    const scrubbed = scrub(printed, secretsOf([value]));
+    expect(scrubbed).not.toContain("e".repeat(4));
+    expect(scrubbed).toBe(`'"…\` thrown'`);
   });
 });
 
@@ -222,6 +235,46 @@ describe("sanitizeErrors", () => {
   });
 });
 
+describe("captureFailure", () => {
+  // A client key shape, built at run time.
+  const key = `test_${"K".repeat(24)}`;
+  const page = (screenshot: () => Promise<Buffer>) =>
+    ({ screenshot, getByText: () => ({}) }) as unknown as Parameters<typeof captureFailure>[0];
+
+  test("a capture that throws joins the errors, first line only, the client key redacted", async () => {
+    const errors = ["console: before"];
+    await captureFailure(
+      page(async () => {
+        throw new Error(`Cannot take screenshot larger than 32767 pixels clientKey=${key}\n${key}`);
+      }),
+      "/nowhere/failure.png",
+      errors,
+    );
+    expect(errors).toEqual([
+      "console: before",
+      "screenshot: Cannot take screenshot larger than 32767 pixels clientKey=…",
+    ]);
+  });
+
+  test("a capture that works adds nothing, and masks text showing a client key", async () => {
+    const errors: string[] = [];
+    let asked: { path?: string; fullPage?: boolean; mask?: unknown[] } = {};
+    const fake = {
+      screenshot: async (options: typeof asked) => {
+        asked = options;
+        return Buffer.alloc(0);
+      },
+      getByText: (text: RegExp) => ({ text }),
+    } as unknown as Parameters<typeof captureFailure>[0];
+    await captureFailure(fake, "/nowhere/failure.png", errors);
+    expect(errors).toEqual([]);
+    expect(asked.path).toBe("/nowhere/failure.png");
+    expect(asked.fullPage).toBe(true);
+    const [masked] = (asked.mask ?? []) as { text: RegExp }[];
+    expect(masked.text.test(`clientKey=${key}`) && masked.text.test(key)).toBe(true);
+  });
+});
+
 describe("the e2e files", () => {
   test("use no beforeAll or afterAll hook, which the auto fixture's sanitizing does not cover", () => {
     const files = readdirSync(import.meta.dir).filter((name) => name.endsWith(".e2e.ts"));
@@ -235,6 +288,24 @@ describe("the e2e files", () => {
     }
   });
 });
+
+/** Reads a child's output a line at a time. */
+function lines(stream: ReadableStream<Uint8Array>): () => Promise<string> {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  return async () => {
+    while (!buffer.includes("\n")) {
+      const { value, done } = await reader.read();
+      if (done) return buffer;
+      buffer += decoder.decode(value, { stream: true });
+    }
+    const end = buffer.indexOf("\n");
+    const line = buffer.slice(0, end);
+    buffer = buffer.slice(end + 1);
+    return line;
+  };
+}
 
 describe("takeLock and releaseLock", () => {
   const dir = () => mkdtempSync(join(tmpdir(), "e2e-lock-"));
@@ -268,6 +339,41 @@ describe("takeLock and releaseLock", () => {
     expect(readFileSync(lock, "utf8")).toBe(String(process.pid));
     rmSync(folder, { recursive: true });
   });
+
+  test("of 4 runs finding the same dead holder at once, exactly one takes it, 100 rounds over", async () => {
+    const folder = dir();
+    const lock = join(folder, "run.lock");
+    // Each contender loads the lock code, says ready, takes the lock on "go", and stays alive (a
+    // holder that exits would leave a lock the next could take over) until its stdin closes.
+    const code = [
+      `import { takeLock } from ${JSON.stringify(join(import.meta.dir, "launch.ts"))};`,
+      `console.log("ready");`,
+      "for await (const line of console)",
+      `  if (line === "go") console.log(takeLock(${JSON.stringify(lock)}) === undefined ? "held" : "refused");`,
+    ].join("\n");
+    const held: number[] = [];
+    for (let round = 0; round < 100; round++) {
+      writeFileSync(lock, String(deadPid()));
+      const runs = Array.from({ length: 4 }, () => {
+        const child = Bun.spawn([process.execPath, "-e", code], { stdin: "pipe", stdout: "pipe" });
+        return { child, next: lines(child.stdout) };
+      });
+      for (const run of runs) expect(await run.next()).toBe("ready");
+      for (const run of runs) {
+        run.child.stdin.write("go\n");
+        run.child.stdin.flush();
+      }
+      const said = await Promise.all(runs.map((run) => run.next()));
+      held.push(said.filter((word) => word === "held").length);
+      const winner = runs[said.indexOf("held")]?.child.pid;
+      expect(readFileSync(lock, "utf8")).toBe(String(winner));
+      for (const run of runs) run.child.stdin.end();
+      await Promise.all(runs.map((run) => run.child.exited));
+      expect(readdirSync(folder)).toEqual(["run.lock"]);
+    }
+    expect(held.filter((count) => count !== 1)).toEqual([]);
+    rmSync(folder, { recursive: true });
+  }, 120_000);
 
   test("releases only its own lock", () => {
     const folder = dir();

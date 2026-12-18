@@ -10,13 +10,14 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeSync,
 } from "node:fs";
 import { basename, join } from "node:path";
 import process from "node:process";
 import { inspect } from "node:util";
-import type { TestInfoError } from "@playwright/test";
+import type { Page, TestInfoError } from "@playwright/test";
 import type { Subprocess } from "bun";
 
 /** Every exact occurrence of a secret becomes "…". */
@@ -32,7 +33,8 @@ export const MIN_SECRET_LENGTH = 8;
 /** How Playwright 1.65.2 can print a value: as typed (the call log's `fill("…")`), JSON-escaped
  * (serialized diagnostics), with newlines as `\n` (a step title, formatProtocolParam), URL-encoded,
  * and through util.inspect (a thrown value that is not an Error: a backslash doubled, a double
- * quote left alone). It truncates none of them. */
+ * quote left alone; or, when the text around holds all three quotes, single-quoted with ' escaped
+ * too). It truncates none of them. */
 export function formsOf(value: string): string[] {
   const forms = [
     value,
@@ -40,6 +42,7 @@ export function formsOf(value: string): string[] {
     value.replaceAll("\n", "\\n"),
     encodeURIComponent(value),
     inspect(value).slice(1, -1),
+    value.replaceAll("\\", "\\\\").replaceAll("'", "\\'").replaceAll("\n", "\\n"),
   ];
   return [...new Set(forms.filter(Boolean))];
 }
@@ -236,6 +239,27 @@ export function redact(text: string): string {
 
 export const WITHHELD = "page snapshot withheld by tools/e2e";
 
+/** The failure screenshot of the store page, with any text showing a client key masked. A capture
+ * that fails (a page too large) joins `errors`, its first line redacted, and is never thrown:
+ * thrown, it would end the fixture's teardown before the sanitizing, and Playwright would take its
+ * own snapshot of the page. */
+export async function captureFailure(
+  page: Pick<Page, "screenshot" | "getByText">,
+  path: string,
+  errors: string[],
+): Promise<void> {
+  try {
+    await page.screenshot({
+      path,
+      fullPage: true,
+      mask: [page.getByText(/clientKey=|test_[A-Za-z0-9]{8}/)],
+    });
+  } catch (error) {
+    const first = (error instanceof Error ? error.message : String(error)).split("\n")[0];
+    errors.push(`screenshot: ${redact(first)}`);
+  }
+}
+
 /** Playwright writes each error, and a failing matcher's snapshot of the page, to error-context.md
  * after the auto fixtures' teardown (1.65.2). So the teardown rewrites them first: every snapshot
  * becomes WITHHELD, which also stops Playwright taking its own of the page, and every form of a
@@ -273,21 +297,23 @@ function isAlive(pid: number): boolean {
   }
 }
 
+/** Links `from` to `to`; false when `to` exists, or `from` is gone (ENOENT). */
+function link(from: string, to: string): boolean {
+  try {
+    linkSync(from, to);
+    return true;
+  } catch (error) {
+    if (errorCode(error) === "EEXIST" || errorCode(error) === "ENOENT") return false;
+    throw error;
+  }
+}
+
 /** One run per checkout: the start purge removes every leftover data folder, which would include a
  * live run's. The lock holds the runner's pid and appears whole (written aside, then hard-linked,
- * which fails if it exists). Returns the pid of a live holder, or undefined once this pid holds it;
- * a lock whose process is gone (a SIGKILL) is removed and taken with one more attempt. */
+ * which fails if it exists). Returns the pid of a live holder (0 when it cannot be read), or
+ * undefined once this pid holds it; a lock whose process is gone (a SIGKILL) is taken over. */
 export function takeLock(path: string, pid: number = process.pid): number | undefined {
   const aside = `${path}.${pid}`;
-  const attempt = (): boolean => {
-    try {
-      linkSync(aside, path);
-      return true;
-    } catch (error) {
-      if (errorCode(error) === "EEXIST") return false;
-      throw error;
-    }
-  };
   const fd = openSync(aside, "w");
   try {
     writeSync(fd, String(pid));
@@ -295,13 +321,42 @@ export function takeLock(path: string, pid: number = process.pid): number | unde
     closeSync(fd);
   }
   try {
-    if (attempt()) return undefined;
+    if (link(aside, path)) return undefined;
     const holder = lockHolder(path);
     if (holder !== undefined && isAlive(holder)) return holder;
-    rmSync(path, { force: true });
-    return attempt() ? undefined : (lockHolder(path) ?? 0);
+    if (holder === undefined) return link(aside, path) ? undefined : (lockHolder(path) ?? 0);
+    return takeOver(path, aside, holder, pid);
   } finally {
     rmSync(aside, { force: true });
+  }
+}
+
+/** Two runs that read the same dead pid must not both remove the lock: the second would remove the
+ * first's new one. Only the run that links the lock to `.dead.<pid>` first goes on (a link fails if
+ * the name exists), and only while that name holds the dead pid; it then moves the lock to a name of
+ * its own, reads it again, and removes it only if it still holds that pid. Every other run refuses,
+ * having removed nothing but its own claim. */
+function takeOver(path: string, aside: string, dead: number, pid: number): number | undefined {
+  const holder = () => lockHolder(path) ?? 0;
+  const claim = `${path}.dead.${dead}`;
+  if (!link(path, claim)) return holder();
+  try {
+    if (lockHolder(claim) !== dead) return holder();
+    const moved = `${path}.stale.${pid}`;
+    try {
+      renameSync(path, moved);
+    } catch {
+      return holder();
+    }
+    if (lockHolder(moved) !== dead) {
+      link(moved, path);
+      rmSync(moved, { force: true });
+      return holder();
+    }
+    rmSync(moved, { force: true });
+    return link(aside, path) ? undefined : holder();
+  } finally {
+    rmSync(claim, { force: true });
   }
 }
 

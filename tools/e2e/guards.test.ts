@@ -1,5 +1,13 @@
 // Spec: knowledge/operations/build-and-test.md
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  linkSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspect } from "node:util";
@@ -82,6 +90,20 @@ describe("formsOf and secretsOf", () => {
     const scrubbed = scrub(printed, secretsOf([value]));
     expect(scrubbed).not.toContain("e".repeat(4));
     expect(scrubbed).toBe(`'"…\` thrown'`);
+  });
+
+  test("cover that form for a value holding ' beside a tab or an escape character", () => {
+    for (const control of ["\t", "\u001b"]) {
+      const value = `${"h".repeat(4)}'${control}${"i".repeat(4)}`;
+      for (const printed of [inspect(`"${value}\` thrown`), inspect({ thrown: `"${value}\`` })]) {
+        expect(printed).toContain(`'"`);
+        const scrubbed = scrub(printed, secretsOf([value]));
+        expect({ control: JSON.stringify(control), leaked: scrubbed.includes("hhhh") }).toEqual({
+          control: JSON.stringify(control),
+          leaked: false,
+        });
+      }
+    }
   });
 });
 
@@ -326,7 +348,7 @@ describe("takeLock and releaseLock", () => {
     const folder = dir();
     const lock = join(folder, "run.lock");
     writeFileSync(lock, String(process.pid));
-    expect(takeLock(lock, deadPid())).toBe(process.pid);
+    expect(takeLock(lock, deadPid())).toEqual({ holder: process.pid });
     expect(readFileSync(lock, "utf8")).toBe(String(process.pid));
     rmSync(folder, { recursive: true });
   });
@@ -340,38 +362,112 @@ describe("takeLock and releaseLock", () => {
     rmSync(folder, { recursive: true });
   });
 
-  test("of 4 runs finding the same dead holder at once, exactly one takes it, 100 rounds over", async () => {
-    const folder = dir();
-    const lock = join(folder, "run.lock");
-    // Each contender loads the lock code, says ready, takes the lock on "go", and stays alive (a
-    // holder that exits would leave a lock the next could take over) until its stdin closes.
-    const code = [
+  // Each contender loads the lock code, says ready, takes the lock on "go" and says how it went,
+  // then stays alive (a holder that exits would leave a lock the next could take over) until its
+  // stdin closes.
+  const contender = (lock: string) =>
+    [
       `import { takeLock } from ${JSON.stringify(join(import.meta.dir, "launch.ts"))};`,
       `console.log("ready");`,
-      "for await (const line of console)",
-      `  if (line === "go") console.log(takeLock(${JSON.stringify(lock)}) === undefined ? "held" : "refused");`,
+      "for await (const line of console) {",
+      `  if (line !== "go") continue;`,
+      `  const refused = takeLock(${JSON.stringify(lock)});`,
+      `  console.log(!refused ? "held" : "holder" in refused ? "holder " + refused.holder : "taking-over");`,
+      "}",
     ].join("\n");
-    const held: number[] = [];
-    for (let round = 0; round < 100; round++) {
+  const start = (code: string, count: number) =>
+    Array.from({ length: count }, () => {
+      const child = Bun.spawn([process.execPath, "-e", code], { stdin: "pipe", stdout: "pipe" });
+      return { child, next: lines(child.stdout) };
+    });
+
+  for (const count of [4, 8]) {
+    test(`of ${count} runs finding the same dead holder at once, exactly one takes it, 100 rounds over`, async () => {
+      const folder = dir();
+      const lock = join(folder, "run.lock");
+      const code = contender(lock);
+      const held: number[] = [];
+      const losers: string[] = [];
+      for (let round = 0; round < 100; round++) {
+        writeFileSync(lock, String(deadPid()));
+        const runs = start(code, count);
+        for (const run of runs) expect(await run.next()).toBe("ready");
+        for (const run of runs) {
+          run.child.stdin.write("go\n");
+          run.child.stdin.flush();
+        }
+        const said = await Promise.all(runs.map((run) => run.next()));
+        held.push(said.filter((word) => word === "held").length);
+        const winner = runs[said.indexOf("held")]?.child.pid;
+        expect(readFileSync(lock, "utf8")).toBe(String(winner));
+        // A loser names the winner, or says another run is taking over: never a dead pid or 0.
+        for (const word of said)
+          if (word !== "held" && word !== "taking-over" && word !== `holder ${winner}`)
+            losers.push(word);
+        for (const run of runs) run.child.stdin.end();
+        await Promise.all(runs.map((run) => run.child.exited));
+        expect(readdirSync(folder)).toEqual(["run.lock"]);
+      }
+      expect(held.filter((n) => n !== 1)).toEqual([]);
+      expect(losers).toEqual([]);
+      rmSync(folder, { recursive: true });
+    }, 120_000);
+  }
+
+  test("a claim left by a run killed mid-takeover: refused as a takeover, cleared by the next holder", () => {
+    const folder = dir();
+    const lock = join(folder, "run.lock");
+    const dead = deadPid();
+    const killed = deadPid();
+    // Killed after claiming the stale lock, before moving it: the claim is a link of the lock.
+    writeFileSync(lock, String(dead));
+    linkSync(lock, `${lock}.dead.${dead}`);
+    writeFileSync(`${lock}.${killed}`, String(killed));
+    expect(takeLock(lock, process.pid)).toEqual({ takingOver: true });
+    expect(readFileSync(lock, "utf8")).toBe(String(dead));
+    // What the message then says to do: delete run.lock. The next run holds it and clears the rest.
+    rmSync(lock);
+    expect(takeLock(lock, process.pid)).toBeUndefined();
+    expect(readdirSync(folder)).toEqual(["run.lock"]);
+    // Killed after moving it: no lock, the claim and the moved file stay.
+    rmSync(lock);
+    writeFileSync(`${lock}.stale.${killed}`, String(dead));
+    linkSync(`${lock}.stale.${killed}`, `${lock}.dead.${dead}`);
+    expect(takeLock(lock, process.pid)).toBeUndefined();
+    expect(readdirSync(folder)).toEqual(["run.lock"]);
+    rmSync(folder, { recursive: true });
+  });
+
+  test("runs killed 0 to 3 ms into a takeover never leave a lock named as in progress", async () => {
+    const folder = dir();
+    const lock = join(folder, "run.lock");
+    const code = contender(lock);
+    const outcomes = new Map<string, number>();
+    for (let round = 0; round < 50; round++) {
       writeFileSync(lock, String(deadPid()));
-      const runs = Array.from({ length: 4 }, () => {
-        const child = Bun.spawn([process.execPath, "-e", code], { stdin: "pipe", stdout: "pipe" });
-        return { child, next: lines(child.stdout) };
-      });
+      const runs = start(code, 4);
       for (const run of runs) expect(await run.next()).toBe("ready");
       for (const run of runs) {
         run.child.stdin.write("go\n");
         run.child.stdin.flush();
       }
-      const said = await Promise.all(runs.map((run) => run.next()));
-      held.push(said.filter((word) => word === "held").length);
-      const winner = runs[said.indexOf("held")]?.child.pid;
-      expect(readFileSync(lock, "utf8")).toBe(String(winner));
-      for (const run of runs) run.child.stdin.end();
+      await Bun.sleep(round % 4);
+      for (const run of runs) run.child.kill(9);
       await Promise.all(runs.map((run) => run.child.exited));
+      // Every contender is dead: the next run takes the lock, or is told a takeover is under way;
+      // after the advised deletion of run.lock it takes it, and nothing else is left beside it.
+      let refused = takeLock(lock, process.pid);
+      const outcome = !refused ? "held" : "holder" in refused ? "holder" : "taking-over";
+      outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
+      if (refused && "takingOver" in refused) {
+        rmSync(lock);
+        refused = takeLock(lock, process.pid);
+      }
+      expect(refused).toBeUndefined();
       expect(readdirSync(folder)).toEqual(["run.lock"]);
+      rmSync(lock);
     }
-    expect(held.filter((count) => count !== 1)).toEqual([]);
+    expect(outcomes.get("holder") ?? 0).toBe(0);
     rmSync(folder, { recursive: true });
   }, 120_000);
 

@@ -14,7 +14,7 @@ import {
   rmSync,
   writeSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import process from "node:process";
 import { inspect } from "node:util";
 import type { Page, TestInfoError } from "@playwright/test";
@@ -42,7 +42,9 @@ export function formsOf(value: string): string[] {
     value.replaceAll("\n", "\\n"),
     encodeURIComponent(value),
     inspect(value).slice(1, -1),
-    value.replaceAll("\\", "\\\\").replaceAll("'", "\\'").replaceAll("\n", "\\n"),
+    // inspect's own single-quoted form: the three quotes in front make it pick single quotes, and
+    // its escape of every control character comes with it; the cut drops them and its quotes.
+    inspect(`'"\`${value}`).slice(5, -1),
   ];
   return [...new Set(forms.filter(Boolean))];
 }
@@ -279,13 +281,20 @@ export function sanitizeErrors(errors: TestInfoError[], values: readonly string[
 
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code;
 
-function lockHolder(path: string): number | undefined {
+/** A lock file's pid (undefined when it holds none), or undefined when the file is gone. */
+function readLock(path: string): { pid: number | undefined } | undefined {
+  let text: string;
   try {
-    const pid = Number.parseInt(readFileSync(path, "utf8"), 10);
-    return Number.isInteger(pid) && pid > 0 ? pid : undefined;
+    text = readFileSync(path, "utf8");
   } catch {
     return undefined;
   }
+  const pid = Number.parseInt(text, 10);
+  return { pid: Number.isInteger(pid) && pid > 0 ? pid : undefined };
+}
+
+function lockHolder(path: string): number | undefined {
+  return readLock(path)?.pid;
 }
 
 function isAlive(pid: number): boolean {
@@ -308,11 +317,15 @@ function link(from: string, to: string): boolean {
   }
 }
 
+/** Why a run did not get the lock: a live run holds it, or another run is taking a stale one over
+ * (or was killed doing so: the lock is left to its owner, never named as the one to delete). */
+export type LockRefusal = { holder: number } | { takingOver: true };
+
 /** One run per checkout: the start purge removes every leftover data folder, which would include a
  * live run's. The lock holds the runner's pid and appears whole (written aside, then hard-linked,
- * which fails if it exists). Returns the pid of a live holder (0 when it cannot be read), or
- * undefined once this pid holds it; a lock whose process is gone (a SIGKILL) is taken over. */
-export function takeLock(path: string, pid: number = process.pid): number | undefined {
+ * which fails if it exists). Returns undefined once this pid holds it, else why not; a lock whose
+ * process is gone (a SIGKILL) is taken over. */
+export function takeLock(path: string, pid: number = process.pid): LockRefusal | undefined {
   const aside = `${path}.${pid}`;
   const fd = openSync(aside, "w");
   try {
@@ -321,47 +334,72 @@ export function takeLock(path: string, pid: number = process.pid): number | unde
     closeSync(fd);
   }
   try {
-    if (link(aside, path)) return undefined;
+    if (link(aside, path)) return held(path);
     const holder = lockHolder(path);
-    if (holder !== undefined && isAlive(holder)) return holder;
+    if (holder !== undefined && isAlive(holder)) return { holder };
     // Gone since the link failed (released): one more link. Present with no pid in it: stale.
     if (holder === undefined && !existsSync(path))
-      return link(aside, path) ? undefined : (lockHolder(path) ?? 0);
+      return link(aside, path) ? held(path) : refusal(path, undefined);
     return takeOver(path, aside, holder, pid);
   } finally {
     rmSync(aside, { force: true });
   }
 }
 
+/** A run that lost names the live run that won, never a dead pid or nothing as the one to stop. */
+function refusal(path: string, dead: number | undefined): LockRefusal {
+  const holder = lockHolder(path);
+  return holder !== undefined && holder !== dead && isAlive(holder)
+    ? { holder }
+    : { takingOver: true };
+}
+
+/** Once the lock is held: what a run killed while taking a stale lock over left beside it, a claim
+ * (`.dead.<pid>`, always of a dead pid), or its own aside or moved file of a pid now dead. A claim
+ * removed under a live run that just made it only makes that run refuse (see takeOver). */
+function held(path: string): undefined {
+  const folder = dirname(path);
+  const prefix = `${basename(path)}.`;
+  for (const name of readdirSync(folder)) {
+    if (!name.startsWith(prefix)) continue;
+    const parts = /^(?:(dead|stale)\.)?(\d+|none)$/.exec(name.slice(prefix.length));
+    if (!parts) continue;
+    if (parts[1] === "dead" || (parts[2] !== "none" && !isAlive(Number(parts[2]))))
+      rmSync(join(folder, name), { force: true });
+  }
+  return undefined;
+}
+
 /** Two runs that read the same dead pid must not both remove the lock: the second would remove the
  * first's new one. Only the run that links the lock to `.dead.<pid>` first goes on (a link fails if
- * the name exists), and only while that name holds the dead pid; it then moves the lock to a name of
- * its own, reads it again, and removes it only if it still holds that pid. Every other run refuses,
- * having removed nothing but its own claim. */
+ * the name exists), and only while that name still exists and holds the dead pid; it then moves the
+ * lock to a name of its own, reads it again, and removes it only if it still holds that pid. Every
+ * other run refuses, having removed nothing but its own claim. */
 function takeOver(
   path: string,
   aside: string,
   dead: number | undefined,
   pid: number,
-): number | undefined {
-  const holder = () => lockHolder(path) ?? 0;
+): LockRefusal | undefined {
   const claim = `${path}.dead.${dead ?? "none"}`;
-  if (!link(path, claim)) return holder();
+  if (!link(path, claim)) return refusal(path, dead);
   try {
-    if (lockHolder(claim) !== dead) return holder();
+    const claimed = readLock(claim);
+    if (!claimed || claimed.pid !== dead) return refusal(path, dead);
     const moved = `${path}.stale.${pid}`;
     try {
       renameSync(path, moved);
     } catch {
-      return holder();
+      return refusal(path, dead);
     }
-    if (lockHolder(moved) !== dead) {
+    const again = readLock(moved);
+    if (!again || again.pid !== dead) {
       link(moved, path);
       rmSync(moved, { force: true });
-      return holder();
+      return refusal(path, dead);
     }
     rmSync(moved, { force: true });
-    return link(aside, path) ? undefined : holder();
+    return link(aside, path) ? held(path) : refusal(path, dead);
   } finally {
     rmSync(claim, { force: true });
   }

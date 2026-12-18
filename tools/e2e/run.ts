@@ -157,12 +157,19 @@ mkdirSync(scratch, { recursive: true });
 // One run per checkout: the purge below removes every data folder, a live run's included. Taken
 // once the run is known to proceed and before anything is removed, released in the finally below.
 const lock = join(scratch, "run.lock");
-const holder = takeLock(lock);
-if (holder !== undefined) {
+const lockRefusal = takeLock(lock);
+if (lockRefusal && "holder" in lockRefusal) {
   fail(
-    `another e2e run is in progress (pid ${holder}) in this checkout: wait for it or stop it, ` +
-      "then run again. Nothing was removed or started. The lock is .aeion/tmp/e2e/run.lock: if " +
-      `pid ${holder} is not an e2e run (a reboot or a reused pid), delete this file.`,
+    `another e2e run is in progress (pid ${lockRefusal.holder}) in this checkout: wait for it or stop ` +
+      "it, then run again. Nothing was removed or started. The lock is .aeion/tmp/e2e/run.lock: if " +
+      `pid ${lockRefusal.holder} is not an e2e run (a reboot or a reused pid), delete this file.`,
+  );
+}
+if (lockRefusal) {
+  fail(
+    "another e2e run is taking over a stale lock in this checkout: run again in a moment. Nothing " +
+      "was removed or started. If this message comes back, a run was killed while taking the lock " +
+      "over: delete .aeion/tmp/e2e/run.lock.",
   );
 }
 let data: string | undefined;

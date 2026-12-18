@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-17T23:31:26Z
+  at: 2026-12-18T00:13:26Z
 verified:
   - at: 2026-12-14
     what: "Template v4.6.4: env -u AEION_PROFILE TMPDIR=<private folder> bun run template:test PASS; its hook suite, run with AEION_PROFILE=factory exported, 1110 passed"
@@ -292,8 +292,19 @@ limits can fail the PayPal Express tests when runs follow each other within a mi
 and the 7th repetition of the smoke's PayPal test got 429 and no PayPal button; and PayPal's sandbox,
 after about 20 orders in a few minutes, closed its window with "Something went wrong during PayPal
 payment" after Adyen had answered `/payments`. Unhurried, the steps took: bag 3 s, PayPal button
-5.2 to 6.4 s, Adyen `/payments` 1.1 to 1.8 s after the click, PayPal's sandbox page 2.7 s later. A real application bug is reported with file, symptom and evidence, the test
-left as it is.
+5.2 to 6.4 s, Adyen `/payments` 1.1 to 1.8 s after the click, PayPal's sandbox page 2.7 s later.
+The sandbox also answers its `genericError?code=UkVUUlk=` page ("RETRY") after the approval click;
+space PayPal runs by several minutes. A real application bug is reported with file, symptom and
+evidence, the test left as it is.
+
+**The bag step runs under reduced motion.** When `/shop` hydrates, its GSAP grid
+(`GsapStaggerGrid`, `autoAlpha` 0) hides the cards it rendered and fades them back in. A click
+pressed on a card before that and released after it reaches the grid, not the link, and the shop
+stays on the collection ("Add to bag" not found): seen once in `e2e:paypal` on 2026-12-17, then
+reproduced 20/20 with the CPU slowed 4 and 8 times. `fillBag` emulates `prefers-reduced-motion:
+reduce`, under which the store draws its content in place (its spec, invariant 3), and asserts that
+the product page opened; slowed the same way, it reached the bag 16/16. The same lost click can
+happen to a shopper on a slow device: an application finding, not fixed by the e2e.
 
 ## Tests that reach the network
 

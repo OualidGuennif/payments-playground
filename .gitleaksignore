@@ -14,3 +14,5 @@ a241142f70f63ca4936a9730d8061a4ce0d90a4d:packages/platform/shopper.test.ts:gener
 e5bd62301d7b8b9173331c891a2e1719d8ff3444:packages/platform/apps.integration.test.ts:generic-api-key:181
 # 2026-12-17, validé par SecOps Sentinel (AEI-54) : constante SECRET factice d'un test unitaire du scrubber e2e, pas un identifiant.
 0abb0a6c0078acfb4edd82c04a9843f0798a7ae4:tools/e2e/launch.test.ts:generic-api-key:8
+# 2026-12-18, validé par SecOps Sentinel (AEI-54) : même constante SECRET factice du test du scrubber e2e, réintroduite par le squash de #84.
+2cf301a1d5726fd48dee32c3ebfb8ce802c7a836:tools/e2e/launch.test.ts:generic-api-key:8

@@ -117,8 +117,15 @@ export async function expectDropin(page: Page, browserErrors: string[]): Promise
 
 /** From the shop to the bag, as a shopper does: the first product, its default variant. */
 export async function fillBag(page: Page): Promise<void> {
+  // When it hydrates, the store's grid hides its cards (GSAP autoAlpha 0) and fades them back in: a
+  // click pressed before that and released after it reaches the grid, not the link, and nothing
+  // opens. Under reduced motion the store shows its content in place (its spec, invariant 3).
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/shop");
   await page.locator("a[href^='/products/']").first().click();
+  await expect(page, "the first product's link was clicked, the shop did not open it").toHaveURL(
+    /\/products\//,
+  );
   const add = page.getByRole("button", { name: /^Add to bag/ });
   await expect(add).toBeEnabled();
   await add.click();

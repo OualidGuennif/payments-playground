@@ -38,14 +38,19 @@ export async function startStandalone(
     await child.exited;
   };
   let lastError = "the server did not answer";
+  // A child killed by a signal keeps exitCode null and sets signalCode instead.
+  const running = () => child.exitCode === null && child.signalCode === null;
   for (let attempt = 0; attempt < 80; attempt++) {
-    if (child.exitCode !== null) {
-      throw new Error(`${app}: the server exited with code ${child.exitCode}.`);
+    if (!running()) {
+      throw new Error(`${app}: the server exited (${child.exitCode ?? child.signalCode}).`);
     }
     try {
       const response = await fetch(`${origin}/healthz`, { signal: AbortSignal.timeout(1_000) });
       const body = (await response.json()) as { status?: string };
-      if (response.ok && body.status === "ok") return { origin, stop };
+      // Only rules out a child that already exited or was killed answering through another
+      // process; a foreign server on the port while this child still starts can still answer
+      // (tools/e2e/run.ts refuses a busy port before it starts anything).
+      if (response.ok && body.status === "ok" && running()) return { origin, stop };
       lastError = `${response.status} ${JSON.stringify(body)}`;
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);
@@ -54,6 +59,29 @@ export async function startStandalone(
   }
   await stop();
   throw new Error(`${app} health check failed: ${lastError}`);
+}
+
+export interface StandaloneTarget {
+  directory: string;
+  port: number;
+  env: Record<string, string>;
+}
+
+/** Starts every target at once; if one fails, the others that did start are stopped first. */
+export async function startAll(targets: readonly StandaloneTarget[]): Promise<Standalone[]> {
+  // Settled, not all: no orphan keeps a port and answers the next run's health check.
+  const started = await Promise.allSettled(
+    targets.map((target) => startStandalone(target.directory, target.port, target.env)),
+  );
+  const servers = started.flatMap((result) =>
+    result.status === "fulfilled" ? [result.value] : [],
+  );
+  const failed = started.find((result) => result.status === "rejected");
+  if (failed) {
+    await Promise.allSettled(servers.map((server) => server.stop()));
+    throw failed.reason;
+  }
+  return servers;
 }
 
 /** Fetches a page as a browser would and names every way it is not a rendered TEST page. */

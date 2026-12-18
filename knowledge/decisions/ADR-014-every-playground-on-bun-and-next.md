@@ -5,8 +5,8 @@ description: "Deno, Fresh, Hono, Preact and Vite leave the repository: one Bun w
 tags: [decision, bun, nextjs, elysia, eden, workspace]
 status: stable
 generated:
-  by: claude-code/fable-5.2
-  at: 2026-12-08T16:00:00Z
+  by: claude-code/opus-5.5
+  at: 2026-12-17T21:52:46Z
 sources:
   - id: workspace
     resource: ../../package.json
@@ -119,3 +119,9 @@ reminders into an `AGENTS.md` in each app; `experimental.agentUpgrade: false` jo
 seconds): a new pin, Adyen Web 6.49.0 and Pi 1.8.0 included, waits fourteen days after its release.
 The Next.js entries in `minimumReleaseAgeExcludes` now end on 2026-12-16, `cross-spawn`'s on
 2026-12-13. Locked versions are not checked again: a clean `bun install --frozen-lockfile` passed.
+
+**Amended 2026-12-17.** On the owner's yes (AEI-54) the root `devDependencies` gain
+`@playwright/test` 1.65.2, pinned exactly, for the e2e suites (`bun run e2e`, `bun run e2e:paypal`;
+[build and test](../operations/build-and-test.md)). 1.65.2 was published on 2026-12-01 and passed the
+two-week rule; 1.66.0 (2026-12-10) did not. Its runner runs under Node; its browser is Chromium
+headless alone, installed by `bunx playwright install chromium` without `--with-deps`.

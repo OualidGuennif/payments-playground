@@ -10,7 +10,8 @@ description: Cuts a release from develop to main behind a review and a green CI,
    and dates the `Unreleased` lines of `CHANGELOG.md`; commit, review (skill `pr-review`), push.
 2. `gh pr create --base main --head develop --title "Release vX.Y.Z"` with the printed body; skill
    `pr-review` on it; wait for a green `gh pr checks`.
-3. Release gate: skill `security-scan` on the changes since the last tag, `tools/knowledge/doc-links`.
+3. Release gate: skill `security-scan` on the changes since the last tag, `tools/knowledge/doc-links`,
+   and `bun run e2e` plus `bun run e2e:paypal` green on the release pull request's head.
 4. `gh pr merge <n> --merge` (a merge commit: `develop` stays an ancestor of `main`; never squash a release).
    Wait for CI to pass on the exact merged main SHA. A failed run is
    corrected, never skipped.
@@ -21,6 +22,9 @@ description: Cuts a release from develop to main behind a review and a green CI,
    hook accepts commits already on `main`). Fast-forward local `main` too.
 7. Deploy only through the project's deploy procedure and its guards, with a human's go when the project
    requires it; afterwards read the result through the read-only path and record it in `work/current.md`.
+   Project rule: the local `e2e:paypal` stops at `Authorised`; once the release is deployed, run it
+   against the deployed store (`E2E_BASE_URL`, build-and-test runbook). Until that passes, the release
+   is declared "order not verified".
 Without git: steps 1 and 7 only; the version lives in `VERSION` and `CHANGELOG.md`.
 
 ## Red flags

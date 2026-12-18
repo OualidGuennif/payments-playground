@@ -1,22 +1,14 @@
 // Spec: knowledge/operations/build-and-test.md
-import { expect, expectDropin, fillBag, fillSecret, payPalButton, test } from "./fixtures.ts";
+import { expect, expectDropin, fillBag, fillSecret, openPayPal, test } from "./fixtures.ts";
 
 test("shop, bag, PayPal Express: Adyen creates the PayPal order", async ({ page, context }) => {
   await fillBag(page);
-  const button = payPalButton(page);
-  await expect(button).toBeVisible();
   // The order is created when the button is clicked: Adyen answers with PayPal's SDK action,
   // whose token PayPal's window then opens. No PayPal login here; e2e:paypal goes on from there.
-  const answer = page.waitForResponse((response) =>
-    /\/checkoutshopper\/v1\/sessions\/[^/]+\/payments/.test(response.url()),
-  );
-  const popup = context.waitForEvent("page");
-  await button.click();
-  const created = await (await answer).json();
+  const { created, paypal } = await openPayPal(page, context);
   expect(created.action?.type).toBe("sdk");
   expect(created.action?.paymentMethodType).toBe("paypal");
   expect(created.action?.sdkData?.token, "PayPal order token").toBeTruthy();
-  const paypal = await popup;
   await paypal.waitForURL(/^https:\/\/www\.sandbox\.paypal\.com\//);
   await paypal.close();
 });

@@ -1,7 +1,7 @@
 // Spec: knowledge/operations/build-and-test.md
 // PayPal Express end to end with the sandbox buyer. The password is typed here: the config keeps
 // trace and video off, and the failure screenshot is of the store page, never PayPal's window.
-import { expect, fillBag, fillSecret, payPalButton, test } from "./fixtures.ts";
+import { expect, fillBag, fillSecret, HOP_MS, hop, openPayPal, redact, test } from "./fixtures.ts";
 
 // PayPal's sandbox logs errors of its own (a 404 on its order lookup) in its frames.
 test.use({ ownConsoleOnly: true });
@@ -11,11 +11,7 @@ test("PayPal Express: login, approval, Adyen authorises; a deployed store places
   context,
 }) => {
   await fillBag(page);
-  const button = payPalButton(page);
-  await expect(button).toBeVisible();
-  const popup = context.waitForEvent("page");
-  await button.click();
-  const paypal = await popup;
+  const { paypal } = await openPayPal(page, context);
   await paypal.waitForURL(/^https:\/\/www\.sandbox\.paypal\.com\//);
 
   await fillSecret(paypal.locator("#email"), process.env.PAYPAL_SANDBOX_BUYER_EMAIL ?? "");
@@ -35,12 +31,45 @@ test("PayPal Express: login, approval, Adyen authorises; a deployed store places
         "anti-bot check or a 2FA step may stand in the way; the suite does not get around them.",
     );
   }
-  const details = page.waitForResponse((response) =>
-    /\/checkoutshopper\/v1\/sessions\/[^/]+\/paymentDetails/.test(response.url()),
+  // From the approval to Adyen's answer, what the store page asked and where PayPal's window went,
+  // printed only on a failure: methods, paths and statuses, no query, header or body.
+  const trail: string[] = [];
+  const since = Date.now();
+  const at = () => `+${Date.now() - since}ms`;
+  const path = (url: string) => URL.parse(url)?.pathname ?? "?";
+  const asked = new Set(["document", "fetch", "xhr"]);
+  page.on("response", (r) => {
+    if (asked.has(r.request().resourceType()))
+      trail.push(`${at()} store page ${r.request().method()} ${path(r.url())} ${r.status()}`);
+  });
+  page.on("requestfailed", (r) => {
+    if (asked.has(r.resourceType()))
+      trail.push(`${at()} store page ${r.method()} ${path(r.url())} failed`);
+  });
+  paypal.on("framenavigated", (frame) => {
+    if (frame === paypal.mainFrame()) trail.push(`${at()} PayPal window ${path(frame.url())}`);
+  });
+  paypal.on("close", () => trail.push(`${at()} PayPal window closed`));
+  const details = page.waitForResponse(
+    (r) => /\/checkoutshopper\/v1\/sessions\/[^/]+\/paymentDetails(\?|$)/.test(r.url()),
+    // Well past the sandbox's usual seconds, still under the test's timeout, so it fails named.
+    { timeout: 3 * HOP_MS },
   );
-  await approve.click();
-  expect((await (await details).json()).resultCode).toBe("Authorised");
-  await expect(page.getByText("Adyen accepted the payment")).toBeVisible();
+  details.catch(() => {});
+  try {
+    await approve.click();
+    const answer = await hop(
+      details,
+      () =>
+        "Adyen's /paymentDetails did not answer after PayPal's approval (PayPal's window: " +
+        `${paypal.isClosed() ? "closed" : path(paypal.url())})`,
+    );
+    expect((await answer.json()).resultCode, "Adyen's /paymentDetails result").toBe("Authorised");
+    await expect(page.getByText("Adyen accepted the payment")).toBeVisible();
+  } catch (error) {
+    console.log(redact(["e2e:paypal: from the approval on", ...trail].join("\n  ")));
+    throw error;
+  }
 
   // The order is placed by Adyen's AUTHORISATION webhook (ADR-034), which only reaches a deployed
   // store. A local run says so instead of passing over it in silence.

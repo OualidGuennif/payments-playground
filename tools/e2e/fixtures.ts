@@ -4,7 +4,13 @@
 // Drop-in either mounts or the failure says why. The sanitizing runs in the auto fixture, so it
 // covers the test and its beforeEach/afterEach hooks, never beforeAll/afterAll: the suite has none
 // (guards.test.ts fails if one appears).
-import { test as base, expect, type Locator, type Page } from "@playwright/test";
+import {
+  test as base,
+  type BrowserContext,
+  expect,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import process from "node:process";
 import { formsOf, redact, sanitizeErrors, secretsOf, TYPED_NAMES } from "./launch.ts";
 
@@ -114,11 +120,61 @@ export async function fillBag(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: "Bag" })).toBeVisible();
 }
 
-/** The PayPal button inside its own frame, drawn by Adyen Web's PayPal component. */
+/** The PayPal button inside its own frame, drawn by Adyen Web's PayPal component, once PayPal shows
+ * that frame. Until then PayPal's SDK keeps the frame hidden (class `invisible`, visibility hidden on
+ * the iframe) behind a placeholder frame; the button inside already counts as visible to Playwright,
+ * which does not look at the iframe, and a click on it then lands on the placeholder and is lost.
+ * The class `visible` is the SDK's own sign that the button can be clicked. */
 export function payPalButton(page: Page) {
   return page
-    .frameLocator("iframe[title*='PayPal']")
+    .frameLocator("iframe.component-frame.visible[title*='PayPal']")
     .first()
     .locator("[data-funding-source='paypal']")
     .first();
+}
+
+/** Each step after the click, bounded below the test's timeout, fails with its own name. */
+export const HOP_MS = 20_000;
+
+export async function hop<T>(step: Promise<T>, failed: () => string): Promise<T> {
+  try {
+    return await step;
+  } catch (error) {
+    const first = (error instanceof Error ? error.message : String(error)).split("\n")[0];
+    throw new Error(`${failed()} (${redact(first)})`);
+  }
+}
+
+/** From the bag: PayPal's button, one click, the store's express-payable answer, Adyen's
+ * /payments answer and PayPal's window, each failing with its own message. Returns the window and
+ * Adyen's answer. */
+export async function openPayPal(page: Page, context: BrowserContext) {
+  const button = payPalButton(page);
+  await expect(button, "PayPal's button was not shown ready by PayPal's SDK").toBeVisible();
+  let opened = false;
+  context.once("page", () => {
+    opened = true;
+  });
+  const said = (path: RegExp) =>
+    page.waitForResponse((r) => r.request().method() === "POST" && path.test(r.url()), {
+      timeout: HOP_MS,
+    });
+  const payable = said(/\/api\/checkouts\/[^/]+\/express-payable$/);
+  const payments = said(/\/checkoutshopper\/v1\/sessions\/[^/]+\/payments(\?|$)/);
+  const popup = context.waitForEvent("page", { timeout: HOP_MS });
+  // Settled even when an earlier step throws first, so none rejects unheard.
+  for (const step of [payable, payments, popup]) step.catch(() => {});
+  await button.click();
+  const store = await hop(
+    payable,
+    () =>
+      `the click on PayPal's button sent the store no express-payable request ` +
+      `(PayPal's window ${opened ? "opened" : "did not open"})`,
+  );
+  expect(store.status(), "the store refused express-payable").toBe(200);
+  const adyen = await hop(payments, () => "Adyen's /payments did not answer the PayPal payment");
+  expect(adyen.status(), "Adyen's /payments answered with an error").toBe(200);
+  const created = await adyen.json();
+  const paypal = await hop(popup, () => "PayPal's window did not open");
+  return { created, paypal };
 }

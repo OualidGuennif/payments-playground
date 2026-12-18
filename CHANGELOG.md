@@ -12,7 +12,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   and `ship` require them. Playwright gets an explicit environment
   (its own debug and reporter variables are refused) and no failure of a test or of its
   `beforeEach`/`afterEach` keeps a page snapshot or a typed value. One run per checkout, under a lock
-  taken over by one run only. Each PayPal step after the click fails under its own name.
+  taken over by one run only. The PayPal Express click waits for PayPal's click handler (its frame's
+  `DOMContentLoaded`), and each PayPal step fails under its own name.
 
 ## [0.35.7] - 2026-12-15
 

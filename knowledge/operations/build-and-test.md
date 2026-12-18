@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-18T03:50:28Z
+  at: 2026-12-18T05:34:21Z
 verified:
   - at: 2026-12-14
     what: "Template v4.6.4: env -u AEION_PROFILE TMPDIR=<private folder> bun run template:test PASS; its hook suite, run with AEION_PROFILE=factory exported, 1110 passed"
@@ -203,10 +203,17 @@ too; it releases it on exit, Ctrl-C, SIGTERM or SIGHUP. A second run of the same
 is in progress stops with "another e2e run is in progress (pid N)", removing and starting nothing;
 the message names the lock file. A lock whose process is gone (a SIGKILL) is taken over by the next
 run, by one run only when several start at once: the one that links it to `run.lock.dead.<pid>`
-first, which removes it only if it still holds that pid (4 runs started together, 100 rounds: one
-holder each round; before, two or three in about half of them). A pid that is alive but not an e2e
-run (after a reboot, or reused by another process) keeps the lock: if pid N is not an e2e run, delete
-`.aeion/tmp/e2e/run.lock`; never stop process N on the message's word.
+first, which removes it only if it still holds that pid (4 or 8 runs started together, 100 rounds:
+one holder each round; before, two or three in about half of them). The others stop with "another
+e2e run is taking over a stale lock": run again in a moment. A pid that is alive but not an e2e run
+(after a reboot, or reused by another process) keeps the lock: if pid N is not an e2e run, delete
+`.aeion/tmp/e2e/run.lock`; never stop process N on the message's word. A run killed in the
+microseconds of a takeover can leave its claim (`run.lock.dead.<pid>`) beside a dead lock: every
+later run then stops with the takeover message, and the message says to delete `run.lock` when it
+comes back. The next run to hold the lock removes such claims and the aside and moved files
+(`run.lock.<pid>`, `run.lock.stale.<pid>`) of dead pids (4 runs killed 0 to 3 ms into a takeover,
+160 rounds: the next run held the lock in 157, with nothing left beside it, and stopped with the
+takeover message in 3).
 The runner copies `.next/static` into each standalone tree, as each Dockerfile does: without it a
 browser got 404s for every script and style.
 
@@ -279,8 +286,8 @@ prints each `fill()` value, so `tools/e2e/launch.ts` relays Playwright's output 
 every value the run holds (the test passwords, the PayPal buyer, each app's API, client and HMAC key,
 the basic auth password) replaced by `…` in each form Playwright 1.65.2 prints (as typed,
 JSON-escaped, newlines as `\n`, URL-encoded, through `util.inspect` for a thrown value that is not
-an `Error`, and in its single-quoted form with each `'` escaped, which it picks for a text holding
-all three quotes). A value it could not recognise is refused before
+an `Error`, and in its single-quoted form, which it picks for a text holding all three quotes,
+taken from `util.inspect` itself so that each `'` and control character is escaped as it prints). A value it could not recognise is refused before
 anything starts, the message naming the variable (and the app, for a key): the test values,
 `E2E_BASIC_AUTH_PASSWORD` and each started app's `ADYEN_API_KEY`, `ADYEN_CLIENT_KEY` and
 `ADYEN_HMAC_KEY` need at least 8 characters on one line. `fillSecret` types the passwords and the
@@ -317,27 +324,42 @@ after about 20 orders in a few minutes, closed its window with "Something went w
 payment" after Adyen had answered `/payments`. Unhurried, the steps took: bag 3 s, PayPal button
 5.2 to 6.4 s, Adyen `/payments` 1.1 to 1.8 s after the click, PayPal's sandbox page 2.7 s later.
 
-After the click each step fails under its own name, within 20 s of the click: "PayPal's button was not
-shown ready by PayPal's SDK", "the click on PayPal's button sent the store no express-payable
-request" (saying whether PayPal's window opened), "the store refused express-payable", "Adyen's
-/payments did not answer" or "answered with an error", "PayPal's window did not open"; `e2e:paypal`
-adds "Adyen's /paymentDetails did not answer after PayPal's approval" (60 s, naming the window's
-path). The smoke's PayPal Express test timed out in 2 of 4 reviewer runs (03c92f8 and 9d53c28,
-before these names): button drawn and focused, no window, no Adyen `/payments`, no browser error.
-Its cause is not established. In about 75 clicks on a harness (CPU slowed 4 and 8 times, 3 workers,
-PayPal's scripts delayed, its frame held loading, its SDK held not ready) every click made after the
-SDK showed its frame was taken; the one lost click reproduced came before that, the button present
-in a frame the SDK still hid. `payPalButton` therefore waits for the SDK's own sign,
-`iframe.component-frame.visible`, explicitly; the earlier wait got it implicitly in every sample.
-The next such failure names its step.
+**The PayPal button's click handler.** PayPal's SDK shows the button's frame (class `visible` on its
+iframe) before it binds the button's click handler: the frame's document (about 740 kB) loads PayPal's
+`sdk/js`, then an inline bundle, then an inline `spb.setupButton(...)`, which binds the handler
+synchronously while the document still parses, 7 to 16 ms before the frame's `DOMContentLoaded` (25
+loads of 25, 2026-12-18). Normally the gap is about 0.2 s; a slow frame (a slow stream of its
+document) widens it to seconds. A click inside it reaches the button, which takes the focus, and is
+lost: no window, no `express-payable`, no Adyen `/payments`, no browser error. That is how the smoke's
+PayPal Express test timed out in 2 of 4 reviewer runs (03c92f8 and 9d53c28). With the frame's parser
+held 3 s after `sdk/js`, a click once the button was visible was lost 5 times of 5 (and 3 of 3 at the
+reviewer's); `openPayPal` waits after that for the button's own frame to reach `DOMContentLoaded`
+(`ownerFrame().waitForLoadState`), then clicks once: 5 of 5 taken under the same hold, 5 of 5
+without it. A shopper who clicks in the gap has to click again: PayPal's gap, not a store bug (the
+store adds no handler), so no ticket.
 
-PayPal's sandbox answered its `genericError?code=UkVUUlk=` page ("RETRY") after the approval click in
-2 of 7 `e2e:paypal` runs (2026-12-17 and 18); its cause is unknown. When `e2e:paypal` fails from the
-approval on, it prints the store page's requests (method, path and status) and PayPal's window
-navigations (paths) up to Adyen's `/paymentDetails`, never a query, header or body: read that first.
-With a checkout that ships, the store updates PayPal's order while its window is open: the page's
-POST `express-paypal`, shown there, and the server's call to Adyen `/paypal/updateOrder`, not shown. A real application bug is reported with file, symptom and
-evidence, the test left as it is.
+After the click each step fails under its own name, within 20 s: "PayPal's button frame did not
+finish parsing its document", "the click on PayPal's button did not happen", "the click on PayPal's
+button sent the store no express-payable request" (saying whether PayPal's window opened), "the store
+refused express-payable", "Adyen's /payments did not answer" or "answered with an error", "PayPal's
+window did not open", "PayPal's window did not reach its sandbox" (naming the window's path).
+`e2e:paypal` adds "PayPal's approval click did not happen" and "Adyen's /paymentDetails did not answer
+after PayPal's approval" (60 s), each naming the window's path, and fails at once with "PayPal's
+sandbox showed its error page (RETRY) before Adyen answered the approval" when the window goes there.
+These messages keep the first line of Playwright's error only: its call log quotes URLs, PayPal's
+order token among them.
+
+PayPal's sandbox went to its `genericError?code=UkVUUlk=` page ("RETRY") in 3 of 8 `e2e:paypal` runs
+up to 2026-12-18 04:40Z, each time about 1 s after the approval button appeared and before the
+approval click was made (Playwright was still waiting for the button to stop moving). Its cause is
+unknown. One hypothesis stays open: the test's checkout ships (`needsAddress: true`), so PayPal gets
+the store's shipping callbacks, which call the store (`express-paypal`) and, from its server, Adyen's
+`/paypal/updateOrder` as PayPal's review page loads, the moment RETRY arrives. When `e2e:paypal`
+fails after PayPal's window opened, it prints the store page's requests as they are sent and
+answered (method, path and status) and PayPal's window navigations (paths), from the window's
+opening on, never a query, header or body: read that first. Whether `express-paypal` normally comes
+before or after the approval button is not yet recorded: a green run prints no trail. A real
+application bug is reported with file, symptom and evidence, the test left as it is.
 
 **From the bag on, a test runs under reduced motion.** When `/shop` hydrates, its GSAP grid
 (`GsapStaggerGrid`, `autoAlpha` 0) hides the cards it rendered and fades them back in. A click

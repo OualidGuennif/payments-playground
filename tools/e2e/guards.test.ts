@@ -375,6 +375,16 @@ describe("takeLock and releaseLock", () => {
     rmSync(folder, { recursive: true });
   }, 120_000);
 
+  test("takes over a lock holding no pid, and leaves nothing aside", () => {
+    const folder = dir();
+    const lock = join(folder, "run.lock");
+    writeFileSync(lock, "");
+    expect(takeLock(lock, process.pid)).toBeUndefined();
+    expect(readFileSync(lock, "utf8")).toBe(String(process.pid));
+    expect(readdirSync(folder)).toEqual(["run.lock"]);
+    rmSync(folder, { recursive: true });
+  });
+
   test("releases only its own lock", () => {
     const folder = dir();
     const lock = join(folder, "run.lock");

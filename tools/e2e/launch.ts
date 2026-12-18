@@ -324,7 +324,9 @@ export function takeLock(path: string, pid: number = process.pid): number | unde
     if (link(aside, path)) return undefined;
     const holder = lockHolder(path);
     if (holder !== undefined && isAlive(holder)) return holder;
-    if (holder === undefined) return link(aside, path) ? undefined : (lockHolder(path) ?? 0);
+    // Gone since the link failed (released): one more link. Present with no pid in it: stale.
+    if (holder === undefined && !existsSync(path))
+      return link(aside, path) ? undefined : (lockHolder(path) ?? 0);
     return takeOver(path, aside, holder, pid);
   } finally {
     rmSync(aside, { force: true });
@@ -336,9 +338,14 @@ export function takeLock(path: string, pid: number = process.pid): number | unde
  * the name exists), and only while that name holds the dead pid; it then moves the lock to a name of
  * its own, reads it again, and removes it only if it still holds that pid. Every other run refuses,
  * having removed nothing but its own claim. */
-function takeOver(path: string, aside: string, dead: number, pid: number): number | undefined {
+function takeOver(
+  path: string,
+  aside: string,
+  dead: number | undefined,
+  pid: number,
+): number | undefined {
   const holder = () => lockHolder(path) ?? 0;
-  const claim = `${path}.dead.${dead}`;
+  const claim = `${path}.dead.${dead ?? "none"}`;
   if (!link(path, claim)) return holder();
   try {
     if (lockHolder(claim) !== dead) return holder();

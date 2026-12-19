@@ -97,8 +97,13 @@ test("PayPal Express: login, approval, Adyen authorises; a deployed store places
       );
   });
   paypal.on("requestfailed", (r) => {
-    if (called.has(r.resourceType()))
-      trail.push(`${at()} PayPal window failed ${r.method()} ${pathOf(r.url())}`);
+    if (!called.has(r.resourceType())) return;
+    // Chromium's net error name only (an abort at unload, a CORS or ORB block), never other text.
+    const why = r.failure()?.errorText ?? "";
+    trail.push(
+      `${at()} PayPal window failed ${r.method()} ${pathOf(r.url())}` +
+        (/^net::[A-Z_]{1,40}$/.test(why) ? ` ${why}` : ""),
+    );
   });
   paypal.on("framenavigated", (frame) => {
     if (frame === paypal.mainFrame()) trail.push(`${at()} PayPal window ${pathOf(frame.url())}`);

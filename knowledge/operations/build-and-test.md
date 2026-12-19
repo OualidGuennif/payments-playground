@@ -7,14 +7,14 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-18T13:43:06Z
+  at: 2026-12-19T00:16:00Z
 verified:
-  - at: 2026-12-17
-    what: "AEI-54, Hetzner, aeion-env: e2e 6/6 in 66 s (cold build); e2e:paypal 1/1, Authorised (order not checked locally); an invalid client key failed 5 tests naming CORS; busy port 8003 refused at once"
   - at: 2026-12-17
     what: "AEI-54 R3, dummy values: PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT and PWDEBUG refused by name, nothing started; kill -9 after a matcher failure and a plain error left 0 typed values and no page snapshot"
   - at: 2026-12-18
     what: "AEI-56, Hetzner, aeion-env: the AEI-56 e2e test (motion, CPU 4x) failed 3/3 with autoAlpha (URL stayed /shop) and passed 5/5 with opacity; at normal CPU the first card stayed visibility visible while its opacity went 0 to 1"
+  - at: 2026-12-19
+    what: "AEI-60, dummy values, store and sandbox stubbed: RETRY before the login form failed named in 1.3 s, no login form in 20.3 s, a green trail cut the order token; 0 dummy values, code= or query in the output; the vanished-claim test went red with !claimed dropped"
 sources:
   - id: tasks
     resource: ../../package.json
@@ -44,6 +44,8 @@ sources:
     title: "The Playwright projects: headless Chromium, no trace, video or screenshot of its own"
   - resource: ../../tools/e2e/fixtures.ts
     title: "Browser errors fail a test; the masked failure screenshot; Drop-in or its named cause"
+  - resource: ../../tools/e2e/fixtures.test.ts
+    title: "fillSecret's bound and its withheld value, tested"
   - resource: ../../tools/e2e/digital.e2e.ts
     title: "Digital: Drop-in mounts, a TEST card is Authorised"
   - resource: ../../tools/e2e/agentic.e2e.ts
@@ -214,7 +216,9 @@ later run then stops with the takeover message, and the message says to delete `
 comes back. The next run to hold the lock removes such claims and the aside and moved files
 (`run.lock.<pid>`, `run.lock.stale.<pid>`) of dead pids (4 runs killed 0 to 3 ms into a takeover,
 160 rounds: the next run held the lock in 157, with nothing left beside it, and stopped with the
-takeover message in 3).
+takeover message in 3). A run whose claim is gone when it reads it (the winner, once it holds the
+lock, removed it) refuses without moving the live lock; a unit test holds it, red if that check is
+dropped (AEI-60).
 The runner copies `.next/static` into each standalone tree, as each Dockerfile does: without it a
 browser got 404s for every script and style.
 
@@ -298,7 +302,8 @@ taken from `util.inspect` itself so that each `'` and control character is escap
 anything starts, the message naming the variable (and the app, for a key): the test values,
 `E2E_BASIC_AUTH_PASSWORD` and each started app's `ADYEN_API_KEY`, `ADYEN_CLIENT_KEY` and
 `ADYEN_HMAC_KEY` need at least 8 characters on one line. `fillSecret` types the passwords and the
-buyer's email; its error names the field and passes on none of Playwright's text but a first line
+buyer's email, bounded at 20 s (a field that never shows fails then, not at the test's timeout); its
+error names the field and passes on none of Playwright's text but a first line
 that holds no form of the value (the call log indents a second line of a value, which a cut would
 miss).
 
@@ -352,23 +357,46 @@ on: "the click on PayPal's button did not happen", "the click on PayPal's button
 express-payable request" (saying whether PayPal's window opened), "the store refused
 express-payable", "Adyen's /payments did not answer" or "answered with an error", "PayPal's window
 did not open", "PayPal's window did not reach its sandbox" (naming the window's path).
-`e2e:paypal` adds "PayPal's approval click did not happen" and "Adyen's /paymentDetails did not answer
-after PayPal's approval" (60 s), each naming the window's path, and fails at once with "PayPal's
-sandbox showed its error page (RETRY) before Adyen answered the approval" when the window goes there.
-These messages keep the first line of Playwright's error only: its call log quotes URLs, PayPal's
-order token among them.
+`e2e:paypal` adds, each naming the window's path: for the login (since AEI-60), "PayPal showed no
+login form" (a captcha, an anti-bot check or 2FA in its place: never worked around), "PayPal's login
+did not take the buyer's email", "PayPal showed neither its password field nor its Next button
+after the email" (the same note; it waits for whichever comes first, since PayPal asks the email
+and the password on one page or on two), "PayPal's Next button after the email did not take the
+click", "PayPal's login did not take the buyer's password", "PayPal's login click did not happen";
+then "PayPal showed no approval button after the login" (45 s, the same note), "PayPal's approval
+click did not happen" and "Adyen's /paymentDetails did not answer after PayPal's approval" (60 s).
+From the sandbox on, every step races the window's error page and fails at once with "PayPal's
+sandbox showed its error page (RETRY) before Adyen answered the approval" when the window goes
+there (a simulated RETRY before the login form failed so in 1.3 s, a page without the form failed
+named in 20.3 s, 2026-12-19). These messages keep the first line of Playwright's error only: its
+call log quotes URLs, PayPal's order token among them.
 
-PayPal's sandbox went to its `genericError?code=UkVUUlk=` page ("RETRY") in 3 of 8 `e2e:paypal` runs
-up to 2026-12-18 04:40Z, each time about 1 s after the approval button appeared and before the
-approval click was made (Playwright was still waiting for the button to stop moving). Its cause is
-unknown. One hypothesis stays open: the test's checkout ships (`needsAddress: true`), so PayPal gets
-the store's shipping callbacks, which call the store (`express-paypal`) and, from its server, Adyen's
-`/paypal/updateOrder` as PayPal's review page loads, the moment RETRY arrives. When `e2e:paypal`
-fails after PayPal's window opened, it prints the store page's requests as they are sent and
-answered (method, path and status) and PayPal's window navigations (paths), from the window's
-opening on, never a query, header or body: read that first. Whether `express-paypal` normally comes
-before or after the approval button is not yet recorded: a green run prints no trail. A real
-application bug is reported with file, symptom and evidence, the test left as it is.
+PayPal's sandbox went to its `genericError?code=UkVUUlk=` page ("RETRY") in 4 of the 9 `e2e:paypal`
+runs of AEI-54 (2026-12-17 20:31Z to 2026-12-18 06:15Z; the other five: four green, one lost click
+on the product link). In the three runs that recorded it (00:02Z, 02:36Z, 04:40Z) it came
+after the login, about 1 s after the approval button appeared and before the approval click was made
+(Playwright was still waiting for the button to stop moving); the fourth (06:15Z, at `5d83d63`)
+failed named, 8.9 s after PayPal's window opened, before any trail line for the test's own steps
+existed. Then `e2e:paypal` passed against the deployed store at `9f98592` (2026-12-18 09:58Z) and,
+reported by the host's e2e gate, at `8962061` (10:35Z) and `d739a71` (13:18Z), each at the first try.
+Its cause is unknown. In the 06:15Z run the store page sent nothing between the window's opening and
+RETRY but PayPal's own `POST /graphql` from its button frame: no `express-paypal`, no
+`express-session`. That weakens, for that run, the hypothesis that the store's shipping callbacks
+(the checkout ships, `needsAddress: true`), which reach Adyen's `/paypal/updateOrder` only through
+the page's `express-paypal` request, set it off. The one callback path that sends nothing is the
+refusal of a country outside the delivery area (`ExpressPay.tsx`, `onShippingAddressChange`): unlikely,
+since the same buyer passes in green runs and PayPal would show an address error, not RETRY.
+
+**Reading the trail.** `e2e:paypal` prints its trail when it fails and when it passes (a green run
+is the reference a red one is read against), from PayPal's window opening to Adyen's answer: the
+store page's document, fetch and XHR requests as they are sent and answered (method, path, status),
+PayPal's window navigations (paths), its own fetch and XHR answers of 400 or more and those that
+failed, and the test's steps (`test: sandbox reached`, `test: login submitted`, `test: approval
+button shown`, `test: approval click done`). Never a query, header or body; PayPal's order token,
+which its paths may hold, is cut to "…", and the runner's scrubber runs over all of it. Read where
+`PayPal window /checkoutweb/genericError` falls among the test's steps, and whether a store request
+(`express-paypal`) or a PayPal answer of 400 or more comes just before it. A real application bug
+is reported with file, symptom and evidence, the test left as it is.
 
 **From the bag on, a test runs under reduced motion.** The store's GSAP entrances (`motion/`:
 the shop's grid, the revealed sections, the home hero) animate opacity and transform only, never

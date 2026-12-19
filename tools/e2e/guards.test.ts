@@ -1,4 +1,5 @@
 // Spec: knowledge/operations/build-and-test.md
+import * as fs from "node:fs";
 import {
   existsSync,
   linkSync,
@@ -12,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspect } from "node:util";
 import type { TestInfoError } from "@playwright/test";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
   captureFailure,
   formsOf,
@@ -434,6 +435,41 @@ describe("takeLock and releaseLock", () => {
     writeFileSync(`${lock}.stale.${killed}`, String(dead));
     linkSync(`${lock}.stale.${killed}`, `${lock}.dead.${dead}`);
     expect(takeLock(lock, process.pid)).toBeUndefined();
+    expect(readdirSync(folder)).toEqual(["run.lock"]);
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a claim removed before it is read (the winner's cleanup): refused, the live lock never moved", () => {
+    const folder = dir();
+    const lock = join(folder, "run.lock");
+    const dead = deadPid();
+    const claim = `${lock}.dead.${dead}`;
+    writeFileSync(lock, String(dead));
+    // Right after this run links its claim, another run takes the stale lock over and, once it holds
+    // it, removes every claim: this run reads a claim that is gone, beside a live lock.
+    const realLink = fs.linkSync;
+    const linking = spyOn(fs, "linkSync").mockImplementation((from, to) => {
+      realLink(from, to);
+      if (to !== claim) return;
+      rmSync(lock);
+      writeFileSync(lock, String(process.pid));
+      rmSync(claim);
+    });
+    // Moved even for an instant, the live lock could be taken by a third run.
+    const realRename = fs.renameSync;
+    const moved: string[] = [];
+    const renaming = spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      moved.push(String(from));
+      realRename(from, to);
+    });
+    try {
+      expect(takeLock(lock, deadPid())).toEqual({ holder: process.pid });
+    } finally {
+      linking.mockRestore();
+      renaming.mockRestore();
+    }
+    expect(moved).toEqual([]);
+    expect(readFileSync(lock, "utf8")).toBe(String(process.pid));
     expect(readdirSync(folder)).toEqual(["run.lock"]);
     rmSync(folder, { recursive: true });
   });

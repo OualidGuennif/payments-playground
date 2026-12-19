@@ -23,12 +23,20 @@ import {
 
 export { redact };
 
-/** fill() for a password or an account. Playwright's error quotes the value in its call log, in a
- * form a cut can miss (a second line comes back indented), so none of its text is passed on but its
- * first line, and only when no form of the value is in it; no cause, no original stack. */
-export async function fillSecret(locator: Locator, value: string): Promise<void> {
+/** Each step after the click, bounded below the test's timeout, fails with its own name. */
+export const HOP_MS = 20_000;
+
+/** fill() for a password or an account, bounded: a field that never shows fails in `timeout`, not at
+ * the test's timeout. Playwright's error quotes the value in its call log, in a form a cut can miss
+ * (a second line comes back indented), so none of its text is passed on but its first line, and only
+ * when no form of the value is in it; no cause, no original stack. */
+export async function fillSecret(
+  locator: Locator,
+  value: string,
+  timeout: number = HOP_MS,
+): Promise<void> {
   try {
-    await locator.fill(value);
+    await locator.fill(value, { timeout });
   } catch (error) {
     const first = (error instanceof Error ? error.message : String(error)).split("\n")[0].trim();
     const forms = [...formsOf(value), ...value.split(/\r?\n/)].filter(Boolean);
@@ -125,9 +133,6 @@ export function payPalButton(page: Page) {
     .locator("[data-funding-source='paypal']")
     .first();
 }
-
-/** Each step after the click, bounded below the test's timeout, fails with its own name. */
-export const HOP_MS = 20_000;
 
 export async function hop<T>(step: Promise<T>, failed: () => string): Promise<T> {
   try {

@@ -7,14 +7,14 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-18T09:56:06Z
+  at: 2026-12-18T13:43:06Z
 verified:
-  - at: 2026-12-14
-    what: "Template v4.6.4: env -u AEION_PROFILE TMPDIR=<private folder> bun run template:test PASS; its hook suite, run with AEION_PROFILE=factory exported, 1110 passed"
   - at: 2026-12-17
     what: "AEI-54, Hetzner, aeion-env: e2e 6/6 in 66 s (cold build); e2e:paypal 1/1, Authorised (order not checked locally); an invalid client key failed 5 tests naming CORS; busy port 8003 refused at once"
   - at: 2026-12-17
     what: "AEI-54 R3, dummy values: PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT and PWDEBUG refused by name, nothing started; kill -9 after a matcher failure and a plain error left 0 typed values and no page snapshot"
+  - at: 2026-12-18
+    what: "AEI-56, Hetzner, aeion-env: the AEI-56 e2e test (motion, CPU 4x) failed 3/3 with autoAlpha (URL stayed /shop) and passed 5/5 with opacity; at normal CPU the first card stayed visibility visible while its opacity went 0 to 1"
 sources:
   - id: tasks
     resource: ../../package.json
@@ -370,17 +370,17 @@ opening on, never a query, header or body: read that first. Whether `express-pay
 before or after the approval button is not yet recorded: a green run prints no trail. A real
 application bug is reported with file, symptom and evidence, the test left as it is.
 
-**From the bag on, a test runs under reduced motion.** When `/shop` hydrates, its GSAP grid
-(`GsapStaggerGrid`, `autoAlpha` 0) hides the cards it rendered and fades them back in. A click
-pressed on a card before that and released after it reaches the grid, not the link, and the shop
-stays on the collection ("Add to bag" not found): seen once in `e2e:paypal` on 2026-12-17, then
-reproduced 20/20 with the CPU slowed 4 and 8 times. `fillBag` emulates `prefers-reduced-motion:
-reduce`, under which the store draws its content in place (its spec, invariant 3), and asserts that
-the product page opened; slowed the same way, it reached the bag 16/16. The emulation is never
-reset: in the three tests that call `fillBag`, the rest of the test on the store's page (bag,
-PayPal button, checkout dialog, Drop-in, confirmation) runs under reduced motion too; PayPal's own
-window and the other tests keep their motion. The same lost click can happen to a shopper on a slow
-device: an application finding (AEI-56), not fixed by the e2e.
+**From the bag on, a test runs under reduced motion.** The store's GSAP entrances (`motion/`:
+the shop's grid, the revealed sections, the home hero) animate opacity and transform only, never
+`visibility` (AEI-56): a card at opacity 0 is still hit, so a click pressed while `/shop` hydrates
+reaches its link. Until AEI-56 they hid the cards (`autoAlpha`) and such a click reached the grid
+instead. The `agentic` test "a product card clicked while /shop hydrates opens its page, with motion
+and a 4x slower CPU (AEI-56)" covers the animated path: motion on, the CPU slowed 4 times, one
+click right after the page loads; it failed 3/3 before the fix and passed 5/5 after it. `fillBag`
+still emulates `prefers-reduced-motion: reduce`, under which the store draws its content in place
+(its spec, invariant 3), so the rest of a purchase (bag, PayPal button, checkout dialog, Drop-in,
+confirmation) does not depend on the animations' timing; the emulation is never reset in the three
+tests that call it, and PayPal's own window and the other tests keep their motion.
 
 ## Tests that reach the network
 

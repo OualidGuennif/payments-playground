@@ -7,14 +7,14 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-19T00:16:00Z
+  at: 2026-12-19T00:28:59Z
 verified:
   - at: 2026-12-17
     what: "AEI-54 R3, dummy values: PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT and PWDEBUG refused by name, nothing started; kill -9 after a matcher failure and a plain error left 0 typed values and no page snapshot"
   - at: 2026-12-18
     what: "AEI-56, Hetzner, aeion-env: the AEI-56 e2e test (motion, CPU 4x) failed 3/3 with autoAlpha (URL stayed /shop) and passed 5/5 with opacity; at normal CPU the first card stayed visibility visible while its opacity went 0 to 1"
   - at: 2026-12-19
-    what: "AEI-60, dummy values, store and sandbox stubbed: RETRY before the login form failed named in 1.3 s, no login form in 20.3 s, a green trail cut the order token; 0 dummy values, code= or query in the output; the vanished-claim test went red with !claimed dropped"
+    what: "AEI-60: stubbed store and sandbox, dummy values: RETRY before login named in 1.3 s, no form in 20.3 s, 0 values or query printed; claim test red without !claimed. Hetzner, aeion-env: e2e:paypal 3 green, 1 RETRY with no express-paypal sent"
 sources:
   - id: tasks
     resource: ../../package.json
@@ -379,24 +379,57 @@ after the login, about 1 s after the approval button appeared and before the app
 failed named, 8.9 s after PayPal's window opened, before any trail line for the test's own steps
 existed. Then `e2e:paypal` passed against the deployed store at `9f98592` (2026-12-18 09:58Z) and,
 reported by the host's e2e gate, at `8962061` (10:35Z) and `d739a71` (13:18Z), each at the first try.
-Its cause is unknown. In the 06:15Z run the store page sent nothing between the window's opening and
-RETRY but PayPal's own `POST /graphql` from its button frame: no `express-paypal`, no
-`express-session`. That weakens, for that run, the hypothesis that the store's shipping callbacks
-(the checkout ships, `needsAddress: true`), which reach Adyen's `/paypal/updateOrder` only through
-the page's `express-paypal` request, set it off. The one callback path that sends nothing is the
-refusal of a country outside the delivery area (`ExpressPay.tsx`, `onShippingAddressChange`): unlikely,
-since the same buyer passes in green runs and PayPal would show an address error, not RETRY.
+In the 06:15Z run the store page sent nothing between the window's opening and RETRY but PayPal's
+own `POST /graphql` from its button frame: no `express-paypal`, no `express-session`. That weakens,
+for that run, the hypothesis that the store's shipping callbacks (the checkout ships,
+`needsAddress: true`), which reach Adyen's `/paypal/updateOrder` only through the page's
+`express-paypal` request, set it off. The one callback path that sends nothing is the refusal of a
+country outside the delivery area (`ExpressPay.tsx`, `onShippingAddressChange`): unlikely, since the
+same buyer passes in green runs and PayPal would show an address error, not RETRY.
+
+AEI-60 ran it 4 times on 2026-12-19, 3 to 4 minutes apart, with the step lines: RETRY once (00:16Z,
+`4083bb9`), green three times (00:20Z, 00:24Z, 00:27Z, `1ca8e46`). In the three green runs the store
+page sent `express-paypal` (PayPal's shipping callback) within 15 ms of the approval button showing,
+7 ms before to 14 ms after it, and got its 200 1.1 to 2.0 s later. In the red one the button showed
+at +8.2 s, then for 1.0 s nothing came from the store page, PayPal's window got no answer of 400 or
+more and the browser reported no error, and the window went to `genericError` at +9.1 s. So PayPal's
+review page fails at the moment it would ask the store for the shipping callback, before that
+request leaves the store page: most likely inside PayPal's sandbox, not in the store. Not proven:
+PayPal's own GraphQL calls answer errors with a 200, which the trail does not show. The failing
+`POST /v1/r/d/b/p1`, `p2` and `w` (`net::ERR_FAILED`) right after the login happen in green runs too,
+so they do not tell the two apart.
+
+**A green trail** (the reference, 2026-12-19 00:20Z, ids shortened):
+
+```text
++2411ms PayPal window /checkoutnow
++2832ms test: sandbox reached
++6469ms PayPal window /webapps/hermes
++6470ms test: login submitted
++7079ms PayPal window failed POST /v1/r/d/b/p1 net::ERR_FAILED   (p2 and w too)
++8368ms test: approval button shown
++8374ms store page sent POST /api/checkouts/<id>/express-paypal
++9916ms store page got POST /api/checkouts/<id>/express-paypal 200
++12247ms test: approval click done
++14112ms PayPal window failed POST /api/v2/rum net::ERR_ABORTED   (its loggers too, at unload)
++14120ms PayPal window closed
++15001ms store page got GET /v2/checkout/orders/… 404
++15521ms store page got GET /smart/api/order/… 200
++15558ms store page got POST /api/checkouts/<id>/express-contact 200
++17466ms store page got POST /checkoutshopper/v1/sessions/<id>/paymentDetails 200
+```
 
 **Reading the trail.** `e2e:paypal` prints its trail when it fails and when it passes (a green run
 is the reference a red one is read against), from PayPal's window opening to Adyen's answer: the
 store page's document, fetch and XHR requests as they are sent and answered (method, path, status),
 PayPal's window navigations (paths), its own fetch and XHR answers of 400 or more and those that
-failed, and the test's steps (`test: sandbox reached`, `test: login submitted`, `test: approval
-button shown`, `test: approval click done`). Never a query, header or body; PayPal's order token,
-which its paths may hold, is cut to "…", and the runner's scrubber runs over all of it. Read where
-`PayPal window /checkoutweb/genericError` falls among the test's steps, and whether a store request
-(`express-paypal`) or a PayPal answer of 400 or more comes just before it. A real application bug
-is reported with file, symptom and evidence, the test left as it is.
+failed (with Chromium's net error name), and the test's steps (`test: sandbox reached`, `test: login
+submitted`, `test: approval button shown`, `test: approval click done`). Never a query, header or
+body; PayPal's order token, which its paths may hold, is cut to "…", and the runner's scrubber runs
+over all of it. Against the green trail above, read where `PayPal window /checkoutweb/genericError`
+falls among the test's steps, whether `express-paypal` left the store page around the approval
+button, and whether a PayPal answer of 400 or more comes just before the error page. A real
+application bug is reported with file, symptom and evidence, the test left as it is.
 
 **From the bag on, a test runs under reduced motion.** The store's GSAP entrances (`motion/`:
 the shop's grid, the revealed sections, the home hero) animate opacity and transform only, never

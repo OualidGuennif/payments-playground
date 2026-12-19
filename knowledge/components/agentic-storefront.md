@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.5
-  at: 2026-12-11T17:32:00Z
+  at: 2026-12-18T13:55:42Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -420,6 +420,11 @@ Analytics tab reads them.
   (`.skeleton`, named for a screen reader) instead of a line of text; and a link whose page takes
   more than 150 ms runs a thin accent bar under the header (`NavProgress`) until the page
   arrives, 8 s at most. All of it is still under reduced motion.
+- **GSAP entrances** (`motion/`: the shop's grid, the revealed sections, the home hero) animate
+  opacity and transform only, never `visibility`, so what they animate is still hit: a card
+  clicked as `/shop` hydrates opens its product (AEI-56; e2e test in `tools/e2e/agentic.e2e.ts`,
+  motion on and the CPU slowed 4 times). Their rise can still move a small link from under a press
+  made as the page hydrates: the home hero's button, 0/5 with the CPU slowed 4 times (AEI-68).
 - **Glass** (`.velune-glass`, `.velune-glass-pill`, ADR-021): the sticky header, the Personal
   Shopper's rail, sheet and minimised bar, the overlays and the header menus (Menu, Developers,
   account) are translucent and

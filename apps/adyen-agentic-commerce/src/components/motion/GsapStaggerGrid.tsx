@@ -22,7 +22,7 @@ export function GsapStaggerGrid({
         const items = root.current ? Array.from(root.current.children) : [];
         if (!items.length) return;
         gsap.from(items, {
-          autoAlpha: 0,
+          opacity: 0,
           y: 22,
           duration: 0.55,
           ease: "power2.out",

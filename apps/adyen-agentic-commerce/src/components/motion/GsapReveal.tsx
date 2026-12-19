@@ -19,7 +19,7 @@ export function GsapReveal({
       const mm = gsap.matchMedia();
       mm.add(MOTION_OK, () => {
         gsap.from(root.current, {
-          autoAlpha: 0,
+          opacity: 0,
           y: 28,
           duration: 0.7,
           ease: "power3.out",

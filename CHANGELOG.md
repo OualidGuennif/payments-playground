@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.35.9] - 2026-12-19
+
 - **Fixed: a product card clicked while the shop arrives opens it (AEI-56)**: on a slow device, a
   click on a product card while `/shop` was still loading sometimes opened nothing. The store's
   GSAP entrances (shop grid, revealed sections, home hero) now animate only opacity and movement,

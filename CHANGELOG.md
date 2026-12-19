@@ -5,6 +5,16 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Fixed: PayPal's login in `e2e:paypal` fails at once and under its own name (AEI-60)**: the
+  login steps (the sandbox, the email, the password or Next button, the login click) are each
+  bounded at 20 s, name the window's path and race PayPal's error page, so a RETRY before the login
+  is named in seconds, not at the 240 s timeout, and a missing login form (a captcha, an anti-bot
+  check or 2FA) is named, never worked around. `fillSecret` is bounded too. The trail adds the
+  test's steps and PayPal's own failed calls (paths and statuses only, the order token cut) and is
+  printed on green runs as the reference. The runbook states the RETRY record (4 of 9 runs in
+  AEI-54, 1 of 4 in AEI-60, where PayPal's review page failed before asking the store for its
+  shipping callback) and a green trail; a unit test holds the e2e lock's vanished-claim refusal.
+
 ## [0.35.9] - 2026-12-19
 
 - **Fixed: a product card clicked while the shop arrives opens it (AEI-56)**: on a slow device, a

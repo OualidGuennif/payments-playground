@@ -14,6 +14,11 @@ import {
   redact,
   test,
 } from "./fixtures.ts";
+import { scrub, secretsOf } from "./launch.ts";
+
+// A captcha, an anti-bot check or 2FA ends the run, named: never worked around.
+const NOT_WORKED_AROUND =
+  "A captcha, an anti-bot check or a 2FA step may stand in the way; the suite does not get around them.";
 
 // PayPal's sandbox logs errors of its own (a 404 on its order lookup) in its frames.
 test.use({ ownConsoleOnly: true });
@@ -63,10 +68,11 @@ test("PayPal Express: login, approval, Adyen authorises; a deployed store places
   context,
 }) => {
   await fillBag(page);
-  const { paypal } = await openPayPal(page, context);
-  // From PayPal's window opening to Adyen's answer: what the store page sent and got, and where
-  // PayPal's window went, printed only on a failure: methods, paths and statuses, no query, header
-  // or body.
+  const { created, paypal } = await openPayPal(page, context);
+  // From PayPal's window opening to Adyen's answer: what the store page sent and got, where PayPal's
+  // window went and which of its own calls failed, and the test's steps. Printed on a failure and on
+  // a green run (the reference to read a red one against): methods, paths and statuses, no query,
+  // header or body; PayPal's order token, which its paths may hold, is cut too.
   const trail: string[] = [];
   const since = Date.now();
   const at = () => `+${Date.now() - since}ms`;
@@ -83,14 +89,34 @@ test("PayPal Express: login, approval, Adyen authorises; a deployed store places
     if (asked.has(r.resourceType()))
       trail.push(`${at()} store page failed ${r.method()} ${pathOf(r.url())}`);
   });
+  const called = new Set(["fetch", "xhr"]);
+  paypal.on("response", (r) => {
+    if (called.has(r.request().resourceType()) && r.status() >= 400)
+      trail.push(
+        `${at()} PayPal window got ${r.request().method()} ${pathOf(r.url())} ${r.status()}`,
+      );
+  });
+  paypal.on("requestfailed", (r) => {
+    if (!called.has(r.resourceType())) return;
+    // Chromium's net error name only (an abort at unload, a CORS or ORB block), never other text.
+    const why = r.failure()?.errorText ?? "";
+    trail.push(
+      `${at()} PayPal window failed ${r.method()} ${pathOf(r.url())}` +
+        (/^net::[A-Z_]{1,40}$/.test(why) ? ` ${why}` : ""),
+    );
+  });
   paypal.on("framenavigated", (frame) => {
     if (frame === paypal.mainFrame()) trail.push(`${at()} PayPal window ${pathOf(frame.url())}`);
   });
   paypal.on("close", () => trail.push(`${at()} PayPal window closed`));
   const where = () => (paypal.isClosed() ? "closed" : pathOf(paypal.url()));
+  const step = (done: string) => trail.push(`${at()} test: ${done}`);
+  const orderToken = secretsOf([String(created.action?.sdkData?.token ?? "")]);
+  const printTrail = (heading: string) =>
+    console.log(scrub(redact([heading, ...trail].join("\n  ")), orderToken));
 
   // PayPal's sandbox may leave for its error page (code RETRY, seen about 1 s after the approval
-  // button showed, before any click): each step from the login on races that navigation and fails
+  // button showed, before any click): each step from the sandbox on races that navigation and fails
   // at once under its own message. Not a retry: nothing is done again.
   const sandboxError = paypal
     .waitForURL(/\/checkoutweb\/genericError(\?|$)/, { timeout: 0, waitUntil: "commit" })
@@ -114,24 +140,65 @@ test("PayPal Express: login, approval, Adyen authorises; a deployed store places
   sandboxError.catch(() => {});
   const unlessError = <T>(step: Promise<T>) => Promise.race([step, sandboxError]);
 
+  let green = false;
   try {
-    await onSandbox(paypal);
-    await fillSecret(paypal.locator("#email"), process.env.PAYPAL_SANDBOX_BUYER_EMAIL ?? "");
-    // PayPal asks the email and the password on one page or on two.
-    if (await paypal.locator("#btnNext").isVisible()) await paypal.locator("#btnNext").click();
-    await fillSecret(paypal.locator("#password"), process.env.PAYPAL_SANDBOX_BUYER_PASSWORD ?? "");
-    await paypal.locator("#btnLogin").click();
+    await unlessError(onSandbox(paypal));
+    step("sandbox reached");
+    const email = paypal.locator("#email");
+    await unlessError(
+      hop(
+        email.waitFor({ timeout: HOP_MS }),
+        () => `PayPal showed no login form (window: ${where()}). ${NOT_WORKED_AROUND}`,
+      ),
+    );
+    await unlessError(
+      hop(
+        fillSecret(email, process.env.PAYPAL_SANDBOX_BUYER_EMAIL ?? ""),
+        () => `PayPal's login did not take the buyer's email (window: ${where()})`,
+      ),
+    );
+    // PayPal asks the email and the password on one page or on two: wait for whichever it shows
+    // first, since the other may come late or stay hidden.
+    const next = paypal.locator("#btnNext");
+    const password = paypal.locator("#password");
+    await unlessError(
+      hop(
+        password.or(next).filter({ visible: true }).first().waitFor({ timeout: HOP_MS }),
+        () =>
+          "PayPal showed neither its password field nor its Next button after the email " +
+          `(window: ${where()}). ${NOT_WORKED_AROUND}`,
+      ),
+    );
+    if (await next.isVisible())
+      await unlessError(
+        hop(
+          next.click({ timeout: HOP_MS }),
+          () => `PayPal's Next button after the email did not take the click (window: ${where()})`,
+        ),
+      );
+    await unlessError(
+      hop(
+        fillSecret(password, process.env.PAYPAL_SANDBOX_BUYER_PASSWORD ?? ""),
+        () => `PayPal's login did not take the buyer's password (window: ${where()})`,
+      ),
+    );
+    await unlessError(
+      hop(
+        paypal.locator("#btnLogin").click({ timeout: HOP_MS }),
+        () => `PayPal's login click did not happen (window: ${where()})`,
+      ),
+    );
+    step("login submitted");
 
     const approve = paypal.getByTestId("submit-button-initial");
     await unlessError(
       approve.waitFor({ timeout: 45_000 }).catch(() => {
-        // Never worked around: a captcha, an anti-bot check or 2FA ends the run, named.
         throw new Error(
-          `PayPal showed no approval button after the login (window: ${where()}). A captcha, an ` +
-            "anti-bot check or a 2FA step may stand in the way; the suite does not get around them.",
+          `PayPal showed no approval button after the login (window: ${where()}). ${NOT_WORKED_AROUND}`,
         );
       }),
     );
+    step("approval button shown");
     const details = page.waitForResponse(
       (r) => /\/checkoutshopper\/v1\/sessions\/[^/]+\/paymentDetails(\?|$)/.test(r.url()),
       // Well past the sandbox's usual seconds, still under the test's timeout, so it fails named.
@@ -144,6 +211,7 @@ test("PayPal Express: login, approval, Adyen authorises; a deployed store places
         () => `PayPal's approval click did not happen (PayPal's window: ${where()})`,
       ),
     );
+    step("approval click done");
     const answer = await unlessError(
       hop(
         details,
@@ -155,9 +223,13 @@ test("PayPal Express: login, approval, Adyen authorises; a deployed store places
     // A deployed store may already hold the order and leave for it before this transient line is
     // seen: there the confirmed receipt below is the proof.
     if (!deployed) await expect(page.getByText("Adyen accepted the payment")).toBeVisible();
-  } catch (error) {
-    console.log(redact(["e2e:paypal: from PayPal's window on", ...trail].join("\n  ")));
-    throw error;
+    green = true;
+  } finally {
+    printTrail(
+      green
+        ? "e2e:paypal: green up to Adyen's answer; its trail from PayPal's window on (the reference)"
+        : "e2e:paypal: from PayPal's window on",
+    );
   }
 
   // The order is placed by Adyen's AUTHORISATION webhook (ADR-034), which only reaches a deployed

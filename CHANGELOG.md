@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.35.10] - 2026-12-19
+
 - **Fixed: PayPal's login in `e2e:paypal` fails at once and under its own name (AEI-60)**: the
   login steps (the sandbox, the email, the password or Next button, the login click) are each
   bounded at 20 s, name the window's path and race PayPal's error page, so a RETRY before the login

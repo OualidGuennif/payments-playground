@@ -6,8 +6,8 @@ tags: [component, landing, static]
 status: stable
 scope: component-landing
 generated:
-  by: claude-code/fable-5.2
-  at: 2026-12-06T10:03:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-22T23:18:00Z
 sources:
   - id: app
     resource: ../../apps/landing
@@ -78,11 +78,13 @@ One HTML document with:
   the narrow-screen layout;
 - no scripts, forms, cookies or storage.
 
-On Render the static service adds `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+In `render.yaml` the static service adds `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security: max-age=31536000`
 and a Content-Security-Policy to every path:
 nothing loads but the page's own stylesheet and images, with no script, base, form or framing
-([ADR-035](../decisions/ADR-035-content-security-policy-from-adyens-list.md)). Render should install no package for it
+([ADR-035](../decisions/ADR-035-content-security-policy-from-adyens-list.md)). The live site sends the
+last two only after a Blueprint sync, still pending on 2026-12-22
+([Docker and Render](../operations/docker-and-render.md#render)). Render should install no package for it
 (`SKIP_INSTALL_DEPS`; if it installs anyway, `.bun-version` gives it a Bun that reads the lockfile:
 [Docker and Render](../operations/docker-and-render.md#render)). The document itself also carries
 `robots: noindex,nofollow`.

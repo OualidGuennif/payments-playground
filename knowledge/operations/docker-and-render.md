@@ -6,8 +6,8 @@ tags: [runbook, docker, render, deploy]
 status: stable
 scope: docker-and-render
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-15T16:00:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-22T23:18:00Z
 sources:
   - id: dockerfile
     resource: ../../apps/adyen-digital/Dockerfile
@@ -101,7 +101,10 @@ not hand it to the service or Render does not read it for Bun. Since v0.33.0 the
 lockfile, the site live. The install still ran, and the landing's answers still lacked the
 Content-Security-Policy header that `render.yaml` gives it since v0.32.0: a setting added to the
 Blueprint does not reach this service until the Blueprint is synced in Render's dashboard
-(Blueprints, the Blueprint, Manual Sync).
+(Blueprints, the Blueprint, Manual Sync). The `Strict-Transport-Security` header added to the
+landing for AEI-89 waits for a release and the same sync: on 2026-12-22 at 23:16Z
+`https://payments-playground.com/` answered `X-Frame-Options`, `X-Content-Type-Options` and
+`Referrer-Policy`, but neither `Content-Security-Policy` nor `Strict-Transport-Security`.
 
 Per service, set the Adyen TEST values as secret env vars (`sync: false`), let Render generate
 `PROFILE_ENCRYPTION_KEY` and `SESSION_SIGNING_SECRET`, and keep `PUBLIC_ORIGIN` equal to the public

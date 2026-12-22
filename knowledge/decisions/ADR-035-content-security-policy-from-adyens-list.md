@@ -5,8 +5,8 @@ description: "The three apps and the landing page send a Content-Security-Policy
 tags: [decision, security, headers, csp]
 status: stable
 generated:
-  by: claude-code/fable-5.2
-  at: 2026-12-05T19:47:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-22T23:18:00Z
 sources:
   - id: adr-005
     resource: ./ADR-005-no-content-security-policy.md
@@ -67,8 +67,8 @@ headers on every page and every API answer of the three apps:
 Apple's font and Mastercard's Click to Pay script were seen blocked in a browser before they were
 added; Apple's SDK and Visa's sandbox SDK are the scripts Adyen Web 6.48.1 names beside them. Not
 exercised: Safari, a wallet payment. In production since v0.32.0 on the three apps; the landing's
-header arrives with the first landing deploy that succeeds (v0.32.0's failed in Render's own
-package install, [Docker and Render](../operations/docker-and-render.md#render)). The landing page, a static site with one stylesheet and no script, gets a policy of its own in
+header waits for a Blueprint sync in Render's dashboard, still absent from the live site on
+2026-12-22 ([Docker and Render](../operations/docker-and-render.md#render)). The landing page, a static site with one stylesheet and no script, gets a policy of its own in
 `render.yaml`: `default-src 'none'; style-src 'self'; img-src 'self' data:`, no base, no form, no
 framing.
 

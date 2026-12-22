@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.35.11] - 2026-12-22
+
 - **The static landing gets `Strict-Transport-Security: max-age=31536000` (AEI-89).** `render.yaml`
   sets the header the three Next.js apps already send (AEI-18), without `includeSubDomains` or
   `preload`. It takes effect after the release and a Blueprint Manual Sync in Render's dashboard,

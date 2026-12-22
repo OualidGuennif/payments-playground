@@ -76,8 +76,8 @@ stored or logged. That is a backstop for a mistake, not a licence to send card d
   connections and form posts left open for 3D Secure and the wallets, no plugin content, no
   framing. It allows inline scripts, so it is not a defence against script injection (see
   [ADR-035](../knowledge/decisions/ADR-035-content-security-policy-from-adyens-list.md)); and
-  `Strict-Transport-Security: max-age=31536000` on the three Next.js apps, without
-  `includeSubDomains` or `preload` (the static landing's headers come from `render.yaml`)
+  `Strict-Transport-Security: max-age=31536000` on the three Next.js apps and on the
+  static landing (`render.yaml`), without `includeSubDomains` or `preload`
 
 **Webhooks and replay**
 

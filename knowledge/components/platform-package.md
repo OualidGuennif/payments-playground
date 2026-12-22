@@ -6,8 +6,8 @@ status: stable
 scope: component-platform
 tags: [component, platform, server]
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-13T12:00:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-22T23:18:00Z
 sources:
   - resource: ../../packages/platform
     title: "The package, its tests next to each module, and its migrations"
@@ -116,8 +116,9 @@ list plus what the pages need, `'unsafe-eval'` in `next dev` only; each app's `n
 sends the same headers on its pages (`security.test.ts` "the Content-Security-Policy"). It also
 includes `Strict-Transport-Security: max-age=31536000`, one year without `includeSubDomains` or
 `preload` (AEI-18; browsers ignore it over plain HTTP, so local dev is unaffected; `security.test.ts`
-"every answer, refused ones too", `page-headers.test.ts`). The static landing's headers come from
-`render.yaml` and do not include it.
+"every answer, refused ones too", `page-headers.test.ts`). `render.yaml` gives the static
+landing the same header, live only after a Blueprint sync
+([Docker and Render](../operations/docker-and-render.md#render)).
 
 ### Entry points, module by module
 

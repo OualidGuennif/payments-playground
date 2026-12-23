@@ -1,0 +1,6 @@
+# Spec: knowledge/policies/security.md
+# hono 4.13.26 has the fix; it leaves the 14-day quarantine on 2026-12-26T13:21Z. AEI-85 bumps it and removes this entry.
+[[IgnoredVulns]]
+id = "GHSA-fchq-xxfc-3c5m"
+ignoreUntil = 2026-12-30
+reason = "Low (CVSS 3.7), limited to hono's AWS Lambda / Lambda@Edge adapters; no reference to them in this repo, @flue/runtime 2.3.1 or @hono/node-server 2.1.9. Validated by SecOps Sentinel 2026-12-22."

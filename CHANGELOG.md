@@ -5,6 +5,17 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.35.11] - 2026-12-22
+
+- **The static landing gets `Strict-Transport-Security: max-age=31536000` (AEI-89).** `render.yaml`
+  sets the header the three Next.js apps already send (AEI-18), without `includeSubDomains` or
+  `preload`. It takes effect after the release and a Blueprint Manual Sync in Render's dashboard,
+  which the landing's Content-Security-Policy is also waiting for.
+- **Dated dependency waivers, and the first one (AEI-89).** The security policy lets the owner waive,
+  in `osv-scanner.toml` and until a set date, an upstream advisory with no patched version or whose
+  fix is still in the 14-day quarantine. The first entry is hono's GHSA-fchq-xxfc-3c5m (Low, AWS
+  Lambda adapters this repository does not use), until 2026-12-30; AEI-85 bumps hono and removes it.
+
 ## [0.35.10] - 2026-12-19
 
 - **Fixed: PayPal's login in `e2e:paypal` fails at once and under its own name (AEI-60)**: the

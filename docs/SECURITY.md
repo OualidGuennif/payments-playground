@@ -77,7 +77,8 @@ stored or logged. That is a backstop for a mistake, not a licence to send card d
   framing. It allows inline scripts, so it is not a defence against script injection (see
   [ADR-035](../knowledge/decisions/ADR-035-content-security-policy-from-adyens-list.md)); and
   `Strict-Transport-Security: max-age=31536000` on the three Next.js apps, without
-  `includeSubDomains` or `preload` (the static landing's headers come from `render.yaml`)
+  `includeSubDomains` or `preload`; `render.yaml` sets the same header on the static landing, which
+  sends it only once the Blueprint is synced in Render's dashboard
 
 **Webhooks and replay**
 

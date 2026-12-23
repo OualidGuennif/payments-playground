@@ -4,8 +4,8 @@ title: "Security"
 description: "Secrets, untrusted input, SQL and commands, access boundaries, leaked secrets, production reads, scans and reviews."
 status: stable
 generated:
-  by: aeion-factory/1.0
-  at: 2026-12-14T12:00:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-22T23:19:00Z
 verified:
   - at: 2026-12-14
     what: "Template v4.6.7: .claude/hooks/test_hooks.py 1296 passed (CLI credential stores as path ends, credential-printing commands refused) and tools/agents/tests/test_hooks.py 90 passed in tools/template-tests PASS; guard-bash.py, guard-path.py and secret_names.py byte-identical to the tag"
@@ -23,6 +23,8 @@ sources:
     title: "loop_rules.py, which names this doc as its spec"
   - resource: ../../.gitleaksignore
     title: ".gitleaksignore, which names this doc as its spec"
+  - resource: ../../osv-scanner.toml
+    title: "Time-bounded OSV-Scanner dependency waivers approved by the owner"
   - resource: ../../.claude/hooks/prompt-defense.py
     title: "prompt-defense.py, which flags injected instructions in tool output"
 ---
@@ -163,7 +165,12 @@ credentials. Loops never deploy, restart, migrate data or change a setting.
 
 - CI runs gitleaks, OSV-Scanner and Semgrep (and Trivy when there are images); a skipped job is not
   a pass; a real finding is never suppressed to get a green run. A verified false positive goes in
-  `.gitleaksignore` by its exact fingerprint, with a comment saying what the value is.
+  `.gitleaksignore` by its exact fingerprint, with a comment saying what the value is; an upstream
+  dependency advisory with no patched version, or whose patched version is still in the 14-day
+  quarantine ([docs/SECURITY.md](../../docs/SECURITY.md#supply-chain)), may carry, with an explicit
+  owner waiver, a dated `ignoreUntil` entry and reachability rationale in `osv-scanner.toml` until
+  that version can be adopted. A critical advisory takes the fast lane of
+  [docs/SECURITY.md](../../docs/SECURITY.md#supply-chain) instead.
 - A pull request touching authentication, infrastructure, CI or secret handling gets
   `/claude-security` on its changes (skill `security-scan`); the outer loop scans the codebase
   weekly.

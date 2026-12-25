@@ -6,8 +6,8 @@ tags: [component, digital, api, nextjs]
 status: stable
 scope: component-adyen-digital
 generated:
-  by: aeion-adoption/1.0
-  at: 2026-12-12T03:40:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-25T21:49:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -462,7 +462,7 @@ the set. Markets are 36 countries with their own currency, locale and default am
 ## Invariants
 
 1. **TEST only.** `packages/platform/test-only.ts` rejects any environment but `test`, a LIVE host
-   and a `live_` client key; `packages/platform/adyen.test.ts` ("sessions uses the exact Checkout
+   and a client key not marked `test_`; `packages/platform/adyen.test.ts` ("sessions uses the exact Checkout
    v72 TEST endpoint and TEST credentials") pins the endpoint and credentials.
 2. **Secrets stay server-side.** `GET /api/bootstrap` returns profile metadata, the publishable
    `clientKey` only when it starts with `test_`, and never the API, HMAC or bearer secrets

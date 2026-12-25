@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseDotenv } from "./dotenv.ts";
 import type { AppId, ProfileSecrets, PublicProfile } from "./types.ts";
-import { isTestClientKey, profileIsTestOnly } from "./test-only.ts";
+import { profileIsTestOnly } from "./test-only.ts";
 import { consolePasswordFrom } from "./console-auth.ts";
 
 export interface ServerConfig {
@@ -96,7 +96,7 @@ function secretsFrom(values: Record<string, string>): ProfileSecrets {
   return {
     apiKey: values.ADYEN_API_KEY,
     merchantAccount: values.ADYEN_MERCHANT_ACCOUNT,
-    clientKey: values.ADYEN_CLIENT_KEY,
+    clientKey: values.ADYEN_CLIENT_KEY?.trim(),
     hmacKey: values.ADYEN_HMAC_KEY ?? values.HMAC_KEY,
     webhookBasicAuthUser: values.WEBHOOK_BASIC_AUTH_USER,
     webhookBasicAuthPassword: values.WEBHOOK_BASIC_AUTH_PASSWORD,
@@ -131,9 +131,6 @@ export function loadServerConfig(appId: AppId): ServerConfig {
   const secrets = secretsFrom(values);
   profileIsTestOnly(secrets);
   const missingFields = REQUIRED_SECRETS.filter((field) => !secrets[field]);
-  if (secrets.clientKey && !isTestClientKey(secrets.clientKey)) {
-    missingFields.push("clientKey");
-  }
   const port = Number(values.PORT || 8000);
   const publicOrigin = values.PUBLIC_ORIGIN || `http://localhost:${port}`;
   const defaultDb = join(/* turbopackIgnore: true */ process.cwd(), "data", `${appId}.sqlite`);

@@ -12,6 +12,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
   counts once; another bag or card needs its own room under the limit. A refusal, a request Adyen
   turns away or an answer that asks for a shopper's step gives the amount back. An answer without a
   result code is no answer.
+- **Only a client key with Adyen's `test_` mark is accepted.** `packages/platform` refuses any other
+  client key wherever it checks a profile (at the first request, when one is saved, before a call),
+  with a message that never repeats the key; spaces around the key are ignored. The agentic store
+  already did.
 
 ## [0.35.11] - 2026-12-22
 

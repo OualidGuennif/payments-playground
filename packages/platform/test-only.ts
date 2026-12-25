@@ -13,8 +13,14 @@ export function assertTestOnly(input: {
   if (input.endpoint && LIVE_HOST_PATTERN.test(input.endpoint)) {
     throw new Error("Adyen LIVE endpoints are blocked by this playground.");
   }
-  if (input.clientKey?.toLowerCase().startsWith("live_")) {
+  // Adyen marks every client key by its prefix, `test_` or `live_`; one with neither is unknown, so
+  // it is refused too. No message repeats a key.
+  const clientKey = input.clientKey?.trim();
+  if (clientKey?.toLowerCase().startsWith("live_")) {
     throw new Error("A LIVE client key cannot be used in this playground.");
+  }
+  if (clientKey && !isTestClientKey(clientKey)) {
+    throw new Error("The client key must be a TEST client key (test_…).");
   }
 }
 

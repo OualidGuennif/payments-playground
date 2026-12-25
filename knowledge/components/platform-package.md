@@ -7,7 +7,7 @@ scope: component-platform
 tags: [component, platform, server]
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-22T23:18:00Z
+  at: 2026-12-25T21:49:00Z
 sources:
   - resource: ../../packages/platform
     title: "The package, its tests next to each module, and its migrations"
@@ -69,7 +69,8 @@ Two boundaries are absolute.
   `feedback-text.ts` (the feedback topics and message rules) by digital's feedback dialog, so
   neither may ever import anything server-side.
 - **TEST only.** `adyen.ts` asserts the TEST environment on every call, and `test-only.ts` refuses a
-  LIVE-looking endpoint, client key or profile secret. There is no switch, flag or configuration
+  LIVE-looking endpoint or profile secret and a client key without Adyen's `test_` mark, never
+  repeating the key (`test-only.test.ts`). There is no switch, flag or configuration
   that reaches LIVE ([ADR-001](../decisions/ADR-001-test-only-enforced-in-code.md)).
 
 ## Data sources
@@ -222,7 +223,7 @@ visitor's stored cards stay listed for 30 days at most, and for that visitor alo
 | More than 6,000 requests a minute for one client over all its paths (an IPv6 /64 is one client, for both limits) | 429 `Rate limit exceeded.` with `Retry-After` |
 | Missing or wrong Basic Auth credentials, any path but health | 401 with `WWW-Authenticate: Basic realm="Adyen TEST Playground"` |
 | Ten wrong Basic Auth passwords from one client (an IPv6 /64 is one) in fifteen minutes | 429 `Too many tries` with `Retry-After` until the window ends, the right password included |
-| A LIVE-looking endpoint, client key or secret                | `Error`, before any request leaves the process                   |
+| A LIVE-looking endpoint or secret, or a client key not marked `test_` | `Error`, before any request leaves the process          |
 | `PROFILE_ENCRYPTION_KEY` absent on a hosted deployment       | `Error` when a custom profile is saved                           |
 | Deleting the environment-backed default profile              | `Error`                                                          |
 | A label shorter than two characters                          | `Error`                                                          |

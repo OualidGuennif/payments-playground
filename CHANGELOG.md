@@ -5,6 +5,14 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **An agent's payment stays counted in its limit until its outcome is known.** When Adyen gives no
+  answer (a time-out, a cut connection, a 5xx, a request still in progress), the agentic store keeps
+  the amount reserved, and the checkout, until the webhook or a retry answers. The retry (the same
+  body, a new `idempotency-key`, which the messages and the tools now say) is the same payment and
+  counts once; another bag or card needs its own room under the limit. A refusal, a request Adyen
+  turns away or an answer that asks for a shopper's step gives the amount back. An answer without a
+  result code is no answer.
+
 ## [0.35.11] - 2026-12-22
 
 - **The static landing gets `Strict-Transport-Security: max-age=31536000` (AEI-89).** `render.yaml`

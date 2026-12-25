@@ -1,7 +1,14 @@
 // Spec: knowledge/components/adyen-agentic-commerce.md
 // Every Adyen call of the app. The client is always built for EnvironmentEnum.TEST, and each request
 // lists its fields explicitly: nothing from a browser or an agent is forwarded as is.
-import { CheckoutAPI, Client, EnvironmentEnum, hmacValidator, Types } from "@adyen/api-library";
+import {
+  CheckoutAPI,
+  Client,
+  EnvironmentEnum,
+  hmacValidator,
+  HttpClientException,
+  Types,
+} from "@adyen/api-library";
 import { CARD_BRANDS } from "../../lib/payment-methods";
 import { config, CURRENCY } from "../core/config";
 
@@ -249,6 +256,35 @@ export type AgentPayment = {
   metadata: Record<string, string>;
 };
 
+// Statuses Adyen answers to a request it turns away before making any payment.
+const TURNED_AWAY = new Set([400, 401, 403, 422]);
+
+/**
+ * Whether this error proves that no payment was made: nothing was sent, or Adyen turned the request
+ * away. Anything else (no answer, a 5xx, a rate limit, error 704 for a key still in progress, a
+ * `transient-error`) leaves the outcome unknown.
+ */
+export function neverPaid(error: unknown): boolean {
+  if (error instanceof PaymentsUnavailable) return true;
+  return (
+    error instanceof HttpClientException &&
+    TURNED_AWAY.has(error.statusCode) &&
+    String(error.errorCode) !== "704" &&
+    String(error.responseHeaders?.["transient-error"]) !== "true"
+  );
+}
+
+/** Adyen's answer as the store keeps it. One without a result says nothing about the payment. */
+export function paymentResult(response: Types.checkout.PaymentResponse) {
+  if (!response.resultCode) throw new Error("Adyen answered without a result");
+  return {
+    resultCode: String(response.resultCode),
+    pspReference: response.pspReference,
+    refusalReason: response.refusalReason,
+    refusalReasonCode: response.refusalReasonCode,
+  };
+}
+
 export async function payWithSavedCard(input: AgentPayment) {
   const { checkout, merchantAccount } = api();
   const P = checkoutTypes.PaymentRequest;
@@ -271,12 +307,7 @@ export async function payWithSavedCard(input: AgentPayment) {
     },
     { idempotencyKey: input.idempotencyKey },
   );
-  return {
-    resultCode: response.resultCode ? String(response.resultCode) : "Error",
-    pspReference: response.pspReference,
-    refusalReason: response.refusalReason,
-    refusalReasonCode: response.refusalReasonCode,
-  };
+  return paymentResult(response);
 }
 
 export type NotificationItem = {

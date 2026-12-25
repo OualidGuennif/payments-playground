@@ -21,7 +21,7 @@ const SCHEMES = [{ type: "noauth" }, { type: "oauth2", scopes: [CHECKOUT_SCOPE] 
 const META = {
   type: "object",
   description:
-    "Request metadata (optional). idempotency-key: a fresh UUID per distinct attempt; reuse it to retry safely.",
+    "Request metadata (optional). idempotency-key: a fresh UUID for each attempt, a retry after an answer included; the same one again only when no answer came.",
   properties: { "idempotency-key": { type: "string", format: "uuid" } },
 };
 

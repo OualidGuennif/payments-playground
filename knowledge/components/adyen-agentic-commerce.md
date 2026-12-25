@@ -6,8 +6,8 @@ tags: [component, agentic, pap, ucp, mcp, checkout, bun]
 status: draft
 scope: component-adyen-agentic-commerce
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-13T12:00:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-25T22:30:00Z
 verified:
   - at: 2026-12-12
     check: "AEI-13 code replay: 4 new reuse cases fail on 239b639, pass fixed; dropping expiry or PKCE fails its case; 119 oauth, 1296 app tests pass (2 customers timeouts pass at 30 s); types, biome ci, docs:links, knowledge-check, repo:health pass. Full check: host timeouts, next build os error 11."
@@ -405,7 +405,7 @@ before, every deploy or restart emptied orders, agents and grants.
   Accounts: `invalid_login` 401 (one answer for an unknown email and a wrong password),
   `email_taken` 409, `weak_password` 400, `sign_in_required` 401 on `/api/account/*` and passkey
   registration, `too_many_attempts` 429 after ten failed sign-ins (per address, and per account from a browser that never signed in to it, else per that browser; a password confirmation counts the same way), and after 30 sign-ins of any outcome per address or IPv6 /64 a quarter hour (F51; `customers.test.ts` "right passwords count too: thirty sign-ins per address and /64 a quarter hour"; an account keeps its twenty newest sessions, "an account keeps its twenty newest sessions"),
-  `rate_limited` 429 past 20 Drop-in and card-save sessions a minute per address, checkout creations (`POST /api/checkouts`) sharing that budget (F12; a checkout that expired a day ago with no attempt or order is swept, with or without an account), and past 20 passkey
+  `rate_limited` 429 past 20 Drop-in and card-save sessions a minute per address, checkout creations (`POST /api/checkouts`) sharing that budget (F12; a checkout that expired a day ago with no attempt, payment or order is swept, with or without an account), and past 20 passkey
   sign-in starts, `invalid_passkey` 401. Raising an agent's limit at `/api/account/grants/:id`
   without a confirmation is `confirmation_required` 401; a wrong password there is
   `invalid_login` 401 and counts toward the sign-in limits; a passkey confirmation takes a
@@ -433,15 +433,15 @@ before, every deploy or restart emptied orders, agents and grants.
    no agent pays without them, and a guest agent never pays itself; otherwise
    `requires_escalation`. The grant is re-read after the card lookup and the total is reserved on it
    when the checkout is claimed, with nothing awaited in between, so completes on several checkouts
-   at once cannot together pass the limit. Each reservation is settled once, on its own grant: the
-   first of the synchronous refusal, a network error or a refusal webhook (even after another
-   payment's order) gives it back, and a success webhook after that charges it again, whichever
-   payment placed the order. The synchronous answer re-reads the payment and the checkout first:
-   after a webhook placed the order or held a mismatch during the call, it places no other.
+   at once cannot together pass the limit. Each reservation is settled once, on its own grant: a refusal, in the answer or by webhook (even after another payment's order), an answer asking for a shopper's step (a
+   redirect or a challenge, which the store shows to no one), or Adyen turning the request away on its first sending (400, 401, 403, 422) gives it back, and a success webhook after that charges it again, whichever
+   payment placed the order. An unknown outcome (no answer, a 5xx, 408, 409, 429, error 704, `transient-error`) keeps it held until the webhook or a retry under the same key to Adyen (and a new `idempotency-key` to
+   the store) answers; that retry is the same payment, counted once, and another bag or card is a new one that needs its own room (`commerce/agent-limit.test.ts`). The synchronous answer re-reads the payment and the
+   checkout first: after a webhook placed the order or held a mismatch during the call, it places no other.
 4. A checkout is paid at most once: it is re-read after the card lookup and `complete_in_progress`
    is claimed before the call with nothing awaited in between, so two completes at once send one
    payment; the idempotency key is `agent-pay-<checkout id>-a<attempt>`; a refusal opens a new
-   attempt, a network error retries its key and record for the same bag and card until refused; a
+   attempt, an unanswered payment retries its key and record for the same bag and card until refused; a
    completed checkout is immutable; a repeated webhook places one order, none on a mismatch.
    One payment at a time across channels: a pay-intent holds the checkout 15 min (a browser not signed in to an account's checkout starts at most three payment forms and three holds on it, its re-claims never moving a hold's end, then 401 `account_sign_in_required`, F46; `lock.test.ts` "a browser signed out of the account starts three forms and three holds on its checkout, 15 minutes each"); meanwhile an
    agent's complete sends nothing (`payment_in_progress`), edits and cancels refuse, a new Drop-in

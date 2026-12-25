@@ -392,7 +392,8 @@ export function openApi() {
           name: "Idempotency-Key",
           in: "header",
           required: true,
-          description: "A fresh UUID per distinct attempt; reuse it to retry safely.",
+          description:
+            "A fresh UUID for each attempt, a retry after an answer included; the same one again only when no answer came.",
           schema: { type: "string", format: "uuid" },
         },
         id: { name: "id", in: "path", required: true, schema: { type: "string" } },

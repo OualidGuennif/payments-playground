@@ -98,7 +98,13 @@ ends the form's hold while a retry may still be authenticating. Adyen sends no w
 payment it leaves pending: the form's hold covers it for 15 minutes, after which the checkout can
 be paid again, and its webhook still settles it. An agent that completes again after a network
 error with another bag or card, or after the shopper's form started a new attempt, sends a new
-payment while the first one's outcome is still unknown.
+payment while the first one's outcome is still unknown; both count on the agent's limit. A payment
+Adyen never answered stays counted there, and its checkout is kept, until its webhook or a retry
+with the same bag and card tells. That retry needs a new `idempotency-key`: the store answers a key
+it already answered with the same answer and sends nothing. If neither comes (a local run receives no
+webhook), the amount stays counted until the shopper approves the agent's budget again. An answer that
+asks for a shopper's step (a redirect, a 3-D Secure challenge) ends an agent's payment, since the store
+shows that step to no one: its amount is given back, and counted again if a success webhook still comes.
 When two payments are authorised, the second is cancelled by hand, as above. A signed-in shopper who opens the
 payment form of a checkout no account holds becomes that checkout's account (with its own contact:
 a guest's is dropped unless its email is the account's), and a checkout an agent created without a

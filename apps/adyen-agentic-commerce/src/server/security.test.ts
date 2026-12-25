@@ -367,7 +367,7 @@ describe("webhooks", () => {
       });
       expect(
         (await agent.tool("get_checkout", { id: content.id })).content.agent_budget.spent.amount,
-      ).toBe(0);
+      ).toBe(1695);
       expect((await notification(authorisation(`${content.id}-a1`, true))).status).toBe(200);
       expect(list<commerce.Order>("orders")).toHaveLength(1);
       const after = (await agent.tool("get_checkout", { id: content.id })).content;

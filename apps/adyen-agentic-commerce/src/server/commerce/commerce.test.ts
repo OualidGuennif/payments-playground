@@ -275,13 +275,16 @@ describe("an abandoned checkout", () => {
     make("chk_account", { customerId: "cus_1" });
     make("chk_ordered", { orderId: "ord_1" });
     make("chk_tried", { attempts: 1 });
+    // An unanswered payment gives its attempt's number back, and its webhook may still come.
+    make("chk_unanswered", {});
+    put("payments", "pay_unanswered", { id: "pay_unanswered", checkoutId: "chk_unanswered" });
     removeAbandonedCheckouts(aged(24));
     expect(
       list("checkouts")
         .map((c) => (c as { id: string }).id)
         .filter((id) => id !== base.id)
         .sort(),
-    ).toEqual(["chk_ordered", "chk_recent", "chk_tried"]);
+    ).toEqual(["chk_ordered", "chk_recent", "chk_tried", "chk_unanswered"]);
     expect(list("checkouts").some((c) => (c as { id: string }).id === base.id)).toBe(true);
   });
 

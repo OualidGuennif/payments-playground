@@ -323,11 +323,14 @@ export function updateGrant(
 
 // `madeAt` is when the payment behind a later correction started. One started before the budget
 // was last approved (`budgetSince`) is outside its count: a late answer about it must neither give
-// back nor take what the shopper approved since. The count never goes under zero.
+// back nor take what the shopper approved since.
+export const inBudget = (grant: Grant, madeAt?: string): boolean =>
+  !(grant.budgetSince && madeAt && madeAt < grant.budgetSince);
+
+// The count never goes under zero.
 export function chargeGrant(id: string, amount: number, madeAt?: string): void {
   const grant = get<Grant>("grants", id);
-  if (!grant) return;
-  if (grant.budgetSince && madeAt && madeAt < grant.budgetSince) return;
+  if (!grant || !inBudget(grant, madeAt)) return;
   put("grants", id, { ...grant, spent: Math.max(0, grant.spent + amount) });
 }
 

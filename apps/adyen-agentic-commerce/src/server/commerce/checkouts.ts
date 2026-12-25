@@ -4,9 +4,10 @@ import { variantById } from "../catalog/catalog";
 import { config, CURRENCY, paymentsConfigured } from "../core/config";
 import { type Customer, customerById } from "../accounts/customers";
 import { findBy, get, put, removeAbandonedCheckouts } from "../core/db";
-import { allows, type Auth } from "../oauth/oauth";
+import { allows, type Auth, inBudget } from "../oauth/oauth";
 import { isRecord, newId } from "../core/util";
 import {
+  awaitsAnswer,
   type Buyer,
   type CardAlias,
   channelOf,
@@ -18,6 +19,7 @@ import {
   now,
   type Order,
   payingNow,
+  type PaymentRecord,
   paymentInProgress,
   welcomeOfferFor,
 } from "./model";
@@ -253,6 +255,31 @@ export type Assessment = {
 // Where the shopper changes an agent's limit: the account page, opened at that agent.
 export const budgetUrl = (grantId: string) => `${config().publicOrigin}/account#agent-${grantId}`;
 
+/** What this payment already counts on the grant: nothing once given back, or on an older budget. */
+export const countedOn = (p: PaymentRecord, grant: Auth["grant"]): number =>
+  p.reservation === "held" && p.grantId === grant.id && inBudget(grant, p.reservedAt ?? p.createdAt)
+    ? p.amount
+    : 0;
+
+/**
+ * Why this total may not be paid on the grant, if it may not. `counted` is what the same payment,
+ * sent before and not answered, already counts there: its retry takes no second place.
+ */
+export function overLimit(
+  total: number,
+  grant: Auth["grant"],
+  counted: number,
+): Message | undefined {
+  const remaining = grant.spendLimit - grant.spent;
+  if (total <= remaining + counted) return undefined;
+  return {
+    type: "error",
+    code: "spend_limit_exceeded",
+    content: `Total ${total} exceeds the remaining agent budget of ${Math.max(remaining, 0)} ${CURRENCY} minor units; the shopper must approve at continue_url, or raise this agent's limit at ${budgetUrl(grant.id)} and the agent completes again.`,
+    severity: "requires_buyer_review",
+  };
+}
+
 export function assess(checkout: Checkout, auth: Auth | undefined, cards: CardAlias[]): Assessment {
   const { total } = checkoutPrice(checkout);
   const messages: Message[] = checkout.lastMessage ? [checkout.lastMessage] : [];
@@ -329,13 +356,12 @@ export function assess(checkout: Checkout, auth: Auth | undefined, cards: CardAl
   // A guest agent pays nothing itself: it hands the checkout to the shopper (no instrument) or
   // prepares the payment page (conversation.ts), and has no limit of the store's.
   if (!auth) return { status: "ready_for_complete", messages, total };
-  const remaining = auth.grant.spendLimit - auth.grant.spent;
-  if (total > remaining) {
-    return escalate(
-      "spend_limit_exceeded",
-      `Total ${total} exceeds the remaining agent budget of ${Math.max(remaining, 0)} ${CURRENCY} minor units; the shopper must approve at continue_url, or raise this agent's limit at ${budgetUrl(auth.grant.id)} and the agent completes again.`,
-    );
-  }
+  const { grant } = auth;
+  const unanswered = findBy<PaymentRecord>("payments", "checkoutId", checkout.id)
+    .filter((p) => awaitsAnswer(p, checkout.lines, total))
+    .map((p) => countedOn(p, grant));
+  const over = overLimit(total, grant, Math.max(0, ...unanswered));
+  if (over) return { status: "requires_escalation", messages: [...messages, over], total };
   const card = allows(auth.token.scopes, "ucp:pay") ? cards[0] : undefined;
   if (allows(auth.token.scopes, "ucp:pay") && !card)
     messages.push({

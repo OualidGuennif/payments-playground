@@ -6,8 +6,8 @@ tags: [runbook, build, test, e2e]
 status: stable
 scope: build-and-test
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-19T00:28:59Z
+  by: claude-code/opus-5.6
+  at: 2026-12-25T13:54:00Z
 verified:
   - at: 2026-12-17
     what: "AEI-54 R3, dummy values: PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT and PWDEBUG refused by name, nothing started; kill -9 after a matcher failure and a plain error left 0 typed values and no page snapshot"
@@ -146,8 +146,8 @@ Biome (2.6.6, 2.6.8 since 2026-12-01) replaced `deno fmt` and `deno lint` on 202
 spaces, indent 2, line width 100, double quotes, semicolons) and its recommended rules. `biome:ci`
 fails on a formatting difference or a lint error and hides warnings; `bun run lint` lists them (about
 110, mostly non-null assertions). Markdown is not formatted: Biome's Markdown formatter turns YAML
-frontmatter into a heading. Template-owned folders, `opencode.json` and the agentic store's generated
-`src/server/widgets.gen.ts` are excluded. A rule broken on purpose carries `biome-ignore <rule>:
+frontmatter into a heading. Template-owned folders, `opencode.json`, the agentic store's generated
+`src/server/widgets.gen.ts` and `knowledge/spec`, in the layout of the specification tools, are excluded. A rule broken on purpose carries `biome-ignore <rule>:
 <why>` on the line above, never a config switch.
 
 The agentic store's MCP Apps widgets and plugin files are built into `widgets.gen.ts` by

@@ -5,17 +5,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
-- **An agent's payment stays counted in its limit until its outcome is known.** When Adyen gives no
-  answer (a time-out, a cut connection, a 5xx, a request still in progress), the agentic store keeps
-  the amount reserved, and the checkout, until the webhook or a retry answers. The retry (the same
-  body, a new `idempotency-key`, which the messages and the tools now say) is the same payment and
-  counts once; another bag or card needs its own room under the limit. A refusal, a request Adyen
-  turns away or an answer that asks for a shopper's step gives the amount back. An answer without a
-  result code is no answer.
-- **Only a client key with Adyen's `test_` mark is accepted.** `packages/platform` refuses any other
-  client key wherever it checks a profile (at the first request, when one is saved, before a call),
-  with a message that never repeats the key; spaces around the key are ignored. The agentic store
-  already did.
+- New: The rules of the playground are written down in `knowledge/spec/spec.json`, each with the tests that check it.
+- Improved: An agent's payment now counts in its spending limit until its outcome is known. A retry takes a new `idempotency-key`.
+- Improved: Only a client key with Adyen's `test_` mark is now accepted.
 
 ## [0.35.11] - 2026-12-22
 

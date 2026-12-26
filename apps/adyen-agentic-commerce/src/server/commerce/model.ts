@@ -171,8 +171,9 @@ export type PaymentRecord = {
   // budget approved again in between must still get this attempt's reservation back.
   reservedAt?: string;
   grantId?: string;
-  // A network error left Adyen's answer unknown: only such a payment is resent under its key, since
-  // Adyen answers a key it already answered (an "Error" result included) with the same answer.
+  // Adyen's answer never came, so the payment may exist: it keeps its reservation, and only such a
+  // payment is resent under its key, since Adyen answers a key it already answered (an "Error"
+  // result included) with the same answer.
   outcomeUnknown?: boolean;
   sessionId?: string;
   // A session in Adyen's hosted mode (hosted.ts): the page the shopper opens and when it ends.
@@ -203,6 +204,20 @@ export type PaymentRecord = {
   createdAt: string;
   updatedAt: string;
 };
+
+/** Whether two bags hold the same variants in the same quantities, in the same order. */
+export const sameLines = (a: Line[] | undefined, b: Line[]) =>
+  a !== undefined &&
+  a.length === b.length &&
+  a.every((l, i) => l.variantId === b[i]?.variantId && l.quantity === b[i]?.quantity);
+
+/** Whether this is an agent's payment for this bag and amount that Adyen never answered. */
+export const awaitsAnswer = (p: PaymentRecord | undefined, lines: Line[], amount: number) =>
+  p?.purpose === "agent" &&
+  p.resultCode === "Error" &&
+  p.outcomeUnknown === true &&
+  p.amount === amount &&
+  sameLines(p.lines, lines);
 
 // Records made before v0.4.0 carry no channel: an agent made them when an agent's name or client
 // is on them, the shopper's browser otherwise.

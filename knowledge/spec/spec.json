@@ -1,0 +1,2235 @@
+{
+  "format": "axiomspec/0.3",
+  "profile": "AX-CORE-0.3",
+  "release": {
+    "version": "1.0.0",
+    "previous": null,
+    "compatibility": []
+  },
+  "project": {
+    "id": "PROJECT-007",
+    "name": "payments-playground",
+    "description": "Demonstration shops that show Adyen payments in the test environment only. A core rule (risk critical) changes only when the owner merges it with their one-time code (TOTP); agents may change the others. When two rules disagree, the core rule wins.",
+    "owner": "ACTOR-001",
+    "mode": "product",
+    "weight_minor_units": 1
+  },
+  "actors": [
+    {
+      "id": "ACTOR-001",
+      "name": "Owner",
+      "type": "human_role",
+      "binding_status": "asserted"
+    },
+    {
+      "id": "ACTOR-002",
+      "name": "Coding agent",
+      "type": "ai",
+      "binding_status": "asserted"
+    }
+  ],
+  "approval": {
+    "policy": {
+      "low": {
+        "approvers": 0,
+        "methods": []
+      },
+      "medium": {
+        "approvers": 0,
+        "methods": []
+      },
+      "high": {
+        "approvers": 0,
+        "methods": []
+      },
+      "critical": {
+        "approvers": 0,
+        "methods": []
+      }
+    },
+    "keys": []
+  },
+  "imports": [],
+  "exports": [
+    "REQ-001",
+    "REQ-002",
+    "REQ-003",
+    "REQ-004",
+    "REQ-005",
+    "REQ-006",
+    "REQ-007",
+    "REQ-008",
+    "REQ-009",
+    "REQ-010",
+    "REQ-011"
+  ],
+  "sources": [
+    {
+      "id": "SRC-001",
+      "type": "document",
+      "locator": "AGENTS.md",
+      "capture_sha256": null,
+      "review_state": "reviewed"
+    }
+  ],
+  "environments": [],
+  "flags": [],
+  "nodes": [
+    {
+      "id": "GOAL-001",
+      "kind": "Goal",
+      "revision": 1,
+      "status": "active",
+      "title": "Show real payment flows without real money and without leaking a key",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "description": "Anyone can try a payment in the shops. The rules below keep payments in the test environment, the secret keys on the server, and each agent within what the store counts as left of its limit.",
+        "success_measure": "Each rule is proven by a test that runs in CI before a release."
+      }
+    },
+    {
+      "id": "REQ-001",
+      "kind": "Requirement",
+      "revision": 1,
+      "status": "active",
+      "title": "The playground only ever uses Adyen's test environment (partly proven)",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "category": "security",
+        "priority": "must",
+        "risk": "critical",
+        "verification_mode": "executable",
+        "pattern": "ubiquitous",
+        "conditions": [],
+        "trigger": null,
+        "feature": null,
+        "subject": "playground",
+        "response": "send every payment request to Adyen's test environment and accept no live browser key (partly proven)",
+        "weight_minor": 100,
+        "flag_id": null
+      }
+    },
+    {
+      "id": "TEST-001",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "A payment session goes to the test address",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "unit",
+        "oracle": "The request leaves for Adyen's test address, with the environment set to TEST.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": false,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-002",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "A live browser key is refused when a merchant saves a profile",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "unit",
+        "oracle": "Saving a profile with a live browser key fails with an error that names the live key.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-003",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "The agentic store does not start with a live environment",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "unit",
+        "oracle": "Its configuration is refused when the environment is set to live.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-004",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "The agentic store does not start with a live key",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "unit",
+        "oracle": "Its configuration is refused when the browser key is a live one.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-005",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "The shared guard refuses a live address",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "unit",
+        "oracle": "The guard the two other shops share refuses a live environment, a live address and a value that looks like one.",
+        "state": "planned",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "REQ-002",
+      "kind": "Requirement",
+      "revision": 1,
+      "status": "active",
+      "title": "The Adyen API key and the webhook key never reach a browser (partly proven)",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "category": "security",
+        "priority": "must",
+        "risk": "critical",
+        "verification_mode": "executable",
+        "pattern": "ubiquitous",
+        "conditions": [],
+        "trigger": null,
+        "feature": null,
+        "subject": "server",
+        "response": "keep the Adyen API key and the webhook key out of every answer it sends to a browser (partly proven)",
+        "weight_minor": 95,
+        "flag_id": null
+      }
+    },
+    {
+      "id": "TEST-006",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "Recorded calls hold no API key",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "unit",
+        "oracle": "The API key and the authorization header are blanked before a call is recorded, so the pages that show recorded calls cannot reveal them. Covers the records.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-007",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "The first answer to a page holds no secret key",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "With every key configured, the answer that starts a page and the list of profiles contain neither the API key nor the webhook key.",
+        "state": "planned",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "REQ-003",
+      "kind": "Requirement",
+      "revision": 1,
+      "status": "active",
+      "title": "A merchant's saved keys open only in the browser that saved them",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "category": "security",
+        "priority": "must",
+        "risk": "high",
+        "verification_mode": "executable",
+        "pattern": "event",
+        "conditions": [],
+        "trigger": "a saved merchant profile is asked for",
+        "feature": null,
+        "subject": "playground",
+        "response": "open it only with the key held by the browser that saved it",
+        "weight_minor": 75,
+        "flag_id": null
+      }
+    },
+    {
+      "id": "TEST-008",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "Another browser cannot open or see the profile",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "unit",
+        "oracle": "Without the browser's key, or with another one, the profile does not open and is not listed.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-009",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "The database and the server's key are not enough",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "unit",
+        "oracle": "The stored profile shows none of its values, and the server's own key alone does not open it.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "REQ-004",
+      "kind": "Requirement",
+      "revision": 1,
+      "status": "active",
+      "title": "A notification that Adyen did not sign changes no order",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "category": "security",
+        "priority": "must",
+        "risk": "high",
+        "verification_mode": "executable",
+        "pattern": "event",
+        "conditions": [],
+        "trigger": "a payment notification arrives unsigned, or altered in a field its signature covers",
+        "feature": null,
+        "subject": "shop",
+        "response": "leave every order as it was",
+        "weight_minor": 75,
+        "flag_id": null
+      }
+    },
+    {
+      "id": "TEST-010",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "In the online checkout, a forged notification is never applied",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "Of two notifications for one order, the signed one is applied once its key is there and the forged one is only recorded as invalid.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-011",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "In the online checkout, a false signature is refused",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "A notification whose signature matches no known key is refused. Covers the refusal.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-012",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "In the agentic store, an altered amount is refused",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "A signed notification whose amount was changed afterwards is refused. Covers the refusal.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "REQ-005",
+      "kind": "Requirement",
+      "revision": 1,
+      "status": "active",
+      "title": "An order is paid only when Adyen says so, never the browser (partly proven)",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "category": "security",
+        "priority": "must",
+        "risk": "high",
+        "verification_mode": "executable",
+        "pattern": "event",
+        "conditions": [],
+        "trigger": "a browser reports that a payment succeeded",
+        "feature": null,
+        "subject": "shop",
+        "response": "leave the order unpaid until Adyen itself confirms it (partly proven)",
+        "weight_minor": 75,
+        "flag_id": null
+      }
+    },
+    {
+      "id": "TEST-013",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "The agentic store takes no payment result from a browser",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "A result posted by the browser finds no route, places no order and leaves the payment waiting.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-014",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "Coming back from the payment page proves nothing",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "A shopper who returns with a payment result in the address has no order until Adyen confirms.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-015",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "The online checkout takes no payment result from a browser",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "A success claimed by the browser, in a request or in the return address, leaves the order's state as it was.",
+        "state": "planned",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "REQ-006",
+      "kind": "Requirement",
+      "revision": 1,
+      "status": "active",
+      "title": "While a payment holds a checkout, no second payment can start on it",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "category": "functional",
+        "priority": "must",
+        "risk": "high",
+        "verification_mode": "executable",
+        "pattern": "composite",
+        "conditions": [
+          "a payment holds the checkout"
+        ],
+        "trigger": "another payment is asked for on it",
+        "feature": null,
+        "subject": "agentic store",
+        "response": "refuse it and send nothing to Adyen",
+        "weight_minor": 75,
+        "flag_id": null
+      }
+    },
+    {
+      "id": "TEST-016",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "The shopper and the agent pay at the same moment",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "The shopper's form takes the checkout first and the agent's payment is never sent.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-017",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "Two tabs of the same shopper",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "The second tab gets no payment form while the first one holds the checkout.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-018",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "Two agent payments at once",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "Two simultaneous requests on one checkout send one payment and count it once.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "REQ-007",
+      "kind": "Requirement",
+      "revision": 1,
+      "status": "active",
+      "title": "The store sets the price, never the browser",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "category": "functional",
+        "priority": "must",
+        "risk": "high",
+        "verification_mode": "executable",
+        "pattern": "event",
+        "conditions": [],
+        "trigger": "a payment starts",
+        "feature": null,
+        "subject": "agentic store",
+        "response": "charge the amount it computed itself, whatever amount the browser sent",
+        "weight_minor": 75,
+        "flag_id": null
+      }
+    },
+    {
+      "id": "TEST-019",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "The amount sent to Adyen for the payment form is the store's own",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "After a discount the store computed, the amount Adyen receives for the form's session is the store's total.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": false,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-020",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "A false amount sent by the browser is ignored",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "The browser sends an amount of 1 and the store still sends Adyen its own price, delivery included.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "REQ-008",
+      "kind": "Requirement",
+      "revision": 1,
+      "status": "active",
+      "title": "The store sends no agent payment above what it counts as left of the agent's limit",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "category": "security",
+        "priority": "must",
+        "risk": "critical",
+        "verification_mode": "executable",
+        "pattern": "event",
+        "conditions": [],
+        "trigger": "an agent asks to pay more than what the store counts as left of its limit",
+        "feature": null,
+        "subject": "agentic store",
+        "response": "send nothing to Adyen and hand the checkout to the shopper",
+        "weight_minor": 90,
+        "flag_id": null
+      }
+    },
+    {
+      "id": "TEST-021",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "A checkout over the limit is never sent",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "The checkout goes to the shopper and Adyen receives no payment.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-022",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "Two payments at once stay within the limit",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "Of two checkouts that fit the limit alone but not together, only one is paid: an account pays one checkout at a time.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-023",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "A limit that is not a number counts as zero",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "An unreadable limit is stored as zero, never as no limit.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "REQ-009",
+      "kind": "Requirement",
+      "revision": 1,
+      "status": "active",
+      "title": "Only the signed-in shopper can change an agent's spending limit",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "category": "security",
+        "priority": "must",
+        "risk": "critical",
+        "verification_mode": "executable",
+        "pattern": "event",
+        "conditions": [],
+        "trigger": "anyone but the signed-in shopper asks to change an agent's limit",
+        "feature": null,
+        "subject": "agentic store",
+        "response": "refuse and leave the limit as it was",
+        "weight_minor": 90,
+        "flag_id": null
+      }
+    },
+    {
+      "id": "TEST-024",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "Another account and the agent itself are refused",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "On the account page's route, another shopper and the agent's own access are refused and the limit does not move.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "REQ-010",
+      "kind": "Requirement",
+      "revision": 1,
+      "status": "active",
+      "title": "A visitor cannot start a payment in another visitor's order",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "category": "security",
+        "priority": "must",
+        "risk": "high",
+        "verification_mode": "executable",
+        "pattern": "event",
+        "conditions": [],
+        "trigger": "a visitor asks to start a payment in an order another visitor made",
+        "feature": null,
+        "subject": "online checkout",
+        "response": "answer that the order does not exist and send nothing to Adyen",
+        "weight_minor": 75,
+        "flag_id": null
+      }
+    },
+    {
+      "id": "TEST-025",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "Another visitor's order is out of reach",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "Paying into, renewing or cancelling another visitor's order is refused and Adyen is never called; its own visitor can pay into it and cancel it.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "REQ-011",
+      "kind": "Requirement",
+      "revision": 1,
+      "status": "active",
+      "title": "While a capture, cancellation or refund waits for Adyen, a new one of the same kind is refused (partly proven)",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "category": "functional",
+        "priority": "must",
+        "risk": "high",
+        "verification_mode": "executable",
+        "pattern": "composite",
+        "conditions": [
+          "a capture, a cancellation or a refund waits for Adyen's answer"
+        ],
+        "trigger": "a new request of the same kind is made",
+        "feature": null,
+        "subject": "online checkout",
+        "response": "refuse it and send nothing to Adyen (partly proven)",
+        "weight_minor": 75,
+        "flag_id": null
+      }
+    },
+    {
+      "id": "TEST-026",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "A waiting capture blocks the next one",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "unit",
+        "oracle": "The decision refuses a new capture until Adyen's notification arrives. Covers the decision.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-027",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "A waiting refund blocks the next one",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "unit",
+        "oracle": "The decision refuses a new refund while one waits, and never allows more than what was captured. Covers the decision.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-028",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "The route sends Adyen nothing, for a cancellation too",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "While one capture, cancellation or refund waits, the same request sent again with another key is refused and Adyen is not called.",
+        "state": "planned",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-029",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "An agent's payment is sent at the store's own total",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "The one payment Adyen receives for an agent carries the total of the checkout.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": false,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-030",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "In the agentic store, an unsigned or empty notification is refused",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "A notification without a signature and an empty one are both refused. Covers the refusal.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-031",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "A browser key without Adyen's test mark is refused",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "unit",
+        "oracle": "A browser key marked live, or not marked at all, is refused before any request, and the error never repeats it.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-032",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "A payment without an answer stays counted",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "An agent's payment without an answer from Adyen stays counted on its limit until the outcome is known or the shopper approves a new limit; a clear refusal gives the amount back once.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "COMP-001",
+      "kind": "Component",
+      "revision": 1,
+      "status": "active",
+      "title": "Test environment guard",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "responsibility": "Fixes the test addresses and refuses a browser key without Adyen's test mark",
+        "boundary": "packages/platform/test-only.ts, packages/platform/adyen.ts, packages/platform/config.ts, apps/adyen-agentic-commerce/src/server/core/config.ts, apps/adyen-agentic-commerce/src/server/payments/adyen.ts"
+      }
+    },
+    {
+      "id": "COMP-002",
+      "kind": "Component",
+      "revision": 1,
+      "status": "active",
+      "title": "Answers to the browser",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "responsibility": "Builds the first answer of a page and blanks keys in recorded calls",
+        "boundary": "packages/platform/base-api.ts, packages/platform/sanitize.ts"
+      }
+    },
+    {
+      "id": "COMP-003",
+      "kind": "Component",
+      "revision": 1,
+      "status": "active",
+      "title": "Sealed profiles",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "responsibility": "Seals a merchant's keys with a key only the browser holds",
+        "boundary": "packages/platform/profiles.ts"
+      }
+    },
+    {
+      "id": "COMP-004",
+      "kind": "Component",
+      "revision": 1,
+      "status": "active",
+      "title": "Adyen notifications",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "responsibility": "Checks each notification's signature and applies the genuine ones",
+        "boundary": "packages/platform/hmac.ts, apps/adyen-digital/src/server/routes/webhooks.ts, apps/adyen-digital/src/server/webhook-items.ts, apps/adyen-agentic-commerce/src/server/api.ts, apps/adyen-agentic-commerce/src/server/commerce/webhooks.ts"
+      }
+    },
+    {
+      "id": "COMP-005",
+      "kind": "Component",
+      "revision": 1,
+      "status": "active",
+      "title": "Order state",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "responsibility": "Derives an order's state from Adyen's answers",
+        "boundary": "packages/platform/state-machine.ts, apps/adyen-digital/src/server/orders.ts"
+      }
+    },
+    {
+      "id": "COMP-006",
+      "kind": "Component",
+      "revision": 1,
+      "status": "active",
+      "title": "Payment of a checkout",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "responsibility": "Holds a checkout for one payment and sends it at the store's price",
+        "boundary": "apps/adyen-agentic-commerce/src/server/commerce/lock.ts, apps/adyen-agentic-commerce/src/server/commerce/payment.ts, apps/adyen-agentic-commerce/src/server/commerce/shopper-session.ts"
+      }
+    },
+    {
+      "id": "COMP-007",
+      "kind": "Component",
+      "revision": 1,
+      "status": "active",
+      "title": "Prices",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "responsibility": "Computes what a checkout costs and whether an agent may pay it",
+        "boundary": "apps/adyen-agentic-commerce/src/server/commerce/pricing.ts, apps/adyen-agentic-commerce/src/server/commerce/checkouts.ts"
+      }
+    },
+    {
+      "id": "COMP-008",
+      "kind": "Component",
+      "revision": 1,
+      "status": "active",
+      "title": "Agent limits",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "responsibility": "Stores each agent's limit, what it spent and who may change it",
+        "boundary": "apps/adyen-agentic-commerce/src/server/oauth/tokens.ts, apps/adyen-agentic-commerce/src/server/oauth/authorize.ts, apps/adyen-agentic-commerce/src/server/accounts/account-api.ts"
+      }
+    },
+    {
+      "id": "COMP-009",
+      "kind": "Component",
+      "revision": 1,
+      "status": "active",
+      "title": "Visitor's own orders",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "responsibility": "Lets a payment into an order only for the visitor who made it",
+        "boundary": "apps/adyen-digital/src/server/payments.ts, apps/adyen-digital/src/server/routes/sessions.ts, apps/adyen-digital/src/server/routes/partial-payments.ts"
+      }
+    },
+    {
+      "id": "COMP-010",
+      "kind": "Component",
+      "revision": 1,
+      "status": "active",
+      "title": "Capture, cancellation and refund",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "responsibility": "Decides what may be captured, cancelled or refunded",
+        "boundary": "packages/platform/lifecycle.ts, packages/platform/modifications.ts, apps/adyen-digital/src/server/routes/back-office.ts"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "EDGE-001",
+      "from": "REQ-001",
+      "relation": "satisfies",
+      "to": "GOAL-001",
+      "origin": "declared",
+      "rationale": "The rule is one part of the goal."
+    },
+    {
+      "id": "EDGE-002",
+      "from": "TEST-001",
+      "relation": "verifies",
+      "to": "REQ-001",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-003",
+      "from": "TEST-002",
+      "relation": "verifies",
+      "to": "REQ-001",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-004",
+      "from": "TEST-003",
+      "relation": "verifies",
+      "to": "REQ-001",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-005",
+      "from": "TEST-004",
+      "relation": "verifies",
+      "to": "REQ-001",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-006",
+      "from": "TEST-005",
+      "relation": "verifies",
+      "to": "REQ-001",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-007",
+      "from": "REQ-002",
+      "relation": "satisfies",
+      "to": "GOAL-001",
+      "origin": "declared",
+      "rationale": "The rule is one part of the goal."
+    },
+    {
+      "id": "EDGE-008",
+      "from": "TEST-006",
+      "relation": "verifies",
+      "to": "REQ-002",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-009",
+      "from": "TEST-007",
+      "relation": "verifies",
+      "to": "REQ-002",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-010",
+      "from": "REQ-003",
+      "relation": "satisfies",
+      "to": "GOAL-001",
+      "origin": "declared",
+      "rationale": "The rule is one part of the goal."
+    },
+    {
+      "id": "EDGE-011",
+      "from": "TEST-008",
+      "relation": "verifies",
+      "to": "REQ-003",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-012",
+      "from": "TEST-009",
+      "relation": "verifies",
+      "to": "REQ-003",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-013",
+      "from": "REQ-004",
+      "relation": "satisfies",
+      "to": "GOAL-001",
+      "origin": "declared",
+      "rationale": "The rule is one part of the goal."
+    },
+    {
+      "id": "EDGE-014",
+      "from": "TEST-010",
+      "relation": "verifies",
+      "to": "REQ-004",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-015",
+      "from": "TEST-011",
+      "relation": "verifies",
+      "to": "REQ-004",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-016",
+      "from": "TEST-012",
+      "relation": "verifies",
+      "to": "REQ-004",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-017",
+      "from": "REQ-005",
+      "relation": "satisfies",
+      "to": "GOAL-001",
+      "origin": "declared",
+      "rationale": "The rule is one part of the goal."
+    },
+    {
+      "id": "EDGE-018",
+      "from": "TEST-013",
+      "relation": "verifies",
+      "to": "REQ-005",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-019",
+      "from": "TEST-014",
+      "relation": "verifies",
+      "to": "REQ-005",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-020",
+      "from": "TEST-015",
+      "relation": "verifies",
+      "to": "REQ-005",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-021",
+      "from": "REQ-006",
+      "relation": "satisfies",
+      "to": "GOAL-001",
+      "origin": "declared",
+      "rationale": "The rule is one part of the goal."
+    },
+    {
+      "id": "EDGE-022",
+      "from": "TEST-016",
+      "relation": "verifies",
+      "to": "REQ-006",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-023",
+      "from": "TEST-017",
+      "relation": "verifies",
+      "to": "REQ-006",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-024",
+      "from": "TEST-018",
+      "relation": "verifies",
+      "to": "REQ-006",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-025",
+      "from": "REQ-007",
+      "relation": "satisfies",
+      "to": "GOAL-001",
+      "origin": "declared",
+      "rationale": "The rule is one part of the goal."
+    },
+    {
+      "id": "EDGE-026",
+      "from": "TEST-019",
+      "relation": "verifies",
+      "to": "REQ-007",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-027",
+      "from": "TEST-020",
+      "relation": "verifies",
+      "to": "REQ-007",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-028",
+      "from": "REQ-008",
+      "relation": "satisfies",
+      "to": "GOAL-001",
+      "origin": "declared",
+      "rationale": "The rule is one part of the goal."
+    },
+    {
+      "id": "EDGE-029",
+      "from": "TEST-021",
+      "relation": "verifies",
+      "to": "REQ-008",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-030",
+      "from": "TEST-022",
+      "relation": "verifies",
+      "to": "REQ-008",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-031",
+      "from": "TEST-023",
+      "relation": "verifies",
+      "to": "REQ-008",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-032",
+      "from": "REQ-009",
+      "relation": "satisfies",
+      "to": "GOAL-001",
+      "origin": "declared",
+      "rationale": "The rule is one part of the goal."
+    },
+    {
+      "id": "EDGE-033",
+      "from": "TEST-024",
+      "relation": "verifies",
+      "to": "REQ-009",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-034",
+      "from": "REQ-010",
+      "relation": "satisfies",
+      "to": "GOAL-001",
+      "origin": "declared",
+      "rationale": "The rule is one part of the goal."
+    },
+    {
+      "id": "EDGE-035",
+      "from": "TEST-025",
+      "relation": "verifies",
+      "to": "REQ-010",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-036",
+      "from": "REQ-011",
+      "relation": "satisfies",
+      "to": "GOAL-001",
+      "origin": "declared",
+      "rationale": "The rule is one part of the goal."
+    },
+    {
+      "id": "EDGE-037",
+      "from": "TEST-026",
+      "relation": "verifies",
+      "to": "REQ-011",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-038",
+      "from": "TEST-027",
+      "relation": "verifies",
+      "to": "REQ-011",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-039",
+      "from": "TEST-028",
+      "relation": "verifies",
+      "to": "REQ-011",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-040",
+      "from": "COMP-001",
+      "relation": "implements",
+      "to": "REQ-001",
+      "origin": "declared",
+      "rationale": "The files hold the behavior of the rule."
+    },
+    {
+      "id": "EDGE-041",
+      "from": "COMP-002",
+      "relation": "implements",
+      "to": "REQ-002",
+      "origin": "declared",
+      "rationale": "The files hold the behavior of the rule."
+    },
+    {
+      "id": "EDGE-042",
+      "from": "COMP-003",
+      "relation": "implements",
+      "to": "REQ-003",
+      "origin": "declared",
+      "rationale": "The files hold the behavior of the rule."
+    },
+    {
+      "id": "EDGE-043",
+      "from": "COMP-004",
+      "relation": "implements",
+      "to": "REQ-004",
+      "origin": "declared",
+      "rationale": "The files hold the behavior of the rule."
+    },
+    {
+      "id": "EDGE-044",
+      "from": "COMP-004",
+      "relation": "implements",
+      "to": "REQ-005",
+      "origin": "declared",
+      "rationale": "The files hold the behavior of the rule."
+    },
+    {
+      "id": "EDGE-045",
+      "from": "COMP-005",
+      "relation": "implements",
+      "to": "REQ-005",
+      "origin": "declared",
+      "rationale": "The files hold the behavior of the rule."
+    },
+    {
+      "id": "EDGE-046",
+      "from": "COMP-006",
+      "relation": "implements",
+      "to": "REQ-006",
+      "origin": "declared",
+      "rationale": "The files hold the behavior of the rule."
+    },
+    {
+      "id": "EDGE-047",
+      "from": "COMP-006",
+      "relation": "implements",
+      "to": "REQ-007",
+      "origin": "declared",
+      "rationale": "The files hold the behavior of the rule."
+    },
+    {
+      "id": "EDGE-048",
+      "from": "COMP-006",
+      "relation": "implements",
+      "to": "REQ-008",
+      "origin": "declared",
+      "rationale": "The files hold the behavior of the rule."
+    },
+    {
+      "id": "EDGE-049",
+      "from": "COMP-007",
+      "relation": "implements",
+      "to": "REQ-007",
+      "origin": "declared",
+      "rationale": "The files hold the behavior of the rule."
+    },
+    {
+      "id": "EDGE-050",
+      "from": "COMP-007",
+      "relation": "implements",
+      "to": "REQ-008",
+      "origin": "declared",
+      "rationale": "The files hold the behavior of the rule."
+    },
+    {
+      "id": "EDGE-051",
+      "from": "COMP-008",
+      "relation": "implements",
+      "to": "REQ-008",
+      "origin": "declared",
+      "rationale": "The files hold the behavior of the rule."
+    },
+    {
+      "id": "EDGE-052",
+      "from": "COMP-008",
+      "relation": "implements",
+      "to": "REQ-009",
+      "origin": "declared",
+      "rationale": "The files hold the behavior of the rule."
+    },
+    {
+      "id": "EDGE-053",
+      "from": "COMP-009",
+      "relation": "implements",
+      "to": "REQ-010",
+      "origin": "declared",
+      "rationale": "The files hold the behavior of the rule."
+    },
+    {
+      "id": "EDGE-054",
+      "from": "COMP-010",
+      "relation": "implements",
+      "to": "REQ-011",
+      "origin": "declared",
+      "rationale": "The files hold the behavior of the rule."
+    },
+    {
+      "id": "EDGE-055",
+      "from": "TEST-029",
+      "relation": "verifies",
+      "to": "REQ-007",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-056",
+      "from": "TEST-030",
+      "relation": "verifies",
+      "to": "REQ-004",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-057",
+      "from": "TEST-031",
+      "relation": "verifies",
+      "to": "REQ-001",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-058",
+      "from": "TEST-032",
+      "relation": "verifies",
+      "to": "REQ-008",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    }
+  ],
+  "bindings": [
+    {
+      "id": "BIND-001",
+      "kind": "test",
+      "node_id": "TEST-001",
+      "path": "packages/platform/adyen.test.ts",
+      "symbol": "sessions uses the exact Checkout v72 TEST endpoint and TEST credentials",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-002",
+      "kind": "test",
+      "node_id": "TEST-002",
+      "path": "packages/platform/profiles.test.ts",
+      "symbol": "a profile needs an alias, all four values, a TEST client key and a hex HMAC key",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-003",
+      "kind": "test",
+      "node_id": "TEST-003",
+      "path": "apps/adyen-agentic-commerce/src/server/security.test.ts",
+      "symbol": "only the TEST environment is accepted",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-004",
+      "kind": "test",
+      "node_id": "TEST-004",
+      "path": "apps/adyen-agentic-commerce/src/server/security.test.ts",
+      "symbol": "a LIVE client key fails closed",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-005",
+      "kind": "test",
+      "node_id": "TEST-005",
+      "path": "packages/platform/live-address.test.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "planned"
+    },
+    {
+      "id": "BIND-006",
+      "kind": "test",
+      "node_id": "TEST-006",
+      "path": "packages/platform/sanitize.test.ts",
+      "symbol": "only real infrastructure credentials are redacted before persistence",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-007",
+      "kind": "test",
+      "node_id": "TEST-007",
+      "path": "packages/platform/first-answer.test.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "planned"
+    },
+    {
+      "id": "BIND-008",
+      "kind": "test",
+      "node_id": "TEST-008",
+      "path": "packages/platform/profiles.test.ts",
+      "symbol": "a stored profile opens only with the key of the browser that saved it",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-009",
+      "kind": "test",
+      "node_id": "TEST-009",
+      "path": "packages/platform/profiles.test.ts",
+      "symbol": "the database and the server key, without the browser key, cannot open a profile",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-010",
+      "kind": "test",
+      "node_id": "TEST-010",
+      "path": "packages/platform/apps.integration.test.ts",
+      "symbol": "an alias's webhook waits, unapplied, until its browser brings the key",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-011",
+      "kind": "test",
+      "node_id": "TEST-011",
+      "path": "packages/platform/apps.integration.test.ts",
+      "symbol": "digital refuses a webhook whose HMAC matches no profile",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-012",
+      "kind": "test",
+      "node_id": "TEST-012",
+      "path": "apps/adyen-agentic-commerce/src/server/security.test.ts",
+      "symbol": "a tampered amount breaks the signature",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-013",
+      "kind": "test",
+      "node_id": "TEST-013",
+      "path": "apps/adyen-agentic-commerce/src/server/commerce/lock.test.ts",
+      "symbol": "no route takes a session's result: nothing is ordered and the hold stays",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-014",
+      "kind": "test",
+      "node_id": "TEST-014",
+      "path": "apps/adyen-agentic-commerce/src/server/commerce/conversation.test.ts",
+      "symbol": "the shopper's return is no proof of payment, whatever it carries",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-015",
+      "kind": "test",
+      "node_id": "TEST-015",
+      "path": "packages/platform/apps.integration.test.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "planned"
+    },
+    {
+      "id": "BIND-016",
+      "kind": "test",
+      "node_id": "TEST-016",
+      "path": "apps/adyen-agentic-commerce/src/server/commerce/lock.test.ts",
+      "symbol": "the agent's claim and the Drop-in claim race: one payment, the other refused",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-017",
+      "kind": "test",
+      "node_id": "TEST-017",
+      "path": "apps/adyen-agentic-commerce/src/server/commerce/lock.test.ts",
+      "symbol": "two Drop-in tabs: no second session while the first holds, and the first may retry",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-018",
+      "kind": "test",
+      "node_id": "TEST-018",
+      "path": "apps/adyen-agentic-commerce/src/server/ucp/ucp.test.ts",
+      "symbol": "two completes at once pay once",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-019",
+      "kind": "test",
+      "node_id": "TEST-019",
+      "path": "apps/adyen-agentic-commerce/src/server/commerce/welcome-offer.test.ts",
+      "symbol": "a new account's claim takes 5 % off the items, adds the tote and charges the discounted total",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-020",
+      "kind": "test",
+      "node_id": "TEST-020",
+      "path": "apps/adyen-agentic-commerce/src/server/commerce/express.test.ts",
+      "symbol": "the lightbox's delivery is priced by the store and sent to Adyen, never an amount from the browser",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-021",
+      "kind": "test",
+      "node_id": "TEST-021",
+      "path": "apps/adyen-agentic-commerce/src/server/ucp/ucp.test.ts",
+      "symbol": "a total over the remaining budget is escalated and never sent to Adyen",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-022",
+      "kind": "test",
+      "node_id": "TEST-022",
+      "path": "apps/adyen-agentic-commerce/src/server/ucp/ucp.test.ts",
+      "symbol": "completes on two checkouts at once stay within the budget",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-023",
+      "kind": "test",
+      "node_id": "TEST-023",
+      "path": "apps/adyen-agentic-commerce/src/server/payments/network-token.test.ts",
+      "symbol": "a limit posted as NaN at the consent is stored as zero, not as a limit that never caps",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-024",
+      "kind": "test",
+      "node_id": "TEST-024",
+      "path": "apps/adyen-agentic-commerce/src/server/payments/network-token.test.ts",
+      "symbol": "only the account's signed-in shopper changes a limit, up to EUR 1000, and not once the agent is disconnected",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-025",
+      "kind": "test",
+      "node_id": "TEST-025",
+      "path": "packages/platform/apps.integration.test.ts",
+      "symbol": "a payment, a renewed session or a cancel goes only into an order its own visitor made",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-026",
+      "kind": "test",
+      "node_id": "TEST-026",
+      "path": "packages/platform/lifecycle.test.ts",
+      "symbol": "a received capture blocks the next one until its webhook arrives",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-027",
+      "kind": "test",
+      "node_id": "TEST-027",
+      "path": "packages/platform/lifecycle.test.ts",
+      "symbol": "refunds add up to what is captured, one webhook at a time",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-028",
+      "kind": "test",
+      "node_id": "TEST-028",
+      "path": "packages/platform/apps.integration.test.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "planned"
+    },
+    {
+      "id": "BIND-029",
+      "kind": "code",
+      "node_id": "COMP-001",
+      "path": "packages/platform/test-only.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-030",
+      "kind": "code",
+      "node_id": "COMP-001",
+      "path": "packages/platform/adyen.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-031",
+      "kind": "code",
+      "node_id": "COMP-001",
+      "path": "packages/platform/config.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-032",
+      "kind": "code",
+      "node_id": "COMP-001",
+      "path": "apps/adyen-agentic-commerce/src/server/core/config.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-033",
+      "kind": "code",
+      "node_id": "COMP-001",
+      "path": "apps/adyen-agentic-commerce/src/server/payments/adyen.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-034",
+      "kind": "code",
+      "node_id": "COMP-002",
+      "path": "packages/platform/base-api.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-035",
+      "kind": "code",
+      "node_id": "COMP-002",
+      "path": "packages/platform/sanitize.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-036",
+      "kind": "code",
+      "node_id": "COMP-003",
+      "path": "packages/platform/profiles.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-037",
+      "kind": "code",
+      "node_id": "COMP-004",
+      "path": "packages/platform/hmac.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-038",
+      "kind": "code",
+      "node_id": "COMP-004",
+      "path": "apps/adyen-digital/src/server/routes/webhooks.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-039",
+      "kind": "code",
+      "node_id": "COMP-004",
+      "path": "apps/adyen-digital/src/server/webhook-items.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-040",
+      "kind": "code",
+      "node_id": "COMP-004",
+      "path": "apps/adyen-agentic-commerce/src/server/api.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-041",
+      "kind": "code",
+      "node_id": "COMP-004",
+      "path": "apps/adyen-agentic-commerce/src/server/commerce/webhooks.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-042",
+      "kind": "code",
+      "node_id": "COMP-005",
+      "path": "packages/platform/state-machine.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-043",
+      "kind": "code",
+      "node_id": "COMP-005",
+      "path": "apps/adyen-digital/src/server/orders.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-044",
+      "kind": "code",
+      "node_id": "COMP-006",
+      "path": "apps/adyen-agentic-commerce/src/server/commerce/lock.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-045",
+      "kind": "code",
+      "node_id": "COMP-006",
+      "path": "apps/adyen-agentic-commerce/src/server/commerce/payment.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-046",
+      "kind": "code",
+      "node_id": "COMP-006",
+      "path": "apps/adyen-agentic-commerce/src/server/commerce/shopper-session.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-047",
+      "kind": "code",
+      "node_id": "COMP-007",
+      "path": "apps/adyen-agentic-commerce/src/server/commerce/pricing.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-048",
+      "kind": "code",
+      "node_id": "COMP-007",
+      "path": "apps/adyen-agentic-commerce/src/server/commerce/checkouts.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-049",
+      "kind": "code",
+      "node_id": "COMP-008",
+      "path": "apps/adyen-agentic-commerce/src/server/oauth/tokens.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-050",
+      "kind": "code",
+      "node_id": "COMP-008",
+      "path": "apps/adyen-agentic-commerce/src/server/oauth/authorize.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-051",
+      "kind": "code",
+      "node_id": "COMP-008",
+      "path": "apps/adyen-agentic-commerce/src/server/accounts/account-api.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-052",
+      "kind": "code",
+      "node_id": "COMP-009",
+      "path": "apps/adyen-digital/src/server/payments.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-053",
+      "kind": "code",
+      "node_id": "COMP-009",
+      "path": "apps/adyen-digital/src/server/routes/sessions.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-054",
+      "kind": "code",
+      "node_id": "COMP-009",
+      "path": "apps/adyen-digital/src/server/routes/partial-payments.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-055",
+      "kind": "code",
+      "node_id": "COMP-010",
+      "path": "packages/platform/lifecycle.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-056",
+      "kind": "code",
+      "node_id": "COMP-010",
+      "path": "packages/platform/modifications.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-057",
+      "kind": "code",
+      "node_id": "COMP-010",
+      "path": "apps/adyen-digital/src/server/routes/back-office.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-058",
+      "kind": "test",
+      "node_id": "TEST-029",
+      "path": "apps/adyen-agentic-commerce/src/server/ucp/ucp.test.ts",
+      "symbol": "a signed-in agent within its limit pays once with the saved card, ContAuth",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-059",
+      "kind": "test",
+      "node_id": "TEST-030",
+      "path": "apps/adyen-agentic-commerce/src/server/security.test.ts",
+      "symbol": "an unsigned or empty notification is rejected",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-060",
+      "kind": "test",
+      "node_id": "TEST-031",
+      "path": "packages/platform/test-only.test.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-061",
+      "kind": "test",
+      "node_id": "TEST-032",
+      "path": "apps/adyen-agentic-commerce/src/server/commerce/agent-limit.test.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    }
+  ],
+  "context_assets": []
+}

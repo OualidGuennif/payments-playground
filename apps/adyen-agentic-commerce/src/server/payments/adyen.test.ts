@@ -2,7 +2,10 @@
 import { describe, expect, test } from "bun:test";
 import { CARD_BRANDS } from "../../lib/payment-methods";
 import {
+  neverPaid,
   ORDER_PAYMENT_METHODS,
+  paymentResult,
+  PaymentsUnavailable,
   payPalOrderRequest,
   type SessionRequest,
   sessionRequest,
@@ -177,5 +180,25 @@ describe("the payment session request", () => {
     expect(String(body.storePaymentMethodMode)).toBe("enabled");
     expect(String(body.recurringProcessingModel)).toBe("UnscheduledCardOnFile");
     expect(() => sessionRequest(save, "M")).toThrow("A card is saved only to an account");
+  });
+});
+
+describe("what an agent payment's answer proves", () => {
+  test("a result is kept as Adyen gave it; an answer without one is no answer", () => {
+    expect(paymentResult({ resultCode: "Refused", refusalReason: "Declined" } as never)).toEqual({
+      resultCode: "Refused",
+      pspReference: undefined,
+      refusalReason: "Declined",
+      refusalReasonCode: undefined,
+    });
+    expect(() => paymentResult({ pspReference: "PSP1" })).toThrow("without a result");
+  });
+
+  test("only a request never sent or turned away proves that nothing was paid", () => {
+    expect(neverPaid(new PaymentsUnavailable("not set"))).toBe(true);
+    expect(neverPaid(new Error("socket hang up"))).toBe(false);
+    // The library's own default status, and a look-alike that is not its error.
+    expect(neverPaid({ statusCode: 422 })).toBe(false);
+    expect(neverPaid(undefined)).toBe(false);
   });
 });

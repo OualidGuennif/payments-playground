@@ -8,7 +8,15 @@ import { trace } from "../core/trace";
 import { newId, secret, sha256 } from "../core/util";
 import * as adyen from "../payments/adyen";
 import { DEFAULT_DELIVERY, METHODS, withMethod } from "../../lib/delivery";
-import { type Checkout, err, now, type PaymentRecord, payingNow, paymentInProgress } from "./model";
+import {
+  type Checkout,
+  err,
+  now,
+  type PaymentRecord,
+  payingNow,
+  paymentInProgress,
+  sameLines,
+} from "./model";
 import { price } from "./pricing";
 import { forgetCardCache } from "./saved-cards";
 import {
@@ -20,7 +28,7 @@ import {
   saveCheckout,
 } from "./checkouts";
 import { expressMethod, hasContact, lacksOnlyEmail, requireGuestDetails } from "./guest";
-import { accountSignInRequired, FOREIGN_FORMS_MAX, sameLines, ships } from "./lock";
+import { accountSignInRequired, FOREIGN_FORMS_MAX, ships } from "./lock";
 
 // Saved cards show in Drop-in only for the checkout's own signed-in account; anyone else, guest or
 // another account, pays as a guest. A checkout no account holds yet becomes the payer's.

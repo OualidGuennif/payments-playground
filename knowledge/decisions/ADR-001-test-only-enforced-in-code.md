@@ -5,8 +5,8 @@ description: "LIVE endpoints and non-test_ client keys are rejected by the code 
 tags: [decision, security, test-only]
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-10-09T19:30:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-25T21:49:00Z
 sources:
   - id: guard
     resource: ../../packages/platform/test-only.ts
@@ -23,7 +23,7 @@ a demo into real money movement.
 
 **Decision.** `assertTestOnly` rejects any endpoint on a
 `(checkout|pal|device-api|terminal-api)-live` host, any environment other than `test`, and any
-client key starting with `live_`. `profileIsTestOnly` runs on every profile, including those added
+client key that does not start with `test_`, the mark Adyen gives it. `profileIsTestOnly` runs on every profile, including those added
 in Settings. The browser only ever receives a client key that starts with `test_`. The UI carries a
 permanent TEST marker (a header pill since
 [ADR-010](ADR-010-one-theme-attribute-and-token-sets.md)).

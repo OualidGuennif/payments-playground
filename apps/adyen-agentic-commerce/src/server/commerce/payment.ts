@@ -13,7 +13,9 @@ import { isRecord, newId } from "../core/util";
 import * as adyen from "../payments/adyen";
 import { hasContact, rememberGuest } from "./guest";
 import {
+  awaitsAnswer,
   type Checkout,
+  CommerceError,
   err,
   type Line,
   now,
@@ -24,10 +26,18 @@ import {
   paymentInProgress,
 } from "./model";
 import { settleOrder, settles } from "./bag-settle";
-import { accountPaying, refusalReopens, sameLines } from "./lock";
+import { accountPaying, refusalReopens } from "./lock";
 import { price } from "./pricing";
 import { savedCards } from "./saved-cards";
-import { assess, buyerOf, confirmWelcomeOffer, loadCheckout, saveCheckout } from "./checkouts";
+import {
+  assess,
+  buyerOf,
+  confirmWelcomeOffer,
+  countedOn,
+  loadCheckout,
+  overLimit,
+  saveCheckout,
+} from "./checkouts";
 
 function snapshot(lines: Line[]): OrderLine[] {
   return lines.map((l) => {
@@ -118,8 +128,8 @@ export function releaseReservation(
 }
 
 /**
- * Charges an agent payment Adyen authorised whose reservation was given back on an unknown outcome
- * (a network error after Adyen had already authorised it), so the budget counts every payment.
+ * Charges an agent payment Adyen authorised after its reservation was given back (a refusal that a
+ * success webhook corrects), so the budget counts every payment.
  */
 export function holdReservation(record: PaymentRecord, grantId: string | undefined): void {
   const fresh = get<PaymentRecord>("payments", record.id) ?? record;
@@ -281,6 +291,18 @@ function stillClaimed(id: string, attempt: number): Checkout | undefined {
     : undefined;
 }
 
+// Adyen's results after which no money moves: refusals, and the shopper's steps, which the store
+// shows to no one for an agent's payment. Only these give an agent's reservation back, and a
+// success webhook that comes all the same counts it again.
+const NOT_PAID = new Set([
+  "Refused",
+  "Cancelled",
+  "Error",
+  "RedirectShopper",
+  "ChallengeShopper",
+  "IdentifyShopper",
+]);
+
 export async function completeCheckout(
   loaded: Checkout,
   body: Record<string, unknown>,
@@ -324,19 +346,14 @@ export async function completeCheckout(
   if (!card || !reference || !live) throw unknownInstrument();
 
   // Claimed and the budget reserved synchronously before the network call, so a parallel complete
-  // sees the checkout in progress and the grant already charged; a refusal or an error gives it back.
-  // A retry after a network error resends the same payment under the same idempotency key, but
-  // only while its outcome is unknown and for the same bag and card: a payment a webhook refused
-  // since, or another bag or card, is a new attempt, and the earlier payment keeps its own record.
+  // sees the checkout in progress and the grant already charged; only a refusal gives it back.
+  // A retry of a payment Adyen never answered resends it under the same idempotency key, but only
+  // while its outcome is unknown and for the same bag and card: a payment a webhook refused since,
+  // or another bag or card, is a new attempt, and the earlier payment keeps its own record.
   const lastFour = card.lastFour;
   const instrumentKey = `card:${instrument.alias}`;
   const resent = (p: PaymentRecord | undefined) =>
-    p?.purpose === "agent" &&
-    p.resultCode === "Error" &&
-    p.outcomeUnknown === true &&
-    p.amount === assessment.total &&
-    sameLines(p.lines, checkout.lines) &&
-    p.instrumentKey === instrumentKey;
+    awaitsAnswer(p, checkout.lines, assessment.total) && p?.instrumentKey === instrumentKey;
   const recordOf = (n: number) =>
     findBy<PaymentRecord>("payments", "reference", `${checkout.id}-a${n}`)[0];
   // The latest attempt may be the unknown one when a pending Drop-in payment kept the checkout
@@ -344,6 +361,10 @@ export async function completeCheckout(
   let attempt = resent(recordOf(checkout.attempts)) ? checkout.attempts : checkout.attempts + 1;
   while (recordOf(attempt) && !resent(recordOf(attempt))) attempt += 1;
   const prior = recordOf(attempt);
+  // The assessment did not know the card: with another one this is a new payment, which needs its
+  // own room beside the unanswered one.
+  const over = overLimit(assessment.total, live.grant, prior ? countedOn(prior, live.grant) : 0);
+  if (over) throw new CommerceError(409, over);
   // The agent's payment is not the browser's: an earlier Drop-in payer no longer pays this bag.
   const claimed = saveCheckout({
     ...checkout,
@@ -359,6 +380,8 @@ export async function completeCheckout(
     buyer: checkout.customerId ? checkout.buyer : undefined,
     shipTo: checkout.customerId ? checkout.shipTo : undefined,
   });
+  // A resent payment is one payment: it leaves the place it held and takes this one.
+  if (prior) releaseReservation(prior, undefined);
   chargeGrant(live.grant.id, assessment.total);
   const grantId = live.grant.id;
   const agentName = live.grant.clientName;
@@ -401,18 +424,18 @@ export async function completeCheckout(
     if (get<PaymentRecord>("payments", record.id)?.resultCode === "Authorised") {
       return loadCheckout(checkout.id, "browser");
     }
-    // The retry reserves again under the same reference; if Adyen did authorise this call, its
-    // webhook charges the budget again before the order is placed. A refusal webhook that landed
-    // during the call stands, so the next complete is a new attempt.
-    const released = releaseReservation(record, grantId);
+    // Without an answer the payment may exist, so it stays counted until its webhook or a retry
+    // under the same key tells. An error that proves it was never made gives the amount back, but
+    // not on a resend: it says nothing of the first sending. A refusal webhook that landed during
+    // the call stands, so the next complete is a new attempt.
+    const fresh = get<PaymentRecord>("payments", record.id) ?? record;
+    const refused = fresh.resultCode === "Refused";
+    const unknown = !refused && (prior !== undefined || !adyen.neverPaid(error));
     put("payments", record.id, {
-      ...released,
-      resultCode: released.resultCode === "Refused" ? "Refused" : "Error",
-      outcomeUnknown: released.resultCode !== "Refused",
-      refusalReason:
-        released.resultCode === "Refused"
-          ? released.refusalReason
-          : (error as Error).message.slice(0, 200),
+      ...(unknown ? fresh : releaseReservation(fresh, grantId)),
+      resultCode: refused ? "Refused" : "Error",
+      outcomeUnknown: unknown,
+      refusalReason: refused ? fresh.refusalReason : (error as Error).message.slice(0, 200),
       updatedAt: now(),
     });
     trace({
@@ -433,7 +456,9 @@ export async function completeCheckout(
       lastMessage: {
         type: "error",
         code: "payment_unavailable",
-        content: "The payment could not be sent; retry complete with the same body.",
+        content: unknown
+          ? "Adyen did not answer, so the amount stays counted in the agent's limit; retry complete with the same body and a new idempotency-key."
+          : "The payment could not be sent; retry complete with the same body and a new idempotency-key.",
         severity: "recoverable",
       },
     });
@@ -480,7 +505,7 @@ export async function completeCheckout(
   // Answered as it stands now: a webhook may have settled the checkout during the call.
   if (code === "Pending" || code === "Received") return loadCheckout(checkout.id, "browser");
   // A refusal ends this attempt, not the order: the shopper can still pay at continue_url.
-  releaseReservation(answered, grantId);
+  if (code && NOT_PAID.has(code)) releaseReservation(answered, grantId);
   const retry = "The shopper can pay at continue_url.";
   const current = stillClaimed(checkout.id, attempt);
   if (!current) return loadCheckout(checkout.id, "browser");

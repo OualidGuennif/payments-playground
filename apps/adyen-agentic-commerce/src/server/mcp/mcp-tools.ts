@@ -7,7 +7,7 @@ import { REQUIRED_SCOPE } from "../ucp/ucp";
 const meta = (required: boolean) => ({
   type: "object",
   description: required
-    ? "Request metadata. Send idempotency-key (a fresh UUID per distinct attempt; reuse it to retry safely)."
+    ? "Request metadata. Send idempotency-key (a fresh UUID for each attempt, a retry after an answer included; the same one again only when no answer came)."
     : "Request metadata (optional here).",
   properties: {
     "ucp-agent": { type: "object", properties: { profile: { type: "string", format: "uri" } } },

@@ -49,6 +49,7 @@ export {
 export {
   authenticate,
   chargeGrant,
+  inBudget,
   type ResourcePath,
   grants,
   issueAccessTokenForGrant,

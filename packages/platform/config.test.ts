@@ -2,8 +2,8 @@ import { test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assertEquals } from "../../tools/testing/assert.ts";
-import { restoreDevEnvFile, unquoteEnvValue } from "./config.ts";
+import { assertEquals, assertThrows } from "../../tools/testing/assert.ts";
+import { loadServerConfig, restoreDevEnvFile, unquoteEnvValue } from "./config.ts";
 
 test("a dev .env reloaded by Next gets its `$` values back, and the shell's keys stay", () => {
   const folder = mkdtempSync(join(tmpdir(), "dev-env-"));
@@ -66,4 +66,32 @@ test("an env value quoted by `docker run --env-file` is read without its quotes"
   assertEquals(unquoteEnvValue('"unbalanced'), '"unbalanced');
   assertEquals(unquoteEnvValue('"'), '"');
   assertEquals(unquoteEnvValue(""), "");
+});
+
+/** The config read with this client key, from an empty folder: no local file adds a value. */
+function configWith(clientKey: string) {
+  const folder = mkdtempSync(join(tmpdir(), "config-"));
+  const cwd = process.cwd();
+  const saved = process.env.ADYEN_CLIENT_KEY;
+  try {
+    process.chdir(folder);
+    process.env.ADYEN_CLIENT_KEY = clientKey;
+    return loadServerConfig("digital");
+  } finally {
+    process.chdir(cwd);
+    if (saved === undefined) delete process.env.ADYEN_CLIENT_KEY;
+    else process.env.ADYEN_CLIENT_KEY = saved;
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+test("a client key pasted with spaces around it is read without them", () => {
+  const config = configWith("  test_FAKECLIENTKEY ");
+  assertEquals(config.defaultSecrets.clientKey, "test_FAKECLIENTKEY");
+  assertEquals(config.defaultProfile.missingFields.includes("clientKey"), false);
+  assertEquals(configWith("   ").defaultProfile.missingFields.includes("clientKey"), true);
+});
+
+test("a client key without Adyen's test mark stops the config", () => {
+  assertThrows(() => configWith("pub_FAKECLIENTKEY"), Error, "must be a TEST client key");
 });

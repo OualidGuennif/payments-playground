@@ -11,12 +11,12 @@ import {
   type Checkout,
   type Delivery,
   err,
-  type Line,
   now,
   PAYING_MS,
   type PaymentRecord,
   paymentInProgress,
   payingNow,
+  sameLines,
 } from "./model";
 import { price } from "./pricing";
 import { assess, confirmWelcomeOffer, saveCheckout } from "./checkouts";
@@ -27,12 +27,6 @@ import { expressAddress, expressBuyer, expressMethod, lacksOnlyEmail } from "./g
 // webhook (ADR-034).
 const MAY_PAY = new Set(["Authorised", "Pending", "Received"]);
 export const mayPay = (resultCode: string | undefined) => MAY_PAY.has(resultCode ?? "");
-
-/** Whether two bags hold the same variants in the same quantities, in the same order. */
-export const sameLines = (a: Line[] | undefined, b: Line[]) =>
-  a !== undefined &&
-  a.length === b.length &&
-  a.every((l, i) => l.variantId === b[i]?.variantId && l.quantity === b[i]?.quantity);
 
 // A browser not signed in to an account's checkout starts at most three payment forms on it and
 // holds it at most three times (F46).

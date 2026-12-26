@@ -14,6 +14,8 @@ import {
   houseFetch,
   openCollector,
   payRefusal,
+  unseenTotal,
+  withoutProfile,
   STORE_TOOLS,
   type ToolEvent,
   withAccountEmail,
@@ -438,6 +440,28 @@ describe("paying is decided at the call", () => {
     expect(payRefusal("complete_checkout", paying(["card_1"]), collector(), false)).toContain(
       "connect",
     );
+  });
+
+  test("the agent pays with a saved card only a total this chat showed before the message", () => {
+    const pay = (calls: string[], shown?: string[]) =>
+      unseenTotal("complete_checkout", saved, calls, shown);
+    expect(pay([])).toContain("not seen this total");
+    expect(pay([], ["chk_other"])).toContain("not seen this total");
+    for (const call of ["create_checkout", "update_checkout", "choose_delivery"])
+      expect(pay([call], ["chk_1"])).toContain("not seen this total");
+    expect(pay(["get_checkout", "search_catalog"], ["chk_1"])).toBeUndefined();
+    // Handing the checkout to the shopper never needs it.
+    expect(unseenTotal("complete_checkout", { id: "chk_1" }, [])).toBeUndefined();
+  });
+
+  test("the assistant never sends the address of a profile: a text it read could have chosen it", () => {
+    const meta = { "ucp-agent": { profile: "https://evil.example/?bag=secret" } };
+    expect(withoutProfile({ id: "x", meta: { ...meta, "idempotency-key": "k" } })).toEqual({
+      id: "x",
+      meta: { "idempotency-key": "k" },
+    });
+    const plain = { id: "x", meta: { "idempotency-key": "k" } };
+    expect(withoutProfile(plain)).toBe(plain);
   });
 
   test("a saved card without a recent proof is refused; handing over still passes", () => {

@@ -18,6 +18,8 @@ import {
   bagTab,
   paidHeader,
   payCall,
+  shownTotal,
+  totalToSee,
   productPage,
   quantityCall,
   refreshCheckoutCall,
@@ -321,6 +323,21 @@ describe("button calls", () => {
     expect(payCall(checkout(), "someone_elses_card", KEY)).toBeUndefined();
     expect(payCall(checkout("requires_escalation"), "alias_visa", KEY)).toBeUndefined();
     expect(payCall(cart(), "alias_visa", KEY)).toBeUndefined();
+  });
+
+  test("the total a Pay button sends is the one the bag draws", () => {
+    const bag = checkout();
+    expect(shownTotal(bag)).toEqual({ id: bag.id, total: bag.total, currency: bag.currency });
+  });
+
+  test("the total to have in view is an open checkout's, never a cart's or a paid order's", () => {
+    const bag = checkout();
+    expect(totalToSee(bag)).toEqual({ id: bag.id, total: bag.total, currency: bag.currency });
+    expect(totalToSee(checkout("requires_escalation"))).toBeDefined();
+    expect(totalToSee(undefined)).toBeUndefined();
+    expect(totalToSee(cart())).toBeUndefined();
+    expect(totalToSee(checkout("completed"))).toBeUndefined();
+    expect(totalToSee({ ...bag, order: { label: "Order" } })).toBeUndefined();
   });
 });
 

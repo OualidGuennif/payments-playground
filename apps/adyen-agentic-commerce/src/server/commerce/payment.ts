@@ -14,10 +14,12 @@ import * as adyen from "../payments/adyen";
 import { hasContact, rememberGuest } from "./guest";
 import {
   awaitsAnswer,
+  type ChatPayment,
   type Checkout,
   CommerceError,
   err,
   type Line,
+  type Message,
   now,
   type Order,
   type OrderLine,
@@ -303,10 +305,25 @@ const NOT_PAID = new Set([
   "IdentifyShopper",
 ]);
 
+// The answer to a chat payment whose total the shopper has not seen. It rides on that answer and is
+// never stored, so it cannot stay on a checkout that is paid later.
+const TOTAL_CHANGED: Message = {
+  type: "error",
+  code: "total_changed",
+  content:
+    "Nothing was charged: the chat has not shown the shopper this checkout as it is now. Show them this total and the card, ask them to open the conversation and look at the bag's total before they answer, and pay only when their next message agrees.",
+  severity: "requires_buyer_review",
+};
+
+/**
+ * `chat` is set in-process for the store's own assistant alone: its saved-card payment goes on only
+ * while the total it agreed to is the one computed here. The amount charged is always the latter.
+ */
 export async function completeCheckout(
   loaded: Checkout,
   body: Record<string, unknown>,
   auth?: Auth,
+  chat?: ChatPayment,
 ): Promise<Checkout> {
   // Checked before anything changes: a bad credential is a 400 and the checkout stays as it was.
   const instrument = chosenInstrument(body);
@@ -344,6 +361,10 @@ export async function completeCheckout(
   // nothing to pay with.
   const card = cards.find((c) => c.alias === instrument.alias);
   if (!card || !reference || !live) throw unknownInstrument();
+  // Compared here, where nothing yields before the claim, so no change slips in between. An
+  // unknown total is refused like a different one.
+  if (chat && (chat.agreed?.total !== assessment.total || chat.agreed.currency !== CURRENCY))
+    return { ...checkout, lastMessage: TOTAL_CHANGED };
 
   // Claimed and the budget reserved synchronously before the network call, so a parallel complete
   // sees the checkout in progress and the grant already charged; only a refusal gives it back.

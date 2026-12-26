@@ -8,6 +8,7 @@ import {
   openPayPal,
   test,
 } from "./fixtures.ts";
+import { doubleAsk, widgets } from "./ask.ts";
 
 test("shop, bag, PayPal Express: Adyen creates the PayPal order", async ({ page, context }) => {
   await fillBag(page);
@@ -69,4 +70,70 @@ test("a product card clicked while /shop hydrates opens its page, with motion an
     /\/products\//,
     { timeout: 10_000 },
   );
+});
+
+// AEI-168: "yes, pay" agrees to a total only once the shopper has had it in view. The panel and the
+// widget are the built ones; the answers of /api/ask are doubles, so no model and no payment.
+const A = 1695;
+const B = 2495;
+const C = 3695;
+const YES = "Yes, pay with my card";
+
+test("a typed yes names the last total that was in view, never one that changed out of sight", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const ask = await doubleAsk(page);
+  await page.goto("/shop");
+  await page.locator("#ask-launcher").click();
+  await ask.say("Check out my bag", { text: "Your bag is ready.", widgets: [widgets.bag(A)] });
+  await ask.inView(A);
+
+  // Minimised, an answer adds express delivery: the bar shows two lines of text and no total.
+  await ask.minimise();
+  await ask.say("Make it express", { text: "Express it is.", widgets: [widgets.bag(B)] });
+  await ask.drawn(B);
+  await ask.say(YES, { text: "The total changed." });
+  expect(ask.sent.at(-1), "the new total was never in view").toBe(A);
+
+  await ask.open();
+  await ask.inView(B);
+  await ask.say(YES, { text: "Agreed." });
+  expect(ask.sent.at(-1)).toBe(B);
+
+  // Behind the Collection tab, a tap on a card changes the bag and leaves the collection in view.
+  await ask.say("Show me socks", { text: "Here they are.", widgets: [widgets.collection] });
+  ask.answerTap(C, 2);
+  await ask.frame.getByRole("button", { name: "One more Rib socks" }).click();
+  await expect(ask.frame.locator(".held")).toHaveText("2");
+  await ask.say(YES, { text: "The bag changed." });
+  expect(ask.sent.at(-1), "the collection hid the bag's new total").toBe(B);
+  await ask.frame.getByRole("button", { name: /^Bag/ }).click();
+  await ask.inView(C);
+  await ask.say(YES, { text: "Agreed again." });
+  expect(ask.sent.at(-1)).toBe(C);
+  // Once per bag, however often each was drawn.
+  expect(await ask.told()).toEqual([A, B, C]);
+});
+
+test("a voice call is told a total once it is in view, never while the panel is minimised", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const ask = await doubleAsk(page);
+  ask.hear({ text: "Your bag is ready.", widgets: [widgets.bag(A)] });
+  await page.goto("/shop");
+  await page.locator("#ask-launcher").click();
+  await ask.inView(A);
+  await ask.call();
+  await expect.poll(() => ask.facts.at(-1)).toBe(A);
+
+  await ask.minimise();
+  ask.hear({ text: "Express it is.", widgets: [widgets.bag(B)] });
+  await ask.drawn(B);
+  expect(ask.facts, "the new total was never in view").not.toContain(B);
+
+  await ask.open();
+  await ask.inView(B);
+  await expect.poll(() => ask.facts.at(-1)).toBe(B);
 });

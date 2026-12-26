@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-25T13:54:00Z
+  at: 2026-12-26T23:50:00Z
 verified:
   - at: 2026-12-17
     what: "AEI-54 R3, dummy values: PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT and PWDEBUG refused by name, nothing started; kill -9 after a matcher failure and a plain error left 0 typed values and no page snapshot"
@@ -49,7 +49,9 @@ sources:
   - resource: ../../tools/e2e/digital.e2e.ts
     title: "Digital: Drop-in mounts, a TEST card is Authorised"
   - resource: ../../tools/e2e/agentic.e2e.ts
-    title: "Agentic: PayPal Express order creation, guest Drop-in, the console"
+    title: "Agentic: PayPal Express order creation, guest Drop-in, the console, the total in view in the chat"
+  - resource: ../../tools/e2e/ask.ts
+    title: "The chat's /api/ask answers as doubles: no model, no Adyen call"
   - resource: ../../tools/e2e/styling.e2e.ts
     title: "Styling: the styled Drop-in mounts"
   - resource: ../../tools/e2e/paypal.e2e.ts

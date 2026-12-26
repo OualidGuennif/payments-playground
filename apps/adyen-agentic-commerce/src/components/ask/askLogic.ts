@@ -5,6 +5,7 @@
 import { SEASON_EDITS } from "../../lib/seasonal";
 import { isWelcomeGiftVariantId, type SeasonId, seasonFor } from "../../lib/seasons";
 import { openablePage } from "../../lib/storePages";
+import { SEEN_METHOD, SHOWN_META } from "../../widgets/bridge";
 
 type Json = Record<string, unknown>;
 const record = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -262,6 +263,18 @@ export function deliveryCheckout(
   return { id: bag.id, subtotal: amount("subtotal"), total: amount("total") };
 }
 
+// A tap's request, sent again once, unchanged, after the proof a chat payment needs (ADR-021): it
+// still says the total its button showed. No answer means the shopper gave no proof.
+export async function sendTap<T extends { status: number; error?: string }>(
+  body: Json,
+  post: (body: Json) => Promise<T>,
+  stepUp?: () => Promise<boolean>,
+): Promise<T | undefined> {
+  const answer = await post(body);
+  if (answer.status !== 401 || answer.error !== "step_up_required") return answer;
+  return (await stepUp?.()) ? post(body) : undefined;
+}
+
 export type BagLine = { variantId: string; quantity: number };
 export type SiteBag = { lines: BagLine[]; checkoutId?: string; paid: boolean; key: string };
 
@@ -499,12 +512,22 @@ export function blocks(text: string, origin: string): Block[] {
 
 export const HOST_PROTOCOL = "2026-01-26";
 export type ToolAnswer = { result?: unknown; error?: string };
+// A checkout's total the shopper has had in view, as the widget says it (spec invariant 2).
+export type SeenTotal = { id: string; total: number; currency: string };
+function seenTotal({ id, total, currency }: Json): SeenTotal | undefined {
+  if (typeof id !== "string" || !id.startsWith("chk_")) return undefined;
+  if (typeof total !== "number" || !Number.isSafeInteger(total) || total < 0) return undefined;
+  return typeof currency === "string" && currency ? { id, total, currency } : undefined;
+}
+
 export type HostDeps = {
-  call(name: string, args: Json): Promise<ToolAnswer>;
+  // `shown`: the total the widget drew beside the Pay button that was tapped.
+  call(name: string, args: Json, shown?: unknown): Promise<ToolAnswer>;
   open(url: unknown): boolean;
   theme(): "light" | "dark";
   resize(height: number): void;
   initialized(): void;
+  seen(total: SeenTotal): void;
   // The shopper's state for the checkout card; absent, the widget keeps its links.
   velune?(): VeluneContext | undefined;
 };
@@ -532,6 +555,11 @@ export async function hostReply(message: unknown, deps: HostDeps): Promise<Json 
       if (height) deps.resize(height);
       return undefined;
     }
+    case SEEN_METHOD: {
+      const total = seenTotal(params);
+      if (total) deps.seen(total);
+      return undefined;
+    }
   }
   if (!isRequest) return undefined;
   const ok = (result: Json) => ({ jsonrpc: "2.0", id, result });
@@ -555,7 +583,9 @@ export async function hostReply(message: unknown, deps: HostDeps): Promise<Json 
     case "tools/call": {
       const name = params.name;
       if (typeof name !== "string") return failure(id, -32602, "A tool name is needed.");
-      const answer = await deps.call(name, record(params.arguments) ? params.arguments : {});
+      const args = record(params.arguments) ? params.arguments : {};
+      const shown = record(params._meta) ? params._meta[SHOWN_META] : undefined;
+      const answer = await deps.call(name, args, ...(shown === undefined ? [] : [shown]));
       if (record(answer.result)) return ok(answer.result);
       return failure(id, -32000, answer.error ?? "The store could not do that.");
     }

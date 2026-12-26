@@ -52,6 +52,7 @@ import {
   preview,
   BAG_URI,
   chatAction,
+  type SeenTotal,
   type SessionView,
   shortcutNext,
   sheetOf,
@@ -535,6 +536,16 @@ export function AskPanel() {
     if (confirmed) void load(false);
   };
 
+  // The last total the shopper has had in view: what a typed or a voiced "yes" agrees to (spec
+  // invariant 2). Kept while minimised, since the server refuses one that changed; the ref is read
+  // when a message is sent, the state tells a call each new one.
+  const [seen, setSeen] = useState<SeenTotal>();
+  const seenNow = useRef<SeenTotal>(undefined);
+  const onSeen = useCallback((total: SeenTotal | undefined) => {
+    seenNow.current = total;
+    setSeen(total);
+  }, []);
+
   const startNew = useCallback(async (): Promise<string | undefined> => {
     const answer = await askCall<SessionView>("/session", {});
     if (!answer.data) {
@@ -544,12 +555,13 @@ export function AskPanel() {
     setView(answer.data);
     setMessages([]);
     setTaps([]);
+    onSeen(undefined);
     setNotice(undefined);
     // The wallets belonged to the conversation that showed their bag.
     expressPaying.current = false;
     setExpress(undefined);
     return undefined;
-  }, []);
+  }, [onSeen]);
 
   const voice = useVoice({
     view,
@@ -591,16 +603,24 @@ export function AskPanel() {
     };
   }, [calling, load]);
 
-  // A voiced turn has no typed message to carry the page and the site's bag, so the call is told
-  // them when it starts and each time they change; the call may not be registered yet at the
-  // first try.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: siteLines is the trigger; the bag is read at the time of sending.
+  // What this tab shows: the conversation's one widget.
+  const one = oneWidget(shownMessages(messages), taps);
+  feedNow.current = one?.feed ?? [];
+
+  // A voiced turn has no typed message to carry the page, the site's bag and the total seen, so the
+  // call is told them when it starts and each time they change; the call may not be registered yet
+  // at the first try.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: siteLines is the trigger; the site's bag is read at the time of sending.
   useEffect(() => {
     if (!calling) return;
     let live = true;
     void (async () => {
       for (let tries = 0; live && tries < 3; tries += 1) {
-        const answer = await askCall("/voice/facts", { page: pathname, bag: readCart() });
+        const answer = await askCall("/voice/facts", {
+          page: pathname,
+          bag: readCart(),
+          shown: seen,
+        });
         if (answer.error !== "no_call") return;
         await new Promise((resolve) => setTimeout(resolve, 1_500));
       }
@@ -608,7 +628,7 @@ export function AskPanel() {
     return () => {
       live = false;
     };
-  }, [calling, pathname, siteLines]);
+  }, [calling, pathname, siteLines, seen]);
 
   // One message through the whole pipeline; the answer streams its progress, then one final.
   const send = useCallback(
@@ -617,6 +637,8 @@ export function AskPanel() {
       if (!text) return "Write a message first.";
       if (busy.current) return "Your Personal Shopper is still answering.";
       busy.current = true;
+      // Read before anything is awaited: what the shopper had seen when they sent it.
+      const agreed = seenNow.current;
       setNotice(undefined);
       if (viewNow.current?.state === "ended") {
         const refused = await startNew();
@@ -650,6 +672,7 @@ export function AskPanel() {
         },
         // The site's bag rides along; the server checks each line against the catalogue.
         readCart(),
+        agreed,
       );
       busy.current = false;
       setStatus(undefined);
@@ -696,7 +719,7 @@ export function AskPanel() {
 
   // The site's bag follows the widget's, once per new bag: the tab remembers the last one followed,
   // so a transcript reloaded on another page never undoes a change the shopper made on the site.
-  const followed = siteBagOf(oneWidget(shownMessages(messages), taps)?.feed ?? []);
+  const followed = siteBagOf(feedNow.current);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key names the bag's content.
   useEffect(() => {
     if (!followed) return;
@@ -715,8 +738,6 @@ export function AskPanel() {
   if (!shown || hiddenOn(pathname)) return null;
 
   const visible = shownMessages(messages);
-  const one = oneWidget(visible, taps);
-  feedNow.current = one?.feed ?? [];
   // The wallets are drawn again, on a new Adyen session, when their bag's lines or total change.
   const pricedNow = express && one ? expressPrice(one.feed, express) : undefined;
   if (pricedNow) expressPriced.current = pricedNow;
@@ -931,6 +952,7 @@ export function AskPanel() {
                           velune={velune}
                           onStepUp={askStepUp}
                           onResized={followTap}
+                          onSeen={onSeen}
                         />
                         {express ? (
                           <section

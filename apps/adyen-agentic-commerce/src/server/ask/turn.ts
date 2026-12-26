@@ -31,12 +31,14 @@ export const admitTurn = (
   page: unknown,
   via: "text" | "voice",
   bag?: unknown,
+  shown?: unknown,
 ) =>
   admit({
     session: turn.session,
     text,
     page,
     bag,
+    shown,
     via,
     account: accountOf(turn),
     limits: turn.settings.limits,

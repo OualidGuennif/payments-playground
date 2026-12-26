@@ -7,7 +7,7 @@
  * see, the rest are merchant identifiers and flow callbacks.
  *
  * Values come from ApplePayConfiguration / GooglePayConfiguration /
- * PayPalConfiguration in @adyen/adyen-web 6.48.1.
+ * PayPalConfiguration in @adyen/adyen-web 6.50.0.
  */
 // Spelled out as unions rather than string[]: Adyen's own configuration types
 // are unions, and a plain string here is rejected at the Dropin boundary.

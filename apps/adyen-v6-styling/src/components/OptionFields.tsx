@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import type { ControlSpec } from "../options/controls.ts";
+import { type ControlSpec, swatchColor } from "../options/controls.ts";
 
 const HEX_PATTERN = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
@@ -169,7 +169,7 @@ function ColorControl(props: {
       <input
         id={props.id}
         type="color"
-        value={props.value || props.fallback}
+        value={swatchColor(props.value || props.fallback)}
         onChange={(event) => {
           const next = event.currentTarget.value;
           setText(next);

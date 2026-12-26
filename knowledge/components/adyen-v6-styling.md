@@ -6,8 +6,8 @@ tags: [component, styling, drop-in, adyen-web]
 status: stable
 scope: component-adyen-v6-styling
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-11T23:30:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-26T11:50:00Z
 sources:
   - id: app
     resource: ../../apps/adyen-v6-styling
@@ -149,7 +149,9 @@ The exact types are exported by the modules in
 - `SecureStyles = Record<SecureState, Partial<Record<SecureProperty, string>>>` for the four states
   `base`, `placeholder`, `error`, `validated`, with the properties in `SECURE_PROPERTY_SPECS`.
 - `CssTokens = Record<string, string>` keyed by `CSS_TOKEN_SPECS`; each key is emitted as
-  `--adyen-sdk-<token>`.
+  `--adyen-sdk-<token>`. Several Adyen defaults are translucent since 6.50.0: a colour input holds an
+  opaque hex only, so `swatchColor` shows an `rgba()` as it looks on a white page, and the text half
+  beside it keeps the exact value.
 - `CssRules` (`payButtonBackground`, `payButtonColor`, `methodSpacing`, `uppercaseButton`,
   `compactMethods`), `NativeOptions`, `CardOptions` and `WalletOptions`.
 - `THEME_PRESETS` entries carry `secure`, `tokens`, `wallets` and `showDonation`; the picker derives
@@ -220,7 +222,7 @@ incomplete. `onPaymentFailed` is deliberately empty: Adyen Web owns the failure 
 | #  | Invariant                                                                                                                                                                                           | Test / file                                                                                              |
 | -- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | 1  | TEST only: a LIVE host or client key is refused before any call.                                                                                                                                    | `packages/platform/test-only.ts`; `AdyenTestClient` in `packages/platform/adyen.ts`                      |
-| 2  | Every custom property the panel offers is read by the pinned `adyen.css`, no token it reads is missing, and each shown default matches the stylesheet.                                              | `src/options/css-tokens.test.ts`, the three `adyen.css 6.48.1` tests                                    |
+| 2  | Every custom property the panel offers is read by the pinned `adyen.css`, no token it reads is missing, and each shown default matches the stylesheet.                                              | `src/options/css-tokens.test.ts`, the three `adyen.css 6.50.0` tests                                    |
 | 3  | The secured-field styles reach `card`, `storedCard`, `giftcard` and `bcmc` in the preview and the Field styles export.                                                                              | `securedFieldMethodConfigObjects` in `src/options/card.ts`, `dropinProps` in `src/options/dropin-props.ts`|
 | 4  | A theme preset changes only secured styles, tokens, wallet options and donation, and clears class-name rules; it never changes Drop-in behaviour or card fields, and never ships a class-name rule. | `applyTheme` in `src/components/StylingPlayground.tsx`; `THEME_PRESETS` in `src/options/themes.ts`         |
 | 5  | The selected theme is derived from the values: any hand edit makes the picker read `Custom`, with no separate flag.                                                                                 | `themeSignature`, `activeTheme` in `src/components/StylingPlayground.tsx`                                       |

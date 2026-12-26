@@ -9,6 +9,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 - Improved: An agent's payment now counts in its spending limit until its outcome is known. A retry takes a new `idempotency-key`.
 - Improved: Only a client key with Adyen's `test_` mark is now accepted.
 - Improved: The checkouts run Adyen Web 6.50.0: Adyen's default look is near-black, with tighter corners and lighter headings.
+- Improved: The styling themes and their CSS export use the token names Adyen Web 6.50.0 reads for the pay button and alerts.
+- Improved: The styling panel shows Adyen's translucent default colours in its colour pickers.
 
 ## [0.35.11] - 2026-12-22
 

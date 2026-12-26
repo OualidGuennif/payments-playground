@@ -5,8 +5,8 @@ description: "Where callbacks must be configured, what beforeSubmit's resolve do
 tags: [reference, adyen-web, drop-in]
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-05T22:41:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-26T11:50:00Z
 sources:
   - id: workbench
     resource: ../../apps/adyen-digital/src/components/workbench/FlowWorkbench.tsx
@@ -41,18 +41,21 @@ sources:
 
 - `beforeSubmit(state, component, actions)`: whatever `actions.resolve(x)` receives becomes the
   payload. `resolve()` with nothing submits no `paymentMethod`.
+- `beforeSubmit`'s `actions.reject()` calls no other callback, whatever the method: the page ends the
+  payment itself. Until 6.48.1 Apple Pay, Google Pay, Amazon Pay and ANCV called `onPaymentFailed`
+  after it. `onAuthorized`'s `actions.reject()` still does, for Apple Pay and Google Pay.
 - `onSubmit`/`onAdditionalDetails` (Advanced): call the backend, then `actions.resolve(response)` or
   `actions.reject()`.
 - `onPaymentCompleted`/`onPaymentFailed` are terminal. In Sessions they carry `sessionResult`.
 - `onActionHandled({ componentType, actionDescription, originalAction })` fires once Adyen Web has
   put an action on screen (3DS challenge, redirect, QR code); the workbench only records it.
-- `handleAction(action, props)` (6.48.1, read in `dist/es`): an own bound property of each
+- `handleAction(action, props)` (6.50.0, read in `dist/es`): an own bound property of each
   component, which creates the action element with `createFromAction(action, { ...props })`,
   unmounts the component and mounts the action in the component's node. A 3DS2 fingerprint that
   ends in a challenge calls `handleAction` again on `props.elementRef`. To draw a challenge
   elsewhere, create it with the same props and `elementRef`, and mount it in another node
   (digital's API-only popup, `threeds-popup.ts`). Re-read this on every Adyen Web upgrade.
-- Sessions redirect return (6.48.1): `AdyenCheckout({ session: { id } })` with no `sessionData`
+- Sessions redirect return (6.50.0): `AdyenCheckout({ session: { id } })` with no `sessionData`
   sets the session up from the copy Adyen Web kept in `localStorage` (the setup answer supplies the
   country `validateCoreConfiguration` requires), and `checkout.submitDetails({ details })` posts to
   the session, then calls `onPaymentCompleted` or `onPaymentFailed`; a session error reaches
@@ -63,12 +66,12 @@ sources:
   component mounted from `onOrderUpdated` charges only what is left; a lone Giftcard component just
   empties. Without a session and without `onBalanceCheck`, Giftcard skips the balance check and
   submits the full amount. `onOrderCancel(data, { resolve, reject })` expects `resolve({ amount })`.
-- Sessions, part-paid order after a reload (6.48.1): mounting on `session: { id, sessionData }` with
+- Sessions, part-paid order after a reload (6.50.0): mounting on `session: { id, sessionData }` with
   the `sessionData` from `onOrderUpdated` resumes the order, and `/sessions/{id}/setup` answers it
   (`orderData`, `remainingAmount`), but `initializeCore` prices the checkout from the
   configuration's `order` before reading the answer's, so Pay shows the full amount until
   `checkout.update({ order: checkout.options.order })`. Drop-in's "Supprimer" in Sessions calls
-  `session.cancelOrder` then `core.update({ order: null })` and no merchant callback; the latest
+  `session.cancelOrder` then `core.update({ order: undefined })` and no merchant callback; the latest
   blob stays readable as `checkout.session.data`. With `sessionData`, Adyen Web uses it and stores
   it in its own `localStorage`; with only an `id`, it falls back to that stored copy.
 - `onError` also receives non-failures: `SCRIPT_ERROR` and `SDK_ERROR` (a wallet SDK that cannot
@@ -102,5 +105,15 @@ sources:
 - 6.48.0: `onOrderUpdated` also returns the latest `sessionData` in the Sessions flow; a stale 3DS2
   challenge listener no longer triggers a duplicate `onAdditionalDetails`; Apple Pay rejections are
   handled.
-- 6.48.1 (pinned): UPI regulatory update, IRIS bank list only on mobile, secured fields accept
+- 6.48.1: UPI regulatory update, IRIS bank list only on mobile, secured fields accept
   `checkoutshopper-beta` hosts; same `preact` 10.29.8.
+- 6.49.0: a wallet's `beforeSubmit` rejection no longer calls `onPaymentFailed`;
+  `UIElement.onComplete` is renamed `onActionComplete` (this repository uses neither); a declined
+  donation is cancelled on the session before `onDonationSuccess({ didDonate: false })`.
+- 6.50.0 (pinned): BECS (AU); Bento design tokens v2. Defaults go from navy to near-black, some are
+  `rgba()`, `border-radius-m` is 6px and `-l` 8px. The pay button reads
+  `color-background-inverse-primary`, `-hover` and `-active`, which also paint a toggle that is on;
+  the two `color-background-always-dark` tokens and what is left of the `alert-*`,
+  `button-tertiary-*` and `toggle-*` ones are fallbacks behind core tokens;
+  `color-background-quaternary`, two `button-tertiary-*` and sixteen `toggle-*` tokens are no longer
+  read.

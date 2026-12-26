@@ -455,11 +455,7 @@ before, every deploy or restart emptied orders, agents and grants.
    form's payment is settled by its `AUTHORISATION` webhook alone, no route takes a result from the browser and
    `GET /sessions/{id}` is never called ([ADR-034](../decisions/ADR-034-agentic-sessions-settled-by-webhook.md));
    a session priced before an edit gets `checkout_changed`; a refusal webhook ends only its own hold
-   (`commerce/lock.test.ts`; `docs/KNOWN_LIMITS.md`). A wallet's payment the store stops at `express-payable` sends no
-   webhook, so when Adyen turns that update away (`neverPaid`) the store releases that payment's own hold itself, and
-   the session must claim again before it asks again; after an update whose outcome was unknown the hold always stays,
-   since Adyen answers 422 to any update after one that worked (`payableFailure`; `commerce/express.test.ts` "a payment
-   stopped before it was sent").
+   (`commerce/lock.test.ts`; `docs/KNOWN_LIMITS.md`). A wallet's payment the store stops at `express-payable` sends no webhook, so when Adyen turns that update away (`neverPaid`) the store releases that payment's own hold itself, and the session must claim again before it asks again; after an update whose outcome was unknown the hold always stays, since Adyen answers 422 to any update after one that worked (`payableFailure`; `commerce/express.test.ts` "a payment stopped before it was sent").
 5. Every PAP MUST that applies to the merchant side maps to a test (matrix in the app's
    `src/server/pap/conformance.test.ts`).
 6. No secret, token, client assertion or stored payment method id appears in the trace, logs or

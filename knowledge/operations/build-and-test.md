@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-26T13:02:00Z
+  at: 2026-12-26T11:50:00Z
 verified:
   - at: 2026-12-17
     what: "AEI-54 R3, dummy values: PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT and PWDEBUG refused by name, nothing started; kill -9 after a matcher failure and a plain error left 0 typed values and no page snapshot"
@@ -444,10 +444,9 @@ confirmation) does not depend on the animations' timing; the emulation is never 
 tests that call it, and PayPal's own window and the other tests keep their motion.
 
 The `agentic` test "a Google Pay payment the store stops leaves the bag page working" replaces
-Google's SDK with a stand-in, since Google's sheet cannot open in a headless browser, and alters the
-session data on its way to the store, so that Adyen TEST really refuses the update (422). It proves
-that the page ends a stopped payment itself and sends Adyen no payment, and that the store frees the
-checkout: a new express session starts, which a held checkout refuses. Not that Google Pay works.
+Google's SDK and the store's `express-payable` answer with stand-ins, since Google's sheet cannot open
+in a headless browser: it proves the page ends a stopped payment itself and sends Adyen nothing, not
+that Google Pay works.
 
 ## Tests that reach the network
 

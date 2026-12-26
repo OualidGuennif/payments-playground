@@ -2,7 +2,6 @@
 // app's env file) and the Adyen module replaced by the scripted double, so no test reaches Adyen.
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import { mock } from "bun:test";
-import { HttpClientException } from "@adyen/api-library";
 
 Object.assign(process.env, {
   PUBLIC_ORIGIN: "http://127.0.0.1:8003",
@@ -18,10 +17,6 @@ Object.assign(process.env, {
 
 const real = await import("../payments/adyen");
 const { fake } = await import("./fake-adyen");
-const payableError = () =>
-  fake.payableFails === "refused"
-    ? new HttpClientException({ message: "Adyen refused the update", statusCode: 422 })
-    : new Error("Adyen did not answer");
 mock.module("../payments/adyen", () => ({
   ...real,
   storedCards: async (shopperReference: string) => {
@@ -53,12 +48,12 @@ mock.module("../payments/adyen", () => ({
     const settle = fake.settle;
     fake.settle = undefined;
     await settle?.();
-    if (fake.payableFails) throw payableError();
+    if (fake.payableFails) throw new Error("Adyen refused the update");
     return "fake-payable";
   },
   updatePayPalOrder: async (input: Parameters<typeof real.updatePayPalOrder>[0]) => {
     fake.paypalOrders.push({ ...input, paymentData: "sent" });
-    if (fake.payableFails) throw payableError();
+    if (fake.payableFails) throw new Error("Adyen refused the update");
     return `paypal-${fake.paypalOrders.length}`;
   },
   forgetCard: async (id: string) => {

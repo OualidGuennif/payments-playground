@@ -90,8 +90,8 @@ a holder of that link can also delay the account that way, or retire its open fo
 new one, three times each at most: a browser not signed in to that account then has to sign in to
 pay it. A form that fails in the browser before Adyen
 answers does not tell the store; its hold simply runs out. So does the hold of an Apple Pay or
-Google Pay payment when Adyen's answer to the store's last step before it never came; when Adyen
-refused that step, the store frees the checkout at once. A 3-D Secure challenge that outlasts
+Google Pay payment stopped at the store's last step before it is sent: meanwhile the same wallet can
+try again, but the regular form cannot. A 3-D Secure challenge that outlasts
 the hold lets an agent, or the form in another tab, pay meanwhile. The store learns of a browser's
 payment only from Adyen's `AUTHORISATION` webhook and never asks for a session's result
 (`GET /sessions/{id}`): the order appears a moment after the form says Adyen accepted the payment,

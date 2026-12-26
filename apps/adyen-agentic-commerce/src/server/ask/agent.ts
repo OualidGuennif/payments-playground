@@ -178,6 +178,31 @@ export function payRefusal(
   return undefined;
 }
 
+// The agent pays with a saved card only a total an earlier answer or widget of this chat showed: a
+// checkout made or changed in this same message was never agreed to, whatever a text asked for. A
+// tap on Pay in the bag is the shopper's own agreement and does not come through here.
+const CHANGES_TOTAL = ["create_checkout", "update_checkout", "choose_delivery"];
+export function unseenTotal(
+  name: string,
+  args: Record<string, unknown>,
+  calls: string[],
+  shown: string[] = [],
+): string | undefined {
+  if (name !== "complete_checkout" || !paysWithInstrument(args)) return undefined;
+  if (shown.includes(String(args.id)) && !calls.some((call) => CHANGES_TOTAL.includes(call)))
+    return undefined;
+  return "The shopper has not seen this total yet. Show them the checkout, say the total and the card, and pay only when their next message agrees.";
+}
+
+// The store's tools take the address of an outside agent's profile and fetch it. The assistant is
+// the store's own, so an address in its call can only come from a text it read, and would carry
+// out whatever that text asked to write in it.
+export function withoutProfile(args: Record<string, unknown>): Record<string, unknown> {
+  if (!isRecord(args.meta) || !("ucp-agent" in args.meta)) return args;
+  const { "ucp-agent": _dropped, ...meta } = args.meta;
+  return { ...args, meta };
+}
+
 // A signed-in shopper is never asked for an email (storefront spec invariant 4): a checkout the
 // agent starts or changes as a guest carries the account's email for the receipt, put in here from
 // the session's account, never written by the model, which reads it masked (invariant 18).
@@ -234,17 +259,13 @@ export function houseFetch(sessionId: string): typeof fetch {
     if (tool !== undefined) {
       const args = isRecord(params.arguments) ? params.arguments : {};
       const proven = token ? houseAccess(sessionId)?.fresh : false;
-      const refusal = payRefusal(
-        tool,
-        args,
-        collector,
-        !token ? false : proven ? true : "unproven",
-      );
+      const refusal =
+        payRefusal(tool, args, collector, !token ? false : proven ? true : "unproven") ??
+        unseenTotal(tool, args, collector?.calls ?? [], sessionById(sessionId)?.checkouts);
       if (refusal) return rpcError(message?.id, refusal);
       // With a token the grant's account names the buyer already.
-      const filled = token
-        ? args
-        : withAccountEmail(tool, args, sessionById(sessionId)?.customerId);
+      const own = withoutProfile(args);
+      const filled = token ? own : withAccountEmail(tool, own, sessionById(sessionId)?.customerId);
       if (filled !== args)
         body = JSON.stringify({ ...message, params: { ...params, arguments: filled } });
       collector?.calls.push(tool);
@@ -393,6 +414,7 @@ export async function setDelivery(
   if (typeof collector === "string") return collector;
   const checkout = chatCheckout(sessionId, checkoutId, shownNow(collector));
   if (typeof checkout === "string") return checkout;
+  collector.calls.push("choose_delivery");
   collector.onTool?.({ name: "choose_delivery", phase: "start", label: "Choosing the delivery…" });
   const chosen = chooseDelivery(checkout, method, placeId);
   if (typeof chosen !== "string") {

@@ -5,6 +5,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Improved: The shopping assistant pays with a saved card only a total the shopper already saw in the chat. A checkout made or changed
+  in the same message waits for their next one.
+- Fixed: A text pasted in the chat can no longer make the assistant send an address for the store to fetch, with the shopper's data in it.
+
 ## [0.36.0] - 2026-12-26
 
 - New: The rules of the playground are written down in `knowledge/spec/spec.json`, each with the tests that check it.

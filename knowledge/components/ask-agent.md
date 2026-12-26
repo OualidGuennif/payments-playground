@@ -340,7 +340,10 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
    only reads it ([ADR-031](../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md), decision 6). A payment uses that grant's scopes, budget and step-up exactly as for an outside
    agent. The tool list is the same for every session (the cached prefix); the in-process door
    decides at each call: no tool runs outside a shopper message, `complete_checkout` with a saved
-   card needs a connected account and normal mode, card data (a network token) is always refused,
+   card needs a connected account, normal mode and a checkout an earlier answer or tap of this
+   chat showed, not made or changed in the same message (the shopper agrees to a total they saw;
+   a tap on Pay in the bag is that agreement), card data (a network token) is always refused, an
+   outside agent's profile address in a call is dropped before the store could fetch it,
    handing the checkout to the shopper always passes; the door reads the instruments where the
    store does (`checkout.payment`), and a top-level `payment` too. Beside them it has four house
    tools: `open_page` (invariant 21), which calls nothing and only names a store page, and

@@ -5,9 +5,6 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
-- New: The rules of the playground are written down in `knowledge/spec/spec.json`, each with the tests that check it.
-- Improved: An agent's payment now counts in its spending limit until its outcome is known. A retry takes a new `idempotency-key`.
-- Improved: Only a client key with Adyen's `test_` mark is now accepted.
 - Improved: The checkouts run Adyen Web 6.50.0: Adyen's default look is near-black, with tighter corners and lighter headings.
 - Improved: The styling themes and their CSS export use the token names Adyen Web 6.50.0 reads for the pay button and alerts.
 - Improved: The styling panel shows Adyen's translucent default colours in its colour pickers.
@@ -15,6 +12,12 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 - Fixed: A Google Pay or Apple Pay payment the store stops at the last step no longer leaves the bag or the chat waiting.
 - Fixed: The styling panel and its CSS export now name the saved settings Adyen Web 6.50.0 no longer reads instead of dropping them.
 - Fixed: When Adyen refuses a Google Pay or Apple Pay payment before it is sent, the checkout can be paid another way at once.
+
+## [0.36.0] - 2026-12-26
+
+- New: The rules of the playground are written down in `knowledge/spec/spec.json`, each with the tests that check it.
+- Improved: An agent's payment now counts in its spending limit until its outcome is known. A retry takes a new `idempotency-key`.
+- Improved: Only a client key with Adyen's `test_` mark is now accepted.
 
 ## [0.35.11] - 2026-12-22
 

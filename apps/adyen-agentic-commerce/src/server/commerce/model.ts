@@ -190,6 +190,12 @@ export type PaymentRecord = {
   // The amount an express session was made payable with (shopper-session.ts): Adyen takes that
   // update once, so a session that is final pays this amount or nothing.
   finalAmount?: number;
+  // How the update that makes an express session payable last failed. "unknown" stays for good:
+  // Adyen may have made the session payable and lost its answer, and it then answers 422 to every
+  // later update, so no later refusal proves that the session cannot be paid. "refused": Adyen
+  // turned it away and the store let the checkout go, so the session needs a claim before it asks
+  // again (shopper-session.ts).
+  payableFailure?: "refused" | "unknown";
   // PayPal's lightbox (shopper-session.ts): the price without delivery its session was made
   // payable at, then the delivery last sent to Adyen for the PayPal order and the amount with
   // it. PayPal charges that amount, whatever the session was made payable at.

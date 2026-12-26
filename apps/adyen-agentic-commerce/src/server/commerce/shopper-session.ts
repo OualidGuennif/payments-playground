@@ -28,7 +28,7 @@ import {
   saveCheckout,
 } from "./checkouts";
 import { expressMethod, hasContact, lacksOnlyEmail, requireGuestDetails } from "./guest";
-import { accountSignInRequired, FOREIGN_FORMS_MAX, ships } from "./lock";
+import { accountSignInRequired, FOREIGN_FORMS_MAX, releasePayment, ships } from "./lock";
 
 // Saved cards show in Drop-in only for the checkout's own signed-in account; anyone else, guest or
 // another account, pays as a guest. A checkout no account holds yet becomes the payer's.
@@ -185,6 +185,9 @@ const changed = () =>
  * guide): Adyen takes an update of that order only as this amount plus the delivery chosen in the
  * lightbox (`updateExpressPayPal`). The browser only says the wallet is PayPal; a session made
  * payable so pays nothing but a PayPal order the store priced, since any other claim is refused.
+ *
+ * When Adyen turns the update away, nothing can be paid on the session and no webhook will ever end
+ * its hold, so the store lets the checkout go at once. When the outcome is unknown the hold stays.
  */
 export async function makeExpressPayable(
   id: string,
@@ -211,6 +214,10 @@ export async function makeExpressPayable(
   if (record.reference !== `${id}-s${checkout.attempts}`) throw changed();
   const held = payingNow(checkout);
   if (held && held.reference !== record.reference) throw paymentInProgress();
+  // A refused update released this session's hold, maybe under a second claim of the same session.
+  // Made payable now, that one would pay a checkout nothing holds: it claims again first. PayPal
+  // asks before its claim, and pays nothing without one.
+  if (!held && record.payableFailure === "refused" && wallet !== "paypal") throw changed();
   const base =
     wallet === "paypal" && ships(checkout.delivery) ? withoutDelivery(checkout) : undefined;
   if (record.finalAmount !== undefined) {
@@ -237,12 +244,15 @@ export async function makeExpressPayable(
     payable = await adyen.makeSessionPayable(record.sessionId, sessionData, amount);
   } catch (error) {
     const fresh = get<PaymentRecord>("payments", record.id) ?? record;
+    const refused = fresh.payableFailure !== "unknown" && adyen.neverPaid(error);
     put("payments", fresh.id, {
       ...fresh,
       finalAmount: undefined,
       paypal: undefined,
+      payableFailure: refused ? "refused" : "unknown",
       updatedAt: now(),
     });
+    if (refused) releasePayment(checkout.id, record.reference);
     throw error;
   }
   trace({

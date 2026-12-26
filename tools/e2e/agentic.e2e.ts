@@ -71,7 +71,10 @@ test("a product card clicked while /shop hydrates opens its page, with motion an
   );
 });
 
-test("a Google Pay payment the store stops leaves the bag page working", async ({ page }) => {
+test("a Google Pay payment the store stops leaves the bag page working", async ({
+  page,
+  browserErrors,
+}) => {
   // Adyen Web calls no onPaymentFailed when beforeSubmit refuses a wallet (6.49.0), so the page has
   // to end the payment itself. Google's SDK is a stand-in: its sheet cannot open in this browser.
   await page.addInitScript(() => {
@@ -116,8 +119,13 @@ test("a Google Pay payment the store stops leaves the bag page working", async (
     }
     Object.assign(window, { google: { payments: { api: { PaymentsClient } } } });
   });
-  // The store's last step before Adyen answers without the session data: the payment stops there.
-  await page.route("**/express-payable", (route) => route.fulfill({ json: {} }));
+  // The session data is altered on its way to the store, so Adyen itself refuses to make the session
+  // payable: the payment stops there, and the store has to let the checkout go.
+  await page.route("**/express-payable", (route) => {
+    const body = route.request().postDataJSON() as { sessionData: string };
+    const sessionData = [...body.sessionData].reverse().join("");
+    return route.continue({ postData: JSON.stringify({ ...body, sessionData }) });
+  });
   const sent: string[] = [];
   page.on("request", (request) => {
     if (/\/sessions\/[^/]+\/payments/.test(request.url())) sent.push(request.url());
@@ -125,11 +133,18 @@ test("a Google Pay payment the store stops leaves the bag page working", async (
   await fillBag(page);
   const stopped = page.waitForResponse("**/express-payable");
   await page.getByRole("button", { name: "Stand-in Google Pay" }).click();
-  await stopped;
+  const redrawn = page.waitForResponse("**/express-session", { timeout: 20_000 });
+  expect((await stopped).status(), "Adyen refuses the altered session").toBe(502);
   await page.waitForRequest(
     (request) => request.method() === "GET" && /\/api\/checkouts\/[^/]+$/.test(request.url()),
     { timeout: 10_000 },
   );
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  // A checkout still held would refuse this session until its 15 minutes end.
+  expect((await redrawn).ok(), "the freed checkout starts a new express session").toBe(true);
   expect(sent, "nothing goes to Adyen").toEqual([]);
+  // Chromium logs the refusal this test provokes; that line alone is expected.
+  expect(browserErrors.splice(0)).toEqual([
+    "console: Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+  ]);
 });

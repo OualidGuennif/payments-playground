@@ -630,6 +630,135 @@ describe("express checkout: the delivery chosen in the wallet's sheet", () => {
   });
 });
 
+describe("express checkout: a payment stopped before it was sent", () => {
+  const express = async () => {
+    const checkout = commerce.createCheckout({ line_items: items() });
+    const session = await commerce.startShopperSession(checkout, undefined, { express: true });
+    return { id: checkout.id, session };
+  };
+  type Express = Awaited<ReturnType<typeof express>>;
+  const claim = ({ id, session }: Express) =>
+    call(`/api/checkouts/${id}/express-contact`, {
+      ...CONTACT,
+      sessionId: session.id,
+      claimKey: session.claimKey,
+      address: ADDRESS,
+    });
+  const payable = ({ id, session }: Express) =>
+    call(`/api/checkouts/${id}/express-payable`, { sessionId: session.id, sessionData: "fake" });
+  const holder = (id: string) => reload(id).paying?.reference;
+  const start = (id: string, options = {}) =>
+    commerce.startShopperSession(reload(id), undefined, options);
+
+  test.each([
+    ["the regular form", {}],
+    ["the wallets", { express: true }],
+  ])("an update Adyen refused frees the checkout at once, for %s", async (_name, options) => {
+    const stopped = await express();
+    expect((await claim(stopped)).status).toBe(200);
+    expect(holder(stopped.id)).toBe(`${stopped.id}-s1`);
+    fake.payableFails = "refused";
+    const failed = await payable(stopped);
+    expect([failed.status, failed.body.code]).toEqual([502, "session_failed"]);
+    expect(holder(stopped.id)).toBeUndefined();
+    const next = await start(stopped.id, options);
+    expect(next.id).toBe(`CS_${stopped.id}-s2`);
+  });
+
+  test("the same session may claim and ask again after a refused update", async () => {
+    const stopped = await express();
+    await claim(stopped);
+    fake.payableFails = "refused";
+    await payable(stopped);
+    fake.payableFails = false;
+    expect((await claim(stopped)).status).toBe(200);
+    expect((await payable(stopped)).status).toBe(200);
+    expect(holder(stopped.id)).toBe(`${stopped.id}-s1`);
+  });
+
+  test("an update Adyen never answered keeps the hold, and the same session may try again", async () => {
+    const stopped = await express();
+    await claim(stopped);
+    fake.payableFails = "unknown";
+    expect((await payable(stopped)).status).toBe(502);
+    expect(holder(stopped.id)).toBe(`${stopped.id}-s1`);
+    await expect(start(stopped.id)).rejects.toThrow("already in progress");
+    fake.payableFails = false;
+    expect((await claim(stopped)).status).toBe(200);
+    expect((await payable(stopped)).status).toBe(200);
+  });
+
+  test("a refusal after an unanswered update proves nothing: the hold stays", async () => {
+    // The first update may have worked, and Adyen refuses every update after one that did.
+    const stopped = await express();
+    await claim(stopped);
+    fake.payableFails = "unknown";
+    await payable(stopped);
+    fake.payableFails = "refused";
+    for (let tries = 0; tries < 2; tries++) {
+      await claim(stopped);
+      expect((await payable(stopped)).status).toBe(502);
+      expect(holder(stopped.id)).toBe(`${stopped.id}-s1`);
+    }
+    await expect(start(stopped.id)).rejects.toThrow("already in progress");
+  });
+
+  test("a refused update leaves another payment's hold alone", async () => {
+    const stopped = await express();
+    await claim(stopped);
+    // While Adyen is asked, this hold ends and the regular form of a newer session takes over.
+    fake.settle = async () => {
+      commerce.releasePayment(stopped.id, `${stopped.id}-s1`);
+      const next = await start(stopped.id);
+      commerce.claimWebPayment(stopped.id, next.id);
+    };
+    fake.payableFails = "refused";
+    expect((await payable(stopped)).status).toBe(502);
+    expect(holder(stopped.id)).toBe(`${stopped.id}-s2`);
+  });
+
+  test("an ask answered while the first is in flight gets no payable session when that one is refused", async () => {
+    const stopped = await express();
+    await claim(stopped);
+    let second: Awaited<ReturnType<typeof payable>> | undefined;
+    fake.settle = async () => {
+      second = await payable(stopped);
+    };
+    fake.payableFails = "refused";
+    expect((await payable(stopped)).status).toBe(502);
+    // Its own data back, never Adyen's payable one: Adyen takes no payment with it.
+    expect([second?.status, second?.body]).toEqual([200, { sessionData: "fake" }]);
+    expect(fake.payable).toHaveLength(1);
+    expect(holder(stopped.id)).toBeUndefined();
+  });
+
+  test("a session already payable keeps its hold", async () => {
+    const stopped = await express();
+    await claim(stopped);
+    expect((await payable(stopped)).status).toBe(200);
+    fake.payableFails = "refused";
+    // Answered from the record: Adyen is not asked, so nothing can fail and release.
+    expect((await payable(stopped)).status).toBe(200);
+    expect(fake.payable).toHaveLength(1);
+    expect(holder(stopped.id)).toBe(`${stopped.id}-s1`);
+  });
+
+  test("a second claim whose hold a refused update released asks for nothing until it claims again", async () => {
+    const stopped = await express();
+    await claim(stopped);
+    fake.settle = async () => {
+      expect((await claim(stopped)).status).toBe(200);
+    };
+    fake.payableFails = "refused";
+    await payable(stopped);
+    fake.payableFails = false;
+    expect(holder(stopped.id)).toBeUndefined();
+    const second = await payable(stopped);
+    expect([second.status, second.body.code]).toEqual([409, "checkout_changed"]);
+    expect(fake.payable).toHaveLength(1);
+  });
+});
+
 describe("express checkout: PayPal's lightbox", () => {
   const contact = (id: string) => `/api/checkouts/${id}/express-contact`;
   const payable = (id: string) => `/api/checkouts/${id}/express-payable`;

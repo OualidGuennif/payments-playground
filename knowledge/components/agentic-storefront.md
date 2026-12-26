@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-26T11:50:00Z
+  at: 2026-12-26T13:02:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -545,7 +545,8 @@ Analytics tab reads them.
     that fails after the sheet changed the delivery reads the page's price again, and draws the
     wallets again once Adyen's answer has released the checkout; so does one the store stops at
     `express-payable`, which the page ends itself, since Adyen Web calls `onPaymentFailed` for no
-    wallet stopped there (6.49.0; e2e test in `tools/e2e/agentic.e2e.ts`). The address is kept on
+    wallet stopped there (6.49.0; e2e test in `tools/e2e/agentic.e2e.ts`): when Adyen turned that
+    update away the store has already released the checkout, otherwise its hold runs out. The address is kept on
     that payment's record once its claim passed and on the order it pays (`shipTo`), never on
     the checkout: another payment of the same checkout ships to the place its page shows. The
     order page shows "Delivered to": the whole address to the order's own signed-in account,

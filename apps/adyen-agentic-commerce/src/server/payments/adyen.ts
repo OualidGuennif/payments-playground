@@ -256,12 +256,12 @@ export type AgentPayment = {
   metadata: Record<string, string>;
 };
 
-// Statuses Adyen answers to a request it turns away before making any payment.
+// Statuses Adyen answers to a request it turns away before doing anything with it.
 const TURNED_AWAY = new Set([400, 401, 403, 422]);
 
 /**
- * Whether this error proves that no payment was made: nothing was sent, or Adyen turned the request
- * away. Anything else (no answer, a 5xx, a rate limit, error 704 for a key still in progress, a
+ * Whether this error proves that the request did nothing, so that no payment was made, or no session
+ * made payable: nothing was sent, or Adyen turned the request away. Anything else (no answer, a 5xx, a rate limit, error 704 for a key still in progress, a
  * `transient-error`) leaves the outcome unknown.
  */
 export function neverPaid(error: unknown): boolean {

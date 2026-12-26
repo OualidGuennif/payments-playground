@@ -26,9 +26,10 @@ export const fake = {
   // The shopperReference of every stored-card lookup and every Drop-in session request.
   lookups: [] as string[],
   sessions: [] as SessionRequest[],
-  // Every update that made an express session payable, and whether the next ones fail.
+  // Every update asked to make an express session payable, and whether the next ones fail: true
+  // or "unknown" as a lost answer, "refused" as Adyen turning the update away.
   payable: [] as { sessionId: string; amount: number }[],
-  payableFails: false,
+  payableFails: false as boolean | "unknown" | "refused",
   // Run while the next session is being made, and whether Adyen refuses to make sessions.
   onSession: undefined as (() => void) | undefined,
   sessionFails: false,

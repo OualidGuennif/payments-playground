@@ -28,6 +28,12 @@ export type Message = {
   path?: string;
 };
 
+// A payment the store's own assistant asks for, set in-process only (protocol.ts handleHouseMcp):
+// the total its chat last showed for the checkout, or none when it is not known. An outside agent's
+// payment carries no such thing.
+export type AgreedTotal = { total: number; currency: string };
+export type ChatPayment = { agreed?: AgreedTotal };
+
 export type Cart = {
   id: string;
   lines: Line[];

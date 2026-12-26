@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-25T22:30:00Z
+  at: 2026-12-26T22:15:00Z
 verified:
   - at: 2026-12-12
     check: "AEI-13 code replay: 4 new reuse cases fail on 239b639, pass fixed; dropping expiry or PKCE fails its case; 119 oauth, 1296 app tests pass (2 customers timeouts pass at 30 s); types, biome ci, docs:links, knowledge-check, repo:health pass. Full check: host timeouts, next build os error 11."
@@ -433,7 +433,7 @@ before, every deploy or restart emptied orders, agents and grants.
    no agent pays without them, and a guest agent never pays itself; otherwise
    `requires_escalation`. The grant is re-read after the card lookup and the total is reserved on it
    when the checkout is claimed, with nothing awaited in between, so completes on several checkouts
-   at once cannot together pass the limit. Each reservation is settled once, on its own grant: a refusal, in the answer or by webhook (even after another payment's order), an answer asking for a shopper's step (a
+   at once cannot together pass the limit. The store's own assistant also needs the total its chat last showed to be this one, else `total_changed` and nothing is sent ([ask-agent](ask-agent.md) invariant 2). Each reservation is settled once, on its own grant: a refusal, in the answer or by webhook (even after another payment's order), an answer asking for a shopper's step (a
    redirect or a challenge, which the store shows to no one), or Adyen turning the request away on its first sending (400, 401, 403, 422) gives it back, and a success webhook after that charges it again, whichever
    payment placed the order. An unknown outcome (no answer, a 5xx, 408, 409, 429, error 704, `transient-error`) keeps it held until the webhook or a retry under the same key to Adyen (and a new `idempotency-key` to
    the store) answers; that retry is the same payment, counted once, and another bag or card is a new one that needs its own room (`commerce/agent-limit.test.ts`). The synchronous answer re-reads the payment and the

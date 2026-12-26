@@ -6,8 +6,8 @@ tags: [component, agentic, ask, flue, llm, security, console, voice]
 status: draft
 scope: component-ask-agent
 generated:
-  by: claude-code/fable-5.2
-  at: 2026-12-11T21:00:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-26T22:15:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -341,11 +341,23 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
    agent. The tool list is the same for every session (the cached prefix); the in-process door
    decides at each call: no tool runs outside a shopper message, `complete_checkout` with a saved
    card needs a connected account, normal mode and a checkout an earlier answer or tap of this
-   chat showed, not made or changed in the same message (the shopper agrees to a total they saw;
-   a tap on Pay in the bag is that agreement), card data (a network token) is always refused, an
+   chat showed, not made or changed in the same message, card data (a network token) is always refused, an
    outside agent's profile address in a call is dropped before the store could fetch it,
    handing the checkout to the shopper always passes; the door reads the instruments where the
-   store does (`checkout.payment`), and a top-level `payment` too. Beside them it has four house
+   store does (`checkout.payment`), and a top-level `payment` too.
+   **A saved card pays only the amount the chat last showed**, for the agent and for a tap on Pay
+   in the bag alike. The session keeps, for each checkout a bag showed (`finish`, `/widget`,
+   `/checkout-email`, `/checkout-claim`), its total and currency (`shownTotals`); the assistant's
+   own `update_checkout` and `choose_delivery` drop them before the store changes anything, so an
+   answer that then fails leaves none. The agent's payment brings the total shown when the
+   message came, a tap the one shown now, in-process only (`handleHouseMcp` to
+   `completeCheckout`, `chat`), and the store compares it with the total it computes itself just
+   before it claims the checkout, with nothing awaited in between. A different or an unknown total
+   sends nothing to Adyen and takes no budget: the answer is the open checkout with
+   `total_changed` and its new total, which the next tap or message can pay. The store charges
+   its own total, never the agreed one. The agent's `idempotency-key` counts within one message,
+   so a kept refusal never answers a later one. An outside agent has no such comparison. Test:
+   `ask/shown-total.test.ts`. Beside them it has four house
    tools: `open_page` (invariant 21), which calls nothing and only names a store page, and
    `delivery_options`, `choose_delivery` and `open_checkout` (invariant 23). The house
    client's access tokens live in the process's memory only (the database keeps their hashes, as

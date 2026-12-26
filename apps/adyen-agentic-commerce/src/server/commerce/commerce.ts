@@ -3,11 +3,13 @@
 // its lines, the caller's grant and Adyen's answers, never from what a client says it paid.
 // One file per responsibility; this file only names what the rest of the app may use.
 export {
+  type AgreedTotal,
   type Buyer,
   type CardAlias,
   type Cart,
   type Channel,
   channelOf,
+  type ChatPayment,
   type Checkout,
   CommerceError,
   type Delivery,

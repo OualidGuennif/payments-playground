@@ -52,6 +52,7 @@ const SHOPPER_TEXT: Record<string, string | null> = {
   no_saved_card: "Your account has no saved card. Save one on the store, or approve there.",
   payment_refused: "The card was refused. Try again, or choose another card.",
   payment_unavailable: "The payment could not start. Try again in a moment.",
+  total_changed: "Nothing was paid. Check the total shown here, then pay.",
   payment_in_progress: "A payment for this bag is already in progress.",
   amount_mismatch:
     "No order was placed: the payment did not match your bag. The store will check it.",

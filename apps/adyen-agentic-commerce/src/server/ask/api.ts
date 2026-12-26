@@ -47,11 +47,11 @@ import {
   type EndReason,
   endSession,
   isRegular,
-  mergeCheckouts,
   resolveSession,
   sessionById,
   save,
   sessionCookie,
+  shownWith,
   startSession,
   tokenFromCookies,
   transcript,
@@ -372,6 +372,12 @@ function eventStream(run: (emit: (event: PipelineEvent) => void) => Promise<void
   });
 }
 
+// The receipt email and the claim answer with the bag as a tap does: the total it shows is kept.
+function keepShown(sessionId: string, bag: unknown) {
+  const current = sessionById(sessionId);
+  if (current?.state === "active") save({ ...current, ...shownWith(current, [bag]) });
+}
+
 // The one-click connect's smallest budget, €1: a grant that can pay nothing is no grant.
 const INLINE_MIN_LIMIT = 100;
 
@@ -458,8 +464,12 @@ export const askApi = new Elysia({ prefix: "/api/ask" })
       h.customer && houseToken(session.id)
         ? (await commerce.savedCards(h.customer.id)).length
         : undefined;
+    // Read again after the wait, or this message would write back a session that ended, or a shown
+    // total the assistant dropped, meanwhile.
+    const current = sessionById(session.id) ?? session;
+    if (current.state !== "active") return endedAnswer(current, current.endReason ?? "time");
     const turn = {
-      session,
+      session: current,
       settings: h.settings,
       regular: isRegular(h.customer),
       address: clientIp(request),
@@ -593,9 +603,7 @@ export const askApi = new Elysia({ prefix: "/api/ask" })
       prices: call.result
         ? mergePrices(current.prices, pricesIn(call.result.structuredContent))
         : current.prices,
-      checkouts: call.result
-        ? mergeCheckouts(current.checkouts, [call.result.structuredContent])
-        : current.checkouts,
+      ...(call.result ? shownWith(current, [call.result.structuredContent]) : {}),
       lastAt: now,
     });
     appendMessage(kept, { role: "note", text: `Widget: ${name}`, via: "widget", at: now });
@@ -678,6 +686,7 @@ export const askApi = new Elysia({ prefix: "/api/ask" })
     });
     const call = await callStoreTool(live.id, "get_checkout", { id: checkoutId });
     if (!call.result) return problem(409, "store_refused", STORE_REFUSED);
+    keepShown(live.id, call.result.structuredContent);
     return json(200, { result: call.result });
   })
   // The Pay email modal's sign-in or new account, or a shopper who signed in after the bag was made
@@ -745,6 +754,7 @@ export const askApi = new Elysia({ prefix: "/api/ask" })
     const attached = attachAccount(sessionById(live.id) ?? live, customer, request);
     const call = await callStoreTool(live.id, "get_checkout", { id: checkoutId });
     if (!call.result) return problem(409, "store_refused", STORE_REFUSED);
+    keepShown(live.id, call.result.structuredContent);
     return json(200, {
       result: call.result,
       welcomeOfferApplied: applied,

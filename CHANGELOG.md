@@ -6,7 +6,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 ## [Unreleased]
 
 - Improved: The shopping assistant pays with a saved card only a total the shopper already saw in the chat. A checkout made or changed
-  in the same message waits for their next one.
+  in the same message waits for their next one. When the total changed since it was shown, neither the assistant nor the Pay button in the
+  chat pays it: the bag comes back with the new total first (AEI-168).
 - Fixed: A text pasted in the chat can no longer make the assistant send an address for the store to fetch, with the shopper's data in it.
 
 ## [0.36.0] - 2026-12-26

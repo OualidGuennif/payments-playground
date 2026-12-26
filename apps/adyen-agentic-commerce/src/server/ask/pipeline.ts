@@ -30,9 +30,9 @@ import {
   type AskSession,
   appendMessage,
   endSession,
-  mergeCheckouts,
   save,
   sessionById,
+  shownWith,
   type StageVerdict,
   transcript,
 } from "./sessions";
@@ -76,6 +76,9 @@ export type RunAgent = (input: {
   message: string;
   mode: Exclude<Mode, "locked">;
   via: "text" | "voice" | "widget";
+  // The totals the chat had shown when the message came: all its words can agree to. Without them
+  // the store refuses a saved card.
+  agreed?: AskSession["shownTotals"];
   onTool: (event: ToolEvent) => void;
 }) => Promise<AgentOutcome>;
 
@@ -287,8 +290,8 @@ export async function answer(input: {
       score,
       costUsd: current.costUsd + costUsd,
       prices: mergePrices(current.prices, prices),
-      checkouts: mergeCheckouts(
-        current.checkouts,
+      ...shownWith(
+        current,
         widgets.map((w) => w.structuredContent),
       ),
       lastAt: clock(),
@@ -347,6 +350,7 @@ export async function answer(input: {
       message: admitted.text,
       mode: admitted.mode,
       via: admitted.shopper.via ?? "text",
+      agreed: admitted.session.shownTotals,
       onTool: (event) => input.emit({ type: "tool", ...event }),
     });
     costUsd += agent.costUsd;

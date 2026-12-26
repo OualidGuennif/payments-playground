@@ -596,7 +596,8 @@ export function renderOrder(order: commerce.Order, withBuyer: boolean) {
 
 // `site`: the site account of the shopper the store's own agent talks to, set in-process only
 // (never read from a request), so a signed-in shopper's chat still reaches its own checkout.
-export type OpContext = { auth?: Auth; site?: string };
+// `chat`: the total that chat last showed for the checkout it pays, set the same way.
+export type OpContext = { auth?: Auth; site?: string; chat?: commerce.ChatPayment };
 // rpcCode: a request MCP must refuse as a JSON-RPC error rather than a tool result. scope: on a
 // 401 or 403, what the refusal asks for when it is more than the operation's own scope.
 export type OpResult = { status: number; body: unknown; rpcCode?: number; scope?: string };
@@ -872,7 +873,12 @@ const HANDLERS: Record<string, Operation> = {
   complete_checkout: async (args, ctx) => {
     const checkout = checkoutToChange(args, ctx);
     savedCardNeedsPay(part(args, "checkout"), ctx);
-    const done = await commerce.completeCheckout(checkout, part(args, "checkout"), ctx.auth);
+    const done = await commerce.completeCheckout(
+      checkout,
+      part(args, "checkout"),
+      ctx.auth,
+      ctx.chat,
+    );
     // Rendered from the grant the completion judged by, so the status and agent_budget agree when
     // the shopper changed the limit during the request.
     return { status: 200, body: await renderCheckout(done, liveAuth(ctx.auth) ?? ctx.auth) };

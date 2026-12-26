@@ -13,6 +13,7 @@ const WORDS: Record<string, string> = {
   checkout_not_editable: "This checkout can no longer change.",
   checkout_not_cancelable: "This checkout can no longer be canceled.",
   checkout_changed: "Your bag changed while you were paying. Check the new total, then pay.",
+  total_changed: "Nothing was paid. Check the total shown here, then pay.",
   payment_in_progress:
     "A payment for this bag is already in progress, here or in the chat. This page updates when it ends.",
   payment_refused: "The payment was declined. Try again, or use another card.",

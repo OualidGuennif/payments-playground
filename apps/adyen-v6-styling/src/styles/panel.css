@@ -482,6 +482,26 @@
   color: var(--color-ink-muted);
 }
 
+/* Saved settings the pinned Adyen Web does not read: framed so they are seen, not alarming. */
+.css-unread {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-s);
+}
+
+.css-unread ul {
+  margin: 8px 0 10px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.72rem;
+  line-height: 1.6;
+}
+
+.css-unread code {
+  overflow-wrap: anywhere;
+}
+
 .raw-output {
   margin-top: 16px;
 }

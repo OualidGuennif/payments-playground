@@ -13,6 +13,7 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 - Improved: The styling panel shows Adyen's translucent default colours in its colour pickers.
 - Improved: The security page says when a security update may be merged before its 14-day wait is over.
 - Fixed: A Google Pay or Apple Pay payment the store stops at the last step no longer leaves the bag or the chat waiting.
+- Fixed: The styling panel and its CSS export now name the saved settings Adyen Web 6.50.0 no longer reads instead of dropping them.
 
 ## [0.35.11] - 2026-12-22
 

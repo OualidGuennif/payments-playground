@@ -250,6 +250,16 @@ export function cssTokenSetCount(tokens: CssTokens, group?: CssTokenGroup) {
 }
 
 /**
+ * The saved overrides this Adyen Web does not read: a theme saved under another version comes back
+ * whole, and a token that version dropped would otherwise vanish without a word. Read off the
+ * catalogue, so the next SDK upgrade needs no list of retired names.
+ */
+export function unreadCssTokens(tokens: CssTokens): [token: string, value: string][] {
+  const read = new Set(CSS_TOKEN_SPECS.map((spec) => spec.token));
+  return Object.entries(tokens).filter(([token, value]) => value && !read.has(token));
+}
+
+/**
  * Rules that have no design token behind them, so they have to be written as
  * plain CSS against Adyen's class names. Those class names are internal and
  * can change on any SDK upgrade, unlike the tokens above.
@@ -310,6 +320,16 @@ const CSS_HEADER = `/* Adyen Web ${ADYEN_WEB_VERSION}, TEST playground overrides
  */
 `;
 
+/** The unread overrides as a comment. Values are free text: none may close the comment early. */
+function unreadComment(tokens: CssTokens): string {
+  const lines = unreadCssTokens(tokens).map(([token, value]) =>
+    `  --adyen-sdk-${token}: ${value}`.replaceAll("*/", "* /"),
+  );
+  if (lines.length === 0) return "";
+  const title = `Saved settings with no effect in Adyen Web ${ADYEN_WEB_VERSION}:`;
+  return `\n/* ${title}\n${lines.join("\n")}\n */\n`;
+}
+
 export function cssText(tokens: CssTokens, rules: CssRules, wallets?: WalletOptions): string {
   const blocks: string[] = [];
   const overrides = CSS_TOKEN_SPECS.filter((spec) => tokens[spec.token]).map(
@@ -333,8 +353,8 @@ export function cssText(tokens: CssTokens, rules: CssRules, wallets?: WalletOpti
   if (rules.compactMethods) {
     blocks.push(".adyen-checkout__payment-method__header {\n  padding-block: 8px;\n}");
   }
-  if (blocks.length === 0) return `${CSS_HEADER}\n${NOTHING_SET}\n`;
-  return `${CSS_HEADER}\n${blocks.join("\n\n")}\n`;
+  const body = blocks.length === 0 ? NOTHING_SET : blocks.join("\n\n");
+  return `${CSS_HEADER}\n${body}\n${unreadComment(tokens)}`;
 }
 
 /**

@@ -10,7 +10,14 @@ import { test } from "bun:test";
  */
 import { assertEquals } from "../../../../tools/testing/assert.ts";
 import { ADYEN_CSS_URL, ADYEN_WEB_VERSION, swatchColor } from "./controls.ts";
-import { CSS_TOKEN_SPECS } from "./css-tokens.ts";
+import {
+  CSS_TOKEN_SPECS,
+  cssPreviewVariables,
+  cssText,
+  cssTokenSetCount,
+  DEFAULT_CSS_RULES,
+  unreadCssTokens,
+} from "./css-tokens.ts";
 import { THEME_PRESETS } from "./themes.ts";
 
 /** Minified CSS drops leading zeroes and spaces; those are the same value. */
@@ -122,4 +129,92 @@ test("a theme preset sets no token the panel does not know", () => {
       .map((token) => `${preset.id}: ${token}`),
   );
   assertEquals(unknown, []);
+});
+
+// The "Dark" preset as v0.35.11 saved it, on Adyen Web 6.48.1.
+const DARK_6_48_1 = {
+  "color-background-primary": "#16191f",
+  "color-background-primary-hover": "#1d2128",
+  "color-background-secondary": "#1b1f26",
+  "color-background-secondary-hover": "#242932",
+  "color-background-secondary-active": "#2b313b",
+  "color-background-tertiary": "#242932",
+  "color-background-quaternary": "#39404c",
+  "color-background-disabled": "#1b1f26",
+  "color-background-inverse-primary": "#eef1f6",
+  "color-background-highlight-weak": "#212c3c",
+  "color-background-success-weak": "#153128",
+  "color-background-always-dark": "#eef1f6",
+  "color-background-inverse-primary-hover": "#ffffff",
+  "color-background-always-dark-active": "#ffffff",
+  "color-label-on-color": "#0b0d11",
+  "color-label-primary": "#eef1f6",
+  "color-label-secondary": "#a3acba",
+  "color-label-tertiary": "#7b8493",
+  "color-label-disabled": "#59616f",
+  "color-label-highlight": "#6ea8ff",
+  "color-label-critical": "#ff7b88",
+  "color-label-success": "#4ade80",
+  "color-label-on-background-highlight-weak": "#9cc4ff",
+  "color-label-on-background-success-weak": "#4ade80",
+  "color-outline-primary": "#39404c",
+  "color-outline-primary-hover": "#59616f",
+  "color-outline-primary-active": "#eef1f6",
+  "color-outline-secondary": "#39404c",
+  "color-outline-tertiary": "#59616f",
+  "color-outline-tertiary-hover": "#eef1f6",
+  "color-outline-tertiary-active": "#eef1f6",
+  "color-outline-critical": "#ff7b88",
+  "color-outline-disabled": "#272c35",
+  "color-separator-primary": "#272c35",
+  "color-separator-secondary": "#39404c",
+  "focus-ring-color": "rgba(110, 168, 255, 0.6)",
+  "alert-critical-background-color": "#34262d",
+  "alert-warning-background-color": "#332d26",
+  "alert-success-background-color": "#153128",
+  "alert-highlight-background-color": "#212c3c",
+  "button-tertiary-color": "#eef1f6",
+  "toggle-track-background-color": "#1b1f26",
+  "toggle-track-border": "1px solid #59616f",
+  "toggle-track-hover-background-color": "#242932",
+  "toggle-track-active-background-color": "#2b313b",
+  "toggle-track-active-border-color": "#eef1f6",
+};
+const DROPPED_BY_6_50_0 = ["color-background-quaternary", "toggle-track-border"];
+
+/** The stylesheet without its comments, and its comments alone. */
+const declared = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+const commented = (css: string) => (css.match(/\/\*[\s\S]*?\*\//g) ?? []).join("\n");
+
+test("a theme saved under 6.48.1 keeps every setting still read, and names the others", () => {
+  const css = cssText(DARK_6_48_1, DEFAULT_CSS_RULES);
+  const unread = Object.entries(DARK_6_48_1).filter(([token]) => DROPPED_BY_6_50_0.includes(token));
+  assertEquals(unreadCssTokens(DARK_6_48_1), unread);
+  assertEquals(unread.length, 2);
+  for (const [token, value] of Object.entries(DARK_6_48_1)) {
+    const line = `--adyen-sdk-${token}: ${value}`;
+    const dropped = DROPPED_BY_6_50_0.includes(token);
+    assertEquals(declared(css).includes(`${line};`), !dropped, `declared: ${token}`);
+    assertEquals(commented(css).includes(line), dropped, `named in the comment: ${token}`);
+  }
+  const read = Object.keys(DARK_6_48_1).length - 2;
+  assertEquals(cssTokenSetCount(DARK_6_48_1), read);
+  assertEquals(Object.keys(cssPreviewVariables(DARK_6_48_1)).length, read);
+});
+
+test("a saved setting that was cleared, or a theme with none, adds no comment", () => {
+  assertEquals(unreadCssTokens({ "toggle-track-border": "", "border-radius-s": "4px" }), []);
+  assertEquals(
+    cssText({ "toggle-track-border": "" }, DEFAULT_CSS_RULES),
+    cssText({}, DEFAULT_CSS_RULES),
+  );
+});
+
+test("a saved value holding */ does not close the comment that names it", () => {
+  const css = cssText(
+    { "toggle-track-border": "1px */ body { display: none } /* **//" },
+    DEFAULT_CSS_RULES,
+  );
+  assertEquals(declared(css).trim(), "");
+  assertEquals(commented(css).includes("body { display: none }"), true);
 });

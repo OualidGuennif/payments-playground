@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-v6-styling
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-26T11:50:00Z
+  at: 2026-12-26T13:02:00Z
 sources:
   - id: app
     resource: ../../apps/adyen-v6-styling
@@ -151,7 +151,9 @@ The exact types are exported by the modules in
 - `CssTokens = Record<string, string>` keyed by `CSS_TOKEN_SPECS`; each key is emitted as
   `--adyen-sdk-<token>`. Several Adyen defaults are translucent since 6.50.0: a colour input holds an
   opaque hex only, so `swatchColor` shows an `rgba()` as it looks on a white page, and the text half
-  beside it keeps the exact value.
+  beside it keeps the exact value. A saved key the catalogue does not hold (a token a later Adyen
+  Web dropped) is kept, counts as no override and is not moved to another token: the panel names it
+  with its value (`unreadCssTokens`) and one button removes it.
 - `CssRules` (`payButtonBackground`, `payButtonColor`, `methodSpacing`, `uppercaseButton`,
   `compactMethods`), `NativeOptions`, `CardOptions` and `WalletOptions`.
 - `THEME_PRESETS` entries carry `secure`, `tokens`, `wallets` and `showDonation`; the picker derives
@@ -197,7 +199,7 @@ the tool around the preview but the Drop-in column keeps the light tokens (`.kee
 | `POST /api/styling/session`         | `201 { "correlationId": string, "session": <Adyen session> }`; `session.id`, `session.sessionData` and `session.expiresAt` are what the component and the row use           |
 | Field styles export                 | JSON with `card`, `storedCard`, `giftcard` and `bcmc`; the last two carry the same secured-field `styles`                                                                   |
 | Components export                   | JSON with `card` and only the wallet objects that were changed (`applepay`, `googlepay`, `paypal`)                                                                          |
-| Theme export                        | `adyen-overrides.css`, to import after `@adyen/adyen-web/styles/adyen.css`: `.adyen-checkout` tokens, the Apple Pay radius block, pay-button rules and the class-name rules |
+| Theme export                        | `adyen-overrides.css`, to import after `@adyen/adyen-web/styles/adyen.css`: `.adyen-checkout` tokens, the Apple Pay radius block, pay-button rules and the class-name rules; saved settings Adyen Web no longer reads, in a comment |
 
 The secured-field styles also go to `giftcard` and `bcmc`, in the preview and in the exported JSON:
 their digits are typed into the same Adyen iframes, and without the styles they stayed dark on the
@@ -234,6 +236,7 @@ incomplete. `onPaymentFailed` is deliberately empty: Adyen Web owns the failure 
 | 11 | No order is settled in this app: there is no `/webhook` route, and the result is only Adyen Web's callback.                                                                                         | `src/app` (no webhook route); `mountDropin` in `src/components/StylingPlayground.tsx`                                              |
 | 12 | Every mutation carries the CSRF token; a cross-origin POST is refused even with a valid token.                                                                                                      | `packages/platform/security.test.ts`; `apiClient` in `packages/ui/client.ts`                              |
 | 13 | The ambience never plays without its switch: each page mounts both, the root layout mounts neither, and a file under `src/app` that mounts the layer mounts the switch.                             | `src/app/pages.test.tsx`                                                                                  |
+| 14 | A saved token the pinned Adyen Web does not read never disappears without a word: the panel and a comment of the export name it with its value, and it is never declared or moved to another token. | `src/options/css-tokens.test.ts` "a theme saved under 6.48.1 …"; `src/components/panels/ThemePanel.test.tsx` |
 
 The token audit needs network access. Offline it fails on the fetch, not on a real regression
 ([README](../../apps/adyen-v6-styling/README.md)).

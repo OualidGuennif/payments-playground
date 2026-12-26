@@ -1,6 +1,6 @@
 # Payments Playground: agent instructions
 
-Three Adyen **TEST** playgrounds in one Bun workspace (Next.js 16 + Elysia + Eden, Adyen Web 6.48.1,
+Three Adyen **TEST** playgrounds in one Bun workspace (Next.js 16 + Elysia + Eden, Adyen Web 6.50.0,
 Checkout API v72). Current focus: `apps/adyen-digital`. Owner and final say: Oualid (OualidGuennif).
 
 Keep reasoning private. Do not narrate plans, progress or tool calls. Use tools directly; speak only

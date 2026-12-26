@@ -6,8 +6,8 @@ status: stable
 scope: component-ui
 tags: [component, ui, adyen-web]
 generated:
-  by: aeion-adoption/1.0
-  at: 2026-12-11T23:30:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-26T11:50:00Z
 sources:
   - resource: ../../packages/ui
     title: "The package: modules and stylesheet"
@@ -100,7 +100,7 @@ Two boundaries define the package.
 | Same-origin `/api/*`                                       | JSON bodies                                                  | this server         | per call                                    |
 | `localStorage["playground-theme"]`, `prefers-color-scheme` | The stored mode (`light`, `dark` or `auto`), else the theme the app names for a new visitor, else `auto`, which follows the system preference | browser | at load, then on toggle and system change |
 | `<html data-theme>`, `<meta name="theme-color">`           | What the page currently shows; `<html data-theme-mode>` holds the mode chosen                                | this browser        | read and updated by the theme script        |
-| The root catalog, hoisted by `bunfig.toml`                 | `@adyen/adyen-web` 6.48.1 and `react` 19.3.1                 | this repo           | pinned per release                          |
+| The root catalog, hoisted by `bunfig.toml`                 | `@adyen/adyen-web` 6.50.0 and `react` 19.3.1                 | this repo           | pinned per release                          |
 | `packages/platform/markets.ts`                             | `ZERO_DECIMAL_CURRENCIES`                                    | this repo           | static; the only platform import, pure data |
 | Adyen's published TEST credentials                         | Card numbers and alternative-method samples in `testData.ts` | Adyen documentation | copied by hand, so it can drift             |
 | `styles.css`                                               | The token sets and shared shell, form and button styles      | this repo           | static                                      |

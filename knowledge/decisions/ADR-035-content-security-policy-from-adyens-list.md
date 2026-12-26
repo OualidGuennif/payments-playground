@@ -6,7 +6,7 @@ tags: [decision, security, headers, csp]
 status: stable
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-22T23:18:00Z
+  at: 2026-12-26T11:50:00Z
 sources:
   - id: adr-005
     resource: ./ADR-005-no-content-security-policy.md
@@ -65,7 +65,8 @@ headers on every page and every API answer of the three apps:
 | `frame-ancestors` | `'none'`                                                                                                | same rule as `X-Frame-Options: DENY`   |
 
 Apple's font and Mastercard's Click to Pay script were seen blocked in a browser before they were
-added; Apple's SDK and Visa's sandbox SDK are the scripts Adyen Web 6.48.1 names beside them. Not
+added; Apple's SDK and Visa's sandbox SDK are the scripts Adyen Web 6.50.0 names beside them (its bundle
+names the same 39 hosts as 6.48.1, compared 2026-12-26). Not
 exercised: Safari, a wallet payment. In production since v0.32.0 on the three apps; the landing's
 header waits for a Blueprint sync in Render's dashboard, still absent from the live site on
 2026-12-22 ([Docker and Render](../operations/docker-and-render.md#render)). The landing page, a static site with one stylesheet and no script, gets a policy of its own in

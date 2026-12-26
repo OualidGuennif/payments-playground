@@ -4,8 +4,8 @@ title: "The owner's preferences"
 description: "Durable project preferences: Render at the root, TEST only, the factory scope, the toolchain, the pi worker model and the agentic store's Pay and offer choices."
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-17T21:52:46Z
+  by: claude-code/opus-5.6
+  at: 2026-12-26T11:50:00Z
 sources:
   - resource: ../../AGENTS.md
     title: "Project rules and owner"
@@ -36,7 +36,7 @@ What the owner asked for that a reviewer should not have to ask again.
 - The 525-folder passive skill pool and the `demo/` playground are deliberately omitted. The 16
   maintained procedures live in `.claude/skills`.
 - At most nine top-level folders, named by role; `tools/` is the one home for scripts and checks.
-- TEST only; never add a LIVE path. Adyen Web 6.48.1 and Checkout API v72 stay pinned.
+- TEST only; never add a LIVE path. Adyen Web 6.50.0 and Checkout API v72 stay pinned.
 - The agentic store is Bun inside Next.js, not beside it: one Next.js app on the Bun runtime with
   Elysia in its route handlers and Eden in the browser (2026-11-15,
   [ADR-012](../decisions/ADR-012-agentic-app-on-bun-and-next.md)). Its Render service keeps its name

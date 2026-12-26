@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-26T22:15:00Z
+  at: 2026-12-26T22:45:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -66,8 +66,8 @@ voice mode (GPT-Live) talks to the same agent through the same gate.
 ## Inputs
 
 - **Shopper message** `POST /api/ask/messages` `{ text: string ≤ 1,000 chars after NFKC, page?:
-  store path, bag?: [{ variantId, quantity }] }` (the site's bag: at most 20 lines, catalogue ids,
-  1 to 10 each; anything else is dropped), with the `av_ask` cookie (httpOnly, `SameSite=Lax`; on https `__Host-av_ask`, `Secure`, path `/`;
+  store path, bag?: [{ variantId, quantity }], shown?: { id, total, currency } }` (the site's bag: at most 20 lines, catalogue ids,
+  1 to 10 each; anything else is dropped; `shown`: the checkout and total on the tab's screen, invariant 2), with the `av_ask` cookie (httpOnly, `SameSite=Lax`; on https `__Host-av_ask`, `Secure`, path `/`;
   on a loopback http run path `/api/ask`; two values are none) naming the session. The customer comes from the store's own session cookie, never
   from the body. A browser's first message starts its session, with the same checks as `POST
   /api/ask/session`. Every Ask POST needs `X-Ask: 1` (a header no other site can send without a
@@ -90,8 +90,8 @@ voice mode (GPT-Live) talks to the same agent through the same gate.
   its failure limits, the passkey's user verification); on success the customer session's
   `confirmedAt` is now, traced without the proof, answered `{ confirmed: true, stepUpRequired:
   false }`; a wrong proof keeps the account's refusal (401 `invalid_login` or `invalid_passkey`).
-- **Widget action** `POST /api/ask/widget` `{ name, arguments }` from a widget in the panel: a
-  shopper's tap, forwarded to `/mcp` as the session's identity, allowlist below. A widget's
+- **Widget action** `POST /api/ask/widget` `{ name, arguments, shown? }` from a widget in the panel: a
+  shopper's tap (`shown`: the total drawn beside the Pay button, invariant 2), forwarded to `/mcp` as the session's identity, allowlist below. A widget's
   `ui/message` is refused: a widget never writes to the agent.
 - **Receipt email** `POST /api/ask/checkout-email` `{ checkoutId, email, firstName, lastName,
   phone }` (a guest: the store's own rule, [storefront](agentic-storefront.md) invariant 16; 400
@@ -110,7 +110,7 @@ voice mode (GPT-Live) talks to the same agent through the same gate.
   `PUBLIC_ORIGIN` only); anything else is `invalid_request`.
 - **Voice** `POST /api/ask/voice/unlock` `{ password }`; `POST /api/ask/voice/call` `{ sdp }` (an
   SDP offer starting `v=0`, ≤ 20,000 characters), answered `{ sdp, maxSeconds }`; `POST
-  /api/ask/voice/hangup`; `POST /api/ask/voice/facts` `{ page, bag }`, the page and site bag of a
+  /api/ask/voice/hangup`; `POST /api/ask/voice/facts` `{ page, bag, shown? }`, the page, site bag and total on screen of a
   running call (409 `no_call` without one). From OpenAI's sideband the server reads `session.started`, the input
   transcript, `session.delegation.created`, `session.usage.updated`, `session.updated` and
   `session.closed`; it sends only `session.commentary.append` and `session.close`.
@@ -244,7 +244,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
   page. The agent's prompt names the bag's two options and tells it never to say paying in the
   chat is impossible. "No card is saved" shows only when the store, read with the account's token,
   lists none. A paying tap answered 401 `step_up_required` opens the chat-pay confirmation over
-  the panel and, once confirmed, sends the same call again; a cancel answers the widget with an
+  the panel and, once confirmed, sends the same call again, with the total its button showed
+  (`sendTap`); a cancel answers the widget with an
   error, so it never stays busy. Without `velune` (ChatGPT, any MCP host) the widget keeps its
   links (`continue_url`, `manage_url`). The chat shows no delivery block (owner, 2026-12-03:
   that choice is the checkout page's): a wallet's own sheet asks the address and the method,
@@ -345,19 +346,25 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
    outside agent's profile address in a call is dropped before the store could fetch it,
    handing the checkout to the shopper always passes; the door reads the instruments where the
    store does (`checkout.payment`), and a top-level `payment` too.
-   **A saved card pays only the amount the chat last showed**, for the agent and for a tap on Pay
-   in the bag alike. The session keeps, for each checkout a bag showed (`finish`, `/widget`,
+   **A saved card pays only the amount on the screen the shopper acts on**, for the agent and for a
+   tap on Pay in the bag alike. Two tabs can show one conversation, so the request says that amount
+   (`shown: { id, total, currency }`): a tap, what the widget drew beside its button; a typed
+   message, the newest bag of its tab (`shownBag`); a voiced turn, the one its tab last posted
+   (`/voice/facts`) when the delegation came. It counts only when it equals the total the session keeps
+   for that checkout (`agreedTotals`), so it can only refuse; anything else agrees to nothing. It never
+   reaches the store's tools, the model, the transcript or the idempotency record, and the widget
+   sends it (`_meta["velune/shown"]` of its `tools/call`) to the store's own panel alone. The session keeps, for each checkout a bag showed (`finish`, `/widget`,
    `/checkout-email`, `/checkout-claim`), its total and currency (`shownTotals`); the assistant's
    own `update_checkout` and `choose_delivery` drop them before the store changes anything, so an
-   answer that then fails leaves none. The agent's payment brings the total shown when the
-   message came, a tap the one shown now, in-process only (`handleHouseMcp` to
+   answer that then fails leaves none. The agent's payment brings the total agreed when the
+   message came, a tap the one agreed as it arrives, in-process only (`handleHouseMcp` to
    `completeCheckout`, `chat`), and the store compares it with the total it computes itself just
    before it claims the checkout, with nothing awaited in between. A different or an unknown total
    sends nothing to Adyen and takes no budget: the answer is the open checkout with
    `total_changed` and its new total, which the next tap or message can pay. The store charges
    its own total, never the agreed one. The agent's `idempotency-key` counts within one message,
    so a kept refusal never answers a later one. An outside agent has no such comparison. Test:
-   `ask/shown-total.test.ts`. Beside them it has four house
+   `ask/shown-total.test.ts`; `components/ask/askLogic.test.ts`; `widgets/bridge.test.ts`. Beside them it has four house
    tools: `open_page` (invariant 21), which calls nothing and only names a store page, and
    `delivery_options`, `choose_delivery` and `open_checkout` (invariant 23). The house
    client's access tokens live in the process's memory only (the database keeps their hashes, as
@@ -532,7 +539,8 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     join the session's prices. The agent's `get_order` reads a connected account's orders only,
     so this is how a guest's payment is confirmed (owner, 2026-12-05), and the prompt answers bag,
     payment and order from these lines, never from memory. A voiced turn carries the page and bag
-    the panel posts during a call (`/voice/facts`), checked like a typed message's. A paid
+    the panel posts during a call (`/voice/facts`), checked like a typed message's; the total on screen sent with them is no fact and
+    reaches no model (invariant 2). A paid
     checkout is noted once in the thread, "Payment confirmed · Order …" (`notePaid`). Tests:
     `ask/context.test.ts` "bag fact", "checkouts fact"; `ask/voice.test.ts` "a voiced turn hears
     the page and the bag". The site's bag follows the widget's (`ask/askLogic.test.ts` "site bag").

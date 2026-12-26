@@ -18,6 +18,7 @@ import {
   bagTab,
   paidHeader,
   payCall,
+  shownTotal,
   productPage,
   quantityCall,
   refreshCheckoutCall,
@@ -321,6 +322,11 @@ describe("button calls", () => {
     expect(payCall(checkout(), "someone_elses_card", KEY)).toBeUndefined();
     expect(payCall(checkout("requires_escalation"), "alias_visa", KEY)).toBeUndefined();
     expect(payCall(cart(), "alias_visa", KEY)).toBeUndefined();
+  });
+
+  test("the total a Pay button sends is the one the bag draws", () => {
+    const bag = checkout();
+    expect(shownTotal(bag)).toEqual({ id: bag.id, total: bag.total, currency: bag.currency });
   });
 });
 

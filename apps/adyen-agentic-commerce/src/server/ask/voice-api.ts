@@ -71,13 +71,14 @@ export const voiceApi = new Elysia({ prefix: "/api/ask/voice" })
     if (started.error === "voice_unavailable") return unavailable();
     return problem(502, "voice_failed", "Voice could not start. Please try again.");
   })
-  // The page and the bag a typed message would carry, for the call's voiced turns.
+  // The page, the bag and the total on screen a typed message would carry, for the call's voiced
+  // turns.
   .post("/facts", async ({ request }) => {
     if (foreign(request)) return forbidden();
     const body = await bodyOf(request);
     if (!body) return problem(400, "invalid_request", "Send JSON with the page and the bag.");
     const live = liveSession(here(request));
-    if (!live || !setCallFacts(live.id, body.page, body.bag))
+    if (!live || !setCallFacts(live.id, body.page, body.bag, body.shown))
       return problem(409, "no_call", "No voice call is running.");
     return json(200, { kept: true });
   })

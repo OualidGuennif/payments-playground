@@ -44,6 +44,7 @@ import {
   expressShown,
   endedText,
   type Fed,
+  fedKey,
   keptTaps,
   launcherNext,
   joinedCatalog,
@@ -55,6 +56,7 @@ import {
   type SessionView,
   shortcutNext,
   sheetOf,
+  shownBag,
   shownMessages,
   siteBagOf,
   stageLabel,
@@ -591,16 +593,26 @@ export function AskPanel() {
     };
   }, [calling, load]);
 
-  // A voiced turn has no typed message to carry the page and the site's bag, so the call is told
-  // them when it starts and each time they change; the call may not be registered yet at the
-  // first try.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: siteLines is the trigger; the bag is read at the time of sending.
+  // What this tab shows: the conversation's one widget, and the newest bag in it. The key names the
+  // answer the bag came with, so a bag shown again is told to a call again, even at the same total.
+  const one = oneWidget(shownMessages(messages), taps);
+  feedNow.current = one?.feed ?? [];
+  const bagKey = one?.feed.filter((x) => x.resourceUri === BAG_URI).map(fedKey)[0];
+
+  // A voiced turn has no typed message to carry the page, the site's bag and the total on screen,
+  // so the call is told them when it starts and each time they change; the call may not be
+  // registered yet at the first try.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: siteLines and bagKey are the triggers; both bags are read at the time of sending.
   useEffect(() => {
     if (!calling) return;
     let live = true;
     void (async () => {
       for (let tries = 0; live && tries < 3; tries += 1) {
-        const answer = await askCall("/voice/facts", { page: pathname, bag: readCart() });
+        const answer = await askCall("/voice/facts", {
+          page: pathname,
+          bag: readCart(),
+          shown: shownBag(feedNow.current),
+        });
         if (answer.error !== "no_call") return;
         await new Promise((resolve) => setTimeout(resolve, 1_500));
       }
@@ -608,7 +620,7 @@ export function AskPanel() {
     return () => {
       live = false;
     };
-  }, [calling, pathname, siteLines]);
+  }, [calling, pathname, siteLines, bagKey]);
 
   // One message through the whole pipeline; the answer streams its progress, then one final.
   const send = useCallback(
@@ -617,6 +629,8 @@ export function AskPanel() {
       if (!text) return "Write a message first.";
       if (busy.current) return "Your Personal Shopper is still answering.";
       busy.current = true;
+      // What the shopper had on screen when they sent it (spec invariant 2).
+      const onScreen = shownBag(feedNow.current);
       setNotice(undefined);
       if (viewNow.current?.state === "ended") {
         const refused = await startNew();
@@ -650,6 +664,7 @@ export function AskPanel() {
         },
         // The site's bag rides along; the server checks each line against the catalogue.
         readCart(),
+        onScreen,
       );
       busy.current = false;
       setStatus(undefined);
@@ -696,7 +711,7 @@ export function AskPanel() {
 
   // The site's bag follows the widget's, once per new bag: the tab remembers the last one followed,
   // so a transcript reloaded on another page never undoes a change the shopper made on the site.
-  const followed = siteBagOf(oneWidget(shownMessages(messages), taps)?.feed ?? []);
+  const followed = siteBagOf(feedNow.current);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key names the bag's content.
   useEffect(() => {
     if (!followed) return;
@@ -715,8 +730,6 @@ export function AskPanel() {
   if (!shown || hiddenOn(pathname)) return null;
 
   const visible = shownMessages(messages);
-  const one = oneWidget(visible, taps);
-  feedNow.current = one?.feed ?? [];
   // The wallets are drawn again, on a new Adyen session, when their bag's lines or total change.
   const pricedNow = express && one ? expressPrice(one.feed, express) : undefined;
   if (pricedNow) expressPriced.current = pricedNow;

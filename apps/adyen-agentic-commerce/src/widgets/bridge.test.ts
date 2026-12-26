@@ -190,6 +190,40 @@ describe("connect() origin pinning", () => {
   });
 });
 
+describe("the total drawn beside Pay", () => {
+  const shown = { id: "chk_1", total: 1695, currency: "EUR" };
+  const answered = async (hostContext?: Record<string, unknown>) => {
+    const { parent, posted, dispatchMessage } = installDom();
+    const host = connect({ result: () => {}, theme: () => {} });
+    const id = posted[0]?.message.id;
+    dispatchMessage(parent, "null", { jsonrpc: "2.0", id, result: { hostContext } });
+    await flush();
+    void host.call("complete_checkout", { id: "chk_1" }, shown).catch(() => undefined);
+    return posted.at(-1)?.message.params;
+  };
+
+  test("goes to the store's own panel, beside the arguments", async () => {
+    expect(await answered({ veluneHost: true })).toEqual({
+      name: "complete_checkout",
+      arguments: { id: "chk_1" },
+      _meta: { "velune/shown": shown },
+    });
+  });
+
+  test("goes to no other host, over MCP Apps or window.openai", async () => {
+    const bare = { name: "complete_checkout", arguments: { id: "chk_1" } };
+    expect(await answered()).toEqual(bare);
+    expect(await answered({ velune: { signedIn: true }, veluneHost: "true" })).toEqual(bare);
+
+    const { win } = installDom();
+    const calls: unknown[][] = [];
+    win.openai = { callTool: async (...args: unknown[]) => calls.push(args) };
+    const host = connect({ result: () => {}, theme: () => {} });
+    await host.call("complete_checkout", { id: "chk_1" }, shown);
+    expect(calls).toEqual([["complete_checkout", { id: "chk_1" }]]);
+  });
+});
+
 describe("host bridge stability and state updates", () => {
   test("ignores repeated identical toolOutput and stale openai:set_globals once standard host initializes", async () => {
     const { win, parent, posted, dispatchMessage, dispatchGlobals } = installDom();

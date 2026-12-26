@@ -34,6 +34,8 @@ import {
   savedState,
   preview,
   shownMessages,
+  sendTap,
+  shownBag,
   siteBagOf,
   stageLabel,
   stillAtEnd,
@@ -525,6 +527,39 @@ describe("the MCP Apps host", () => {
     });
   });
 
+  test("the total drawn beside Pay comes beside the arguments, never in them", async () => {
+    const d = deps();
+    const shown = { id: "chk_1", total: 1695, currency: "EUR" };
+    const pay = { name: "complete_checkout", arguments: { id: "chk_1" } };
+    await hostReply(request("tools/call", { ...pay, _meta: { "velune/shown": shown } }), d);
+    expect(d.call).toHaveBeenLastCalledWith("complete_checkout", { id: "chk_1" }, shown);
+    await hostReply(request("tools/call", { ...pay, _meta: "velune/shown" }), d);
+    expect(d.call).toHaveBeenLastCalledWith("complete_checkout", { id: "chk_1" });
+  });
+
+  test("a tap goes again once after the step-up, with the total its button showed", async () => {
+    const body = { name: "complete_checkout", shown: { id: "chk_1", total: 1695 } };
+    const stale = { status: 401, error: "step_up_required" };
+    const run = async (answers: { status: number; error?: string }[], proven?: boolean) => {
+      const sent: unknown[] = [];
+      const post = async (b: unknown) => {
+        sent.push(b);
+        return answers[sent.length - 1] ?? { status: 500 };
+      };
+      const stepUp = proven === undefined ? undefined : async () => proven;
+      return { answer: await sendTap(body, post, stepUp), sent };
+    };
+    expect(await run([stale, { status: 200 }], true)).toEqual({
+      answer: { status: 200 },
+      sent: [body, body],
+    });
+    expect((await run([stale, stale], true)).sent).toHaveLength(2);
+    expect(await run([stale], false)).toEqual({ answer: undefined, sent: [body] });
+    expect(await run([stale])).toEqual({ answer: undefined, sent: [body] });
+    const refused = { status: 401, error: "not_signed_in" };
+    expect(await run([refused], true)).toEqual({ answer: refused, sent: [body] });
+  });
+
   test("a widget never writes to the agent: ui/message is not offered", async () => {
     const message = request("ui/message", {
       role: "user",
@@ -840,5 +875,37 @@ describe("stillAtEnd", () => {
   test("a reader away from the end stays away while content grows, until they come back", () => {
     expect(stillAtEnd({ ...size(1915), scrollTop: 500 }, false, size(1565))).toBe(false);
     expect(stillAtEnd({ ...size(1915), scrollTop: 1350 }, false, size(1915))).toBe(true);
+  });
+});
+
+describe("the total this tab shows", () => {
+  const bag = (id: string, amount: unknown, currency: unknown = "EUR") => ({
+    resourceUri: BAG,
+    structuredContent: {
+      id,
+      currency,
+      totals: [
+        { type: "subtotal", amount: 1200 },
+        { type: "total", amount },
+      ],
+    },
+  });
+
+  test("is the newest bag's, whatever collection came after it", () => {
+    const collection = { resourceUri: CAROUSEL, structuredContent: { products: [] } };
+    expect(shownBag([bag("chk_1", 1695), bag("chk_1", 2495), collection])).toEqual({
+      id: "chk_1",
+      total: 2495,
+      currency: "EUR",
+    });
+  });
+
+  test("is none without a checkout, or when its total cannot be read", () => {
+    expect(shownBag([])).toBeUndefined();
+    expect(shownBag([bag("chk_1", 1695), bag("cart_1", 1695)])).toBeUndefined();
+    expect(shownBag([bag("chk_1", "1695")])).toBeUndefined();
+    expect(shownBag([bag("chk_1", 1695, null)])).toBeUndefined();
+    expect(shownBag([{ resourceUri: BAG, structuredContent: { id: "chk_1" } }])).toBeUndefined();
+    expect(shownBag([{ resourceUri: BAG, structuredContent: null }])).toBeUndefined();
   });
 });

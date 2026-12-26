@@ -20,7 +20,13 @@ import type { RunAgent } from "./pipeline";
 import { closeMeter, openMeter, startAskRuntime } from "./runtime";
 import { maskResult, screenForAgent } from "./screen";
 import { STORE_LINE } from "./refusals";
-import { type AskSession, forgetShownTotal, mergeCheckouts, sessionById } from "./sessions";
+import {
+  agreedTotals,
+  type AskSession,
+  forgetShownTotal,
+  mergeCheckouts,
+  sessionById,
+} from "./sessions";
 
 export const AGENT_VERSION = "ask-9";
 export const AGENT_NAME = "velune-ask";
@@ -51,7 +57,8 @@ export type ToolEvent = { name: string; phase: "start" | "end"; ok?: boolean; la
 export type Collector = {
   mode: "normal" | "strict";
   via?: "text" | "voice" | "widget";
-  // The totals shown when the message came. One shown while it is answered is for the next one.
+  // The total on the shopper's screen when the message came. One shown while it is answered is for
+  // the next one.
   agreed?: AskSession["shownTotals"];
   onTool?: (event: ToolEvent) => void;
   widgets: Widget[];
@@ -350,16 +357,19 @@ export const storeMcpUrl = () => `${config().publicOrigin}/mcp`;
 export type StoreCall = { ok: boolean; result?: Record<string, unknown>; error?: string };
 
 // One store tool call outside a message, for a tap in a widget of the panel, as the session's
-// identity. The route has checked the allowlist and the paying rules before.
+// identity. The route has checked the allowlist and the paying rules before. `shown` is the total
+// drawn beside the button that was tapped; it stays here, beside the arguments the store reads.
 export async function callStoreTool(
   sessionId: string,
   name: string,
   args: Record<string, unknown>,
+  shown?: unknown,
 ): Promise<StoreCall> {
+  const session = sessionById(sessionId);
   const headers = new Headers({ "content-type": "application/json" });
   const token = houseToken(sessionId);
   if (token) headers.set("authorization", `Bearer ${token}`);
-  const filled = token ? args : withAccountEmail(name, args, sessionById(sessionId)?.customerId);
+  const filled = token ? args : withAccountEmail(name, args, session?.customerId);
   const body = JSON.stringify({
     jsonrpc: "2.0",
     id: 1,
@@ -370,8 +380,7 @@ export async function callStoreTool(
     new Request(storeMcpUrl(), { method: "POST", headers, body }),
     houseGuest(sessionId),
     siteAccount(sessionId),
-    // The bag the shopper taps Pay in: the total it last showed.
-    sessionById(sessionId)?.shownTotals?.[String(args.id)],
+    session && agreedTotals(session, shown)?.[String(args.id)],
   );
   const parsed: unknown = await response.json().catch(() => undefined);
   if (isRecord(parsed) && isRecord(parsed.result))

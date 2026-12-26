@@ -3,7 +3,9 @@
 // answers and the tool calls their buttons make. A widget decides nothing the store does not
 // check again (ADR-017), and never writes to the assistant.
 
-export type Call = { name: string; arguments: Record<string, unknown> };
+export type Call = { name: string; arguments: Record<string, unknown>; shown?: ShownTotal };
+// The checkout and the total drawn beside a Pay button, for the store's own panel alone.
+export type ShownTotal = { id: string; total: number; currency: string };
 
 type Money = { amount: number; currency?: string };
 type Media = { url?: string; alt_text?: string };
@@ -439,6 +441,12 @@ export function payCall(bag: BagView, instrumentId: string, key: string): Call |
     },
   };
 }
+
+export const shownTotal = ({ id, total, currency }: BagView): ShownTotal => ({
+  id,
+  total,
+  currency,
+});
 
 export const isOpen = (bag: BagView) => bag.kind === "cart" || OPEN.has(bag.status);
 

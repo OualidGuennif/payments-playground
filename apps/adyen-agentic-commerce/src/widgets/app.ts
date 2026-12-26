@@ -40,6 +40,7 @@ import {
   refreshCheckoutCall,
   searchCall,
   shopperNote,
+  shownTotal,
   siteBagCall,
   siteBagCount,
   sizesOf,
@@ -163,7 +164,7 @@ async function run(label: string, call: Call | undefined, stay?: { added?: strin
   state.note = undefined;
   render();
   try {
-    const result = await host.call(call.name, call.arguments);
+    const result = await host.call(call.name, call.arguments, call.shown);
     if (call.name === "complete_checkout") state.attempt = undefined;
     if (result.isError) state.note = { tone: "bad", text: refusal(result.structuredContent) };
     show(result.structuredContent, stay !== undefined, more && !result.isError);
@@ -697,6 +698,18 @@ const ACTION: Partial<Record<PayStep, string>> = {
   raise: "Raise budget & pay in chat",
   connect: "Allow & pay in chat",
 };
+// Both Pay buttons. The call carries the total drawn beside the one tapped: the store's panel pays
+// nothing else (ask-agent spec, invariant 2), and no other host is sent it (`Host.call`).
+function pay(bag: BagView, instrumentId: string) {
+  act(
+    choose("Paying on Adyen TEST", () => {
+      state.attempt = attemptFor(state.attempt, bag.id, instrumentId);
+      const call = payCall(bag, instrumentId, state.attempt.key);
+      return call && { ...call, shown: shownTotal(bag) };
+    }),
+  );
+}
+
 function storeActions(bag: BagView, v: Velune) {
   const total = money(bag.total, bag.currency);
   const step = payStep(bag, v);
@@ -713,15 +726,7 @@ function storeActions(bag: BagView, v: Velune) {
       button("Checkout", () => void open(bag.continueUrl ?? `${STORE}/checkout/${bag.id}`)),
     );
   let primary: HTMLElement | null = null;
-  if (step === "pay" && chosen)
-    primary = button(`Pay ${total} in chat`, () => {
-      act(
-        choose("Paying on Adyen TEST", () => {
-          state.attempt = attemptFor(state.attempt, bag.id, chosen.id);
-          return payCall(bag, chosen.id, state.attempt.key);
-        }),
-      );
-    });
+  if (step === "pay" && chosen) primary = button(`Pay ${total} in chat`, () => pay(bag, chosen.id));
   else if (step === "refresh")
     primary = button("Show my saved cards", () => {
       act(choose("Checking saved cards", () => refreshCheckoutCall(bag.id)));
@@ -851,14 +856,7 @@ function payArea(bag: BagView) {
             type: "button",
             class: "btn",
             disabled: !!state.busy,
-            onclick: () => {
-              act(
-                choose("Paying on Adyen TEST", () => {
-                  state.attempt = attemptFor(state.attempt, bag.id, chosen.id);
-                  return payCall(bag, chosen.id, state.attempt.key);
-                }),
-              );
-            },
+            onclick: () => pay(bag, chosen.id),
           },
           `Pay ${total}`,
         )

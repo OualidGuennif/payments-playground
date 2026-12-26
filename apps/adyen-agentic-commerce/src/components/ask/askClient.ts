@@ -48,13 +48,14 @@ export async function sendMessage(
   page: string,
   onEvent: (event: StreamEvent) => void,
   bag?: { variantId: string; quantity: number }[],
+  shown?: { id: string; total: number; currency: string },
 ): Promise<Answer<undefined>> {
   let response: Response;
   try {
     response = await fetch("/api/ask/messages", {
       method: "POST",
       headers: POST_HEADERS,
-      body: JSON.stringify({ text, page, bag }),
+      body: JSON.stringify({ text, page, bag, shown }),
     });
   } catch {
     return { status: 0, error: "network", message: NETWORK };

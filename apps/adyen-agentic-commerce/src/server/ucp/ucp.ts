@@ -596,7 +596,7 @@ export function renderOrder(order: commerce.Order, withBuyer: boolean) {
 
 // `site`: the site account of the shopper the store's own agent talks to, set in-process only
 // (never read from a request), so a signed-in shopper's chat still reaches its own checkout.
-// `chat`: the total that chat last showed for the checkout it pays, set the same way.
+// `chat`: the total on that shopper's screen for the checkout it pays, set the same way.
 export type OpContext = { auth?: Auth; site?: string; chat?: commerce.ChatPayment };
 // rpcCode: a request MCP must refuse as a JSON-RPC error rather than a tool result. scope: on a
 // 401 or 403, what the refusal asks for when it is more than the operation's own scope.

@@ -130,9 +130,11 @@ type Call = {
   usageSeconds: number;
   heard: string;
   lang: Lang;
-  // The page and the site's bag the panel last sent (setCallFacts): what a typed message carries.
+  // The page, the site's bag and the total on screen the panel last sent (setCallFacts): what a
+  // typed message carries.
   page?: unknown;
   bag?: unknown;
+  shown?: unknown;
   seen: Set<string>;
   closing?: { at: number; reason: string };
   settled: boolean;
@@ -149,9 +151,15 @@ const MAX_FACT_LINES = 20;
  * The page and the site's bag of the browser on a call, as a typed message sends them: a voiced
  * turn has no message of its own to carry them, so the agent answered with the bag it remembered
  * (owner, 2026-12-05). Kept as sent, bounded; each turn checks them like a typed message's
- * (pageFact, bagFact). They are facts for the agent, never an event for the voice model.
+ * (pageFact, bagFact, agreedTotals). The first two are facts for the agent, `shown` reaches no
+ * model, and none is an event for the voice model.
  */
-export function setCallFacts(sessionId: string, page: unknown, bag: unknown): boolean {
+export function setCallFacts(
+  sessionId: string,
+  page: unknown,
+  bag: unknown,
+  shown?: unknown,
+): boolean {
   const call = calls.get(sessionId);
   if (!call) return false;
   call.page = typeof page === "string" ? page.slice(0, 200) : undefined;
@@ -159,6 +167,7 @@ export function setCallFacts(sessionId: string, page: unknown, bag: unknown): bo
     Array.isArray(bag) && bag.length <= MAX_FACT_LINES
       ? bag.map((l) => ({ variantId: l?.variantId, quantity: l?.quantity }))
       : undefined;
+  call.shown = shown;
   return true;
 }
 
@@ -302,7 +311,7 @@ function settle(call: Call, reason: string, reported?: number): void {
 }
 
 // The shopper's words since the last delegation, through the five stages like a typed message.
-async function voiceTurn(call: Call, text: string): Promise<string> {
+async function voiceTurn(call: Call, text: string, shown: unknown): Promise<string> {
   const lang = languageOf(text);
   call.lang = lang;
   const session = sessionById(call.sessionId);
@@ -316,7 +325,7 @@ async function voiceTurn(call: Call, text: string): Promise<string> {
     regular: call.regular,
     address: call.address,
   };
-  const admission = admitTurn(turn, text, call.page, "voice", call.bag);
+  const admission = admitTurn(turn, text, call.page, "voice", call.bag, shown);
   if (admission.kind === "busy") return SENTENCES.busy[lang];
   if (admission.kind === "failed") {
     if (admission.failure.kind === "end") {
@@ -334,13 +343,15 @@ async function voiceTurn(call: Call, text: string): Promise<string> {
 }
 
 async function delegate(call: Call, delegationId: string): Promise<void> {
+  // What was on screen when the delegation came, not what a change draws while its words settle.
+  const { shown } = call;
   await transport.sleep(SETTLE_MS);
   if (call.closing || call.settled) return;
   const text = call.heard.trim().slice(-HEARD_MAX);
   call.heard = "";
   let content: string;
   try {
-    content = text ? await voiceTurn(call, text) : SENTENCES.empty[call.lang];
+    content = text ? await voiceTurn(call, text, shown) : SENTENCES.empty[call.lang];
   } catch {
     content = SENTENCES.failed[call.lang];
   }

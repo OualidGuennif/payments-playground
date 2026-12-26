@@ -48,8 +48,9 @@ export type AskSession = {
   // Checkout ids this conversation's widgets showed, newest first: the only checkouts the receipt
   // email route accepts (spec invariant 19).
   checkouts?: string[];
-  // For those checkouts, the total and currency the chat last showed: what a saved card may pay
-  // (spec invariant 2). One the assistant is changing has none until it is shown again.
+  // For those checkouts, the total and currency the chat last showed, in whichever tab: a saved
+  // card pays one only when the screen the shopper acts on shows it too (`agreedTotals`, spec
+  // invariant 2). One the assistant is changing has none until it is shown again.
   shownTotals?: Record<string, AgreedTotal>;
   connected?: { grantId?: string; at: number };
   voice: { unlocked: boolean; seconds: number };
@@ -264,6 +265,20 @@ export function shownWith(
     return total ? [[id, total] as const] : [];
   });
   return { checkouts, shownTotals: kept.length ? Object.fromEntries(kept) : undefined };
+}
+
+/**
+ * The total a message or a tap agrees to: the one its own screen says it shows, when the session
+ * last showed the same. `shown` comes from the browser, so it can only refuse: the amount kept is
+ * the session's, and the store compares it with its own before it charges.
+ */
+export function agreedTotals(session: AskSession, shown: unknown): AskSession["shownTotals"] {
+  if (!record(shown) || typeof shown.id !== "string") return undefined;
+  const totals = session.shownTotals ?? {};
+  const kept = Object.hasOwn(totals, shown.id) ? totals[shown.id] : undefined;
+  return kept && kept.total === shown.total && kept.currency === shown.currency
+    ? { [shown.id]: kept }
+    : undefined;
 }
 
 /** Before the assistant changes a checkout: the total shown for it stands for nothing any more. */

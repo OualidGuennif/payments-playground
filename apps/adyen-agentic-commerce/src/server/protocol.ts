@@ -118,7 +118,7 @@ const mcpError = (id: unknown, code: string, content: string, extra: object = {}
   rpcError(id, -32000, content, { code, content, ...extra });
 
 // `site`: the site account of the shopper the store's own agent serves, set in-process only.
-// `chat`: that agent's payment, with the total its chat last showed, set in-process only too.
+// `chat`: that agent's payment, with the total on its shopper's screen, set in-process only too.
 type Edge = {
   auth?: Auth;
   session?: PapSession;
@@ -533,7 +533,7 @@ export async function handleMcp(request: Request): Promise<Response> {
 // agent holds no privilege of its own. Its per-address limits are the Ask agent's. `site` is the
 // account its shopper is signed in to on the site, if any: what a guest call brings here
 // and a request from outside cannot, so the shopper's chat still changes a checkout their
-// account took (ADR-031, decision 6). `agreed` is the total the chat last showed for the checkout
+// account took (ADR-031, decision 6). `agreed` is the total on the shopper's screen for the checkout
 // it pays: every call from here carries `chat`, so one that names no total pays nothing.
 export async function handleHouseMcp(
   request: Request,

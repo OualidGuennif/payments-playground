@@ -15,6 +15,7 @@ import {
   asksNextPage,
   inlineImages,
   joinSiteBag,
+  sendTap,
   storePath,
   type ToolAnswer,
   type VeluneContext,
@@ -82,7 +83,6 @@ const postTo = (frame: HTMLIFrameElement | null, message: Record<string, unknown
   // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration
   frame?.contentWindow?.postMessage(message, "*");
 
-const STEP_UP = "step_up_required";
 const CANCELLED = "Payment cancelled. Nothing was charged.";
 
 // The conversation's one widget (spec Panel): each data in `feed` it has not had yet is sent in
@@ -187,16 +187,14 @@ export function WidgetFrame({
     const onMessage = (event: MessageEvent) => {
       if (event.source !== target.contentWindow) return;
       void hostReply(event.data, {
-        call: async (name, args): Promise<ToolAnswer> => {
-          const body = { name, arguments: withSiteBag(name, args) };
-          let answer = await askCall<{ result: unknown }>("/widget", body);
-          // ADR-021: paying in the chat needs a recent proof; once given, the same call goes
-          // again, once. A cancel answers the widget, so it never stays busy.
-          if (answer.status === 401 && answer.error === STEP_UP) {
-            const proven = stepUp.current ? await stepUp.current() : false;
-            if (!proven) return { error: CANCELLED };
-            answer = await askCall<{ result: unknown }>("/widget", body);
-          }
+        call: async (name, args, shown): Promise<ToolAnswer> => {
+          const answer = await sendTap(
+            { name, arguments: withSiteBag(name, args), shown },
+            (body) => askCall<{ result: unknown }>("/widget", body),
+            stepUp.current,
+          );
+          // A cancelled proof answers the widget, so it never stays busy.
+          if (!answer) return { error: CANCELLED };
           if (!answer.data) return { error: answer.message };
           const result = answer.data.result;
           // The frame shows this answer itself; the panel keeps it as the newest of its view.

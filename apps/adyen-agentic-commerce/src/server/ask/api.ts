@@ -475,7 +475,7 @@ export const askApi = new Elysia({ prefix: "/api/ask" })
       address: clientIp(request),
       cards,
     };
-    const admission = admitTurn(turn, body.text, body.page, "text", body.bag);
+    const admission = admitTurn(turn, body.text, body.page, "text", body.bag, body.shown);
     if (admission.kind === "busy")
       return problem(409, "session_busy", "The assistant is still answering your last message.");
     if (admission.kind === "failed") return contextFailure(session, admission.failure);
@@ -589,7 +589,7 @@ export const askApi = new Elysia({ prefix: "/api/ask" })
           "retry-after": String(retry),
         },
       );
-    const call = await callStoreTool(live.id, name, args);
+    const call = await callStoreTool(live.id, name, args, body.shown);
     // Re-read after the call: an end, a lock or a score change made meanwhile is never overwritten,
     // and an ended conversation records nothing more.
     const current = sessionById(live.id);

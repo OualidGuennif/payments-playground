@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-26
+
 - New: The rules of the playground are written down in `knowledge/spec/spec.json`, each with the tests that check it.
 - Improved: An agent's payment now counts in its spending limit until its outcome is known. A retry takes a new `idempotency-key`.
 - Improved: Only a client key with Adyen's `test_` mark is now accepted.

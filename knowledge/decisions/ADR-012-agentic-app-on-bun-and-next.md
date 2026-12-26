@@ -5,8 +5,8 @@ description: "apps/adyen-agentic-commerce leaves the Deno workspace: one Bun app
 tags: [decision, agentic, bun, nextjs, elysia]
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-01T09:30:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-26T11:50:00Z
 sources:
   - id: app
     resource: ../../apps/adyen-agentic-commerce
@@ -30,7 +30,7 @@ outside the repo's checks) and chose Bun + Elysia + Eden + Next.js for this app 
   `/api`). `next.config.ts` rewrites the protocol paths (`/.well-known/*`, `/mcp`, `/ucp/v1/*`,
   `/oauth/*`, `/healthz`) onto it. Client components call it through an Eden treaty typed from the
   server's `App` type.
-- Adyen versions follow the rest of the repo (Adyen Web 6.48.1, `@adyen/api-library` 32.3.0).
+- Adyen versions follow the rest of the repo (Adyen Web 6.50.0 since 2026-12-26, `@adyen/api-library` 32.3.0).
 - The root `deno task check` runs the app's own `bun run check`; Deno's fmt, lint, types and tests
   skip the folder.
 - The Render service keeps its name, path and domain; only its Dockerfile changes (`oven/bun`).
@@ -52,7 +52,7 @@ customer passkeys: the store pins `@simplewebauthn/server` 14.1.0 and `@simplewe
 **Amended 2026-11-25.** [ADR-018](ADR-018-ask-agent-flue-in-process.md) adds the Ask agent: the
 store pins `@earendil-works/pi-ai` 1.6.0 and `valibot` 1.5.0, and `@flue/runtime` 2.3.1 joins them,
 all run in the store's own Bun process. **Amended 2026-11-26:** `pi-ai` 1.6.1
-([ADR-014](ADR-014-every-playground-on-bun-and-next.md)). **Amended 2026-12-01:** `pi-ai` 1.7.0.
+([ADR-014](ADR-014-every-playground-on-bun-and-next.md)). **Amended 2026-12-01:** `pi-ai` 1.7.0. **Amended 2026-12-26:** `pi-ai` 1.10.0.
 
 **Amended 2026-11-27.** [ADR-019](ADR-019-flagship-storefront.md) adds the flagship storefront's
 motion: the store pins `gsap` 3.15.1 and `@gsap/react` 2.1.2 exactly.

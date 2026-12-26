@@ -5,8 +5,8 @@ description: "Owner, 2026-11-25: the agentic store's chat runs Flue 2.3.1 in-pro
 tags: [decision, agentic, ask, flue, llm, security, voice]
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-11-26T01:20:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-26T11:50:00Z
 sources:
   - id: spec
     resource: ../components/ask-agent.md
@@ -110,8 +110,8 @@ OpenAI's GPT-Live pages) and a spike under Bun 1.4.4 found:
   a Flue upgrade is checked against the spike's cases (`ask/runtime.test.ts`). Flue pins
   `@modelcontextprotocol/client` 2.0.0 exactly, which CI's OSV scan refuses (GHSA-6prh-2h8m-c8cw:
   cross-origin redirects re-send headers and bodies; GHSA-6qxp-vccf-f47h: OAuth credentials sent
-  to a server-chosen authorization server); the root `package.json` overrides it to 2.3.1 (fixed
-  for both) until a Flue release moves past it.
+  to a server-chosen authorization server); the root `package.json` overrides it to 2.5.0 since
+  2026-12-26 (2.3.1 before; both are fixed for both) until a Flue release moves past it.
 - The password `adyentic` is in the repository: it is a sales gate, not protection. Protection is
   the minutes caps, the per-address limits and the daily budget.
 - One Flue `turn` per model call means a provider outage costs up to four calls per message; the

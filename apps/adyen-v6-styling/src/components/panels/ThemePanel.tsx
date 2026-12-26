@@ -10,6 +10,7 @@ import {
   cssRuleSetCount,
   cssTokenSetCount,
   DEFAULT_CSS_RULES,
+  unreadCssTokens,
 } from "../../options/css-tokens.ts";
 import type { CssRules, CssTokens } from "../../options/css-tokens.ts";
 import { RULES_HINT } from "../styling-data.ts";
@@ -40,6 +41,13 @@ export function ThemePanel(props: {
     groupOpen,
     setGroupOpen,
   } = props;
+  const unread = unreadCssTokens(cssTokens);
+  const removeUnread = () => {
+    const dropped = new Set(unread.map(([token]) => token));
+    setCssTokens(
+      Object.fromEntries(Object.entries(cssTokens).filter(([token]) => !dropped.has(token))),
+    );
+  };
   return (
     <>
       <p className="css-note">
@@ -58,12 +66,37 @@ export function ThemePanel(props: {
           <button
             type="button"
             className="button button--quiet button--small"
-            onClick={() => setCssTokens({})}
+            // The count leaves the unread settings out, so this leaves them in: their own button
+            // below removes them.
+            onClick={() => setCssTokens(Object.fromEntries(unread))}
           >
             Clear {tokenOverrides}
           </button>
         ) : null}
       </div>
+      {unread.length > 0 ? (
+        <div className="css-unread">
+          <p className="option-note">
+            These saved settings have no effect in Adyen Web {ADYEN_WEB_VERSION}:
+          </p>
+          <ul>
+            {unread.map(([token, value]) => (
+              <li key={token}>
+                <code>
+                  --adyen-sdk-{token}: {value}
+                </code>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="button button--quiet button--small"
+            onClick={removeUnread}
+          >
+            Remove these settings
+          </button>
+        </div>
+      ) : null}
       {CSS_TOKEN_GROUPS.map((group) => {
         const specs = CSS_TOKEN_SPECS.filter((spec) => spec.group === group);
         if (specs.length === 0) return null;

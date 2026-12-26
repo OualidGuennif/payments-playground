@@ -249,22 +249,25 @@
     @apply rounded-2xl border border-line bg-card p-3 text-ink sm:p-4;
     --adyen-sdk-color-background-primary: var(--color-card);
     --adyen-sdk-color-background-primary-hover: light-dark(#faf8f4, #262522);
+    --adyen-sdk-color-background-primary-active: light-dark(#f1ede6, #2a2926);
     --adyen-sdk-color-background-secondary: light-dark(#f7f4ef, #1b1a18);
     --adyen-sdk-color-background-secondary-hover: light-dark(#f1ede6, #2a2926);
     --adyen-sdk-color-background-secondary-active: light-dark(#ebe5dc, #322f2b);
     --adyen-sdk-color-background-tertiary: light-dark(#f1ede6, #2a2926);
-    --adyen-sdk-color-background-quaternary: light-dark(#d8d1c5, #4a4641);
+    --adyen-sdk-color-background-tertiary-active: light-dark(#d8d1c5, #4a4641);
     --adyen-sdk-color-background-disabled: light-dark(#f1ede6, #2a2926);
+    --adyen-sdk-color-background-critical-weak: light-dark(#fbefec, #3a2622);
+    --adyen-sdk-color-background-warning-weak: light-dark(#fbf3e6, #3a3022);
     --adyen-sdk-color-background-highlight-weak: light-dark(#f7efe8, #2b231d);
     --adyen-sdk-color-background-success-weak: light-dark(#eef5ef, #1e2f22);
-    --adyen-sdk-color-background-inverse-primary: var(--color-ink);
     /* The pay button reads three tokens, at rest, hover and press: all three are set, or it
-       flashes Adyen's slate on hover. Ink on paper in light, paper on ink in dark. */
-    --adyen-sdk-color-background-always-dark: var(--color-ink);
+       flashes Adyen's black on hover. Ink on paper in light, paper on ink in dark. */
+    --adyen-sdk-color-background-inverse-primary: var(--color-ink);
     --adyen-sdk-color-background-inverse-primary-hover: light-dark(#3a3a3d, #ffffff);
-    --adyen-sdk-color-background-always-dark-active: light-dark(#000000, #d9d4cc);
+    --adyen-sdk-color-background-inverse-primary-active: light-dark(#000000, #d9d4cc);
     --adyen-sdk-color-label-on-color: light-dark(#ffffff, #161514);
     --adyen-sdk-color-label-primary: var(--color-ink);
+    --adyen-sdk-color-label-primary-active: var(--color-muted);
     --adyen-sdk-color-label-secondary: var(--color-muted);
     --adyen-sdk-color-label-tertiary: var(--color-muted);
     --adyen-sdk-color-label-disabled: light-dark(#a39d94, #6f6a63);
@@ -284,11 +287,6 @@
     --adyen-sdk-color-outline-disabled: light-dark(#e3ddd3, #2a2926);
     --adyen-sdk-color-separator-primary: var(--color-line);
     --adyen-sdk-color-separator-secondary: light-dark(#d8d1c5, #3a3733);
-    --adyen-sdk-alert-critical-background-color: light-dark(#fbefec, #3a2622);
-    --adyen-sdk-alert-warning-background-color: light-dark(#fbf3e6, #3a3022);
-    --adyen-sdk-alert-success-background-color: light-dark(#eef5ef, #1e2f22);
-    --adyen-sdk-alert-highlight-background-color: light-dark(#f7efe8, #2b231d);
-    --adyen-sdk-button-tertiary-color: var(--color-ink);
     --adyen-sdk-tooltip-background-color: var(--color-ink);
     --adyen-sdk-tooltip-color: light-dark(#ffffff, #161514);
     --adyen-sdk-focus-ring-color: light-dark(rgb(138 75 34 / 0.45), rgb(224 160 112 / 0.5));

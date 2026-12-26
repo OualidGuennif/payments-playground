@@ -70,3 +70,66 @@ test("a product card clicked while /shop hydrates opens its page, with motion an
     { timeout: 10_000 },
   );
 });
+
+test("a Google Pay payment the store stops leaves the bag page working", async ({ page }) => {
+  // Adyen Web calls no onPaymentFailed when beforeSubmit refuses a wallet (6.49.0), so the page has
+  // to end the payment itself. Google's SDK is a stand-in: its sheet cannot open in this browser.
+  await page.addInitScript(() => {
+    class PaymentsClient {
+      callbacks: { onPaymentAuthorized?: (data: unknown) => unknown };
+      constructor(options: { paymentDataCallbacks?: object }) {
+        this.callbacks = options.paymentDataCallbacks ?? {};
+      }
+      isReadyToPay = async () => ({ result: true });
+      prefetchPaymentData = () => undefined;
+      createButton({ onClick }: { onClick: () => void }) {
+        const button = document.createElement("button");
+        button.textContent = "Stand-in Google Pay";
+        button.addEventListener("click", onClick);
+        return button;
+      }
+      async loadPaymentData() {
+        const name = "E2E Shopper";
+        const data = {
+          email: "e2e-guest@example.com",
+          paymentMethodData: {
+            type: "CARD",
+            info: {
+              cardNetwork: "VISA",
+              billingAddress: { name, phoneNumber: "+33612345678", countryCode: "FR" },
+            },
+            tokenizationData: { type: "PAYMENT_GATEWAY", token: "stand-in" },
+          },
+          shippingAddress: {
+            name,
+            address1: "1 rue de Rivoli",
+            postalCode: "75001",
+            locality: "Paris",
+            countryCode: "FR",
+          },
+          // Not the delivery the page priced: a stopped payment must make it read the price again.
+          shippingOptionData: { id: "express" },
+        };
+        await this.callbacks.onPaymentAuthorized?.(data);
+        return data;
+      }
+    }
+    Object.assign(window, { google: { payments: { api: { PaymentsClient } } } });
+  });
+  // The store's last step before Adyen answers without the session data: the payment stops there.
+  await page.route("**/express-payable", (route) => route.fulfill({ json: {} }));
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (/\/sessions\/[^/]+\/payments/.test(request.url())) sent.push(request.url());
+  });
+  await fillBag(page);
+  const stopped = page.waitForResponse("**/express-payable");
+  await page.getByRole("button", { name: "Stand-in Google Pay" }).click();
+  await stopped;
+  await page.waitForRequest(
+    (request) => request.method() === "GET" && /\/api\/checkouts\/[^/]+$/.test(request.url()),
+    { timeout: 10_000 },
+  );
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  expect(sent, "nothing goes to Adyen").toEqual([]);
+});

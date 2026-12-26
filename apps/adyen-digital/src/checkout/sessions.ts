@@ -116,7 +116,7 @@ export function sessionHandlers(
   };
 }
 
-// A resumed session's setup answer carries the order, but Adyen Web 6.48.1
+// A resumed session's setup answer carries the order, but Adyen Web 6.50.0
 // prices the checkout before reading it (Pay showed the full amount), so the
 // order is applied again, as Adyen Web itself does after a partial payment.
 // Adyen's answer, not the saved copy, says what is left.

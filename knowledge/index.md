@@ -5,7 +5,7 @@ okf_version: "0.2"
 # Payments Playground knowledge base
 
 Three Adyen TEST playgrounds in one Bun workspace: Next.js 16 pages, an Elysia API in the same
-process typed for the browser by Eden, Adyen Web 6.48.1 in the browser, Checkout API v72 on the
+process typed for the browser by Eden, Adyen Web 6.50.0 in the browser, Checkout API v72 on the
 server. Current focus: `adyen-digital`.
 This bundle is the canonical engineering knowledge. Open only what your task needs.
 

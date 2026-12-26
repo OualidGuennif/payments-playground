@@ -261,8 +261,9 @@ const TURNED_AWAY = new Set([400, 401, 403, 422]);
 
 /**
  * Whether this error proves that the request did nothing, so that no payment was made, or no session
- * made payable: nothing was sent, or Adyen turned the request away. Anything else (no answer, a 5xx, a rate limit, error 704 for a key still in progress, a
- * `transient-error`) leaves the outcome unknown.
+ * made payable: nothing was sent, or Adyen turned the request away. Anything else (no answer, a 5xx,
+ * a rate limit, error 704 for a key still in progress, a `transient-error`) leaves the outcome
+ * unknown.
  */
 export function neverPaid(error: unknown): boolean {
   if (error instanceof PaymentsUnavailable) return true;

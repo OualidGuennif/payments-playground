@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-25T13:54:00Z
+  at: 2026-12-26T11:50:00Z
 verified:
   - at: 2026-12-17
     what: "AEI-54 R3, dummy values: PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT and PWDEBUG refused by name, nothing started; kill -9 after a matcher failure and a plain error left 0 typed values and no page snapshot"
@@ -142,7 +142,7 @@ or Antigravity session falls back to without a native id or nonce gets a finding
 ([agent compatibility](agent-compatibility.md)). The human team-flow reminder still looks only at
 the files this session's edit hooks logged.
 
-Biome (2.6.6, 2.6.8 since 2026-12-01) replaced `deno fmt` and `deno lint` on 2026-11-15 with the same style (`biome.json`:
+Biome (2.6.6, 2.6.8 since 2026-12-01, 2.6.10 since 2026-12-26) replaced `deno fmt` and `deno lint` on 2026-11-15 with the same style (`biome.json`:
 spaces, indent 2, line width 100, double quotes, semicolons) and its recommended rules. `biome:ci`
 fails on a formatting difference or a lint error and hides warnings; `bun run lint` lists them (about
 110, mostly non-null assertions). Markdown is not formatted: Biome's Markdown formatter turns YAML
@@ -440,8 +440,13 @@ and a 4x slower CPU (AEI-56)" covers the animated path: motion on, the CPU slowe
 click right after the page loads; it failed 3/3 before the fix and passed 5/5 after it. `fillBag`
 still emulates `prefers-reduced-motion: reduce`, under which the store draws its content in place
 (its spec, invariant 3), so the rest of a purchase (bag, PayPal button, checkout dialog, Drop-in,
-confirmation) does not depend on the animations' timing; the emulation is never reset in the three
+confirmation) does not depend on the animations' timing; the emulation is never reset in the four
 tests that call it, and PayPal's own window and the other tests keep their motion.
+
+The `agentic` test "a Google Pay payment the store stops leaves the bag page working" replaces
+Google's SDK and the store's `express-payable` answer with stand-ins, since Google's sheet cannot open
+in a headless browser: it proves the page ends a stopped payment itself and sends Adyen nothing, not
+that Google Pay works.
 
 ## Tests that reach the network
 

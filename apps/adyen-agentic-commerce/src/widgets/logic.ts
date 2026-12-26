@@ -448,6 +448,11 @@ export const shownTotal = ({ id, total, currency }: BagView): ShownTotal => ({
   currency,
 });
 
+// The total the shopper must have had in view before a "yes" can agree to it: an open checkout's,
+// never a cart's or a paid order's.
+export const totalToSee = (bag: BagView | undefined): ShownTotal | undefined =>
+  bag?.kind === "checkout" && OPEN.has(bag.status) && !bag.order ? shownTotal(bag) : undefined;
+
 export const isOpen = (bag: BagView) => bag.kind === "cart" || OPEN.has(bag.status);
 
 // --- what a button does ------------------------------------------------------------------------

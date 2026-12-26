@@ -4,8 +4,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { ADDRESSES } from "../../lib/delivery";
-import { BAG_URI, sendTap, shownBag } from "../../components/ask/askLogic";
-import { bagView, payCall, shownTotal } from "../../widgets/logic";
+import { sendTap } from "../../components/ask/askLogic";
+import { bagView, payCall, shownTotal, totalToSee } from "../../widgets/logic";
 import {
   cardAlias,
   type Checkout,
@@ -71,12 +71,11 @@ const paying = (id: string, key: string = crypto.randomUUID()) => ({
   },
 });
 
-// The bag each tab last drew. Its next message says what it shows as the panel reads it, its next
-// tap as the widget does.
+// The bag each tab last drew, in view. Its next message says the total the widget told the panel,
+// its next tap the one beside its button.
 const screens = new WeakMap<Browser, Bag>();
 const draw = (tab: Browser, bag: Bag | undefined) => bag && screens.set(tab, bag);
-const messageShows = (tab: Browser) =>
-  shownBag([{ resourceUri: BAG_URI, structuredContent: screens.get(tab) }]);
+const messageShows = (tab: Browser) => totalToSee(bagView(screens.get(tab)));
 const tapShows = (tab: Browser) => {
   const bag = bagView(screens.get(tab));
   return bag && shownTotal(bag);

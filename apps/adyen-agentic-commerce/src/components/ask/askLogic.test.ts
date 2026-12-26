@@ -35,7 +35,6 @@ import {
   preview,
   shownMessages,
   sendTap,
-  shownBag,
   siteBagOf,
   stageLabel,
   stillAtEnd,
@@ -328,6 +327,7 @@ describe("the MCP Apps host", () => {
       theme: () => "dark",
       resize: mock(() => undefined),
       initialized: mock(() => undefined),
+      seen: mock(() => undefined),
       ...overrides,
     };
   }
@@ -535,6 +535,33 @@ describe("the MCP Apps host", () => {
     expect(d.call).toHaveBeenLastCalledWith("complete_checkout", { id: "chk_1" }, shown);
     await hostReply(request("tools/call", { ...pay, _meta: "velune/shown" }), d);
     expect(d.call).toHaveBeenLastCalledWith("complete_checkout", { id: "chk_1" });
+  });
+
+  test("the total in view reaches the panel; anything malformed is ignored, never a crash", async () => {
+    const seen = mock((_total: unknown) => undefined);
+    const d = deps({ seen });
+    const tell = (params: unknown) =>
+      hostReply({ jsonrpc: "2.0", method: "velune/notifications/total-in-view", params }, d);
+    const total = { id: "chk_1", total: 1695, currency: "EUR" };
+    expect(await tell({ ...total, more: "dropped" })).toBeUndefined();
+    expect(seen.mock.calls).toEqual([[total]]);
+    for (const wrong of [
+      undefined,
+      null,
+      "chk_1",
+      [total],
+      {},
+      { ...total, id: 1 },
+      { ...total, id: "cart_1" },
+      { ...total, total: "1695" },
+      { ...total, total: 16.95 },
+      { ...total, total: -1 },
+      { ...total, total: Number.NaN },
+      { ...total, currency: null },
+      { ...total, currency: "" },
+    ])
+      expect(await tell(wrong)).toBeUndefined();
+    expect(seen).toHaveBeenCalledTimes(1);
   });
 
   test("a tap goes again once after the step-up, with the total its button showed", async () => {
@@ -875,37 +902,5 @@ describe("stillAtEnd", () => {
   test("a reader away from the end stays away while content grows, until they come back", () => {
     expect(stillAtEnd({ ...size(1915), scrollTop: 500 }, false, size(1565))).toBe(false);
     expect(stillAtEnd({ ...size(1915), scrollTop: 1350 }, false, size(1915))).toBe(true);
-  });
-});
-
-describe("the total this tab shows", () => {
-  const bag = (id: string, amount: unknown, currency: unknown = "EUR") => ({
-    resourceUri: BAG,
-    structuredContent: {
-      id,
-      currency,
-      totals: [
-        { type: "subtotal", amount: 1200 },
-        { type: "total", amount },
-      ],
-    },
-  });
-
-  test("is the newest bag's, whatever collection came after it", () => {
-    const collection = { resourceUri: CAROUSEL, structuredContent: { products: [] } };
-    expect(shownBag([bag("chk_1", 1695), bag("chk_1", 2495), collection])).toEqual({
-      id: "chk_1",
-      total: 2495,
-      currency: "EUR",
-    });
-  });
-
-  test("is none without a checkout, or when its total cannot be read", () => {
-    expect(shownBag([])).toBeUndefined();
-    expect(shownBag([bag("chk_1", 1695), bag("cart_1", 1695)])).toBeUndefined();
-    expect(shownBag([bag("chk_1", "1695")])).toBeUndefined();
-    expect(shownBag([bag("chk_1", 1695, null)])).toBeUndefined();
-    expect(shownBag([{ resourceUri: BAG, structuredContent: { id: "chk_1" } }])).toBeUndefined();
-    expect(shownBag([{ resourceUri: BAG, structuredContent: null }])).toBeUndefined();
   });
 });

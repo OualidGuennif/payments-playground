@@ -311,7 +311,7 @@ const TOTAL_CHANGED: Message = {
   type: "error",
   code: "total_changed",
   content:
-    "Nothing was charged: the chat has not shown the shopper this checkout as it is now. Show them this total and the card, and pay only when their next message agrees.",
+    "Nothing was charged: the chat has not shown the shopper this checkout as it is now. Show them this total and the card, ask them to open the conversation and look at the bag's total before they answer, and pay only when their next message agrees.",
   severity: "requires_buyer_review",
 };
 

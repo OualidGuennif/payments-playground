@@ -41,6 +41,7 @@ import {
   searchCall,
   shopperNote,
   shownTotal,
+  totalToSee,
   siteBagCall,
   siteBagCount,
   sizesOf,
@@ -979,6 +980,41 @@ function bagScreen() {
 
 // --- render -----------------------------------------------------------------------------------
 
+// What the shopper has had in view (ask-agent spec, invariant 2): the browser says it, never the
+// data. From inside the frame the observer counts everything that can hide the Total row: another
+// tab here, the frame's scroll, the panel minimised or scrolled away, a browser tab behind.
+// Practically the whole row, since rounding can miss a strict 1.
+const WHOLE_ROW = 0.9;
+// A frame that loads draws the older bag for a moment before a newer collection takes its place:
+// a total counts once it stayed.
+const SEEN_MS = 500;
+let seenBag: BagView | undefined;
+let staying: number | undefined;
+const totalRow = new IntersectionObserver(
+  (entries) => {
+    const last = entries.at(-1);
+    // A row already replaced says nothing about the bag drawn now.
+    if (!last?.target.isConnected) return;
+    window.clearTimeout(staying);
+    const bag = state.bag;
+    const total = totalToSee(bag);
+    if (!total || !last.isIntersecting || last.intersectionRatio < WHOLE_ROW) return;
+    staying = window.setTimeout(() => {
+      totalRow.disconnect();
+      seenBag = bag;
+      host.seen(total);
+    }, SEEN_MS);
+  },
+  { threshold: WHOLE_ROW },
+);
+// Each draw makes a new row; a bag already told is not told again.
+function watchTotal() {
+  totalRow.disconnect();
+  window.clearTimeout(staying);
+  const row = root.querySelector(".totals .strong");
+  if (row && state.bag !== seenBag && totalToSee(state.bag)) totalRow.observe(row);
+}
+
 // The view last drawn: a change of view slides in from its tab's side, any other render stays put.
 // Like the Bag tab's bump, the slide holds only while the code that changed the view runs.
 let drawnView = state.view;
@@ -1021,6 +1057,7 @@ function render() {
     ),
   );
   drawnCatalog = state.catalog;
+  watchTotal();
   const drawn = root.querySelector<HTMLElement>(".rail");
   if (drawn && left !== undefined) {
     drawn.scrollLeft = left;

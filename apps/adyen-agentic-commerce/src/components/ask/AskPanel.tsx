@@ -44,7 +44,6 @@ import {
   expressShown,
   endedText,
   type Fed,
-  fedKey,
   keptTaps,
   launcherNext,
   joinedCatalog,
@@ -53,10 +52,10 @@ import {
   preview,
   BAG_URI,
   chatAction,
+  type SeenTotal,
   type SessionView,
   shortcutNext,
   sheetOf,
-  shownBag,
   shownMessages,
   siteBagOf,
   stageLabel,
@@ -537,6 +536,16 @@ export function AskPanel() {
     if (confirmed) void load(false);
   };
 
+  // The last total the shopper has had in view: what a typed or a voiced "yes" agrees to (spec
+  // invariant 2). Kept while minimised, since the server refuses one that changed; the ref is read
+  // when a message is sent, the state tells a call each new one.
+  const [seen, setSeen] = useState<SeenTotal>();
+  const seenNow = useRef<SeenTotal>(undefined);
+  const onSeen = useCallback((total: SeenTotal | undefined) => {
+    seenNow.current = total;
+    setSeen(total);
+  }, []);
+
   const startNew = useCallback(async (): Promise<string | undefined> => {
     const answer = await askCall<SessionView>("/session", {});
     if (!answer.data) {
@@ -546,12 +555,13 @@ export function AskPanel() {
     setView(answer.data);
     setMessages([]);
     setTaps([]);
+    onSeen(undefined);
     setNotice(undefined);
     // The wallets belonged to the conversation that showed their bag.
     expressPaying.current = false;
     setExpress(undefined);
     return undefined;
-  }, []);
+  }, [onSeen]);
 
   const voice = useVoice({
     view,
@@ -593,16 +603,14 @@ export function AskPanel() {
     };
   }, [calling, load]);
 
-  // What this tab shows: the conversation's one widget, and the newest bag in it. The key names the
-  // answer the bag came with, so a bag shown again is told to a call again, even at the same total.
+  // What this tab shows: the conversation's one widget.
   const one = oneWidget(shownMessages(messages), taps);
   feedNow.current = one?.feed ?? [];
-  const bagKey = one?.feed.filter((x) => x.resourceUri === BAG_URI).map(fedKey)[0];
 
-  // A voiced turn has no typed message to carry the page, the site's bag and the total on screen,
-  // so the call is told them when it starts and each time they change; the call may not be
-  // registered yet at the first try.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: siteLines and bagKey are the triggers; both bags are read at the time of sending.
+  // A voiced turn has no typed message to carry the page, the site's bag and the total seen, so the
+  // call is told them when it starts and each time they change; the call may not be registered yet
+  // at the first try.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: siteLines is the trigger; the site's bag is read at the time of sending.
   useEffect(() => {
     if (!calling) return;
     let live = true;
@@ -611,7 +619,7 @@ export function AskPanel() {
         const answer = await askCall("/voice/facts", {
           page: pathname,
           bag: readCart(),
-          shown: shownBag(feedNow.current),
+          shown: seen,
         });
         if (answer.error !== "no_call") return;
         await new Promise((resolve) => setTimeout(resolve, 1_500));
@@ -620,7 +628,7 @@ export function AskPanel() {
     return () => {
       live = false;
     };
-  }, [calling, pathname, siteLines, bagKey]);
+  }, [calling, pathname, siteLines, seen]);
 
   // One message through the whole pipeline; the answer streams its progress, then one final.
   const send = useCallback(
@@ -629,8 +637,8 @@ export function AskPanel() {
       if (!text) return "Write a message first.";
       if (busy.current) return "Your Personal Shopper is still answering.";
       busy.current = true;
-      // What the shopper had on screen when they sent it (spec invariant 2).
-      const onScreen = shownBag(feedNow.current);
+      // Read before anything is awaited: what the shopper had seen when they sent it.
+      const agreed = seenNow.current;
       setNotice(undefined);
       if (viewNow.current?.state === "ended") {
         const refused = await startNew();
@@ -664,7 +672,7 @@ export function AskPanel() {
         },
         // The site's bag rides along; the server checks each line against the catalogue.
         readCart(),
-        onScreen,
+        agreed,
       );
       busy.current = false;
       setStatus(undefined);
@@ -944,6 +952,7 @@ export function AskPanel() {
                           velune={velune}
                           onStepUp={askStepUp}
                           onResized={followTap}
+                          onSeen={onSeen}
                         />
                         {express ? (
                           <section

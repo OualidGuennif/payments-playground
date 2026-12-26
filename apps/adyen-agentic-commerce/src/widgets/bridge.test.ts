@@ -224,6 +224,59 @@ describe("the total drawn beside Pay", () => {
   });
 });
 
+describe("the total in view", () => {
+  const total = { id: "chk_1", total: 1695, currency: "EUR" };
+  // The handshake's answer from a host, and what this widget then said was in view.
+  async function widgetIn(hostContext: Record<string, unknown> | undefined, openai?: unknown) {
+    const { win, parent, posted, dispatchMessage } = installDom();
+    if (openai) win.openai = openai;
+    const host = connect({ result: () => {}, theme: () => {} });
+    const answer = async () => {
+      const id = posted[0]?.message.id;
+      const reply = hostContext ? { result: { hostContext } } : { error: { message: "none" } };
+      dispatchMessage(parent, "https://host.example", { jsonrpc: "2.0", id, ...reply });
+      await flush();
+    };
+    const told = () =>
+      posted
+        .filter((p) => p.message.method === "velune/notifications/total-in-view")
+        .map((p) => p.message);
+    return { host, answer, told, posted };
+  }
+
+  test("goes to the store's own panel, once, as a notification", async () => {
+    const { host, answer, told } = await widgetIn({ veluneHost: true });
+    await answer();
+    host.seen(total);
+    expect(told()).toEqual([
+      { jsonrpc: "2.0", method: "velune/notifications/total-in-view", params: total },
+    ]);
+  });
+
+  test("seen before the handshake ends, it is told once the panel is known to be the store's", async () => {
+    const { host, answer, told } = await widgetIn({ veluneHost: true });
+    host.seen(total);
+    expect(told()).toEqual([]);
+    await answer();
+    expect(told()).toHaveLength(1);
+    host.seen({ ...total, total: 2495 });
+    expect(told().map((m) => (m.params as { total: number }).total)).toEqual([1695, 2495]);
+  });
+
+  test("goes to no other host, nor through window.openai", async () => {
+    for (const context of [{}, { veluneHost: "true" }, undefined]) {
+      const kept: unknown[] = [];
+      const openai = { setWidgetState: (state: unknown) => void kept.push(state) };
+      const { host, answer, told, posted } = await widgetIn(context, openai);
+      host.seen(total);
+      await answer();
+      host.seen(total);
+      expect(told()).toEqual([]);
+      expect(JSON.stringify([posted, kept])).not.toContain("1695");
+    }
+  });
+});
+
 describe("host bridge stability and state updates", () => {
   test("ignores repeated identical toolOutput and stale openai:set_globals once standard host initializes", async () => {
     const { win, parent, posted, dispatchMessage, dispatchGlobals } = installDom();

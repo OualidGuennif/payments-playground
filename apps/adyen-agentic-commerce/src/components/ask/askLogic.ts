@@ -5,7 +5,7 @@
 import { SEASON_EDITS } from "../../lib/seasonal";
 import { isWelcomeGiftVariantId, type SeasonId, seasonFor } from "../../lib/seasons";
 import { openablePage } from "../../lib/storePages";
-import { SHOWN_META } from "../../widgets/bridge";
+import { SEEN_METHOD, SHOWN_META } from "../../widgets/bridge";
 
 type Json = Record<string, unknown>;
 const record = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -263,20 +263,6 @@ export function deliveryCheckout(
   return { id: bag.id, subtotal: amount("subtotal"), total: amount("total") };
 }
 
-// The checkout, total and currency this tab's newest bag shows: a message says them, so a saved
-// card pays only what the shopper has on screen (spec invariant 2).
-export function shownBag(
-  feed: Widget[],
-): { id: string; total: number; currency: string } | undefined {
-  const bag = feed.filter((w) => w.resourceUri === BAG_URI).at(-1)?.structuredContent;
-  if (!record(bag) || typeof bag.id !== "string" || !bag.id.startsWith("chk_")) return undefined;
-  const totals = Array.isArray(bag.totals) ? bag.totals : [];
-  const total = totals.find((t) => record(t) && t.type === "total")?.amount;
-  return typeof total === "number" && typeof bag.currency === "string"
-    ? { id: bag.id, total, currency: bag.currency }
-    : undefined;
-}
-
 // A tap's request, sent again once, unchanged, after the proof a chat payment needs (ADR-021): it
 // still says the total its button showed. No answer means the shopper gave no proof.
 export async function sendTap<T extends { status: number; error?: string }>(
@@ -526,6 +512,14 @@ export function blocks(text: string, origin: string): Block[] {
 
 export const HOST_PROTOCOL = "2026-01-26";
 export type ToolAnswer = { result?: unknown; error?: string };
+// A checkout's total the shopper has had in view, as the widget says it (spec invariant 2).
+export type SeenTotal = { id: string; total: number; currency: string };
+function seenTotal({ id, total, currency }: Json): SeenTotal | undefined {
+  if (typeof id !== "string" || !id.startsWith("chk_")) return undefined;
+  if (typeof total !== "number" || !Number.isSafeInteger(total) || total < 0) return undefined;
+  return typeof currency === "string" && currency ? { id, total, currency } : undefined;
+}
+
 export type HostDeps = {
   // `shown`: the total the widget drew beside the Pay button that was tapped.
   call(name: string, args: Json, shown?: unknown): Promise<ToolAnswer>;
@@ -533,6 +527,7 @@ export type HostDeps = {
   theme(): "light" | "dark";
   resize(height: number): void;
   initialized(): void;
+  seen(total: SeenTotal): void;
   // The shopper's state for the checkout card; absent, the widget keeps its links.
   velune?(): VeluneContext | undefined;
 };
@@ -558,6 +553,11 @@ export async function hostReply(message: unknown, deps: HostDeps): Promise<Json 
     case "ui/notifications/size-changed": {
       const height = clampHeight(params.height);
       if (height) deps.resize(height);
+      return undefined;
+    }
+    case SEEN_METHOD: {
+      const total = seenTotal(params);
+      if (total) deps.seen(total);
       return undefined;
     }
   }

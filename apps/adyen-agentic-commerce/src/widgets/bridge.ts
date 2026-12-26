@@ -10,6 +10,8 @@ export type Host = {
   // `shown`, the total drawn beside a Pay button, goes to the store's own panel and no other host.
   call(name: string, args: Json, shown?: Json): Promise<CallResult>;
   open(url: string): Promise<void>;
+  // A bag's total has been in the shopper's view: the store's own panel hears it, no other host.
+  seen(total: Json): void;
   tellModel(text: string, data?: Json): void;
   remember(state: Json): void;
   recalled(): Json;
@@ -28,6 +30,7 @@ type OpenAi = {
 const PROTOCOL = "2026-01-26";
 // Beside a tool call's arguments, never in them: the panel's `hostReply` reads it.
 export const SHOWN_META = "velune/shown";
+export const SEEN_METHOD = "velune/notifications/total-in-view";
 const record = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 const themeOf = (v: unknown): Theme | undefined => (v === "dark" || v === "light" ? v : undefined);
 function snapshot(v: unknown): string | undefined {
@@ -48,6 +51,8 @@ export function connect(on: {
   const openai = (): OpenAi | undefined => (window as unknown as { openai?: OpenAi }).openai;
   let standard = false;
   let ownPanel = false;
+  // Seen before the handshake said whose panel this is: told once it has.
+  let untold: Json | undefined;
   let nextId = 1;
   const pending = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
   let lastHostOutput: string | undefined;
@@ -145,6 +150,8 @@ export function connect(on: {
         if (theme) on.theme(theme);
         ownPanel = context.veluneHost === true;
         if (ownPanel) on.store?.(context.velune);
+        if (ownPanel && untold) notify(SEEN_METHOD, untold);
+        untold = undefined;
       })
       .catch(() => {
         // No MCP Apps host answered: window.openai, if any, carries every call.
@@ -210,6 +217,10 @@ export function connect(on: {
         }
       }
       await (openai()?.openExternal?.({ href: url, redirectUrl: false }) ?? unavailable());
+    },
+    seen(total) {
+      if (ownPanel) notify(SEEN_METHOD, total);
+      else if (!standard) untold = total;
     },
     tellModel(text, data) {
       const set = openai()?.setWidgetState;

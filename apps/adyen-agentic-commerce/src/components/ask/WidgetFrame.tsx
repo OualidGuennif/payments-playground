@@ -17,6 +17,7 @@ import {
   joinSiteBag,
   sendTap,
   storePath,
+  type SeenTotal,
   type ToolAnswer,
   type VeluneContext,
   widgetName,
@@ -96,6 +97,7 @@ export function WidgetFrame({
   velune,
   onStepUp,
   onResized,
+  onSeen,
 }: {
   uri: string;
   feed: Fed[];
@@ -109,6 +111,8 @@ export function WidgetFrame({
   onStepUp?: () => Promise<boolean>;
   // The frame took a new height: the panel may bring the end of the chat into view.
   onResized?: () => void;
+  // A bag's total has been in the shopper's view (spec invariant 2).
+  onSeen: (total: SeenTotal) => void;
 }) {
   const router = useRouter();
   const ref = useRef<HTMLIFrameElement>(null);
@@ -146,6 +150,10 @@ export function WidgetFrame({
   useEffect(() => {
     stepUp.current = onStepUp;
   }, [onStepUp]);
+  const seen = useRef(onSeen);
+  useEffect(() => {
+    seen.current = onSeen;
+  }, [onSeen]);
   const veluneNow = useRef(velune);
   const veluneKey = velune ? JSON.stringify(velune) : "";
 
@@ -217,6 +225,7 @@ export function WidgetFrame({
         theme: resolvedTheme,
         velune: () => veluneNow.current,
         resize,
+        seen: (total) => seen.current(total),
         initialized: () => {
           ready.current = true;
           push();

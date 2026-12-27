@@ -148,9 +148,11 @@ caught and pulled within days.
   `bun.lock` comes through a reviewed commit.
 - **Pins.** GitHub Actions are pinned to full commit SHAs and the Docker base images to
   `@sha256:` digests.
-- **Renovate.** `.github/renovate.json` holds its pull requests for the same 14 days. A security
-  advisory skips the wait and gets the `cve-fast-lane` label; it still needs green CI and the
-  owner's merge, and its pull request names the CVE or GHSA.
+- **Renovate.** `.github/renovate.json` holds its pull requests for the same 14 days. For any security
+  advisory the pull request opens at once, with the `cve-fast-lane` label and the CVE or GHSA it
+  fixes. Before the 14 days are over it is merged only if the flaw is critical, or with the owner's
+  approval for that case (as for `cross-spawn` 7.1.2). It always needs green CI and the owner's
+  merge.
 
 ## What this does not protect against
 

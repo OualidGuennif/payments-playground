@@ -5,8 +5,8 @@ description: "An inline script sets data-theme on <html> before paint; every col
 tags: [decision, ui, theme, dark-mode]
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-06T11:05:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-26T11:50:00Z
 sources:
   - id: theme
     resource: ../../packages/ui/theme.ts
@@ -31,7 +31,7 @@ sources:
 that is easy to find on a phone (2026-10-09). Colours were partly hard-coded, digital and IPP share
 `AppShell` (agentic did until it moved to Bun on 2026-11-15, see below), styling's preview must keep
 showing the merchant's configured look, and Adyen's secured-field iframes take their colours only
-when they mount. The `AppShell` footer reads "Adyen Web 6.48.1" since 2026-11-15. The Bun agentic
+when they mount. The `AppShell` footer reads "Adyen Web 6.50.0" since 2026-12-26. The Bun agentic
 store has its own light and dark tokens in `src/app/globals.css`, switched by `prefers-color-scheme`
 only.
 

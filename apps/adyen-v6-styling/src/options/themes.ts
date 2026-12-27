@@ -55,21 +55,23 @@ function secureWith(overrides: {
 const SYSTEM_STACK = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
 
 /**
- * The pay button reads three different tokens, rest, hover and active, and
- * they are not named as a family:
+ * The pay button reads one family of three tokens, rest, hover and active:
  *
- *   .adyen-checkout__button         background: color-background-always-dark
+ *   .adyen-checkout__button         background: color-background-inverse-primary
  *   .adyen-checkout__button:hover   background: color-background-inverse-primary-hover
- *   .adyen-checkout__button:active  background: color-background-always-dark-active
+ *   .adyen-checkout__button:active  background: color-background-inverse-primary-active
  *
- * Set only the first and the button reverts to Adyen's slate on hover, which
+ * Set only the first and the button reverts to Adyen's black on hover, which
  * is how a themed button ends up flashing a colour from another palette.
+ *
+ * The same family paints a toggle that is on, a toggle's handle, the spinner
+ * and read-only field text, so each colour has to read on the page's surface.
  */
 function payButton(rest: string, hover: string, active: string, label: string): CssTokens {
   return {
-    "color-background-always-dark": rest,
+    "color-background-inverse-primary": rest,
     "color-background-inverse-primary-hover": hover,
-    "color-background-always-dark-active": active,
+    "color-background-inverse-primary-active": active,
     "color-label-on-color": label,
   };
 }
@@ -97,7 +99,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       "color-outline-primary-active": "#111111",
       ...payButton("#000000", "#1f1f1f", "#3a3a3a", "#ffffff"),
       "focus-ring-color": "rgba(17, 17, 17, 0.55)",
-      // Flat 4px against Adyen's 8px medium: the clearest way this reads
+      // Flat 4px against Adyen's 6px medium: the clearest way this reads
       // different from the default at a glance.
       "border-radius-xs": "2px",
       "border-radius-s": "4px",
@@ -210,21 +212,24 @@ export const THEME_PRESETS: ThemePreset[] = [
     tokens: {
       "color-background-primary": "#16191f",
       "color-background-primary-hover": "#1d2128",
+      "color-background-primary-active": "#2b313b",
       "color-background-secondary": "#1b1f26",
       "color-background-secondary-hover": "#242932",
       "color-background-secondary-active": "#2b313b",
       "color-background-tertiary": "#242932",
-      "color-background-quaternary": "#39404c",
+      "color-background-tertiary-active": "#39404c",
       "color-background-disabled": "#1b1f26",
-      "color-background-inverse-primary": "#eef1f6",
-      // Solid, not translucent: these two tints and the alert backgrounds are
+      // Solid, not translucent: these four tints, the alert backgrounds, are
       // edited with a colour picker, which only holds hex. Each is its
       // translucent tint laid over #16191f.
+      "color-background-critical-weak": "#34262d",
+      "color-background-warning-weak": "#332d26",
       "color-background-highlight-weak": "#212c3c",
       "color-background-success-weak": "#153128",
       // Light button, dark label: the inverse of the default.
       ...payButton("#eef1f6", "#ffffff", "#ffffff", "#0b0d11"),
       "color-label-primary": "#eef1f6",
+      "color-label-primary-active": "#a3acba",
       "color-label-secondary": "#a3acba",
       "color-label-tertiary": "#7b8493",
       "color-label-disabled": "#59616f",
@@ -245,16 +250,6 @@ export const THEME_PRESETS: ThemePreset[] = [
       "color-separator-primary": "#272c35",
       "color-separator-secondary": "#39404c",
       "focus-ring-color": "rgba(110, 168, 255, 0.6)",
-      "alert-critical-background-color": "#34262d",
-      "alert-warning-background-color": "#332d26",
-      "alert-success-background-color": "#153128",
-      "alert-highlight-background-color": "#212c3c",
-      "button-tertiary-color": "#eef1f6",
-      "toggle-track-background-color": "#1b1f26",
-      "toggle-track-border": "1px solid #59616f",
-      "toggle-track-hover-background-color": "#242932",
-      "toggle-track-active-background-color": "#2b313b",
-      "toggle-track-active-border-color": "#eef1f6",
     },
     wallets: {
       ...DEFAULT_WALLETS,

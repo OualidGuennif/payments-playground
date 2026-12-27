@@ -3,20 +3,24 @@
 :root[data-theme="dark"] .checkout-pay {
   --adyen-sdk-color-background-primary: #16191f;
   --adyen-sdk-color-background-primary-hover: #1d2128;
+  --adyen-sdk-color-background-primary-active: #2b313b;
   --adyen-sdk-color-background-secondary: #1b1f26;
   --adyen-sdk-color-background-secondary-hover: #242932;
   --adyen-sdk-color-background-secondary-active: #2b313b;
   --adyen-sdk-color-background-tertiary: #242932;
-  --adyen-sdk-color-background-quaternary: #39404c;
+  --adyen-sdk-color-background-tertiary-active: #39404c;
   --adyen-sdk-color-background-disabled: #1b1f26;
+  /* The pay button at rest, hover and press, and a toggle that is on: light on dark, with dark
+     text (label-on-color). */
   --adyen-sdk-color-background-inverse-primary: #eef1f6;
   --adyen-sdk-color-background-inverse-primary-hover: #ffffff;
-  /* The pay button: light on dark, with dark text (label-on-color). */
-  --adyen-sdk-color-background-always-dark: #eef1f6;
-  --adyen-sdk-color-background-always-dark-active: #ffffff;
+  --adyen-sdk-color-background-inverse-primary-active: #ffffff;
+  --adyen-sdk-color-background-critical-weak: rgba(255, 123, 136, 0.13);
+  --adyen-sdk-color-background-warning-weak: rgba(246, 181, 82, 0.13);
   --adyen-sdk-color-background-highlight-weak: rgba(110, 168, 255, 0.13);
   --adyen-sdk-color-background-success-weak: rgba(18, 196, 92, 0.14);
   --adyen-sdk-color-label-primary: #eef1f6;
+  --adyen-sdk-color-label-primary-active: #a3acba;
   --adyen-sdk-color-label-secondary: #a3acba;
   --adyen-sdk-color-label-tertiary: #7b8493;
   --adyen-sdk-color-label-disabled: #59616f;
@@ -38,16 +42,6 @@
   --adyen-sdk-color-separator-primary: #272c35;
   --adyen-sdk-color-separator-secondary: #39404c;
   --adyen-sdk-focus-ring-color: rgba(110, 168, 255, 0.6);
-  --adyen-sdk-alert-critical-background-color: rgba(255, 123, 136, 0.13);
-  --adyen-sdk-alert-warning-background-color: rgba(246, 181, 82, 0.13);
-  --adyen-sdk-alert-success-background-color: rgba(18, 196, 92, 0.14);
-  --adyen-sdk-alert-highlight-background-color: rgba(110, 168, 255, 0.13);
-  --adyen-sdk-button-tertiary-color: #eef1f6;
-  --adyen-sdk-toggle-track-background-color: #1b1f26;
-  --adyen-sdk-toggle-track-border: 1px solid #59616f;
-  --adyen-sdk-toggle-track-hover-background-color: #242932;
-  --adyen-sdk-toggle-track-active-background-color: #2b313b;
-  --adyen-sdk-toggle-track-active-border-color: #eef1f6;
   /* The one light surface left in dark mode: behind the issuer's 3DS challenge page. */
   --checkout-challenge-surface: #ffffff;
 }

@@ -5,8 +5,8 @@ description: "Deno, Fresh, Hono, Preact and Vite leave the repository: one Bun w
 tags: [decision, bun, nextjs, elysia, eden, workspace]
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-17T21:52:46Z
+  by: claude-code/opus-5.6
+  at: 2026-12-26T11:50:00Z
 sources:
   - id: workspace
     resource: ../../package.json
@@ -125,3 +125,11 @@ The Next.js entries in `minimumReleaseAgeExcludes` now end on 2026-12-16, `cross
 [build and test](../operations/build-and-test.md)). 1.65.2 was published on 2026-12-01 and passed the
 two-week rule; 1.66.0 (2026-12-10) did not. Its runner runs under Node; its browser is Chromium
 headless alone, installed by `bunx playwright install chromium` without `--with-deps`.
+
+**Amended 2026-12-26.** Five pins move to versions past the two-week rule (AEI-85): Adyen Web 6.50.0,
+Next.js 16.5.1, Biome 2.6.10, the four Pi packages 1.10.0 and the `@modelcontextprotocol/client`
+override 2.5.0, which adds `@opentelemetry/api` 1.9.1 (its telemetry is off by default and stays
+off). `minimumReleaseAgeExcludes` is gone: every entry was past its date, and `bun install` passes
+without one. `sharp` 0.35.6, Next's optional dependency that left `bun.lock` on 2026-12-05 for being
+too young, is back with its `@img/*` binaries, `@emnapi/runtime` and `semver`; none has an install
+script, so `protobufjs`'s is still the only one, blocked. No app imports `next/image`.

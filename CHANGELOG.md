@@ -8,7 +8,13 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 - Improved: The shopping assistant pays with a saved card only a total the shopper already saw in the chat. A checkout made or changed
   in the same message waits for their next one. When the total changed since it was shown, neither the assistant nor the Pay button in the
   chat pays it: the bag comes back with the new total first. With two tabs open, each pays only the total it shows itself (AEI-168).
+- Improved: The checkouts run Adyen Web 6.50.0: Adyen's default look is near-black, with tighter corners and lighter headings.
+- Improved: The styling themes and their CSS export use the token names Adyen Web 6.50.0 reads for the pay button and alerts.
+- Improved: The styling panel shows Adyen's translucent default colours in its colour pickers.
+- Improved: The security page says when a security update may be merged before its 14-day wait is over.
 - Fixed: A text pasted in the chat can no longer make the assistant send an address for the store to fetch, with the shopper's data in it.
+- Fixed: A Google Pay or Apple Pay payment the store stops at the last step no longer leaves the bag or the chat waiting.
+- Fixed: The styling panel and its CSS export now name the saved settings Adyen Web 6.50.0 no longer reads instead of dropping them.
 
 ## [0.36.0] - 2026-12-26
 

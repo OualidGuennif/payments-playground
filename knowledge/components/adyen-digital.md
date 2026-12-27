@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-25T21:49:00Z
+  at: 2026-12-26T11:50:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -55,7 +55,7 @@ in the [README](../../README.md) since 2026-10-10 (commit `8678cc9`); what is ve
 | Environment and stored profiles                                                         | TEST credentials, `PUBLIC_ORIGIN`, profile encryption key; a stored profile's browser key (HttpOnly cookie)  | operator   | boot, on profile change  |
 | `packages/platform/markets.ts`                                                          | 36 markets: currency, locale, default amount; zero-decimal currencies                                        | repository | static                   |
 | `packages/platform/payment-methods.ts`, `lifecycle.ts`, `packages/ui/paymentMethods.ts` | per-method capabilities, link and partial-order validity, installment countries                              | repository | static                   |
-| Browser (Adyen Web 6.48.1 and the client components)                                   | shopper choices, Adyen Web callbacks, `redirectResult`                                                       | browser    | per event                |
+| Browser (Adyen Web 6.50.0 and the client components)                                   | shopper choices, Adyen Web callbacks, `redirectResult`                                                       | browser    | per event                |
 | [current/digital-status.md](../current/digital-status.md)                               | what was verified, at which level                                                                            | docs       | per verification         |
 
 ## Inputs
@@ -288,7 +288,7 @@ what the live checkout holds (`checkout.session.data` and its order): Drop-in's 
 the order through the session and calls no merchant callback, so without that a reload showed the
 removed gift card as paid again. The next start, a reload included, takes those settings back and
 mounts Adyen Web on `session: { id, sessionData }` instead of creating a session. Its setup answer
-carries the order, but Adyen Web 6.48.1 prices the checkout before reading it (Pay showed the full
+carries the order, but Adyen Web 6.50.0 prices the checkout before reading it (Pay showed the full
 amount), so the workbench applies that order again with `checkout.update({ order })` and the
 shopper pays only what is left. The entry is dropped once the payment completes, the session
 closes or expires, nothing is left part paid when the page is left, the settings change, "New

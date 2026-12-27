@@ -245,12 +245,19 @@ export function ExpressPay({ checkoutId, page, onPaid, onPaying, priced, onRepri
               ...(payPal ? { wallet: "paypal" } : {}),
             });
             const answer = payable.data as { sessionData?: unknown } | null;
-            if (!active) return actions.reject();
+            // Adyen Web calls no onPaymentFailed for a payment stopped here (Google Pay and Apple
+            // Pay since 6.49.0), so the page ends it itself. PayPal's window is still open: its own
+            // onError or CANCEL ends it.
+            const refuse = () => {
+              actions.reject();
+              if (!payPal) finish(false);
+            };
+            if (!active) return refuse();
             if (payable.error || typeof answer?.sessionData !== "string") {
               redrawIfRepriced(codeOf(payable.error));
               stopped = wordsOf(payable.error, shopperWords("payment_unavailable"));
               setError(stopped);
-              return actions.reject();
+              return refuse();
             }
             payPalOpened = payPal;
             paying.current?.(true);

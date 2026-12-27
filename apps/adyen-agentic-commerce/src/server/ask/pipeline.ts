@@ -26,13 +26,14 @@ import { amountsIn, filterOutput, mergePrices } from "./output";
 import { messagesPerMinute } from "./limits";
 import { languageOf, refusalText } from "./refusals";
 import {
+  agreedTotals,
   type AskMessage,
   type AskSession,
   appendMessage,
   endSession,
-  mergeCheckouts,
   save,
   sessionById,
+  shownWith,
   type StageVerdict,
   transcript,
 } from "./sessions";
@@ -76,6 +77,9 @@ export type RunAgent = (input: {
   message: string;
   mode: Exclude<Mode, "locked">;
   via: "text" | "voice" | "widget";
+  // The total the shopper's screen showed when the message came: all its words can agree to.
+  // Without it the store refuses a saved card.
+  agreed?: AskSession["shownTotals"];
   onTool: (event: ToolEvent) => void;
 }) => Promise<AgentOutcome>;
 
@@ -86,6 +90,7 @@ export type Admission =
   | {
       kind: "admitted";
       session: AskSession;
+      agreed?: AskSession["shownTotals"];
       text: string;
       mode: Exclude<Mode, "locked">;
       verdicts: StageVerdict[];
@@ -134,6 +139,8 @@ export function admit(input: {
   text: unknown;
   page?: unknown;
   bag?: unknown;
+  // The checkout, total and currency on the screen the message comes from (spec invariant 2).
+  shown?: unknown;
   via: "text" | "voice" | "widget";
   // The connected grant: its budget left, whether it may pay, the saved cards (when counted).
   account?: { remaining: number; pay: boolean; fresh?: boolean; cards?: number };
@@ -240,6 +247,7 @@ export function admit(input: {
   return {
     kind: "admitted",
     session,
+    agreed: agreedTotals(session, input.shown),
     text: `<shop_context>${context}</shop_context>\n<shopper_message>\n${stage1.text}\n</shopper_message>`,
     mode: stage2.mode,
     verdicts: [stage1.verdict, stage2.verdict],
@@ -287,8 +295,8 @@ export async function answer(input: {
       score,
       costUsd: current.costUsd + costUsd,
       prices: mergePrices(current.prices, prices),
-      checkouts: mergeCheckouts(
-        current.checkouts,
+      ...shownWith(
+        current,
         widgets.map((w) => w.structuredContent),
       ),
       lastAt: clock(),
@@ -347,6 +355,7 @@ export async function answer(input: {
       message: admitted.text,
       mode: admitted.mode,
       via: admitted.shopper.via ?? "text",
+      agreed: admitted.agreed,
       onTool: (event) => input.emit({ type: "tool", ...event }),
     });
     costUsd += agent.costUsd;

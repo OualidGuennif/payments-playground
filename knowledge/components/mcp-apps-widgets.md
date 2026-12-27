@@ -6,8 +6,8 @@ tags: [component, agentic, mcp, mcp-apps, widgets, chatgpt, plugin]
 status: draft
 scope: component-mcp-apps-widgets
 generated:
-  by: claude-code/fable-5.2
-  at: 2026-12-05T20:23:31Z
+  by: claude-code/opus-5.6
+  at: 2026-12-26T23:50:00Z
 sources:
   - id: store
     resource: ./adyen-agentic-commerce.md
@@ -97,7 +97,10 @@ hold no token, no card data and no authority the agent does not already have.
   a tick until a new piece is added (`bagTab`, `src/widgets/logic.test.ts`; owner, 2026-12-05;
   not yet seen in a browser). A missing email reads "Add
   your email to continue to payment." in another host and never sits beside "Checkout ready."; in
-  any host that Pay opens `continue_url`. When that panel also says who is shopping (`velune` in the host
+  any host that Pay opens `continue_url`. That panel alone, never another host or `window.openai`,
+  hears `velune/notifications/total-in-view` once an open checkout's Total row has been in the
+  shopper's view ([ask agent](ask-agent.md), invariant 2; `src/widgets/bridge.test.ts` "the total in
+  view"). When that panel also says who is shopping (`velune` in the host
   context and in `host-context-changed`: signed in, connected, saved-card count, budget left;
   [ADR-021](../decisions/ADR-021-durable-ask-grant-step-up-and-in-chat-checkout.md)), an open
   checkout leads with one action: Pay in chat (a listed saved card), Raise budget &

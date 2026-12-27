@@ -3,7 +3,9 @@
 // answers and the tool calls their buttons make. A widget decides nothing the store does not
 // check again (ADR-017), and never writes to the assistant.
 
-export type Call = { name: string; arguments: Record<string, unknown> };
+export type Call = { name: string; arguments: Record<string, unknown>; shown?: ShownTotal };
+// The checkout and the total drawn beside a Pay button, for the store's own panel alone.
+export type ShownTotal = { id: string; total: number; currency: string };
 
 type Money = { amount: number; currency?: string };
 type Media = { url?: string; alt_text?: string };
@@ -52,6 +54,7 @@ const SHOPPER_TEXT: Record<string, string | null> = {
   no_saved_card: "Your account has no saved card. Save one on the store, or approve there.",
   payment_refused: "The card was refused. Try again, or choose another card.",
   payment_unavailable: "The payment could not start. Try again in a moment.",
+  total_changed: "Nothing was paid. Check the total shown here, then pay.",
   payment_in_progress: "A payment for this bag is already in progress.",
   amount_mismatch:
     "No order was placed: the payment did not match your bag. The store will check it.",
@@ -438,6 +441,17 @@ export function payCall(bag: BagView, instrumentId: string, key: string): Call |
     },
   };
 }
+
+export const shownTotal = ({ id, total, currency }: BagView): ShownTotal => ({
+  id,
+  total,
+  currency,
+});
+
+// The total the shopper must have had in view before a "yes" can agree to it: an open checkout's,
+// never a cart's or a paid order's.
+export const totalToSee = (bag: BagView | undefined): ShownTotal | undefined =>
+  bag?.kind === "checkout" && OPEN.has(bag.status) && !bag.order ? shownTotal(bag) : undefined;
 
 export const isOpen = (bag: BagView) => bag.kind === "cart" || OPEN.has(bag.status);
 

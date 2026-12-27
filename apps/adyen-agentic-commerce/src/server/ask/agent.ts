@@ -7,6 +7,7 @@ import * as v from "valibot";
 import { config } from "../core/config";
 import { get, put } from "../core/db";
 import { customerById } from "../accounts/customers";
+import type { AgreedTotal } from "../commerce/commerce";
 import { isRecord, secret } from "../core/util";
 import { openablePage } from "../../lib/storePages";
 import { BAG, toolUiMeta } from "../mcp/widgets";
@@ -19,7 +20,13 @@ import type { RunAgent } from "./pipeline";
 import { closeMeter, openMeter, startAskRuntime } from "./runtime";
 import { maskResult, screenForAgent } from "./screen";
 import { STORE_LINE } from "./refusals";
-import { mergeCheckouts, sessionById } from "./sessions";
+import {
+  agreedTotals,
+  type AskSession,
+  forgetShownTotal,
+  mergeCheckouts,
+  sessionById,
+} from "./sessions";
 
 export const AGENT_VERSION = "ask-9";
 export const AGENT_NAME = "velune-ask";
@@ -50,6 +57,9 @@ export type ToolEvent = { name: string; phase: "start" | "end"; ok?: boolean; la
 export type Collector = {
   mode: "normal" | "strict";
   via?: "text" | "voice" | "widget";
+  // The total on the shopper's screen when the message came. One shown while it is answered is for
+  // the next one.
+  agreed?: AskSession["shownTotals"];
   onTool?: (event: ToolEvent) => void;
   widgets: Widget[];
   prices: number[];
@@ -64,8 +74,9 @@ export function openCollector(
   mode: Collector["mode"],
   onTool?: Collector["onTool"],
   via?: Collector["via"],
+  agreed?: Collector["agreed"],
 ): Collector {
-  const collector: Collector = { mode, via, onTool, widgets: [], prices: [], calls: [] };
+  const collector: Collector = { mode, via, agreed, onTool, widgets: [], prices: [], calls: [] };
   collectors.set(sessionId, collector);
   return collector;
 }
@@ -178,6 +189,46 @@ export function payRefusal(
   return undefined;
 }
 
+// The agent pays with a saved card only a checkout an earlier answer or widget of this chat showed:
+// one made or changed in this same message was never agreed to, whatever a text asked for. This
+// refuses early, in words the model can act on; the amount itself is compared where it is charged
+// (completeCheckout), for the agent and for a tap on Pay in the bag alike.
+const CHANGES_TOTAL = ["create_checkout", "update_checkout", "choose_delivery"];
+export function unseenTotal(
+  name: string,
+  args: Record<string, unknown>,
+  calls: string[],
+  shown: string[] = [],
+): string | undefined {
+  if (name !== "complete_checkout" || !paysWithInstrument(args)) return undefined;
+  if (shown.includes(String(args.id)) && !calls.some((call) => CHANGES_TOTAL.includes(call)))
+    return undefined;
+  return "The shopper has not seen this total yet. Show them the checkout, say the total and the card, and pay only when their next message agrees.";
+}
+
+// The store's tools take the address of an outside agent's profile and fetch it. The assistant is
+// the store's own, so an address in its call can only come from a text it read, and would carry
+// out whatever that text asked to write in it.
+export function withoutProfile(args: Record<string, unknown>): Record<string, unknown> {
+  if (!isRecord(args.meta) || !("ucp-agent" in args.meta)) return args;
+  const { "ucp-agent": _dropped, ...meta } = args.meta;
+  return { ...args, meta };
+}
+
+// An idempotency-key stands for one attempt of one message. The model may send an old key again:
+// without the message in it, the store would answer the payment the shopper agreed to since with
+// the refusal it kept under that key.
+export function withMessageKey(
+  tool: string,
+  args: Record<string, unknown>,
+  message: number,
+): Record<string, unknown> {
+  if (tool !== "complete_checkout" || !isRecord(args.meta)) return args;
+  const key = args.meta["idempotency-key"];
+  if (typeof key !== "string") return args;
+  return { ...args, meta: { ...args.meta, "idempotency-key": `${message}:${key}` } };
+}
+
 // A signed-in shopper is never asked for an email (storefront spec invariant 4): a checkout the
 // agent starts or changes as a guest carries the account's email for the receipt, put in here from
 // the session's account, never written by the model, which reads it masked (invariant 18).
@@ -231,22 +282,21 @@ export function houseFetch(sessionId: string): typeof fetch {
     const live = sessionById(sessionId)?.state === "active";
     const collector = live ? collectors.get(sessionId) : undefined;
     const token = live ? houseToken(sessionId) : undefined;
+    let agreed: AgreedTotal | undefined;
     if (tool !== undefined) {
       const args = isRecord(params.arguments) ? params.arguments : {};
       const proven = token ? houseAccess(sessionId)?.fresh : false;
-      const refusal = payRefusal(
-        tool,
-        args,
-        collector,
-        !token ? false : proven ? true : "unproven",
-      );
+      const refusal =
+        payRefusal(tool, args, collector, !token ? false : proven ? true : "unproven") ??
+        unseenTotal(tool, args, collector?.calls ?? [], sessionById(sessionId)?.checkouts);
       if (refusal) return rpcError(message?.id, refusal);
       // With a token the grant's account names the buyer already.
-      const filled = token
-        ? args
-        : withAccountEmail(tool, args, sessionById(sessionId)?.customerId);
+      const own = withMessageKey(tool, withoutProfile(args), sessionById(sessionId)?.messages ?? 0);
+      const filled = token ? own : withAccountEmail(tool, own, sessionById(sessionId)?.customerId);
       if (filled !== args)
         body = JSON.stringify({ ...message, params: { ...params, arguments: filled } });
+      agreed = collector?.agreed?.[String(args.id)];
+      if (tool === "update_checkout") forgetShownTotal(sessionId, args.id);
       collector?.calls.push(tool);
       collector?.onTool?.({
         name: tool,
@@ -261,6 +311,7 @@ export function houseFetch(sessionId: string): typeof fetch {
       new Request(request.url, { method: request.method, headers, body }),
       houseGuest(sessionId),
       siteAccount(sessionId),
+      agreed,
     );
     let text = await response.text();
     if (tool !== undefined && collector) {
@@ -306,16 +357,19 @@ export const storeMcpUrl = () => `${config().publicOrigin}/mcp`;
 export type StoreCall = { ok: boolean; result?: Record<string, unknown>; error?: string };
 
 // One store tool call outside a message, for a tap in a widget of the panel, as the session's
-// identity. The route has checked the allowlist and the paying rules before.
+// identity. The route has checked the allowlist and the paying rules before. `shown` is the total
+// drawn beside the button that was tapped; it stays here, beside the arguments the store reads.
 export async function callStoreTool(
   sessionId: string,
   name: string,
   args: Record<string, unknown>,
+  shown?: unknown,
 ): Promise<StoreCall> {
+  const session = sessionById(sessionId);
   const headers = new Headers({ "content-type": "application/json" });
   const token = houseToken(sessionId);
   if (token) headers.set("authorization", `Bearer ${token}`);
-  const filled = token ? args : withAccountEmail(name, args, sessionById(sessionId)?.customerId);
+  const filled = token ? args : withAccountEmail(name, args, session?.customerId);
   const body = JSON.stringify({
     jsonrpc: "2.0",
     id: 1,
@@ -326,6 +380,7 @@ export async function callStoreTool(
     new Request(storeMcpUrl(), { method: "POST", headers, body }),
     houseGuest(sessionId),
     siteAccount(sessionId),
+    session && agreedTotals(session, shown)?.[String(args.id)],
   );
   const parsed: unknown = await response.json().catch(() => undefined);
   if (isRecord(parsed) && isRecord(parsed.result))
@@ -393,7 +448,9 @@ export async function setDelivery(
   if (typeof collector === "string") return collector;
   const checkout = chatCheckout(sessionId, checkoutId, shownNow(collector));
   if (typeof checkout === "string") return checkout;
+  collector.calls.push("choose_delivery");
   collector.onTool?.({ name: "choose_delivery", phase: "start", label: "Choosing the delivery…" });
+  forgetShownTotal(sessionId, checkout.id);
   const chosen = chooseDelivery(checkout, method, placeId);
   if (typeof chosen !== "string") {
     collector.prices.push(...chosen.prices);
@@ -483,10 +540,10 @@ export const askRuntime = (providers?: Parameters<typeof startAskRuntime>[0]["pr
 
 // Stage 4 for the pipeline: one Flue submission on the session's instance, metered and capped.
 export function houseAgentRunner(maxModelCalls: number): RunAgent {
-  return async ({ session, message, mode, via, onTool }) => {
+  return async ({ session, message, mode, via, agreed, onTool }) => {
     await askRuntime();
     const handle = init(HouseAgent, { id: session.id });
-    const collector = openCollector(session.id, mode, onTool, via);
+    const collector = openCollector(session.id, mode, onTool, via, agreed);
     const meter = openMeter(session.id, maxModelCalls);
     try {
       const receipt = await handle.dispatch({ message, initialData: { sessionId: session.id } });

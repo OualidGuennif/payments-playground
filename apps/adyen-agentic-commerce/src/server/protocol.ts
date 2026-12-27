@@ -2,7 +2,7 @@
 // The HTTP edge for agents: rate limit, bearer token, Poppy-Session, UCP headers, idempotency and
 // the trace, in front of the UCP operation table (REST under /ucp/v1, JSON-RPC at /mcp).
 import { isIP } from "node:net";
-import { CommerceError } from "./commerce/commerce";
+import { type AgreedTotal, type ChatPayment, CommerceError } from "./commerce/commerce";
 import { config, UCP_VERSION } from "./core/config";
 import { database } from "./core/db";
 import { credentialFingerprint } from "./core/fingerprint";
@@ -118,10 +118,12 @@ const mcpError = (id: unknown, code: string, content: string, extra: object = {}
   rpcError(id, -32000, content, { code, content, ...extra });
 
 // `site`: the site account of the shopper the store's own agent serves, set in-process only.
+// `chat`: that agent's payment, with the total on its shopper's screen, set in-process only too.
 type Edge = {
   auth?: Auth;
   session?: PapSession;
   site?: string;
+  chat?: ChatPayment;
   actor: string;
   response?: Response;
 };
@@ -297,8 +299,9 @@ const runOp = (
   op: string,
   args: Record<string, unknown>,
   auth: Auth | undefined,
-  site?: string,
-): Promise<OpResult> => guarded(() => OPERATIONS[op]!(args, { auth, site }));
+  house: Pick<Edge, "site" | "chat"> = {},
+): Promise<OpResult> =>
+  guarded(() => OPERATIONS[op]!(args, { auth, site: house.site, chat: house.chat }));
 
 // An operation's refusals as UCP answers; anything else is a fault and goes up.
 async function guarded(run: () => Promise<OpResult> | OpResult): Promise<OpResult> {
@@ -528,13 +531,15 @@ export async function handleMcp(request: Request): Promise<Response> {
 // in-process, never through a route. Without a token it is a guest exactly as a signed-out PAP
 // agent is; with its shopper's grant token, that token is checked like any other, so the house
 // agent holds no privilege of its own. Its per-address limits are the Ask agent's. `site` is the
-// account its shopper is signed in to on the site, if any: the one thing a guest call brings
-// here that a request from outside cannot, so the shopper's chat still changes a checkout their
-// account took (ADR-031, decision 6).
+// account its shopper is signed in to on the site, if any: what a guest call brings here
+// and a request from outside cannot, so the shopper's chat still changes a checkout their
+// account took (ADR-031, decision 6). `agreed` is the total on the shopper's screen for the checkout
+// it pays: every call from here carries `chat`, so one that names no total pays nothing.
 export async function handleHouseMcp(
   request: Request,
   guest: PapSession,
   site?: string,
+  agreed?: AgreedTotal,
 ): Promise<Response> {
   if (request.method !== "POST")
     return json(405, rpcError(null, -32000, "Use POST"), { allow: "POST" });
@@ -547,9 +552,10 @@ export async function handleHouseMcp(
         mcpError(null, "identity_required", "The access token is invalid or expired."),
       ),
     });
+  const chat = { agreed };
   return auth
-    ? serveMcp(request, { auth, actor: auth.grant.clientName })
-    : serveMcp(request, { session: guest, site, actor: guest.clientName });
+    ? serveMcp(request, { auth, chat, actor: auth.grant.clientName })
+    : serveMcp(request, { session: guest, site, chat, actor: guest.clientName });
 }
 
 // Code Mode (knowledge/components/code-mode.md): the same identity as /mcp, a second resource.
@@ -903,9 +909,9 @@ async function serveMcp(request: Request, e: Edge): Promise<Response> {
       const result =
         MUTATIONS.has(name) && key !== undefined && (actor !== "guest" || isUuid(key))
           ? await idempotent(`mcp:${actor}`, scope, key, payload, () =>
-              runOp(name, args, e.auth, e.site),
+              runOp(name, args, e.auth, e),
             )
-          : await runOp(name, args, e.auth, e.site);
+          : await runOp(name, args, e.auth, e);
       return answer(result);
     }
     default:

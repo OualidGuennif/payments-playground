@@ -15,7 +15,9 @@ import {
   asksNextPage,
   inlineImages,
   joinSiteBag,
+  sendTap,
   storePath,
+  type SeenTotal,
   type ToolAnswer,
   type VeluneContext,
   widgetName,
@@ -82,7 +84,6 @@ const postTo = (frame: HTMLIFrameElement | null, message: Record<string, unknown
   // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration
   frame?.contentWindow?.postMessage(message, "*");
 
-const STEP_UP = "step_up_required";
 const CANCELLED = "Payment cancelled. Nothing was charged.";
 
 // The conversation's one widget (spec Panel): each data in `feed` it has not had yet is sent in
@@ -96,6 +97,7 @@ export function WidgetFrame({
   velune,
   onStepUp,
   onResized,
+  onSeen,
 }: {
   uri: string;
   feed: Fed[];
@@ -109,6 +111,8 @@ export function WidgetFrame({
   onStepUp?: () => Promise<boolean>;
   // The frame took a new height: the panel may bring the end of the chat into view.
   onResized?: () => void;
+  // A bag's total has been in the shopper's view (spec invariant 2).
+  onSeen: (total: SeenTotal) => void;
 }) {
   const router = useRouter();
   const ref = useRef<HTMLIFrameElement>(null);
@@ -146,6 +150,10 @@ export function WidgetFrame({
   useEffect(() => {
     stepUp.current = onStepUp;
   }, [onStepUp]);
+  const seen = useRef(onSeen);
+  useEffect(() => {
+    seen.current = onSeen;
+  }, [onSeen]);
   const veluneNow = useRef(velune);
   const veluneKey = velune ? JSON.stringify(velune) : "";
 
@@ -187,16 +195,14 @@ export function WidgetFrame({
     const onMessage = (event: MessageEvent) => {
       if (event.source !== target.contentWindow) return;
       void hostReply(event.data, {
-        call: async (name, args): Promise<ToolAnswer> => {
-          const body = { name, arguments: withSiteBag(name, args) };
-          let answer = await askCall<{ result: unknown }>("/widget", body);
-          // ADR-021: paying in the chat needs a recent proof; once given, the same call goes
-          // again, once. A cancel answers the widget, so it never stays busy.
-          if (answer.status === 401 && answer.error === STEP_UP) {
-            const proven = stepUp.current ? await stepUp.current() : false;
-            if (!proven) return { error: CANCELLED };
-            answer = await askCall<{ result: unknown }>("/widget", body);
-          }
+        call: async (name, args, shown): Promise<ToolAnswer> => {
+          const answer = await sendTap(
+            { name, arguments: withSiteBag(name, args), shown },
+            (body) => askCall<{ result: unknown }>("/widget", body),
+            stepUp.current,
+          );
+          // A cancelled proof answers the widget, so it never stays busy.
+          if (!answer) return { error: CANCELLED };
           if (!answer.data) return { error: answer.message };
           const result = answer.data.result;
           // The frame shows this answer itself; the panel keeps it as the newest of its view.
@@ -219,6 +225,7 @@ export function WidgetFrame({
         theme: resolvedTheme,
         velune: () => veluneNow.current,
         resize,
+        seen: (total) => seen.current(total),
         initialized: () => {
           ready.current = true;
           push();

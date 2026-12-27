@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-26T11:50:00Z
+  at: 2026-12-27T00:59:00Z
 verified:
   - at: 2026-12-17
     what: "AEI-54 R3, dummy values: PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT and PWDEBUG refused by name, nothing started; kill -9 after a matcher failure and a plain error left 0 typed values and no page snapshot"
@@ -49,7 +49,9 @@ sources:
   - resource: ../../tools/e2e/digital.e2e.ts
     title: "Digital: Drop-in mounts, a TEST card is Authorised"
   - resource: ../../tools/e2e/agentic.e2e.ts
-    title: "Agentic: PayPal Express order creation, guest Drop-in, the console"
+    title: "Agentic: PayPal Express order creation, guest Drop-in, the console, the total in view in the chat"
+  - resource: ../../tools/e2e/ask.ts
+    title: "The chat's /api/ask answers as doubles: no model, no Adyen call"
   - resource: ../../tools/e2e/styling.e2e.ts
     title: "Styling: the styled Drop-in mounts"
   - resource: ../../tools/e2e/paypal.e2e.ts
@@ -441,7 +443,8 @@ click right after the page loads; it failed 3/3 before the fix and passed 5/5 af
 still emulates `prefers-reduced-motion: reduce`, under which the store draws its content in place
 (its spec, invariant 3), so the rest of a purchase (bag, PayPal button, checkout dialog, Drop-in,
 confirmation) does not depend on the animations' timing; the emulation is never reset in the four
-tests that call it, and PayPal's own window and the other tests keep their motion.
+tests that call it, the two chat tests of AEI-168 set it themselves, and PayPal's own window and the
+other tests keep their motion.
 
 The `agentic` test "a Google Pay payment the store stops leaves the bag page working" replaces
 Google's SDK and the store's `express-payable` answer with stand-ins, since Google's sheet cannot open

@@ -34,6 +34,7 @@ import {
   savedState,
   preview,
   shownMessages,
+  sendTap,
   siteBagOf,
   stageLabel,
   stillAtEnd,
@@ -326,6 +327,7 @@ describe("the MCP Apps host", () => {
       theme: () => "dark",
       resize: mock(() => undefined),
       initialized: mock(() => undefined),
+      seen: mock(() => undefined),
       ...overrides,
     };
   }
@@ -523,6 +525,66 @@ describe("the MCP Apps host", () => {
     expect(refused).toMatchObject({
       error: { message: "This action is not available in the assistant." },
     });
+  });
+
+  test("the total drawn beside Pay comes beside the arguments, never in them", async () => {
+    const d = deps();
+    const shown = { id: "chk_1", total: 1695, currency: "EUR" };
+    const pay = { name: "complete_checkout", arguments: { id: "chk_1" } };
+    await hostReply(request("tools/call", { ...pay, _meta: { "velune/shown": shown } }), d);
+    expect(d.call).toHaveBeenLastCalledWith("complete_checkout", { id: "chk_1" }, shown);
+    await hostReply(request("tools/call", { ...pay, _meta: "velune/shown" }), d);
+    expect(d.call).toHaveBeenLastCalledWith("complete_checkout", { id: "chk_1" });
+  });
+
+  test("the total in view reaches the panel; anything malformed is ignored, never a crash", async () => {
+    const seen = mock((_total: unknown) => undefined);
+    const d = deps({ seen });
+    const tell = (params: unknown) =>
+      hostReply({ jsonrpc: "2.0", method: "velune/notifications/total-in-view", params }, d);
+    const total = { id: "chk_1", total: 1695, currency: "EUR" };
+    expect(await tell({ ...total, more: "dropped" })).toBeUndefined();
+    expect(seen.mock.calls).toEqual([[total]]);
+    for (const wrong of [
+      undefined,
+      null,
+      "chk_1",
+      [total],
+      {},
+      { ...total, id: 1 },
+      { ...total, id: "cart_1" },
+      { ...total, total: "1695" },
+      { ...total, total: 16.95 },
+      { ...total, total: -1 },
+      { ...total, total: Number.NaN },
+      { ...total, currency: null },
+      { ...total, currency: "" },
+    ])
+      expect(await tell(wrong)).toBeUndefined();
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
+  test("a tap goes again once after the step-up, with the total its button showed", async () => {
+    const body = { name: "complete_checkout", shown: { id: "chk_1", total: 1695 } };
+    const stale = { status: 401, error: "step_up_required" };
+    const run = async (answers: { status: number; error?: string }[], proven?: boolean) => {
+      const sent: unknown[] = [];
+      const post = async (b: unknown) => {
+        sent.push(b);
+        return answers[sent.length - 1] ?? { status: 500 };
+      };
+      const stepUp = proven === undefined ? undefined : async () => proven;
+      return { answer: await sendTap(body, post, stepUp), sent };
+    };
+    expect(await run([stale, { status: 200 }], true)).toEqual({
+      answer: { status: 200 },
+      sent: [body, body],
+    });
+    expect((await run([stale, stale], true)).sent).toHaveLength(2);
+    expect(await run([stale], false)).toEqual({ answer: undefined, sent: [body] });
+    expect(await run([stale])).toEqual({ answer: undefined, sent: [body] });
+    const refused = { status: 401, error: "not_signed_in" };
+    expect(await run([refused], true)).toEqual({ answer: refused, sent: [body] });
   });
 
   test("a widget never writes to the agent: ui/message is not offered", async () => {

@@ -70,7 +70,7 @@ Two boundaries are absolute.
   neither may ever import anything server-side.
 - **TEST only.** `adyen.ts` asserts the TEST environment on every call, and `test-only.ts` refuses a
   LIVE-looking endpoint or profile secret and a client key without Adyen's `test_` mark, never
-  repeating the key (`test-only.test.ts`). There is no switch, flag or configuration
+  repeating the key (`test-only.test.ts`, and `live-address.test.ts` for each spelling of LIVE). There is no switch, flag or configuration
   that reaches LIVE ([ADR-001](../decisions/ADR-001-test-only-enforced-in-code.md)).
 
 ## Data sources
@@ -204,7 +204,8 @@ visitor's stored cards stay listed for 30 days at most, and for that visitor alo
   does not open, or that no key names, is neither listed nor used: for that browser it does not
   exist.
 - **Shared routes.** `/api/health` and `/healthz`; `/api/bootstrap` (session, profile choice,
-  publishable `test_` client key, origin, webhook URL, whether an HMAC key exists);
+  publishable `test_` client key, origin, webhook URL, whether an HMAC key exists; no secret key,
+  `first-answer.test.ts`);
   `/api/profiles` (list for this browser; create 201, which sets the key cookie and makes the
   profile the one in use; preferred 404 on a profile this browser cannot open; delete 404 likewise,
   and at once, unaudited, for an id that is no UUID; else the key cookie expires, its waiting

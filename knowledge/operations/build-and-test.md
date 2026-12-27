@@ -116,15 +116,21 @@ a new pin must be at least that old. A version already in `bun.lock` installs as
 crypto check's own tests; the check itself, `tools/security/crypto-check --diff BASE`, runs from
 skill `security-scan` or by hand ([crypto policy](../policies/crypto.md)). `tools/template-tests` runs the template's own suites (hooks, settings, packs via
 `tools/framework/tests/test_packs.py` and `tools/aeion-pack validate`, crypto check, knowledge,
-adapters and loops). Under
+adapters and loops, the repository check and the framework specification checks). Under
 `AEION_PROFILE=factory`, `.claude/hooks/sign-off.py` runs headlessly and records a session-bound
 JSON receipt under `.aeion/sign-off/<session>.json` checked by `tools/aeion-settings sign-off`
 ([framework mode](../components/framework-mode.md)); outside the factory, the hook exits 0 on an
 `on_demand` event, checking and marking nothing. Since template v4.6.4 the template suites do not
-depend on the caller's environment: the hook suite clears every `AEION_` variable it inherits and
-sets each test's profile itself, `template:test` runs it with `AEION_PROFILE=factory` exported, as an
-agent runner starts it, and the adapter suite keeps the hooks' per-session files in a temporary
-folder of its own per run, so another user's files in a shared `/tmp` cannot refuse them.
+depend on the caller's environment: the hook suite and the adapter suite clear every `AEION_`
+variable they inherit, and a test that needs a profile sets it itself; `template:test` runs both with
+`AEION_PROFILE=factory` exported, as an agent runner starts them, and the adapter suite keeps the
+hooks' per-session files in a temporary folder of its own per run, so another user's files in a
+shared `/tmp` cannot refuse them. The pre-push and loops suites set `core.hooksPath` to `/dev/null`
+in their disposable repositories, so a host's global git hooks cannot refuse their pushes.
+
+`work/` is local and ignored by git (template 5.0.0): session start creates an empty
+`work/current.md` when a clone or worktree has none, `knowledge-check` fails when git tracks it, and
+the sign-off and checkpoint compare its save time with the base commit.
 
 The factory sign-off (since template v4.6.2, fixed in v4.6.3) examines every file changed since the
 base, the merge-base with the first of `origin/develop`, `develop`, `origin/main`, `main` that exists
@@ -171,7 +177,7 @@ Suites import `tools/testing/assert.ts`, a small `@std/assert`-shaped helper on 
 Per app: `bun run --cwd apps/<app> <dev|build|start|test|typecheck>`.
 
 Bun 1.4.5 (`oven/bun:1.4.5` in the images, `bun-version: 1.4.5` in CI, `.bun-version` for Render's
-static site) and Python 3.12+ (excluding
+static site) and Python 3.14+ (excluding
 3.14.1) are required; `bun.lock` is the source of truth for dependency versions; see
 [the upgrade runbook](adyen-web-upgrade.md) before touching it.
 

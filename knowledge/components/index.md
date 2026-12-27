@@ -27,5 +27,7 @@ generated:
 | [packages/ui](ui-package.md)                        | stable | Browser-safe components and Adyen Web configuration |
 | [Æion Template architecture](template-architecture.md) | stable | The template's authority, hooks, checkpoints, delivery |
 | [Doc gate](doc-gate.md)                             | draft  | Covering docs are read before a file is edited      |
-| [Framework mode](framework-mode.md)                 | draft  | Off here: no aeion-framework address is set         |
+| [Framework mode](framework-mode.md)                 | draft  | On from the committed spec and lock; no service address |
+| [Spec sign-off](spec-signoff.md)                    | draft  | The rules of the repository's own AxiomSpec a change touches, with their proof |
+| [Spec change](spec-change.md)                       | draft  | Whether a specification change is an agent's to approve, or the owner's |
 | [Aeion Packs](aeion-packs.md)                       | stable | Declarative `aeion-pack/v1` bundles (skills, formulas, roles, checks) |

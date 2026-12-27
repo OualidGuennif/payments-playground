@@ -39,6 +39,23 @@ def expect(label, result, code, stdout_has=None, stderr_has=None):
         failures.append(f"{label}: exit {result.returncode}, stdout {result.stdout!r}, stderr {result.stderr!r}")
 
 
+# An event a hook cannot read is refused or ignored, never a crash: a crash is not a refusal in every harness.
+for name, event, code in (("guard-bash.py", {}, 2), ("guard-path.py", {}, 2), ("guard-bash.py", {"tool_input": []}, 2),
+                          ("after-edit.py", {"tool_input": {"file_path": "x" * 5000}, "session_id": f"odd-{RUN}"}, 0)):
+    result = subprocess.run([sys.executable, str(HOOKS / name)], input=json.dumps(event), capture_output=True, text=True, cwd=ROOT)
+    expect(f"{name} answers an odd event", result, code)
+    if "Traceback" in result.stderr:
+        failures.append(f"{name} crashed on an odd event: {result.stderr!r}")
+
+# A long command is answered within the three seconds .claude/settings.json gives the guard; past them it is refused.
+for label, command in (("harmless", "echo " + "QUJD" * 32_000 + " | base64 -d > x.bin"), ("push", "git push " * 14_000)):
+    start = time.monotonic()
+    result = subprocess.run([sys.executable, str(HOOKS / "guard-bash.py")], capture_output=True, text=True, cwd=ROOT,
+                            input=json.dumps({"tool_input": {"command": command}}))
+    expect(f"guard-bash allows a long {label} command", result, 0)
+    if time.monotonic() - start > 3:
+        failures.append(f"guard-bash took {time.monotonic() - start:.1f} s for a {len(command):,} character {label} command")
+
 # guard-bash: refused, asked, allowed.
 for command in ["cat .env", "cat env.local", "printenv", "cat /proc/1/environ", "python3 -c 'import os; print(os.environ)'", "node -e 'console.log(process.env)'",
                 "python3 <<'EOF'\nimport os\nprint(os.environ)\nEOF", "echo 'print(dict(os.environ))' | python3",
@@ -70,6 +87,9 @@ for command in ["cat .env", "cat env.local", "printenv", "cat /proc/1/environ", 
                 "docker inspect $(docker ps -q\n)", "docker inspect $(docker ps -q;)", "docker inspect -f '{{- json . -}}' c", "docker inspect web",
                 "docker compose config", "git push --force origin main", "git commit --no-verify -m x",
                 "git commit -n -m x", "git commit -anm x", "git push origin +HEAD:main", "git push -fu origin main",
+                "git push origin main -f; ls", "git push origin main 2>&1 -f", "git push origin main \\\n  -f", "git push origin 'a;b' -f",
+                "git push origin main; git push -f origin main", "bash -c 'git push -f'", "find . -exec git push -f \\;",
+                "flock l git push origin main 2>&1 -f", "flock l git push origin main \\\n  --force",
                 "git -c core.hooksPath=/dev/null commit -m x", "bash -c 'git commit -n -m x'",
                 "git commit --no-verif -m x", "git merge --no-veri topic", "git --config-env=core.hooksPath=PWD commit -m x",
                 "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x",
@@ -102,6 +122,9 @@ for command in ["git status --short", "git commit -m 'the environment check'",
                 "git commit -m 'use head -n 5'", "git commit -am wip", "git commit -mnew", "git push -u origin task/x",
                 "git push -n origin main", "git -C repo status", "git commit -m -n", "git commit -am -n",
                 "git push --follow-tags origin task/x", "git log --no-verbose",
+                # The -f of another command is not the push's.
+                "git push origin task/x; gh api -f a=b", "git push origin task/x\ngh api -f a=b", "git push origin task/x && rm -f y",
+                "git push origin task/x 2>&1 | grep -f p", "rm -f y; git push origin task/x", "git push origin task/x & tail -f log",
                 "git config core.hooksPath tools/git-hooks", "git config --get core.hooksPath", "git config --get aeion.mode", "git config --get aeion.mode local",
                 "git config --local --get aeion.mode", "git config --rename-section foo bar",
                 "grep -rn core.hooksPath README.md", "git commit -m 'document core.hooksPath setup'"]:
@@ -285,6 +308,9 @@ with tempfile.TemporaryDirectory() as plain:
                           input=json.dumps({"tool_name": "Grep", "tool_input": {"pattern": "KEY"}, "cwd": plain})), 2)
     expect("path allow: Grep whose glob skips the secret",
            run_hook("guard-path.py", {"pattern": "x", "path": plain, "glob": "*.md"}, tool_name="Grep"), 0)
+    # ripgrep matches a glob case-sensitively: [!E] reads a lowercase e, which a lowercased [!e] would not.
+    expect("path deny: Grep whose negated class reaches the secret",
+           run_hook("guard-path.py", {"pattern": "x", "path": plain, "glob": ".[!E]nv"}, tool_name="Grep"), 2)
     expect("path deny: Grep over a folder named through ..",
            run_hook("guard-path.py", {"pattern": "x", "path": str(Path(plain) / "sub" / "..")}, tool_name="Grep"), 2)
     (Path(plain) / "sub/.env").unlink()
@@ -430,7 +456,7 @@ with tempfile.TemporaryDirectory() as wt_tmp:
                 ["git", "-C", str(wt_main), "worktree", "add", "-q", "--detach", str(wt_link)]):
         subprocess.run(cmd, check=True, env={**os.environ, **_g})
     (wt_link / ".claude/hooks").mkdir(parents=True)
-    for fn in ("guard-path.py", "secret_names.py"):
+    for fn in ("guard-path.py", "secret_names.py", "project_files.py"):
         shutil.copy2(HOOKS / fn, wt_link / ".claude/hooks" / fn)
     _slug = lambda p: Path.home().resolve() / ".claude/projects" / "".join(c if c.isalnum() or c == "-" else "-" for c in str(p))
     _run_wt = lambda t, fp, lp: subprocess.run([sys.executable, str(wt_link / ".claude/hooks/guard-path.py")],
@@ -454,7 +480,7 @@ expect("path allow: retro writes a proposal",
 # F39: a loop that reads outside text and publishes reads no ignored or local-state file.
 for loop_name in ("middle", "outer", "docs", "security", "watch", "review"):
     for path in [".aeion/handover.md", "work/handovers/h.md", "state.sqlite", "data/app.sqlite3",
-                 "tools/evals/results.jsonl", ".aeion"]:
+                 "tools/evals/results.jsonl", "work/current.md", ".aeion"]:
         expect(f"path deny: {loop_name} reads {path}",
                run_loop_path("Read", {"file_path": str(ROOT / path)}, loop_name), 2, stderr_has="ignored")
     expect(f"path deny: {loop_name} greps local state",
@@ -476,6 +502,87 @@ for loop_name in ("middle", "outer", "docs", "security", "watch", "review"):
            run_loop_path("Glob", {"pattern": ".github/**/*.yml"}, loop_name), 0)
 expect("path allow: Glob without a path outside a loop", run_hook("guard-path.py", {"pattern": "**/*.md"}, tool_name="Glob"), 0)
 expect("path allow: inner globs local state", run_loop_path("Glob", {"pattern": ".aeion/**"}, "inner"), 0)
+# F39 without the .gitignore entry: a project that never merged it still refuses the eval results by name.
+with tempfile.TemporaryDirectory() as bare_tmp:
+    bare = Path(bare_tmp).resolve()
+    subprocess.run(["git", "-C", str(bare), "init", "-q"], check=True)
+    shutil.copytree(HOOKS, bare / ".claude/hooks", ignore=shutil.ignore_patterns("__pycache__", "test_*.py"))
+    (bare / "tools/evals").mkdir(parents=True)
+    (bare / "tools/evals/results.jsonl").write_text('{"score": 1}\n')
+    (bare / "knowledge").mkdir()
+
+    def run_bare(tool, tool_input, loop):
+        event = json.dumps({"tool_name": tool, "tool_input": tool_input, "cwd": str(bare)})
+        return subprocess.run([sys.executable, str(bare / ".claude/hooks/guard-path.py")], input=event,
+                              capture_output=True, text=True, cwd=bare, env={**os.environ, "AEION_LOOP": loop})
+
+    for loop_name in ("outer", "review"):
+        expect(f"path deny: {loop_name} reads eval results git does not ignore",
+               run_bare("Read", {"file_path": str(bare / "tools/evals/results.jsonl")}, loop_name), 2,
+               stderr_has="ignored")
+        expect(f"path deny: {loop_name} greps the folder of eval results git does not ignore",
+               run_bare("Grep", {"pattern": "x", "path": str(bare / "tools/evals")}, loop_name), 2,
+               stderr_has="git does not ignore")
+        expect(f"path allow: {loop_name} greps a folder without local state",
+               run_bare("Grep", {"pattern": "x", "path": str(bare / "knowledge")}, loop_name), 0)
+        # APFS opens Tools/Evals as tools/evals: the folder test is case folded, so Linux tests it too.
+        expect(f"path deny: {loop_name} greps a case variant of the folder of eval results",
+               run_bare("Grep", {"pattern": "x", "path": str(bare / "Tools/Evals")}, loop_name), 2,
+               stderr_has="git does not ignore")
+    (bare / ".gitignore").write_text("tools/evals/results.jsonl\n")
+    expect("path allow: Grep skips the eval results git ignores",
+           run_bare("Grep", {"pattern": "x", "path": str(bare / "tools/evals")}, "outer"), 0)
+    expect("path deny: the ignored eval results stay refused by name",
+           run_bare("Read", {"file_path": str(bare / "tools/evals/results.jsonl")}, "outer"), 2, stderr_has="ignored")
+    # A Grep glob reaches ripgrep as --glob, which wins over .gitignore: it may name no ignored or local-state entry.
+    # logs/ is not ignored but holds only ignored files: ripgrep enters it and reads a file the glob matches.
+    (bare / ".gitignore").write_text("tools/evals/results.jsonl\n.aeion/\nwork/handovers/\n*.log\n")
+    for name in (".aeion/state/s.json", "work/handovers/h.md", "knowledge/a.md", "README.md", "logs/app.log"):
+        (bare / name).parent.mkdir(parents=True, exist_ok=True)
+        (bare / name).write_text("x\n")
+    refused = [("tools/evals", "*.jsonl"), ("", "*.jsonl"), ("tools/evals", "results.jsonl"),
+               ("", "**/results.jsonl"), ("", "{x,results}.jsonl"), ("", "*"), ("", "work/**"), ("", "work//**"),
+               ("tools/evals", "Results.JSONL"), ("", "!*.md *.jsonl"), ("", "*.md,*.jsonl"),
+               ("Tools/Evals", "*.jsonl"), ("tools", "tools/evals/*"), ("", "**/evals/*"),
+               ("", "**/evals/results.jsonl"), ("", "**/work/**"), ("", "**/*.log"), ("", "*.log"),
+               # Folding must not narrow a negated class: ripgrep reads results.jsonl with [!R].
+               ("", "[!R]esults.jsonl"), ("", "[^R]esults.jsonl"), ("", "[!A-Z]esults.jsonl"), ("", "tools/evals/[!R]*"),
+               # ripgrep's globset reads every {...} as an alternation: one alternative, an empty one, nested ones.
+               ("tools/evals", "{results}.jsonl"), ("", "**/{results}.jsonl"), ("tools/evals", "{}results.jsonl"),
+               ("tools/evals", "results{}.jsonl"), ("tools/evals", "{{results}}.jsonl"), ("tools/evals", "{r}esults.jsonl"),
+               ("tools/evals", "{*}.jsonl"), ("tools/evals", "{results,}.jsonl"), ("tools/evals", "{,results}.jsonl"),
+               ("", "{tools}/evals/*"), ("", "{work/**,x}"),
+               # A **/ that opens an alternative is any leading path, a /** that closes one is / then anything.
+               ("", "tools{**/results.jsonl}"), ("", "tools{,**/results.jsonl}"), ("", "t{**/results.jsonl}"),
+               ("", "tools{**/}results.jsonl"), ("", "{tools/**}.jsonl"), ("", "{tools/**,x}.jsonl")]
+    # ripgrep enters an ignored folder only when the glob matches the folder itself: **/*.py never enters .aeion/.
+    # logs/ and tools/evals/ are not ignored, so a glob naming them reads none of the ignored files in them.
+    allowed = [("knowledge", "*.md"), ("", "!*.md"), ("", "*.md"), ("", "**/*.py"), ("", "**/*.md"), ("", "*.json"),
+               ("", "**/*.json"), ("", "logs"), ("", "**/evals"), ("", "{*.md,*.py}"), ("", "{**/*.md}"),
+               ("", "knowledge{**/*.md}"), ("", "{knowledge/**}.md")]
+    for loop_name in ("outer", "review"):
+        for folder, glob in refused:
+            expect(f"path deny: {loop_name} greps {folder or '.'} with the glob {glob}",
+                   run_bare("Grep", {"pattern": "x", "path": str(bare / folder), "glob": glob}, loop_name), 2,
+                   stderr_has="over .gitignore")
+        for folder, glob in allowed:
+            expect(f"path allow: {loop_name} greps {folder or '.'} with the glob {glob}",
+                   run_bare("Grep", {"pattern": "x", "path": str(bare / folder), "glob": glob}, loop_name), 0)
+        # The local-state prefixes are case folded; the loop inputs they allow are not.
+        for path in (".AEION/state/s.json", "Work/Handovers/h.md", ".AEION/loop-bodies/f.md"):
+            expect(f"path deny: {loop_name} reads the case variant {path}",
+                   run_bare("Read", {"file_path": str(bare / path)}, loop_name), 2, stderr_has="ignored")
+    expect("path allow: inner greps the root with the glob *",
+           run_bare("Grep", {"pattern": "x", "path": str(bare), "glob": "*"}, "inner"), 0)
+    # ripgrep applies an .ignore or .rgignore over .gitignore, from the folder, below it or a parent of it.
+    for ignore in (".ignore", "tools/evals/.ignore", "tools/.rgignore"):
+        (bare / ignore).write_text("!results.jsonl\n")
+        for folder in ("", "tools/evals"):
+            expect(f"path deny: outer greps {folder or '.'} under {ignore}",
+                   run_bare("Grep", {"pattern": "x", "path": str(bare / folder)}, "outer"), 2, stderr_has="ripgrep applies")
+        (bare / ignore).unlink()
+    expect("path allow: outer greps the root without an .ignore",
+           run_bare("Grep", {"pattern": "x", "path": str(bare)}, "outer"), 0)
 # The path guard runs on Glob too: without it a loop could list any folder of the machine.
 if not any("guard-path.py" in json.dumps(entry) and "Glob" in entry["matcher"].split("|")
            for entry in json.loads((ROOT / ".claude/settings.json").read_text())["hooks"]["PreToolUse"]):
@@ -490,10 +597,22 @@ expect("path allow: outside the project when no loop runs",
 for pattern in [".env", ".e*", "**/.env*", ".{e,x}nv", "*.pem"]:
     expect(f"path deny: Grep glob {pattern}",
            run_hook("guard-path.py", {"pattern": "x", "glob": pattern, "path": "/repo"}, tool_name="Grep"), 2)
+# ripgrep reads a one-element or empty brace as an alternation, where bash keeps it literal.
+dot_env = "." + "env"
+for pattern in ["{" + dot_env + "}", "**/{" + dot_env + "}", "{}" + dot_env, ".{e}nv", "{{" + dot_env + "}}"]:
+    expect(f"path deny: Grep glob {pattern}",
+           run_hook("guard-path.py", {"pattern": "x", "glob": pattern, "path": "/repo"}, tool_name="Grep"), 2,
+           stderr_has="names a secret")
+# The Grep tool passes each whitespace- or comma-separated piece as its own --glob.
+key, creds = "id_" + "rsa", "." + "credent" + "ials." + "json"
+for pattern in ["*.md," + key, "*.md " + key, key + ",*.md", "*.md " + creds, "*.md," + creds]:
+    expect(f"path deny: Grep glob {pattern}",
+           run_hook("guard-path.py", {"pattern": "x", "glob": pattern, "path": "/repo"}, tool_name="Grep"), 2,
+           stderr_has="names a secret")
 for pattern in ["id_*", "cred*", "[^x]d_*", ".*rc", "env.*", "i[[:lower:]]_*", "*2", "[.]env", "?env", "*env", "*.env*"]:
     expect(f"path deny: Grep glob {pattern}",
            run_hook("guard-path.py", {"pattern": "x", "glob": pattern, "path": "/repo"}, tool_name="Grep"), 2)
-for pattern in ["*.py", "*.{ts,tsx}", "**/*.md", ".github/**", "!.env", "*.json", "*.kts", "k*", ".*", ".[^.]*", ".[!.]*"]:
+for pattern in ["*.py", "*.{ts,tsx}", "*.md,*.py", "*.md *.py", "**/*.md", ".github/**", "!.env", "*.json", "*.kts", "k*", ".*", ".[^.]*", ".[!.]*"]:
     expect(f"path allow: Grep glob {pattern}",
            run_hook("guard-path.py", {"pattern": "x", "glob": pattern, "path": "/repo"}, tool_name="Grep"), 0)
 expect("path deny: MultiEdit on a secret", run_hook("guard-path.py", {"file_path": "/repo/.env"}, tool_name="MultiEdit"), 2)
@@ -773,6 +892,10 @@ with tempfile.TemporaryDirectory() as intake_dir:
             expect("intake denies file dump", run_hook("guard-bash.py", {"command": f"{name} '{path}'"}), 2, stderr_has="bounded-intake.md")
         for name in ("Edit", "Write"):
             expect("intake keeps large edits available", run_hook("guard-path.py", {"file_path": str(path)}, tool_name=name), 0)
+    # A screenshot is judged by eye, so its bytes are not text intake; past what a model accepts, it is refused.
+    for name, size, code in (("page.PNG", 300_000, 0), ("huge.png", 5 * 1024 * 1024 + 1, 2), ("page.svg", 300_000, 2)):
+        (intake / name).write_bytes(b"x" * size)
+        expect(f"intake of an image: {name}", run_hook("guard-path.py", {"file_path": str(intake / name)}, tool_name="Read"), code)
     expect("intake allows small Read", run_hook("guard-path.py", {"file_path": str(small)}, tool_name="Read"), 0)
     expect("intake allows bounded Read window", run_hook("guard-path.py", {"file_path": str(many), "offset": 350, "limit": 20}, tool_name="Read"), 0)
     expect("intake refuses long line despite line limit", run_hook("guard-path.py", {"file_path": str(wide), "limit": 1}, tool_name="Read"), 2)
@@ -826,7 +949,8 @@ with tempfile.TemporaryDirectory() as intake_dir:
 after = Path(tempfile.mkdtemp())
 for folder in (".claude/hooks", "tools/knowledge", "knowledge"):
     (after / folder).mkdir(parents=True, exist_ok=True)
-shutil.copy(HOOKS / "after-edit.py", after / ".claude/hooks/after-edit.py")
+for name in ("after-edit.py", "aeion_settings.py", "project_files.py"):
+    shutil.copy(HOOKS / name, after / ".claude/hooks" / name)
 document = after / "knowledge/fixture.md"
 document.write_text("Synthetic document.\n")
 checker = after / "tools/knowledge/knowledge-check"
@@ -921,9 +1045,9 @@ for args in (["init", "-q", "-b", "main"], ["config", "aeion.mode", "team"], ["a
 (tmp / "src/a.ts").write_text("export const a = 2;\n")
 
 
-def stop(session, active=False):
+def stop(session, active=False, **extra):
     return subprocess.run([sys.executable, str(tmp / ".claude/hooks/sign-off.py")], cwd=tmp, capture_output=True,
-                          text=True, input=json.dumps({"session_id": f"{session}-{RUN}", "stop_hook_active": active}))
+                          text=True, input=json.dumps({"session_id": f"{session}-{RUN}", "stop_hook_active": active, **extra}))
 
 
 expect("sign-off: a session that edited nothing passes", stop("idle"), 0)
@@ -937,6 +1061,59 @@ expect("sign-off: names the doc", first, 0, "knowledge/components/x.md")
 expect("sign-off: asks for the changelog line", first, 0, "CHANGELOG.md did not change")
 if '"block"' in stop("busy").stdout:
     failures.append("sign-off blocked twice on the same findings")
+if '"block"' in stop("busy", active=True).stdout:
+    failures.append("sign-off blocked when stop_hook_active is true")
+
+# RETRO-20261219-02: a wait Stop with in-flight background_tasks neither interrupts the wait nor consumes the
+# findings, so the later final Stop still blocks on the same unchanged tree; repeated Stops without new work do not loop.
+with (Path(tempfile.gettempdir()) / f"claude-edited-bgwait-{RUN}").open("a") as f:
+    f.write("src/a.ts\n")
+for task in ({"id": "bg1", "type": "shell", "status": "running", "description": "pytest"},
+             {"id": "bg2", "type": "subagent", "status": "pending", "description": "review"}):
+    wait_stop = stop("bgwait", background_tasks=[task])
+    expect(f"sign-off: wait stop ({task['status']}) exits 0", wait_stop, 0)
+    if '"block"' in wait_stop.stdout:
+        failures.append(f"sign-off blocked during in-flight background task ({task['status']})")
+agy_wait = stop("bgwait", fullyIdle=False)
+expect("sign-off: wait stop (fullyIdle=false) exits 0", agy_wait, 0)
+if '"block"' in agy_wait.stdout:
+    failures.append("sign-off blocked when fullyIdle is false")
+final_bg = stop("bgwait", background_tasks=[], fullyIdle=True)
+expect("sign-off: final stop after background wait blocks", final_bg, 0, '"decision": "block"')
+expect("sign-off: final stop after background wait names the doc", final_bg, 0, "knowledge/components/x.md")
+expect("sign-off: final stop after background wait asks for changelog", final_bg, 0, "CHANGELOG.md did not change")
+if '"block"' in stop("bgwait", background_tasks=[]).stdout:
+    failures.append("sign-off looped on repeated final stop without new work")
+if '"block"' in stop("bgwait", active=True, background_tasks=[]).stdout:
+    failures.append("sign-off blocked when stop_hook_active is true after background wait")
+
+# Fail closed on malformed or already-finished background_tasks: only valid running/pending tasks defer sign-off.
+for idx, bad_bg in enumerate(("running", [{}], [{"id": "bg3", "status": "completed"}], [{"status": "running"}])):
+    bad_session = f"bgbad{idx}"
+    with (Path(tempfile.gettempdir()) / f"claude-edited-{bad_session}-{RUN}").open("a") as f:
+        f.write("src/a.ts\n")
+    expect(f"sign-off: malformed/done background_tasks {idx} still blocks",
+           stop(bad_session, background_tasks=bad_bg), 0, '"decision": "block"')
+    for prefix in ("claude-edited-", "claude-sign-off-"):
+        (Path(tempfile.gettempdir()) / f"{prefix}{bad_session}-{RUN}").unlink(missing_ok=True)
+
+# State-bound deduplication: if the agent works further (changing tree/HEAD) after an earlier block, findings that
+# are still true re-trigger on the new state, while repeated stops on an unchanged state never loop.
+with (Path(tempfile.gettempdir()) / f"claude-edited-rework-{RUN}").open("a") as f:
+    f.write("src/a.ts\n")
+expect("sign-off: first stop blocks before rework", stop("rework"), 0, '"decision": "block"')
+if '"block"' in stop("rework").stdout:
+    failures.append("sign-off blocked twice on unchanged state before rework")
+(tmp / "src/a.ts").write_text("export const a = 20;\n")
+rework_final = stop("rework")
+expect("sign-off: final stop blocks again after rework with findings still true", rework_final, 0, '"decision": "block"')
+expect("sign-off: rework final stop still asks for changelog", rework_final, 0, "CHANGELOG.md did not change")
+if '"block"' in stop("rework").stdout:
+    failures.append("sign-off blocked twice on unchanged state after rework")
+(tmp / "src/a.ts").write_text("export const a = 2;\n")
+for prefix in ("claude-edited-", "claude-sign-off-"):
+    for name in ("bgwait", "rework"):
+        (Path(tempfile.gettempdir()) / f"{prefix}{name}-{RUN}").unlink(missing_ok=True)
 # A changed screen is reminded of its browser evidence once: the hook cannot judge a rendered page.
 (tmp / "src/Screen.tsx").write_text("export const Screen = () => null;\n")
 with (Path(tempfile.gettempdir()) / f"claude-edited-screen-{RUN}").open("a") as f:
@@ -967,7 +1144,7 @@ expect("sign-off: a spaced accented path is checked", special_result, 0, '"decis
 if special not in json.loads(special_result.stdout or "{}").get("reason", ""):
     failures.append("sign-off lost a spaced accented path")
 
-# Local mode, the default, skips the sign-off reminder for the same change; only the team flow blocks.
+# Local mode, the default, skips the team's checks for the same change and asks one question of its own.
 for session in ("team", "include", "unset", "local"):
     with (Path(tempfile.gettempdir()) / f"claude-edited-{session}-{RUN}").open("a") as f:
         f.write("src/a.ts\n")
@@ -979,16 +1156,73 @@ included.write_text("[aeion]\n\tmode = team\n")
 subprocess.run(git + ["config", "include.path", str(included)], cwd=tmp, capture_output=True, check=True)
 for session, name in (("include", "an included team mode stays local"), ("unset", "an unset mode is local")):
     result = stop(session)
-    expect(f"sign-off: {name}", result, 0)
-    if '"block"' in result.stdout:
-        failures.append(f"sign-off blocked: {name}")
+    expect(f"sign-off: {name}", result, 0, "Before you say it is done (1 code file(s) changed)")
+    if "Sign-off before stopping" in result.stdout or "knowledge/components/x.md" in result.stdout:
+        failures.append(f"sign-off ran the team's checks: {name}")
 subprocess.run(git + ["config", "--unset", "include.path"], cwd=tmp, capture_output=True, check=True)
 shutil.rmtree(included.parent)
 subprocess.run(git + ["config", "aeion.mode", "local"], cwd=tmp, capture_output=True, check=True)
-local_result = stop("local")
-expect("sign-off: local mode passes", local_result, 0)
-if '"block"' in local_result.stdout:
-    failures.append("sign-off blocked in local mode")
+expect("sign-off: local mode names a missing changelog line", stop("local"), 0, "CHANGELOG.md has no line for this change")
+
+
+def silent(label, result):
+    """A stop that lets the agent finish: nothing on stdout."""
+    expect(f"sign-off: {label}", result, 0)
+    if result.stdout.strip():
+        failures.append(f"sign-off spoke when it should not: {label}: {result.stdout!r}")
+
+
+def doc_state(session, kind, text=None):
+    """A session's doc-gate memory, as doc-gate.py leaves it."""
+    path = aeion_settings.doc_log(f"{session}-{RUN}", kind)
+    if text is not None:
+        path.write_text(text, encoding="utf-8")
+    return path
+
+
+silent("local mode asks once per context", stop("local"))
+silent("local mode leaves a session that changed nothing alone", stop("local-idle"))
+# What was uncommitted before the session is the owner's; what a script saved during it is the session's.
+os.utime(tmp / "src/a.ts", (time.time() - 3600,) * 2)
+os.utime(tmp / special, (time.time() - 3600,) * 2)
+os.utime(tmp / "src/Screen.tsx", (time.time() - 3600,) * 2)
+os.utime(doc_state("local-shell", "started", "started\n"), (time.time() - 60,) * 2)
+os.utime(tmp / "CHANGELOG.md", (time.time() - 3600,) * 2)
+silent("local mode leaves the owner's older uncommitted work alone", stop("local-shell"))
+(tmp / "src/generated.ts").write_text("export const g = 1;\n")
+silent("local mode never interrupts a wait", stop("local-shell", fullyIdle=False))
+expect("sign-off: local mode sees a file a script wrote", stop("local-shell"), 0, "(1 code file(s) changed)")
+(tmp / "src/generated.ts").unlink()
+# The key docs: named while unread, and the question is not asked when nothing is missing.
+(tmp / "knowledge/policies").mkdir()
+for name in ("engineering", "owner-preferences", "security"):
+    (tmp / f"knowledge/policies/{name}.md").write_text(f"# {name}\n")
+(tmp / "AGENTS.md").write_text("# Agent instructions\n")
+for session in ("local-docs", "local-read", "local-off", "local-reset"):
+    aeion_settings.edited_log(f"{session}-{RUN}").write_text("src/a.ts\n", encoding="utf-8")
+unread = stop("local-docs")
+expect("sign-off: local mode names the unread key docs", unread, 0,
+       "not read in this context: knowledge/policies/engineering.md, knowledge/policies/owner-preferences.md.")
+doc_state("local-reset", "reset", "reset\n")
+expect("sign-off: AGENTS.md is owed after a compaction", stop("local-reset"), 0, "not read in this context: AGENTS.md, ")
+doc_state("local-read", "read", "".join(f"{doc}\n" for doc in aeion_settings.KEY_DOCS))
+(tmp / "CHANGELOG.md").write_text("# Changelog\n\n## [Unreleased]\n\n- A line.\n")
+silent("local mode says nothing when nothing is missing", stop("local-read"))
+(tmp / ".aeion").mkdir(exist_ok=True)
+(tmp / ".aeion/settings.json").write_text('{"doc_gate": "off"}')
+silent("local mode is silent with the gate off", stop("local-off"))
+(tmp / ".aeion/settings.json").unlink()
+# The team flow names them in its own list.
+subprocess.run(git + ["config", "aeion.mode", "team"], cwd=tmp, capture_output=True, check=True)
+aeion_settings.edited_log(f"team-docs-{RUN}").write_text("src/a.ts\n", encoding="utf-8")
+expect("sign-off: the team flow names the unread key docs", stop("team-docs"), 0,
+       "not read in this context: knowledge/policies/engineering.md, knowledge/policies/owner-preferences.md.")
+subprocess.run(git + ["config", "aeion.mode", "local"], cwd=tmp, capture_output=True, check=True)
+(tmp / "CHANGELOG.md").write_text("# Changelog\n\n## [Unreleased]\n")
+(tmp / "AGENTS.md").unlink()
+shutil.rmtree(tmp / "knowledge/policies")
+for log in Path(tempfile.gettempdir()).glob(f"claude-*-local-*-{RUN}"):
+    log.unlink()
 
 # Factory profile: runs headlessly even without aeion.mode team, skips work/current.md and CHANGELOG.md,
 # still checks doc-links and writes this session's own machine-readable .aeion/sign-off/<session>.json receipt.
@@ -997,10 +1231,10 @@ with (Path(tempfile.gettempdir()) / f"claude-edited-factory-{RUN}").open("a") as
 factory_env = {**os.environ, "AEION_PROFILE": "factory"}
 
 
-def factory_stop(session):
+def factory_stop(session, **extra):
     return subprocess.run([sys.executable, str(tmp / ".claude/hooks/sign-off.py")], cwd=tmp, capture_output=True,
                           text=True, env=factory_env,
-                          input=json.dumps({"session_id": f"{session}-{RUN}", "stop_hook_active": False}))
+                          input=json.dumps({"session_id": f"{session}-{RUN}", "stop_hook_active": False, **extra}))
 
 
 def receipt(session):
@@ -1027,6 +1261,21 @@ if '"block"' in factory_stop("factory").stdout:
     failures.append("sign-off factory blocked twice on the same findings")
 if (receipt("factory") or {}).get("status") != "needs_fix":
     failures.append("sign-off factory second stop lost the needs_fix receipt")
+# Factory profile with in-flight background_tasks: writes the needs_fix receipt, skips blocking/marking seen,
+# and blocks once on the subsequent final stop.
+wait_factory = factory_stop("factory-bg", background_tasks=[{"id": "bgf1", "type": "shell", "status": "running"}])
+expect("sign-off: factory wait stop exits 0", wait_factory, 0)
+if '"block"' in wait_factory.stdout:
+    failures.append("sign-off factory blocked during in-flight background task")
+if (receipt("factory-bg") or {}).get("status") != "needs_fix":
+    failures.append(f"sign-off factory wait stop did not write needs_fix receipt: {receipt('factory-bg')}")
+expect("sign-off: factory final stop after wait blocks", factory_stop("factory-bg", background_tasks=[]), 0, '"decision": "block"')
+if '"block"' in factory_stop("factory-bg", background_tasks=[]).stdout:
+    failures.append("sign-off factory looped after background wait")
+for path in (aeion_settings.sign_off_run(f"factory-bg-{RUN}"),
+             Path(tempfile.gettempdir()) / f"claude-sign-off-factory-bg-{RUN}",
+             tmp / f".aeion/sign-off/factory-bg-{RUN}.json"):
+    path.unlink(missing_ok=True)
 # The factory sign-off examines every change since the base, logged or not: a session passes only once the
 # tree's code changes are documented. documented(False) brings back the stale doc for the sessions that must fail.
 doc = tmp / "knowledge/components/x.md"
@@ -1622,21 +1871,24 @@ shutil.rmtree(parent)
 
 # session-start: at most 25 lines, and it names the flow mode.
 # The mode is read from the repository's local config, so each run gets a throwaway repository.
-def session_start(mode, global_mode=None, git=True, tasks=1, hooks_path=None, files=None, env=None):
+def session_start(mode, global_mode=None, git=True, tasks=1, hooks_path=None, files=None, env=None, after=None, event=None,
+                  version=None):
     repo = Path(tempfile.mkdtemp())
     for rel in (".claude/hooks/session-start.py", ".claude/hooks/project_files.py", ".claude/hooks/aeion_settings.py",
                 ".claude/hooks/handovers.py", "tools/repo-health/repo-health"):
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / rel, repo / rel)
-    (repo / "work").mkdir()
-    (repo / "work/current.md").write_text("# Current work\n" + "".join(
-        f"\n## Probe task{'' if n == 0 else f' {n + 1}'} — ACTIVE\n- State: x\n" for n in range(tasks)))
+    if tasks:
+        (repo / "work").mkdir()
+        (repo / "work/current.md").write_text("# Current work\n" + "".join(
+            f"\n## Probe task{'' if n == 0 else f' {n + 1}'} — ACTIVE\n- State: x\n" for n in range(tasks)))
+    (repo / "README.md").write_text("# Probe\n")
     for rel, text in (files or {}).items():
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         (repo / rel).write_text(text)
     git_env = {**os.environ, "GIT_CONFIG_GLOBAL": str(repo / "global.cfg"), "GIT_CONFIG_NOSYSTEM": "1", **(env or {})}
     (repo / "global.cfg").write_text(f"[aeion]\n\tmode = {global_mode}\n" if global_mode else "")
-    tracked = ["work"] + [rel for rel in (files or {}) if not rel.startswith(".aeion/")]
+    tracked = ["README.md"] + [rel for rel in (files or {}) if not rel.startswith(".aeion/")]
     for args in (["init", "-q", "-b", "main"], ["add", "--", *tracked],
                  ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "Probe commit"]) if git else ():
         subprocess.run(["git"] + args, cwd=repo, capture_output=True, check=True, env=git_env)
@@ -1644,8 +1896,12 @@ def session_start(mode, global_mode=None, git=True, tasks=1, hooks_path=None, fi
         subprocess.run(["git", "config", "aeion.mode", mode], cwd=repo, capture_output=True, check=True, env=git_env)
     if hooks_path:
         subprocess.run(["git", "config", "core.hooksPath", hooks_path], cwd=repo, capture_output=True, check=True, env=git_env)
-    result = subprocess.run([sys.executable, str(repo / ".claude/hooks/session-start.py")], capture_output=True, text=True,
-                            cwd=repo, env=git_env)
+    # With a version, the hook believes it runs on that Python, whichever one runs this suite.
+    pretend = ["-c", f"import runpy, sys; sys.version_info = {version}; runpy.run_path(sys.argv[1], run_name='__main__')"]
+    result = subprocess.run([sys.executable, *(pretend if version else []), str(repo / ".claude/hooks/session-start.py")],
+                            capture_output=True, text=True, cwd=repo, env=git_env, input=json.dumps(event or {}))
+    if after:
+        after(repo)
     shutil.rmtree(repo)
     return result
 
@@ -1674,20 +1930,47 @@ if "Probe task 6" in result.stdout or len(result.stdout.strip().split("\n")) > 2
     failures.append("session-start listed more than five of eight tasks or printed more than 25 lines")
 
 
+# The task list is not in git: a clone without one gets an empty one that no check refuses, and one that is there stays.
+def created_task_list(repo):
+    (repo / "tools/knowledge").mkdir(parents=True, exist_ok=True)
+    shutil.copy(ROOT / "tools/knowledge/knowledge-check", repo / "tools/knowledge/knowledge-check")
+    shutil.copy(ROOT / "tools/knowledge/knowledge-check.ts", repo / "tools/knowledge/knowledge-check.ts")
+    # The project's TypeScript checker requires a minimal valid bundle and root instructions.
+    (repo / "AGENTS.md").write_text("# Agents\n")
+    (repo / "CLAUDE.md").write_text("@AGENTS.md\n")
+    (repo / "knowledge").mkdir(exist_ok=True)
+    (repo / "knowledge/index.md").write_text('---\nokf_version: "0.2"\n---\n')
+    created = repo / "work/current.md"
+    if not created.is_file() or "\n## " in created.read_text(encoding="utf-8") or created.stat().st_mtime != 0:
+        failures.append("session-start did not create an empty task list that reads as not updated")
+    expect("the created task list passes the checks", subprocess.run(
+        [sys.executable, str(repo / "tools/knowledge/knowledge-check"), "--root", str(repo)], capture_output=True, text=True), 0, "knowledge-check: ok")
+
+
+for with_git in (True, False):
+    expect(f"session-start creates a missing task list (git {with_git})",
+           session_start(None, git=with_git, tasks=0, after=created_task_list), 0,
+           "work/current.md: created, empty; git ignores it")
+
+
 def session_start_with_history(event):
-    """A repository whose work/current.md was committed 40 days ago, a week-old skeleton, a handover saved before."""
+    """A repository committed 40 days ago, entries dated then, a week-old skeleton, a handover saved before."""
     repo = Path(tempfile.mkdtemp())
     for rel in (".claude/hooks/session-start.py", ".claude/hooks/project_files.py", ".claude/hooks/aeion_settings.py",
                 ".claude/hooks/handovers.py", "tools/repo-health/repo-health"):
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / rel, repo / rel)
     (repo / "work/handovers").mkdir(parents=True)
-    (repo / "work/current.md").write_text("# Current work\n\n## Moving — ACTIVE\n- State: x\n\n## Waits — WAITING-OWNER\n"
-                                          "- State: x\n\n## Someday — BACKLOG\n- State: x\n")
     old = time.time() - 40 * 86400
+    day, older = (time.strftime("%Y-%m-%d", time.localtime(old - extra * 86400)) for extra in (0, 9))
+    (repo / "README.md").write_text("# Probe\n")
+    # The latest date counts, and one still to come does not make a task look fresh.
+    (repo / "work/current.md").write_text(
+        f"# Current work\n\n## Moving — ACTIVE\n- Owner decision: {older}, x\n- State: {day}, due 2999-01-01\n\n"
+        f"## Waits — WAITING-OWNER\n- Owner decision: {older}, x\n\n## Someday — BACKLOG\n- State: undated\n")
     env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
            "GIT_COMMITTER_DATE": f"@{int(old)} +0000", "GIT_AUTHOR_DATE": f"@{int(old)} +0000"}
-    for args in (["init", "-q", "-b", "main"], ["add", "work/current.md"], ["-c", "user.name=t", "-c", "user.email=t@t",
+    for args in (["init", "-q", "-b", "main"], ["add", "README.md"], ["-c", "user.name=t", "-c", "user.email=t@t",
                                                                             "commit", "-qm", "Probe commit"]):
         subprocess.run(["git"] + args, cwd=repo, capture_output=True, check=True, env=env)
     skeleton = repo / "work/handovers/pi-old.md"
@@ -1700,13 +1983,13 @@ def session_start_with_history(event):
                             text=True, cwd=repo, input=json.dumps(event))
     left = sorted(p.name for p in (repo / "work/handovers").iterdir())
     shutil.rmtree(repo)
-    return result, left
+    return result, left, day, older
 
 
-result, left = session_start_with_history({"session_id": "probe-session"})
-expect("session-start lists the moving task with its age", result, 0, "  Moving — ACTIVE (unchanged since ")
+result, left, day, older = session_start_with_history({"session_id": "probe-session"})
+expect("session-start lists the moving task with its age", result, 0, f"  Moving — ACTIVE (last dated {day})")
 expect("session-start counts the waiting tasks", result, 0, "3 open task(s); 2 waiting on the owner or in backlog, "
-       "oldest unchanged since ")
+       f"oldest last dated {older}")
 if "Waits — WAITING-OWNER" in result.stdout or "Someday" in result.stdout:
     failures.append("session-start listed a waiting task instead of counting it")
 expect("session-start prunes a week-old unfilled skeleton", result, 0, "handovers: removed 1 unfilled skeleton(s)")
@@ -1714,7 +1997,7 @@ if left != ["probe-session.md"]:
     failures.append(f"session-start pruned the wrong handovers: {left}")
 expect("session-start says the session's handover is behind", result, 0,
        "handover: work/handovers/probe-session.md is behind (HEAD and work/current.md moved after it was saved)")
-result, _ = session_start_with_history({"session_id": "another-session"})
+result, *_ = session_start_with_history({"session_id": "another-session"})
 if "is behind" in result.stdout:
     failures.append("session-start reported another session's handover as behind")
 # A parent that writes the event and keeps stdin open must not hold the start.
@@ -1741,6 +2024,26 @@ expect("session-start names the owner's gate", session_start(None, files={".aeio
        0, "doc gate: warn; framework: off")
 expect("session-start fails closed on an unreadable settings file",
        session_start(None, files={".aeion/settings.json": "{"}), 0, "doc gate: enforce (.aeion/settings.json is unreadable")
+# An older Python is named and never stops the start; the minimum and later are silent.
+for version in ((3, 9, 6), (3, 13, 9)):
+    expect(f"session-start names Python {version[0]}.{version[1]}", session_start(None, version=version), 0,
+           f"Python: the hooks run on {version[0]}.{version[1]}; the minimum is 3.14")
+for version in ((3, 14, 0), (3, 15, 2)):
+    result = session_start(None, version=version)
+    expect(f"session-start runs on Python {version[0]}.{version[1]}", result, 0, "doc gate: enforce")
+    if "Python:" in result.stdout:
+        failures.append(f"session-start asked for a newer Python than {version[0]}.{version[1]}")
+# After a compaction the rules are named again, the ones this project has; at a startup or with the gate off, not.
+rules = {doc: "# Rules\n" for doc in aeion_settings.KEY_DOCS}
+expect("session-start names the key docs after a compaction", session_start(None, files=rules, event={"source": "compact"}), 0,
+       f"context reset (compact): read AGENTS.md again now, and {', '.join(aeion_settings.KEY_DOCS)} before the next code edit or plan\n")
+expect("session-start names no key doc the project lacks", session_start(None, event={"source": "clear"}), 0,
+       "context reset (clear): read AGENTS.md again now\n")
+for label, start in (("at a startup", {"files": rules, "event": {"source": "startup"}}),
+                     ("at a resume", {"files": rules, "event": {"source": "resume"}}),
+                     ("with the gate off", {"files": {**rules, ".aeion/settings.json": '{"doc_gate": "off"}'}, "event": {"source": "compact"}})):
+    if "context reset" in session_start(None, **start).stdout:
+        failures.append(f"session-start asked for the key docs {label}")
 # Built by concatenation so this file is never an annotation itself.
 annotation = "# " + "@req" + " CORE-001\n"
 for git in (True, False):
@@ -1752,6 +2055,17 @@ expect("session-start names an unreachable framework address",
        session_start(None, env={"AEION_FRAMEWORK_URL": "http://127.0.0.1:9"}), 0, "framework: on → http://127.0.0.1:9, but")
 expect("session-start refuses a bad framework address", session_start(None, env={"AEION_FRAMEWORK_URL": "ftp://x"}), 0,
        "framework: off (AEION_FRAMEWORK_URL: the address must be an http")
+# A specification kept in the project needs no address; one its lock does not vouch for is said, and closes the code.
+kept = {"project": {"id": "PROJECT-900"}, "release": {"version": "0.1.0"}, "nodes": [], "edges": []}
+lock = {"project_id": "PROJECT-900", "version": "0.1.0", "spec_path": "spec/spec.json", "spec_sha256": aeion_settings.fingerprint(kept)}
+for git in (True, False):
+    expect(f"session-start names the specification of this repository (git {git})",
+           session_start(None, git=git, files={"spec/spec.json": json.dumps(kept), "axiom.lock.json": json.dumps(lock)}), 0,
+           f"framework: from spec/spec.json in this repository ({lock['spec_sha256'][:16]}), no service needed")
+kept["project"]["title"] = "changed"
+expect("session-start names a specification its lock does not vouch for",
+       session_start(None, files={"spec/spec.json": json.dumps(kept), "axiom.lock.json": json.dumps(lock)}), 0,
+       "framework: off, and @req files stay closed: axiom.lock.json does not hold the fingerprint of spec/spec.json")
 
 # doc gate: in a throwaway project, so the owner's own settings never decide a case.
 project = Path(tempfile.mkdtemp())
@@ -1796,8 +2110,9 @@ gate("PostToolUse", "Read", {"file_path": str(project / "knowledge/components/ot
 expect("doc gate is not satisfied by a grep", gate("PreToolUse", "Edit", edit_a), 2)
 gate("PostToolUse", "Read", {"file_path": str(project / DOC), "offset": 1, "limit": 3})
 expect("doc gate opens after the Read of the doc", gate("PreToolUse", "Edit", edit_a), 0)
-run_hook("doc-gate.py", {}, cwd=project, hook_event_name="SessionStart", source="startup", session_id=gate_session)
-expect("doc gate keeps the reads at a startup", gate("PreToolUse", "Edit", edit_a), 0)
+for source in ("startup", "resume"):
+    run_hook("doc-gate.py", {}, cwd=project, hook_event_name="SessionStart", source=source, session_id=gate_session)
+    expect(f"doc gate keeps the reads at a {source}", gate("PreToolUse", "Edit", edit_a), 0)
 run_hook("doc-gate.py", {}, cwd=project, hook_event_name="SessionStart", source="compact", session_id=gate_session)
 expect("doc gate forgets at a compaction", gate("PreToolUse", "Edit", edit_a), 2)
 gate("PostToolUse", "Read", {"file_path": str(project / DOC)})
@@ -1836,11 +2151,90 @@ if result.stdout.strip():
 gate_settings('{"doc_gate": "of"}')
 expect("doc gate enforces on an unknown mode", gate("PreToolUse", "Edit", edit_a), 2)
 (project / ".aeion/settings.json").unlink()
+
+# The key docs hold for any code: asked for once per context at the first code edit or plan, never twice.
+ENGINEERING, OWNER = aeion_settings.KEY_DOCS
+SECURITY, UI = aeion_settings.SECURITY_DOC, aeion_settings.UI_DOC
+(project / "knowledge/policies").mkdir()
+for rel in (ENGINEERING, OWNER, SECURITY, UI, "AGENTS.md"):
+    (project / rel).write_text("# Rules\n")
+edit_b = {"file_path": str(project / "src/b.py")}
+
+
+def context(reset=None, read=()):
+    """A context that begins now: at a session start, or as reset says; with the docs it has read."""
+    for kind in ("read", "warned", "asked", "closing", "reset"):
+        aeion_settings.doc_log(gate_session, kind).unlink(missing_ok=True)
+    if reset:
+        run_hook("doc-gate.py", {}, cwd=project, hook_event_name="SessionStart", source=reset, session_id=gate_session)
+    for rel in read:
+        gate("PostToolUse", "Read", {"file_path": str(project / rel)})
+
+
+def named(label, result, wanted, unwanted=()):
+    """A refusal that names every wanted doc and none of the unwanted ones."""
+    expect(f"key docs: {label}", result, 2, stderr_has="Doc gate")
+    if any(doc not in result.stderr for doc in wanted) or any(doc in result.stderr for doc in unwanted):
+        failures.append(f"key docs: {label}: {result.stderr!r}")
+
+
+context()
+named("the first edit of an uncovered file names them", gate("PreToolUse", "Edit", edit_b), (ENGINEERING, OWNER), ("AGENTS.md", SECURITY, UI))
+expect("key docs: the next edit goes through unread", gate("PreToolUse", "Edit", edit_b), 0)
+expect("key docs: a later plan is not held either", gate("PreToolUse", "ExitPlanMode", {"plan": "x"}), 0)
+context()
+named("a new file names them", gate("PreToolUse", "Write", {"file_path": str(project / "src/new.py"), "content": "x\n"}), (ENGINEERING, OWNER))
+context()
+named("a covering doc and the key docs come in one refusal", gate("PreToolUse", "Edit", edit_a), (DOC, ENGINEERING, OWNER))
+gate("PostToolUse", "Read", {"file_path": str(project / DOC)})
+expect("key docs: the covering doc alone holds the edit", gate("PreToolUse", "Edit", edit_a), 0)
+context(read=(ENGINEERING, OWNER))
+expect("key docs: read beforehand, nothing is asked", gate("PreToolUse", "Edit", edit_b), 0)
+named("a sensitive name adds the security policy", gate("PreToolUse", "Edit", {"file_path": str(project / "src/auth_token.py")}), (SECURITY,), (ENGINEERING,))
+expect("key docs: an author is not an authorization", gate("PreToolUse", "Edit", {"file_path": str(project / "src/author.py")}), 0)
+named("an interface file adds the UI policy", gate("PreToolUse", "Edit", {"file_path": str(project / "src/Page.TSX")}), (UI,), (ENGINEERING, SECURITY))
+context(reset="resume")
+named("a resumed session still holds AGENTS.md", gate("PreToolUse", "Edit", edit_b), (ENGINEERING, OWNER), ("AGENTS.md",))
+context(reset="compact", read=(ENGINEERING, OWNER))
+named("AGENTS.md is asked for after a compaction", gate("PreToolUse", "Edit", edit_b), ("AGENTS.md",), (ENGINEERING, OWNER))
+context(reset="compact")
+run_hook("doc-gate.py", {}, cwd=project, hook_event_name="SessionStart", source="resume", session_id=gate_session)
+named("a resume after a compaction still asks for AGENTS.md", gate("PreToolUse", "Edit", edit_b), ("AGENTS.md", ENGINEERING, OWNER))
+run_hook("doc-gate.py", {}, cwd=project, hook_event_name="SessionStart", source="resume", session_id=gate_session)
+expect("key docs: a resume does not ask again", gate("PreToolUse", "Edit", edit_b), 0)
+context(reset="compact")
+named("a plan after a compaction names them all", gate("PreToolUse", "ExitPlanMode", {"plan": "x"}), ("AGENTS.md", ENGINEERING, OWNER), (SECURITY,))
+expect("key docs: the plan goes through the second time", gate("PreToolUse", "ExitPlanMode", {"plan": "x"}), 0)
+context()
+expect("key docs: a doc is never held", gate("PreToolUse", "Write", {"file_path": str(project / "notes.md")}), 0)
+expect("key docs: a session that cannot be remembered is not held on them", gate("PreToolUse", "Edit", edit_b, session="../x"), 0)
+expect("key docs: nor is its plan", gate("PreToolUse", "ExitPlanMode", {"plan": "x"}, session="../x"), 0)
+gate_settings('{"doc_gate": "warn"}')
+context()
+expect("key docs: warn lets the edit through", gate("PreToolUse", "Edit", edit_b), 0)
+expect("key docs: warn lets the plan through", gate("PreToolUse", "ExitPlanMode", {"plan": "x"}), 0)
+expect("key docs: warn names them after an uncovered edit", gate("PostToolUse", "Edit", edit_b), 0,
+       stdout_has=f"now read {ENGINEERING}, {OWNER} (they hold for any code)")
+if gate("PostToolUse", "Edit", {"file_path": str(project / "src/c.py")}).stdout.strip():
+    failures.append("key docs: warn named them twice in one context")
+gate_settings('{"doc_gate": "off"}')
+context()
+expect("key docs: off lets the edit through", gate("PreToolUse", "Edit", edit_b), 0)
+if gate("PostToolUse", "Edit", edit_b).stdout.strip():
+    failures.append("key docs: off still named them")
+(project / ".aeion/settings.json").unlink()
+# When the session began is written once: a later start, a compaction included, never moves it.
+begun = aeion_settings.doc_log(gate_session, "started")
+os.utime(begun, (1_000_000_000,) * 2)
+context(reset="compact")
+if begun.stat().st_mtime != 1_000_000_000:
+    failures.append("doc gate moved the session's start at a compaction")
+
 # The coverage cannot be listed: enforce refuses, as uncertain is no.
 (project / "tools/knowledge/doc-links").write_text("import sys\nsys.exit(1)\n")
 expect("doc gate refuses when the coverage cannot be listed", gate("PreToolUse", "Edit", edit_a), 2, stderr_has="could not be listed")
-for kind in ("read", "warned"):
-    (Path(tempfile.gettempdir()) / f"claude-doc-{kind}-{gate_session}").unlink(missing_ok=True)
+for kind in ("read", "warned", "asked", "closing", "reset", "started"):
+    aeion_settings.doc_log(gate_session, kind).unlink(missing_ok=True)
 shutil.rmtree(project)
 
 print(f"hook tests: {passes} passed, {len(failures)} failed")

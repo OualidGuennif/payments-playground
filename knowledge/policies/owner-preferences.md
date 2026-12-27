@@ -17,7 +17,7 @@ sources:
 
 # The owner's preferences
 
-What the owner asked for that a reviewer should not have to ask again.
+What the owner asked for that a reviewer should not have to ask again. On a conflict with another policy, these win.
 
 ## Delivery
 
@@ -33,7 +33,7 @@ What the owner asked for that a reviewer should not have to ask again.
 
 ## Scope
 
-- The 525-folder passive skill pool and the `demo/` playground are deliberately omitted. The 16
+- The 525-folder passive skill pool and the `demo/` playground are deliberately omitted. The
   maintained procedures live in `.claude/skills`.
 - At most nine top-level folders, named by role; `tools/` is the one home for scripts and checks.
 - TEST only; never add a LIVE path. Adyen Web 6.50.0 and Checkout API v72 stay pinned.
@@ -74,15 +74,16 @@ What the owner asked for that a reviewer should not have to ask again.
 ## Toolchain
 
 - Bun 1.4.5 (owner's yes to bump the toolchain, 2026-12-01; 1.4.4 since 2026-11-15) and Python
-  3.12+ (excluding 3.14.1); Deno, Fresh, Hono and Vite are gone (2026-11-15).
+  3.14+ (excluding 3.14.1); Deno, Fresh, Hono and Vite are gone (2026-11-15).
 - The apps' shared dependencies are managed in one place, the root `package.json`'s
   `workspaces.catalog`; the latest versions are wanted, majors included, once checks pass
   (2026-12-01).
 - Browser tests are Playwright on headless Chromium alone, no BrowserStack and no staging
   (2026-12-17, AEI-54): `bun run e2e` before every push of `develop` and every pull request,
   `bun run e2e:paypal` before a release.
-- Æion Template v4.7.0 through `template-update` (2026-12-15; v4.6.7 on 2026-12-14, AEI-23, through v4.6.5 and v4.6.6; v4.6.3 the same day, owner's ask, AEI-20; v4.6.1 on 2026-12-13, v4.5.0–v4.5.2 on 2026-12-11, v4.4.0 since 2026-12-08, v4.3.0 since 2026-12-07, v4.1.1 since 2026-11-27, v4.0.3 since 2026-11-15); Graphify and Archify are removed and
-  must not come back; aeion-framework mode stays off by default
+- Æion Template v6.2.0 through `template-update` (2026-12-27; v4.7.0 on 2026-12-15; v4.6.7 on 2026-12-14, AEI-23, through v4.6.5 and v4.6.6; v4.6.3 the same day, owner's ask, AEI-20; v4.6.1 on 2026-12-13, v4.5.0–v4.5.2 on 2026-12-11, v4.4.0 since 2026-12-08, v4.3.0 since 2026-12-07, v4.1.1 since 2026-11-27, v4.0.3 since 2026-11-15); Graphify and Archify are removed and
+  must not come back; the committed `knowledge/spec/spec.json` with `axiom.lock.json` turns
+  aeion-framework mode on in every clone without a service
   ([ADR-013](../decisions/ADR-013-aeion-template-v4-without-source-analysis.md)). The owner sets
   `aeion.mode team` in each clone.
 - Pi workers use `opencode-go/deepseek-v4.1-flash`, headless, `--thinking max`, one scoped brief per
@@ -104,3 +105,14 @@ What the owner asked for that a reviewer should not have to ask again.
 - Keep reasoning private; speak only for a decision or a concise result.
 - Report the verification level actually reached; never claim a browser, webhook or deploy check
   that was not run.
+- `work/current.md` is never committed; every clone gets its own, created and checked at session
+  start (chat, 2026-12-25).
+- The key docs (AGENTS.md, engineering, security, UI and UX, these preferences) are hooked at the
+  right moments, above all after a compaction and before "done", in every mode; ask once, never
+  force; no mandatory review (chat, 2026-12-25).
+- The repository reads as professional, clear and simple for everyone: each setup, from local alone
+  to team, factory and aeion-framework, is documented and works (chat, 2026-12-26).
+- Every GitHub release note has one short format, the one in `AGENTS.md`, made from `CHANGELOG.md`
+  lines that start with `- New: `, `- Improved: ` or `- Fixed: `, first sentence 140 characters at
+  most, `(#12)` at the end ([release notes](release-notes.md)); no "Generated with Claude Code"
+  line (chat, 2026-11-04 and 2026-12-26).

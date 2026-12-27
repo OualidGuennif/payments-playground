@@ -3,7 +3,9 @@
 Everything you can run here, grouped by loop. Skills are invoked by name in a Claude Code session
 (`/plan`, or "run the skill plan"); tools and loops from a shell.
 
-## Skills (`.claude/skills/`, also `.agents/skills/<name>/SKILL.md`)
+## Skills
+
+They live in `.claude/skills/`, also reachable as `.agents/skills/<name>/SKILL.md`.
 
 | Skill           | When                                                                                          |
 | --------------- | --------------------------------------------------------------------------------------------- |
@@ -22,6 +24,9 @@ Everything you can run here, grouped by loop. Skills are invoked by name in a Cl
 | `retro`         | weekly or after a long session: lessons into hooks, skills and preferences                    |
 | `loop-triage`   | an outer-loop finding: turn it into an issue an inner loop can fix                            |
 | `adopt`         | apply Æion Template to an existing repository, one phase at a time                            |
+| `template-update` | move an adopted project to a new template release                                           |
+| `factory-run`   | a headless worker does a ticket alone and leaves a receipt (factory profile)                  |
+| `goldfish-spec` | work from a zero-history aeion-spec brief                                                     |
 | `framework`     | framework mode is on, or the code carries `@req` IDs: read the requirement before changing it |
 
 ## Tools
@@ -47,17 +52,22 @@ tools/agents/run antigravity                        # Google Antigravity CLI (ag
 tools/agents/run grok                               # Grok Build: .grok/hooks/template.json
 git config aeion.mode team                          # team flow: develop, review before push, release PR
 git config --unset aeion.mode                       # back to local mode, the default
-tools/aeion-settings show                           # doc gate mode and framework mode (owner only to change)
+tools/aeion-settings                                # doc gate, profile and framework mode (owner only to change)
 tools/aeion-settings doc-gate enforce|warn|off      # the doc gate: refuse, remind, or nothing
 tools/aeion-settings framework [URL|off]            # framework mode: probes the service, 1.1 up to 2.0
+tools/aeion-settings --profile human|factory        # factory: headless workers; one worker: AEION_PROFILE=factory
+tools/framework/serve check|up|down                 # serve spec/spec.json with aeion-framework in Docker
+tools/framework/spec list|pull PROJECT-010          # take a program's specification from your organization's registry
 tools/framework/axiom-api node REQ-001              # in framework mode: one requirement's brief
 tools/framework/axiom-api context REQ-001 --scope change   # what a change to it touches
 python3 tools/framework/tests/test_axiom_api.py     # the framework client against a local stand-in
+tools/framework/spec-signoff --worktree             # the rules of this repository a change touches, with their proof
+python3 tools/framework/tests/test_spec_signoff.py
 python3 tools/agents/tests/test_hooks.py
 node --test tools/agents/tests/test_opencode.mjs
 node --test tools/agents/tests/test_pi.mjs
 python3 tools/loops/tests/test_loops.py
-tools/context/run                                    # original Claude entry, native compact at 340k
+tools/context/run                                    # original Claude entry, native compact at 450k
 tools/context/run --strict                           # refuses: strict pre-request control unqualified
 python3 tools/context/budget.py checkpoint --session <id> --base origin/develop --verify
 ```
@@ -93,7 +103,7 @@ claude plugin install native-lsp@aeion-local --scope project
 
 ## Git flow
 
-The team flow below runs once the user sets `git config aeion.mode team` (README "Team git flow").
+The team flow below runs once the user sets `git config aeion.mode team` ([setups](knowledge/operations/setups.md#team-git-flow)).
 In local mode, the default, commit on the current branch; pushing is the user's call (pre-push lets
 it through), and the safety guards still apply. Only the user switches the mode.
 

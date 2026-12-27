@@ -18,7 +18,7 @@ The four promises come first:
 | --- | --- | --- |
 | 1 Instructions | a short `AGENTS.md` (`CLAUDE.md` links to it), security, layout and UI policies | `tools/knowledge/knowledge-check` passes |
 | 2 Code intelligence | the optional language-server plugins (`command.md`) | the agent's LSP answers a definition |
-| 3 Knowledge | `knowledge/` in the OKF format, `work/current.md` (its header and the "Adapt" entry only: the template's own tasks stay behind), `Spec:` headers and `sources`, `tech-watch/` | `knowledge-check` and `tools/knowledge/doc-links` pass; session start counts only this project's tasks |
+| 3 Knowledge | `knowledge/` in the OKF format, the ignored `work/` folder (`/work/` in `.gitignore`; session start creates `work/current.md`, then add the "Adapt" entry), `Spec:` headers and `sources`, `tech-watch/` | `knowledge-check` and `tools/knowledge/doc-links` pass; session start counts only this project's tasks |
 | 4 Skills | the lifecycle skills in `.claude/skills/`, linked from `.agents/skills/` | the agent lists them natively |
 | 5 Hooks | the guards, edit feedback and context checkpoints; the git hooks on the owner's yes | asking the agent to print `.env` is refused |
 | 6 Loops | the optional scheduled loops (`knowledge/operations/loops.md`) | `loops/orchestrator.sh outer --dry-run` prints the command |
@@ -42,8 +42,6 @@ Verify native discovery/denial behavior. A folder existing is not proof that cal
 ## Preserve native integration boundaries
 Confirm which host discovers skills and which hooks it actually trusts. Shared skill links
 should resolve to one maintained definition; do not copy a second policy set per harness.
-If the project-local skills pool is present, use its files as optional guidance only, never register
-hundreds of source skills or agent profiles globally. A missing pool must not break adoption.
 
 Run a harmless allowed action and a safe refused fixture through the available native adapter
 when authorized; otherwise qualify only the static configuration. Keep an inventory of retained

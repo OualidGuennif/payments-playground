@@ -13,6 +13,7 @@ generated:
 | Runbook                                                            | Status | Notes                                                  |
 | ------------------------------------------------------------------ | ------ | ------------------------------------------------------ |
 | [Build and test](build-and-test.md)                                | stable | Scripts, what `check` runs, network tests, Bun version |
+| [Setups](setups.md)                                                | stable | Local, team, factory, framework: switches and aeion-framework |
 | [Local development of adyen-digital](local-development.md)         | stable | Ports, `.env`, restarts, test cards, browsers, the DB  |
 | [Webhooks locally, without a tunnel](webhooks-without-a-tunnel.md) | stable | Signed replay, webhook.site, tunnel; HMAC per endpoint |
 | [Docker images and the Render deployment](docker-and-render.md)    | stable | Build context, env files, Blueprint, checking a deploy |
@@ -21,7 +22,8 @@ generated:
 | [Updating to a template release](template-update.md)               | stable | `tools/agents/template-update`, file classes, merges   |
 | [Local evaluation harness](evals.md)                               | draft  | Appended run records and a three-number report         |
 | [Agent compatibility](agent-compatibility.md)                      | stable | Claude, Codex, OpenCode, Pi, dsh, Devin, Droid         |
-| [Context safety](context-safety.md)                                | stable | 340k closure, verified handover, compaction            |
+| [Context safety](context-safety.md)                                | stable | 450k closure, verified handover, compaction            |
+| [Write the AxiomSpec of a repository](write-an-axiomspec.md)       | stable | Numbers, bands, minimal nodes, bindings, lock, checks  |
 | [Getting started](getting-started.md)                              | stable | First-run setup and managed launch commands            |
 | [GitHub main protection](github-protection.md)                     | stable | Required reviews and checks on `main`                  |
 | [Skills](skill-selection.md)                                       | stable | Native-first selection; no passive pool                |

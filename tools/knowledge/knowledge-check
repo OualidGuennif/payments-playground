@@ -1,5 +1,8 @@
-#!/usr/bin/env bash
+#!/usr/bin/env python3
 # Spec: knowledge/policies/specs-first.md
 # Canonical executable name for the knowledge checker; the implementation runs on Bun.
-set -euo pipefail
-exec bun "$(dirname "$0")/knowledge-check.ts" "$@"
+import os
+import sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+os.execvp("bun", ["bun", os.path.join(here, "knowledge-check.ts"), *sys.argv[1:]])

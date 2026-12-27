@@ -59,13 +59,15 @@ context: on 2026-11-24, previews of 18 to 57 KB on disk arrived as 52 to 152 KB 
 size check never applied, and every image is resent with each later call. A Droid session therefore
 admits at most **4 image Reads** (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`) per context epoch; the
 count restarts with the epoch at the compact `SessionStart`. A read that another guard or the
-context gate refused is not counted. Other harnesses are unchanged.
+context gate refused is not counted, and one over 64 KiB is refused. In the other harnesses a Read of an image of at
+most 5 MiB passes the size check: a picture costs what it shows, not its bytes, and the [UI policy](ui-ux.md) asks for
+rendered screens.
 
-Prompt defense (`.claude/hooks/prompt-defense.py`) never refuses either: it reads at most 64 KiB in
-total of a tool result the harness forwards, flags hidden characters, role markers, override phrases
-and an encoded payload once per session, and stays silent when no result arrives. The dsh, Pi and
-OpenCode plugins forward a result under 256 KiB; Claude Code and Codex pass it through, and the scan
-still stops at 64 KiB.
+Prompt defense (`.claude/hooks/prompt-defense.py`) never refuses either: it reads at most 256 KiB in
+total of a tool result the harness forwards, flags the shapes listed in [the security policy](security.md#prompt-defense-baseline)
+in one line, and stays silent when no result arrives. The dsh, Pi and OpenCode
+plugins forward a result under 256 KiB; Claude Code and Codex pass it through, and the scan still
+stops at 256 KiB.
 
 Token feedback (`.claude/hooks/token-feedback.py`) never refuses. Keep reasoning private and use
 tools directly; do not emit optional progress narration or intermediate JSON notes. After a tool
@@ -95,13 +97,13 @@ thresholds, long lines, explicit ranges, real native fields and misleading limit
 
 ## Determinism
 
-Local regular-file metadata and bounded reads establish the decision; no model or new package is
-involved. Owner tuning changes the checked-in constants and tests, not an ambient override. Durable
-facts belong in Knowledge; session noise stays out of AGENTS.md and handovers. The session start
-shows these intake limits first, then the flow mode, the doc gate's mode and framework mode; the
-owner's settings never change an intake limit. Antigravity's start message is the exception: a
-system message carries only the adapter's own text, so it shows none of these, and the guards still
-enforce the limits ([agent compatibility](../operations/agent-compatibility.md)).
+Local regular-file metadata and bounded reads establish the decision; no model or new package
+is involved. Owner tuning changes the checked-in constants and tests, not an ambient override.
+Durable facts belong in Knowledge; session noise stays out of AGENTS.md and handovers.
+The session start shows these intake limits first, then a Python older than the minimum, the flow mode, the
+doc gate's mode and framework mode, and after a compaction the [key docs](../components/doc-gate.md) to read again; the owner's settings never change an intake limit. Antigravity's start message is the
+exception: a system message carries only the adapter's own text, so it shows none of these, and the
+guards still enforce the limits ([agent compatibility](../operations/agent-compatibility.md)).
 
 ## Acceptance
 

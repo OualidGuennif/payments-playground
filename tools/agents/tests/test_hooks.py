@@ -13,6 +13,10 @@ import time
 import unittest
 from unittest.mock import patch
 
+# No AEION_ setting of the caller reaches a hook under test: an agent runner exports AEION_PROFILE=factory to its
+# workers, and the human-profile cases would run as factory. Each test sets the profile it covers.
+for name in [name for name in os.environ if name.startswith('AEION_')]:
+    del os.environ[name]
 # The hooks keep per-session state in the temporary folder under names a fixed test session repeats; on a shared
 # host another user's files there would refuse this run, so each run gets its own folder, its hooks included.
 PRIVATE_TMP = tempfile.mkdtemp(prefix='aeion-agent-tests-')
@@ -35,6 +39,8 @@ class HookTests(unittest.TestCase):
         (self.root / 'knowledge/components').mkdir(parents=True)
         (self.root / 'work').mkdir()
         (self.root / 'work/current.md').write_text('# Current work\n')
+        # Not updated since the base commit: its save time is what the sign-off reads.
+        os.utime(self.root / 'work/current.md', (0, 0))
         subprocess.run(['git','init','-q',str(self.root)],check=True)
         self.git('config','user.name','Test')
         self.git('config','user.email','test@example.invalid')
@@ -197,8 +203,8 @@ class HookTests(unittest.TestCase):
             self.call('opencode',tool_name='Grep',tool_input={'pattern':'x','path':'.','include':1})
 
     def test_before_compaction_refuses_missing_and_changed_checkpoint(self):
-        # Codex instead compacts and owes the closure after it (owner decision, tested below).
-        for provider in ('opencode','pi'):
+        # Codex and OpenCode instead compact and owe the closure after it (tested below).
+        for provider in ('dsh','pi'):
             key=hook.key(provider,self.event)
             self.call(provider)
             self.assertFalse(hook.budget.handover_path(self.root,key).exists())
@@ -221,7 +227,7 @@ class HookTests(unittest.TestCase):
         # decision for the harnesses that reach it, or a routine edit leaves scheduled compaction blocked.
         for provider in ('dsh','pi','opencode'):
             session=hook.key(provider,{'session_id':f'context-{provider}'})
-            self.measure(provider,350_000)
+            self.measure(provider,460_000)
             handover=hook.budget.handover_path(self.root,session)
             handover.write_text(''.join(f'## {heading}\nEvidence\n' for heading in hook.budget.HEADINGS))
             state_file=self.root/'.aeion/context'/f'{session}.json'
@@ -262,12 +268,12 @@ class HookTests(unittest.TestCase):
         # dsh web keeps compaction inside each agent preset, out of the plugin's reach: gating code on a
         # compaction the plugin cannot start would stall the session until a human typed /compact.
         edit={'tool_name':'Edit','tool_input':{'file_path':str(self.root/'src.py')}}
-        gated=self.measure('dsh',340_000,session_id='gate-dsh',**edit)
+        gated=self.measure('dsh',450_000,session_id='gate-dsh',**edit)
         self.assertEqual(gated['hookSpecificOutput']['permissionDecision'],'deny')
-        allowed=self.measure('dsh',340_000,session_id='no-service-dsh',compaction_unavailable=True,**edit)
+        allowed=self.measure('dsh',450_000,session_id='no-service-dsh',compaction_unavailable=True,**edit)
         self.assertNotEqual(allowed.get('hookSpecificOutput',{}).get('permissionDecision'),'deny')
         self.assertIn('advisory',allowed['systemMessage'])
-        stopped=self.measure('dsh',340_000,session_id='no-service-dsh',compaction_unavailable=True,hook_event_name='Stop')
+        stopped=self.measure('dsh',450_000,session_id='no-service-dsh',compaction_unavailable=True,hook_event_name='Stop')
         self.assertNotIn('continue',stopped)
 
     def test_compaction_resets_receipt_but_keeps_recovery_pointer(self):
@@ -296,59 +302,59 @@ class HookTests(unittest.TestCase):
             event['observed_tokens'] = tokens
         return hook.handle(self.root, provider, event)
 
-    def test_every_measured_harness_shares_the_340k_and_390k_rule(self):
+    def test_every_measured_harness_shares_the_450k_and_500k_rule(self):
         edit = {'tool_name': 'Edit', 'tool_input': {'file_path': str(self.root / 'src.py')}}
         tasks = {'tool_name': 'Edit', 'tool_input': {'file_path': str(self.root / 'work/current.md')}}
         denied = lambda result: result.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
         for provider in ('codex', 'opencode', 'pi'):
             session = hook.key(provider, {'session_id': f'context-{provider}'})
             handover = hook.budget.handover_path(self.root, session)
-            self.assertFalse(denied(self.measure(provider, 339_999, **edit)), provider)
-            # 340k: closure only, and compaction waits for a verified handover.
-            alert = self.measure(provider, 340_000, **edit)
+            self.assertFalse(denied(self.measure(provider, 449_999, **edit)), provider)
+            # 450k: closure only, and compaction waits for a verified handover.
+            alert = self.measure(provider, 450_000, **edit)
             self.assertTrue(denied(alert), provider)
-            self.assertIn('340k', alert['hookSpecificOutput']['permissionDecisionReason'])
-            self.assertFalse(denied(self.measure(provider, 340_000, **tasks)), provider)
+            self.assertIn('450k', alert['hookSpecificOutput']['permissionDecisionReason'])
+            self.assertFalse(denied(self.measure(provider, 450_000, **tasks)), provider)
             # Native tools name the file `path` and relative to the project, as OpenCode 2.2.0 and Pi send it.
             native = {'tool_name': 'Write', 'tool_input': {'path': str(handover.relative_to(self.root)), 'content': 'x'}}
-            self.assertFalse(denied(self.measure(provider, 340_000, **native)), provider)
-            early = self.measure(provider, 340_000, hook_event_name='PreCompact')
-            # Codex would stall on a refusal, so it compacts and owes the closure; the others refuse.
-            if provider == 'codex':
+            self.assertFalse(denied(self.measure(provider, 450_000, **native)), provider)
+            early = self.measure(provider, 450_000, hook_event_name='PreCompact')
+            # Codex and OpenCode would stall on a refusal, so they compact and owe the closure; Pi refuses.
+            if provider in {'codex', 'opencode'}:
                 self.assertNotIn('continue', early)
             else:
                 self.assertFalse(early['continue'], provider)
-            # 390k keeps 340k's closure (code frozen; docs, task state and the checks the checkpoint runs open),
+            # 500k keeps 450k's closure (code frozen; docs, task state and the checks the checkpoint runs open),
             # and the run is never stopped for size.
-            forced = self.measure(provider, 390_000, **edit)
-            self.assertIn('390k', forced['hookSpecificOutput']['permissionDecisionReason'])
-            self.assertFalse(denied(self.measure(provider, 390_000, **tasks)), provider)
-            self.assertFalse(denied(self.measure(provider, 390_000, tool_name='Write',
+            forced = self.measure(provider, 500_000, **edit)
+            self.assertIn('500k', forced['hookSpecificOutput']['permissionDecisionReason'])
+            self.assertFalse(denied(self.measure(provider, 500_000, **tasks)), provider)
+            self.assertFalse(denied(self.measure(provider, 500_000, tool_name='Write',
                                                  tool_input={'file_path': str(handover), 'content': 'x'})), provider)
-            self.assertFalse(self.measure(provider, 390_000, hook_event_name='Stop')['continue'])
+            self.assertFalse(self.measure(provider, 500_000, hook_event_name='Stop')['continue'])
             # A verified checkpoint lets compaction run, and Pi and OpenCode are told to start it.
             state_file = self.root / '.aeion/context' / f'{session}.json'
             state = json.loads(state_file.read_text())
             state['checkpoint'] = {'tree': hook.budget.fingerprint(self.root),
                                    'handover': hook.budget.hashlib.sha256(handover.read_bytes()).hexdigest()}
             hook.budget.atomic(state_file, json.dumps(state))
-            self.assertEqual(self.measure(provider, 390_000, hook_event_name='PostToolUse')['aeion'], {'compact': True})
+            self.assertEqual(self.measure(provider, 500_000, hook_event_name='PostToolUse')['aeion'], {'compact': True})
             if provider == 'pi':
                 # A verified checkpoint must compact even if the tool-result signal was missed.
-                settled = self.measure(provider, 390_000, hook_event_name='Stop')
+                settled = self.measure(provider, 500_000, hook_event_name='Stop')
                 self.assertEqual(settled.get('aeion'), {'compact': True}, provider)
                 self.assertNotIn('continue', settled, provider)
                 self.assertNotIn('stopReason', settled, provider)
-            self.assertNotIn('continue', self.measure(provider, 390_000, hook_event_name='PreCompact'))
+            self.assertNotIn('continue', self.measure(provider, 500_000, hook_event_name='PreCompact'))
             # OpenCode sends no compact SessionStart: the allowed compaction itself ends the closure.
             if provider == 'opencode':
                 self.assertEqual(json.loads(state_file.read_text())['state'], 'RECOVERING')
-            self.measure(provider, 390_000, hook_event_name='SessionStart', source='compact')
+            self.measure(provider, 500_000, hook_event_name='SessionStart', source='compact')
             self.assertFalse(denied(self.measure(provider, 1_000, **edit)), provider)
             self.assertEqual(json.loads(state_file.read_text())['state'], 'RUNNING')
 
     def test_a_verified_handover_releases_the_hard_gate(self):
-        # The regression: a hard gate that kept denying after the receipt verified held every dsh session at 340k
+        # The regression: a hard gate that kept denying after the receipt verified held every dsh session at 450k
         # until a compaction the plugin cannot guarantee actually landed. The gate owes one verified handover, so
         # once it exists the session works while the compaction is on its way.
         session = hook.key('dsh', {'session_id': 'context-dsh'})
@@ -360,7 +366,7 @@ class HookTests(unittest.TestCase):
         # session, and `ready` alone opens the gate, so a raw identifier cannot lock a session out of its own exit.
         exit_call = {'tool_name': 'Bash', 'tool_input': {'command': 'python3 tools/context/budget.py checkpoint '
                                                                     '--session raw-id --base origin/develop --verify'}}
-        for tokens in (340_000, 390_000):
+        for tokens in (450_000, 500_000):
             self.assertTrue(denied(self.measure('dsh', tokens, **edit)), tokens)
             self.assertFalse(denied(self.measure('dsh', tokens, **exit_call)), tokens)
             state = json.loads(state_file.read_text())
@@ -374,13 +380,13 @@ class HookTests(unittest.TestCase):
             hook.budget.atomic(state_file, json.dumps(state))
 
     def test_a_compaction_the_adapter_never_saw_releases_the_latch(self):
-        # dsh compacts on its own, so no compact SessionStart reaches the adapter and the 340k latch survived:
+        # dsh compacts on its own, so no compact SessionStart reaches the adapter and the 450k latch survived:
         # a session back at 127k stayed gated forever. Falling under the threshold ends the closure.
         session = hook.key('dsh', {'session_id': 'context-dsh'})
         state_file = self.root / '.aeion/context' / f'{session}.json'
         edit = {'tool_name': 'Edit', 'tool_input': {'file_path': str(self.root / 'src.py')}}
         denied = lambda result: result.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
-        self.assertTrue(denied(self.measure('dsh', 340_000, **edit)))
+        self.assertTrue(denied(self.measure('dsh', 450_000, **edit)))
         self.assertEqual(json.loads(state_file.read_text())['state'], 'HANDOVER_REQUIRED')
         self.assertFalse(denied(self.measure('dsh', 127_416, **edit)))
         self.assertEqual(json.loads(state_file.read_text())['state'], 'RUNNING')
@@ -389,12 +395,12 @@ class HookTests(unittest.TestCase):
         # dsh compaction is not dependable in every profile. Once the handover, work/current.md and checkpoint are
         # verified, the safe recovery is to end the session, not to keep working against a gate that never opens.
         edit={'tool_name':'Edit','tool_input':{'file_path':str(self.root/'src.py')}}
-        denied=self.measure('dsh',340_000,**edit)
+        denied=self.measure('dsh',450_000,**edit)
         self.assertIn('stop this dsh session',denied['hookSpecificOutput']['permissionDecisionReason'])
         start=self.measure('dsh',0,hook_event_name='SessionStart',source='startup')
         self.assertIn('stop this dsh session',start['hookSpecificOutput']['additionalContext'])
         # The instruction is dsh's recovery path, not a change to every harness's gate message.
-        codex=self.measure('codex',340_000,**edit)
+        codex=self.measure('codex',450_000,**edit)
         self.assertNotIn('stop this dsh session',json.dumps(codex))
 
     def test_dsh_a_refused_compaction_also_says_to_stop_after_the_handover(self):
@@ -409,17 +415,17 @@ class HookTests(unittest.TestCase):
         codex=self.call('codex',session_id='refused-codex',hook_event_name='PreCompact')
         self.assertNotIn('stop this dsh session',json.dumps(codex))
 
-    def test_390k_stopgap_compacts_and_keeps_the_closure_owed(self):
-        # The incident: a check that failed before the session froze code at 390k, and the checkpoint that would
+    def test_500k_stopgap_compacts_and_keeps_the_closure_owed(self):
+        # The incident: a check that failed before the session froze code at 500k, and the checkpoint that would
         # release it failed on that same check. The compaction runs, the epoch stays editable, the debt stays owed.
         session = hook.key('dsh', {'session_id': 'context-dsh'})
         state_file = self.root / '.aeion/context' / f'{session}.json'
         edit = {'tool_name': 'Edit', 'tool_input': {'file_path': str(self.root / 'src.py')}}
         denied = lambda result: result.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
-        self.assertTrue(denied(self.measure('dsh', 390_000, **edit)))
-        # The adapter asks for the compaction only when the hook signals it, so an unverified 390k must say so.
-        self.assertEqual(self.measure('dsh', 390_000, hook_event_name='PostToolUse')['aeion'], {'compact': True})
-        allowed = self.measure('dsh', 390_000, hook_event_name='PreCompact')
+        self.assertTrue(denied(self.measure('dsh', 500_000, **edit)))
+        # The adapter asks for the compaction only when the hook signals it, so an unverified 500k must say so.
+        self.assertEqual(self.measure('dsh', 500_000, hook_event_name='PostToolUse')['aeion'], {'compact': True})
+        allowed = self.measure('dsh', 500_000, hook_event_name='PreCompact')
         self.assertNotIn('continue', allowed)
         self.assertIn('closure stays owed', allowed['systemMessage'])
         self.assertEqual(json.loads(state_file.read_text())['closure_owed'], 'due')
@@ -432,15 +438,15 @@ class HookTests(unittest.TestCase):
         self.assertIn('closure is still owed', stop['stopReason'])
         self.assertIn('checkpoint --session', stop['stopReason'])
 
-    def test_390k_stopgap_starts_a_new_epoch_for_opencode(self):
+    def test_500k_stopgap_starts_a_new_epoch_for_opencode(self):
         # OpenCode sends no compact SessionStart, so the allowed compaction itself must leave the closure band, or
         # the closure gate would keep code frozen and the debt could never be settled.
         session = hook.key('opencode', {'session_id': 'context-opencode'})
         state_file = self.root / '.aeion/context' / f'{session}.json'
         edit = {'tool_name': 'Edit', 'tool_input': {'file_path': str(self.root / 'src.py')}}
         denied = lambda result: result.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
-        self.assertTrue(denied(self.measure('opencode', 390_000, **edit)))
-        self.assertNotIn('continue', self.measure('opencode', 390_000, hook_event_name='PreCompact'))
+        self.assertTrue(denied(self.measure('opencode', 500_000, **edit)))
+        self.assertNotIn('continue', self.measure('opencode', 500_000, hook_event_name='PreCompact'))
         state = json.loads(state_file.read_text())
         self.assertEqual((state['state'], state['closure_owed']), ('RECOVERING', 'due'))
         self.assertFalse(denied(self.measure('opencode', 1_000, **edit)))
@@ -472,7 +478,7 @@ class HookTests(unittest.TestCase):
         state_file = self.root / '.aeion/context' / f'{session}.json'
         edit = {'tool_name': 'Edit', 'tool_input': {'file_path': str(self.root / 'src.py')}}
         denied = lambda result: result.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
-        # Codex compacts natively before its last measure reached 340k: a refusal would end every turn.
+        # Codex compacts natively before its last measure reached 450k: a refusal would end every turn.
         self.measure('codex', 231_000, **edit)
         self.assertNotIn('continue', self.measure('codex', 231_000, hook_event_name='PreCompact'))
         self.measure('codex', 0, hook_event_name='SessionStart', source='compact')
@@ -485,19 +491,97 @@ class HookTests(unittest.TestCase):
         hook.budget.atomic(state_file, json.dumps(state))
         self.assertFalse(denied(self.measure('codex', 20_000, **edit)))
         self.assertEqual(json.loads(state_file.read_text())['state'], 'RUNNING')
-        # Every other harness still refuses a compaction without a verified handover.
-        self.assertFalse(self.measure('opencode', 231_000, hook_event_name='PreCompact')['continue'])
+        # A harness whose refusal stalls nothing still refuses a compaction without a verified handover.
+        self.assertFalse(self.measure('dsh', 231_000, hook_event_name='PreCompact')['continue'])
 
-    def test_a_verified_handover_above_340k_keeps_its_receipt_for_the_compaction(self):
+    def opencode(self):
+        """The OpenCode session `measure` drives: its key, its state reader and an edit of a code file."""
+        session = hook.key('opencode', {'session_id': 'context-opencode'})
+        state = lambda: json.loads((self.root / '.aeion/context' / f'{session}.json').read_text())
+        return session, state, {'tool_name': 'Edit', 'tool_input': {'file_path': str(self.root / 'src.py')}}
+
+    def verify_opencode(self, session):
+        """Fill the handover and take a real receipt, with the checks stubbed."""
+        hook.budget.handover_path(self.root, session).write_text(
+            ''.join(f'## {heading}\nEvidence\n' for heading in hook.budget.HEADINGS))
+        with patch.object(hook.budget, 'CHECKS', ((sys.executable, '-c', 'pass'),)), \
+                patch.object(hook.budget, 'git_active', lambda root: False):
+            hook.budget.checkpoint(self.root, session, None)
+
+    def test_opencode_never_has_its_own_compaction_refused(self):
+        # OpenCode compacts at 85% of the input window, often before the 450k alert, and a refusal fails the step and
+        # every prompt after it. Whatever the size, the compaction runs and its closure is owed after it.
+        session, state, edit = self.opencode()
+        denied = lambda result: result.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
+        for epoch, tokens in enumerate((231_000, 367_200, 425_000, 435_200, 450_000), 1):
+            with self.subTest(tokens=tokens):
+                self.measure('opencode', tokens, **edit)
+                result = self.measure('opencode', tokens, hook_event_name='PreCompact')
+                self.assertNotIn('continue', result)
+                self.assertIn(f'work/handovers/{session}.md', result['systemMessage'])
+                self.assertIn(f'checkpoint --session {session}', result['systemMessage'])
+                self.assertNotIn('500k', result['systemMessage'])
+                self.assertEqual((state()['state'], state()['closure_owed'], state()['epoch']), ('RECOVERING', 'due', epoch))
+                self.assertNotIn('observed_tokens', state())
+                self.assertFalse(denied(self.measure('opencode', 1_000, **edit)))
+
+    def test_opencode_still_measures_normally_after_a_background_summary(self):
+        # The hook also runs for a background summary, up to 60k tokens before the compaction lands: the context is
+        # still large then, so the next count decides, as in any other epoch.
+        session, state, edit = self.opencode()
+        denied = lambda result: result.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
+        self.measure('opencode', 440_000, hook_event_name='PreCompact')
+        self.assertFalse(denied(self.measure('opencode', 449_999, **edit)))
+        self.assertTrue(denied(self.measure('opencode', 450_000, **edit)))
+        self.assertEqual(state()['state'], 'HANDOVER_REQUIRED')
+
+    def test_opencode_tells_the_agent_once_that_the_closure_is_owed(self):
+        # The compaction message only reaches the summary request, and OpenCode has no Stop callback: the first tool
+        # result after it carries the debt, once.
+        session, state, edit = self.opencode()
+        after = lambda: self.measure('opencode', 1_000, hook_event_name='PostToolUse').get(
+            'hookSpecificOutput', {}).get('additionalContext', '')
+        self.assertNotIn('checkpoint --session', after())
+        self.measure('opencode', 367_200, hook_event_name='PreCompact')
+        # A call before the first result does not consume it, and neither does a restart between them.
+        self.measure('opencode', 1_000, **edit)
+        self.call('opencode', session_id='context-opencode', hook_event_name='SessionStart', source='startup')
+        told = after()
+        self.assertIn(f'work/handovers/{session}.md', told)
+        self.assertIn(f'checkpoint --session {session}', told)
+        self.assertNotIn('checkpoint --session', after())
+        self.assertEqual(state()['closure_owed'], 'due')
+        self.verify_opencode(session)
+        self.measure('opencode', 1_000, **edit)
+        self.assertNotIn('closure_owed', state())
+
+    def test_opencode_says_nothing_once_the_debt_is_settled_or_was_never_owed(self):
+        session, state, edit = self.opencode()
+        after = lambda: self.measure('opencode', 1_000, hook_event_name='PostToolUse').get(
+            'hookSpecificOutput', {}).get('additionalContext', '')
+        # Settled before the first tool result.
+        self.measure('opencode', 367_200, hook_event_name='PreCompact')
+        self.verify_opencode(session)
+        self.assertNotIn('checkpoint --session', after())
+        self.assertNotIn('closure_owed', state())
+        # A second compaction finds a verified receipt before the first one's notice was delivered.
+        self.measure('opencode', 367_200, hook_event_name='PreCompact')
+        self.verify_opencode(session)
+        self.assertIn('verified handover:', self.measure('opencode', 367_200, hook_event_name='PreCompact')['systemMessage'])
+        self.assertNotIn('closure_owed', state())
+        self.assertNotIn('checkpoint --session', after())
+        self.assertNotIn('closure_notice', state())
+
+    def test_a_verified_handover_above_450k_keeps_its_receipt_for_the_compaction(self):
         session = hook.key('dsh', {'session_id': 'context-dsh'})
         handover = hook.budget.handover_path(self.root, session)
         state_file = self.root / '.aeion/context' / f'{session}.json'
         edit = {'tool_name': 'Edit', 'tool_input': {'file_path': str(self.root / 'src.py')}}
         denied = lambda result: result.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
         # Latch, compact unseen (dsh does), climb again: the debt is owed and the alert is back.
-        self.measure('dsh', 350_000, **edit)
+        self.measure('dsh', 460_000, **edit)
         self.measure('dsh', 100, **edit)
-        self.assertTrue(denied(self.measure('dsh', 350_000, **edit)))
+        self.assertTrue(denied(self.measure('dsh', 460_000, **edit)))
         handover.write_text('## Scope\nx\n## Completed\nx\n## Remaining\nx\n## Constraints\nx\n## Evidence\nx\n')
         state = json.loads(state_file.read_text())
         state['checkpoint'] = {'tree': hook.budget.fingerprint(self.root),
@@ -505,7 +589,7 @@ class HookTests(unittest.TestCase):
         hook.budget.atomic(state_file, json.dumps(state))
         # Settling the debt above the threshold must leave the receipt: dropping it would close the gate on
         # the same event that re-latches the alert, with the compaction still owed.
-        self.assertFalse(denied(self.measure('dsh', 350_000, **edit)))
+        self.assertFalse(denied(self.measure('dsh', 460_000, **edit)))
         state = json.loads(state_file.read_text())
         self.assertNotIn('closure_owed', state)
         self.assertIn('checkpoint', state)
@@ -516,7 +600,7 @@ class HookTests(unittest.TestCase):
         rollout = self.root / 'rollout-2026-10-28T00-00-00-native-fixture.jsonl'
         count = lambda tokens: {'type': 'event_msg', 'payload': {'type': 'token_count', 'info': {
             'last_token_usage': {'input_tokens': tokens, 'output_tokens': 7}}}}
-        records = [count(350_000), {'type': 'compacted', 'payload': {}},
+        records = [count(460_000), {'type': 'compacted', 'payload': {}},
                    {'type': 'event_msg', 'payload': {'type': 'token_count', 'info': None}}]
         rollout.write_text(''.join(json.dumps(r) + '\n' for r in records))
         self.assertEqual(hook.codex_usage({'session_id': 'native-fixture', 'transcript_path': str(rollout)}), 0)
@@ -531,7 +615,7 @@ class HookTests(unittest.TestCase):
 
     def test_pi_and_opencode_refuse_a_malformed_usage_value(self):
         for provider in ('opencode', 'pi'):
-            for value in (-1, '350000', 1.5):
+            for value in (-1, '460000', 1.5):
                 with self.assertRaises(ValueError, msg=(provider, value)):
                     self.call(provider, observed_tokens=value)
 
@@ -734,6 +818,33 @@ class HookTests(unittest.TestCase):
             self.assertIn('AEION_PI_STARTUP_SECONDS',result.stderr)
             self.assertNotIn('Traceback',result.stderr)
 
+    def test_a_codex_run_whose_hooks_nobody_approved_says_so(self):
+        # Codex skips an unapproved project's hooks in silence: a whole trial ran unguarded before anybody noticed (2026-12-26).
+        launcher=self.root/'tools/agents/run';launcher.parent.mkdir(parents=True)
+        shutil.copy2(ROOT/'tools/agents/run',launcher)
+        native=self.root/'bin';native.mkdir();home=self.root/'home';home.mkdir()
+        (native/'codex').write_text('#!/bin/sh\nexit 0\n');(native/'codex').chmod(0o755)
+        env={'PATH':str(native)+os.pathsep+os.environ['PATH'],'CODEX_HOME':str(home)}
+        said=lambda *words:subprocess.run([hook.sys.executable,str(launcher),'codex',*words],env=env,capture_output=True,text=True,timeout=20).stderr
+        place=self.root.resolve()
+        trusted=f'[projects."{place}"]\ntrust_level = "trusted"\n'
+        approved=trusted+f'[hooks.state."{place}/.codex/hooks.json:pre_tool_use:0:0"]\ntrusted_hash = "x"\n'
+        self.assertIn('this project is not trusted',said('exec','review'))
+        for text,expected in ((trusted,'its hooks are not approved'),(trusted.replace('trusted"\n','untrusted"\n'),'this project is not trusted'),
+                              (approved,''),('not toml [',''),):
+            (home/'config.toml').write_text(text)
+            self.assertIn(expected,said('exec','review'),text)
+            self.assertEqual(bool(said('exec','review')),bool(expected),text)
+        # Each approval has its own option; the words of a prompt give none.
+        hooks,project='--dangerously-bypass-hook-trust','--trust'
+        (home/'config.toml').write_text(trusted)
+        self.assertEqual(said('exec',hooks,'review'),'')
+        (home/'config.toml').unlink()
+        self.assertEqual(said('exec',project,hooks,'review'),'')
+        self.assertIn('its hooks are not approved',said('exec',project,'review'))
+        for words in ((hooks,'review'),('--',project,hooks)):
+            self.assertIn('this project is not trusted',said('exec',*words),words)
+
     def test_headless_codex_and_opencode_never_wait_on_an_open_input(self):
         # `codex exec` and `opencode run` also read a piped input before they start (checked live 2026-12-11 with an
         # input held open: neither had failed after 20 s, both failed in seconds with an empty one).
@@ -879,6 +990,37 @@ class HookTests(unittest.TestCase):
         self.agy('view_file',{'AbsolutePath':str(self.root/doc)},event='PostToolUse')
         self.call('antigravity',session_id=None,hook_event_name='SessionStart')
         self.agy('replace_file_content',{'TargetFile':str(self.root/'src/a.py')})
+
+    def test_the_key_docs_are_asked_once_through_the_adapter_and_at_a_local_stop(self):
+        # A session of its own: the shared fixture's was compacted by other tests.
+        self.event={**self.event,'session_id':f'key-docs-{os.getpid()}'}
+        docs=('knowledge/policies/engineering.md','knowledge/policies/owner-preferences.md')
+        (self.root/'knowledge/policies').mkdir()
+        for doc in ('AGENTS.md',*docs):
+            (self.root/doc).write_text('# Rules\n')
+        (self.root/'src').mkdir()
+        (self.root/'src/a.py').write_text('a = 1\n')
+        self.git('add','.')
+        self.git('commit','-qm','rules')
+        patch_text='*** Begin Patch\n*** Update File: src/a.py\n@@\n-a = 1\n+a = 2\n*** End Patch'
+        edit={'tool_name':'apply_patch','tool_input':{'command':patch_text}}
+        self.call(hook_event_name='SessionStart',source='startup')
+        with self.assertRaisesRegex(hook.GuardRefusal,f'first code edit of this context, read {", ".join(docs)}:'):
+            self.call(**edit)
+        self.assertEqual(self.call(**edit),{})
+        (self.root/'src/a.py').write_text('a = 2\n')
+        self.call(hook_event_name='PostToolUse',**edit)
+        # The first stop of the context asks; the next one lets the agent finish.
+        stop=self.call(hook_event_name='Stop')
+        self.assertEqual(stop.get('decision'),'block')
+        self.assertIn(f'not read in this context: {", ".join(docs)}.',stop['reason'])
+        self.assertEqual(self.call(hook_event_name='Stop'),{})
+        # A compaction opens a new context, where AGENTS.md is owed too; read through the shell, nothing is asked.
+        self.call(hook_event_name='SessionStart',source='compact')
+        with self.assertRaisesRegex(hook.GuardRefusal,f'read AGENTS.md, {", ".join(docs)}:'):
+            self.call(**edit)
+        self.call(hook_event_name='PostToolUse',tool_name='Bash',tool_input={'command':f'sed -n 1,80p AGENTS.md {" ".join(docs)}'})
+        self.assertEqual(self.call(hook_event_name='Stop'),{})
 
     def test_devin_edits_are_recorded_for_feedback_and_sign_off(self):
         key=hook.key('devin',self.event)
@@ -1066,8 +1208,9 @@ class HookTests(unittest.TestCase):
         return aeion_settings,session
 
     def agy_stop(self,conversation,**fields):
+        fields={'fullyIdle':True,**fields}
         return self.call('antigravity',session_id=None,conversationId=conversation,hook_event_name='Stop',
-                         executionNum=1,fullyIdle=True,**fields)
+                         executionNum=1,**fields)
 
     def test_antigravity_session_start_names_the_sign_off_session_its_stop_writes(self):
         # AEI-22: no SessionStart was registered, so an Antigravity factory agent never learnt its receipt or --run.
@@ -1169,17 +1312,20 @@ class HookTests(unittest.TestCase):
         self.assertEqual(json.loads((self.root/aeion_settings.sign_off_report(session)).read_text())['status'],'needs_fix')
 
     def test_antigravity_stop_never_continues_a_continuation_a_cancel_an_error_or_a_limit(self):
-        for reason,active in (('NO_TOOL_CALL',True),('USER_CANCELED',False),('ERROR',False),('MAX_INVOCATIONS',False),
-                              ('MAX_TOKEN_BUDGET_EXCEEDED',False),(None,False)):
-            with self.subTest(reason=reason,active=active):
-                conversation=f'conv-{reason}-{active}'
+        for reason,active,idle in (('NO_TOOL_CALL',True,True),('NO_TOOL_CALL',False,False),('USER_CANCELED',False,True),
+                                   ('ERROR',False,True),('MAX_INVOCATIONS',False,True),
+                                   ('MAX_TOKEN_BUDGET_EXCEEDED',False,True),(None,False,True)):
+            with self.subTest(reason=reason,active=active,idle=idle):
+                conversation=f'conv-{reason}-{active}-{idle}'
                 aeion_settings,session=self.agy_session(conversation)
-                fields={'continuationActive':active} if reason is None else {'terminationReason':reason,'continuationActive':active}
+                fields={'continuationActive':active,'fullyIdle':idle}
+                if reason is not None:
+                    fields['terminationReason']=reason
                 self.assertEqual(self.agy_stop(conversation,**fields),{})
                 # The receipt is written in every case, and the findings stay unseen for a later normal finish.
                 receipt=json.loads((self.root/aeion_settings.sign_off_report(session)).read_text())
                 self.assertEqual((receipt['session'],receipt['status']),(session,'needs_fix'))
-                again=self.agy_stop(conversation,terminationReason='NO_TOOL_CALL',continuationActive=False)
+                again=self.agy_stop(conversation,terminationReason='NO_TOOL_CALL',continuationActive=False,fullyIdle=True)
                 self.assertEqual(again['decision'],'continue')
 
     def test_antigravity_cancel_marks_nothing_seen_outside_the_factory_and_writes_the_receipt_in_it(self):
@@ -1300,18 +1446,18 @@ class HookTests(unittest.TestCase):
         session = hook.key('droid', {'session_id': sid})
         handover = hook.budget.handover_path(self.root, session)
         state_file = self.root / '.aeion/context' / f'{session}.json'
-        transcript = self.droid_session(sid, {'inputTokens': 1000, 'cacheReadTokens': 300000,
+        transcript = self.droid_session(sid, {'inputTokens': 1000, 'cacheReadTokens': 410000,
                                               'cacheCreationTokens': 37000, 'outputTokens': 1000})
         droid = lambda **changes: self.call('droid', session_id=sid, transcript_path=str(transcript), **changes)
         edit = {'tool_name': 'Edit', 'tool_input': {'file_path': str(self.root / 'src.py')}}
         denied = lambda result: result.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
-        # Below 340k (cached input counted once) the work runs freely.
+        # Below 450k (cached input counted once) the work runs freely.
         self.assertFalse(denied(droid(**edit)))
-        # At 340k code is frozen and docs stay open.
-        self.droid_session(sid, {'inputTokens': 1000, 'cacheReadTokens': 300000, 'cacheCreationTokens': 39000})
+        # At 450k code is frozen and docs stay open.
+        self.droid_session(sid, {'inputTokens': 1000, 'cacheReadTokens': 410000, 'cacheCreationTokens': 39000})
         result = droid(**edit)
         self.assertTrue(denied(result))
-        self.assertIn('340k', result['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertIn('450k', result['hookSpecificOutput']['permissionDecisionReason'])
         self.assertFalse(denied(droid(tool_name='Edit', tool_input={'file_path': str(self.root / 'work/current.md')})))
         # Stop asks Droid once to do the closure itself, then hands the turn back with the reason.
         stopped = droid(hook_event_name='Stop')
@@ -1327,7 +1473,7 @@ class HookTests(unittest.TestCase):
         self.assertFalse(denied(droid(**edit)))
         ready = droid(hook_event_name='Stop')
         self.assertNotIn('continue', ready)
-        self.assertIn('355k', ready['systemMessage'])
+        self.assertIn('465k', ready['systemMessage'])
         self.assertIn('verified handover', droid(hook_event_name='PreCompact', trigger='manual')['systemMessage'])
         resumed = droid(hook_event_name='SessionStart', source='compact')
         self.assertIn('continue the Remaining work', resumed['hookSpecificOutput']['additionalContext'])
@@ -1350,12 +1496,12 @@ class HookTests(unittest.TestCase):
         # The receipt is taken and read under the same git view, as it is in a real run.
         with patch.object(hook.budget, 'CHECKS', ((sys.executable, '-c', 'pass'),)), \
                 patch.object(hook.budget, 'git_active', lambda root: False):
-            # A receipt taken before the 340k latch opens no closure: the handover must verify inside it.
+            # A receipt taken before the 450k latch opens no closure: the handover must verify inside it.
             self.assertFalse(denied(droid(**edit('src.py'))))
             handover.parent.mkdir(parents=True, exist_ok=True)
             handover.write_text(complete)
             hook.budget.checkpoint(self.root, session, None)
-            self.droid_session(sid, {'inputTokens': 1000, 'cacheReadTokens': 345000})
+            self.droid_session(sid, {'inputTokens': 1000, 'cacheReadTokens': 455000})
             (self.root / 'src.py').write_text('x = 1\n')
             self.assertTrue(denied(droid(**edit('src.py'))))
             # Verified inside the closure, the receipt survives this session's next edits and another session's.
@@ -1369,7 +1515,7 @@ class HookTests(unittest.TestCase):
             # Stop passes into the native auto-compaction instead of asking for another checkpoint.
             stopped = droid(hook_event_name='Stop')
             self.assertNotIn('decision', stopped)
-            self.assertIn('355k', stopped['systemMessage'])
+            self.assertIn('465k', stopped['systemMessage'])
             # The latch needs a complete handover: one that reads TODO again freezes code.
             handover.write_text(complete.replace('x\n## Evidence', 'TODO\n## Evidence'))
             self.assertTrue(denied(droid(**edit('src.py'))))
@@ -1389,11 +1535,11 @@ class HookTests(unittest.TestCase):
             self.assertFalse(denied(droid(**edit('src.py'))))
             self.assertEqual(state()['state'], 'RUNNING')
 
-    def test_droid_390k_keeps_the_strict_receipt_after_a_verified_handover(self):
+    def test_droid_500k_keeps_the_strict_receipt_after_a_verified_handover(self):
         sid = 'droid-verified-limit'
         session = hook.key('droid', {'session_id': sid})
         handover = hook.budget.handover_path(self.root, session)
-        transcript = self.droid_session(sid, {'inputTokens': 1000, 'cacheReadTokens': 345000})
+        transcript = self.droid_session(sid, {'inputTokens': 1000, 'cacheReadTokens': 455000})
         droid = lambda **changes: self.call('droid', session_id=sid, transcript_path=str(transcript), **changes)
         edit = {'tool_name': 'Edit', 'tool_input': {'file_path': str(self.root / 'src.py')}}
         denied = lambda result: result.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
@@ -1404,17 +1550,17 @@ class HookTests(unittest.TestCase):
             hook.budget.checkpoint(self.root, session, None)
             (self.root / 'src.py').write_text('x = 1\n')
             self.assertFalse(denied(droid(**edit)))
-            # Past 390k the forced closure needs a receipt of the current tree again.
-            self.droid_session(sid, {'inputTokens': 1000, 'cacheReadTokens': 389500})
+            # Past 500k the forced closure needs a receipt of the current tree again.
+            self.droid_session(sid, {'inputTokens': 1000, 'cacheReadTokens': 499500})
             result = droid(**edit)
             self.assertTrue(denied(result))
-            self.assertIn('390k', result['hookSpecificOutput']['permissionDecisionReason'])
-    def test_droid_390k_forces_closure_and_lets_the_native_compaction_through(self):
+            self.assertIn('500k', result['hookSpecificOutput']['permissionDecisionReason'])
+    def test_droid_500k_forces_closure_and_lets_the_native_compaction_through(self):
         sid = 'droid-limit'
-        transcript = self.droid_session(sid, {'inputTokens': 2000, 'cacheReadTokens': 388000})
+        transcript = self.droid_session(sid, {'inputTokens': 2000, 'cacheReadTokens': 498000})
         droid = lambda **changes: self.call('droid', session_id=sid, transcript_path=str(transcript), **changes)
         result = droid(tool_name='Edit', tool_input={'file_path': str(self.root / 'src.py')})
-        self.assertIn('390k', result['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertIn('500k', result['hookSpecificOutput']['permissionDecisionReason'])
         session = hook.key('droid', {'session_id': sid})
         self.assertEqual(json.loads((self.root / '.aeion/context' / f'{session}.json').read_text())['state'], 'COMPACT_REQUIRED')
         # Droid's automatic compaction cannot be blocked, so it runs and the closure is owed after it.
@@ -1428,10 +1574,10 @@ class HookTests(unittest.TestCase):
         sid = 'droid-script'
         session = hook.key('droid', {'session_id': sid})
         handover = hook.budget.handover_path(self.root, session)
-        transcript = self.droid_session(sid, {'inputTokens': 1000, 'cacheReadTokens': 345000})
+        transcript = self.droid_session(sid, {'inputTokens': 1000, 'cacheReadTokens': 455000})
         droid = lambda **changes: self.call('droid', session_id=sid, transcript_path=str(transcript), **changes)
         denied = lambda result: result.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
-        # At 340k the Script wrapper, its watcher and the session's task list pass: closure judges the inner calls.
+        # At 450k the Script wrapper, its watcher and the session's task list pass: closure judges the inner calls.
         for tool, data in (('Script', {'script': 'await tools.Execute({ command: "touch src.py" })'}),
                            ('WaitForScript', {'toolCallId': 'call_1'}), ('TodoWrite', {'todos': '1. [in_progress] closure'})):
             self.assertFalse(denied(droid(tool_name=tool, tool_input=data)), tool)
@@ -1484,8 +1630,9 @@ class HookTests(unittest.TestCase):
             (self.root / name).write_bytes(b'x')
         (self.root / 'big.png').write_bytes(b'x' * 70000)
         # A read the intake guard refused never entered the context, so it spends nothing.
-        with self.assertRaisesRegex(hook.GuardRefusal, 'bounded intake'):
-            read('big.png')
+        big = read('big.png')
+        self.assertTrue(denied(big))
+        self.assertIn('bounded intake', big['hookSpecificOutput']['permissionDecisionReason'])
         # Droid re-encodes each image and resends it with every call: four fit in one epoch, the fifth is refused.
         for name in ('a.png', 'b.jpg', 'c.JPEG', 'd.webp'):
             self.assertFalse(denied(read(name)), name)
@@ -1526,7 +1673,7 @@ class HookTests(unittest.TestCase):
 
     def test_droid_settings_route_every_event_to_the_adapter(self):
         settings=json.loads((ROOT/'.factory/settings.json').read_text())
-        # Droid's own compaction runs right after the 340k verified handover (355k) and below the 390k stopgap.
+        # Droid's own compaction runs right after the 450k verified handover (465k) and below the 500k stopgap.
         self.assertTrue(hook.budget.WARNING < settings['compactionTokenLimit'] <= hook.budget.LIMIT)
         hooks=settings['hooks']
         self.assertEqual(set(hooks),{'SessionStart','PreToolUse','PostToolUse','PreCompact','Stop'})
@@ -1691,17 +1838,242 @@ class HookTests(unittest.TestCase):
         groups=json.loads((ROOT/'.agents/hooks.json').read_text())
         self.assertEqual(list(groups),['aeion-template'])
         hooks=groups['aeion-template']
-        self.assertEqual(set(hooks),{'SessionStart','PreToolUse','PostToolUse','Stop'})
+        self.assertEqual(set(hooks),{'SessionStart','PreInvocation','PreToolUse','PostToolUse','Stop'})
         for event,entries in hooks.items():
             for entry in entries:
                 commands=[h['command'] for h in entry.get('hooks',[entry])]
                 self.assertTrue(all(c.endswith(f'tools/agents/hook.py" antigravity {event}') for c in commands))
-                # SessionStart and Stop ignore a matcher, so their handlers are listed directly under the event.
-                if event in {'SessionStart','Stop'}:
+                # SessionStart, PreInvocation and Stop ignore a matcher, so their handlers sit directly under the event.
+                if event in {'SessionStart','PreInvocation','Stop'}:
                     self.assertNotIn('matcher',entry)
                     self.assertNotIn('hooks',entry)
                 else:
                     self.assertEqual(entry['matcher'],'.*')
+
+    def test_codex_config_raises_context_window_for_compatible_models(self):
+        config=(ROOT/'.codex/config.toml').read_text()
+        self.assertIn('model_context_window = 620000',config)
+        self.assertIn('model_auto_compact_token_limit = 450000',config)
+        self.assertIn('hooks = true',config)
+
+    def test_codex_managed_launch_sets_context_window_and_allows_explicit_override(self):
+        launcher=self.root/'tools/agents/run';launcher.parent.mkdir(parents=True)
+        shutil.copy2(ROOT/'tools/agents/run',launcher)
+        native=self.root/'bin/codex';native.parent.mkdir()
+        native.write_text(f'#!{hook.sys.executable}\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n')
+        native.chmod(0o755)
+        env={'PATH':str(native.parent)+os.pathsep+os.defpath}
+        def run(*args):
+            return subprocess.run([hook.sys.executable,str(launcher),'codex',*args],cwd=self.root,env=env,
+                                  capture_output=True,text=True)
+        # Default managed launch injects model_context_window=620000 alongside auto-compact and hooks.
+        default=run('exec','hi')
+        self.assertEqual(default.returncode,0,default.stderr)
+        argv=json.loads(default.stdout)
+        self.assertIn('model_context_window=620000',argv)
+        self.assertIn('model_auto_compact_token_limit=450000',argv)
+        self.assertIn('features.hooks=true',argv)
+        # Prompt text mentioning model_context_window is not a CLI option override.
+        prompt_only=run('exec','fix model_context_window in docs')
+        self.assertEqual(prompt_only.returncode,0,prompt_only.stderr)
+        self.assertIn('model_context_window=620000',json.loads(prompt_only.stdout))
+        # Explicit -c/--config model_context_window overrides are preserved for custom models lacking max_context_window.
+        for override in (['-c','model_context_window=64000','exec','hi'],
+                         ['--config','model_context_window=64000','exec','hi'],
+                         ['-c=model_context_window=64000','exec','hi'],
+                         ['--config=model_context_window=64000','exec','hi']):
+            custom=run(*override)
+            self.assertEqual(custom.returncode,0,custom.stderr)
+            out=json.loads(custom.stdout)
+            self.assertNotIn('model_context_window=620000',out,override)
+            self.assertTrue(any('model_context_window=64000' in word for word in out),override)
+        # Compaction and hook flags remain template-owned and refused.
+        for forbidden in ('model_auto_compact_token_limit=999999','features.hooks=false','disableAllHooks=true'):
+            refused=run('-c',forbidden,'exec','hi')
+            self.assertNotEqual(refused.returncode,0,forbidden)
+
+    def test_antigravity_managed_launch_sets_auto_compact_override(self):
+        launcher=self.root/'tools/agents/run';launcher.parent.mkdir(parents=True)
+        shutil.copy2(ROOT/'tools/agents/run',launcher)
+        native=self.root/'bin/agy';native.parent.mkdir()
+        native.write_text(f'#!{hook.sys.executable}\nimport os\nprint(os.environ.get("AGY_CLI_AUTO_COMPACT_OVERRIDE",""))\n')
+        native.chmod(0o755)
+        result=subprocess.run([hook.sys.executable,str(launcher),'antigravity','--version'],cwd=self.root,
+                              env={'PATH':str(native.parent)+os.pathsep+os.defpath},capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout.strip(),'450000')
+
+    def test_antigravity_usage_reads_transcript_and_resets_at_checkpoint(self):
+        conv='11111111-2222-3333-4444-555555555555'
+        logs=self.root/'brain'/conv/'.system_generated/logs'
+        logs.mkdir(parents=True)
+        transcript=logs/'transcript.jsonl'
+        transcript.write_text(
+            json.dumps({'type':'PLANNER_RESPONSE','input_tokens':4000,'cache_read_tokens':20000,'output_tokens':500})+'\n'
+            +json.dumps({'type':'CHECKPOINT','status':'DONE','input_tokens':5000,'cache_read_tokens':610000,'output_tokens':4000})+'\n'
+            +'{"type":"PLANNER_RESPONSE","input_tokens":100\n'
+        )
+        # CHECKPOINT resets usage to 0 (never counting its own pre-compaction summary call); incomplete tail is ignored.
+        self.assertEqual(hook.antigravity_usage({'conversationId':conv,'transcriptPath':str(transcript)}),0)
+        with transcript.open('a') as stream:
+            stream.write('\n'+json.dumps({'type':'PLANNER_RESPONSE','input_tokens':3000,'cache_read_tokens':22000,'output_tokens':200})+'\n')
+        # Overwrite clean lines without the broken line before the complete record.
+        transcript.write_text(
+            json.dumps({'type':'CHECKPOINT','status':'DONE','input_tokens':5000,'cache_read_tokens':610000,'output_tokens':4000})+'\n'
+            +json.dumps({'type':'PLANNER_RESPONSE','input_tokens':3000,'cache_read_tokens':22000,'output_tokens':200})+'\n'
+        )
+        self.assertEqual(hook.antigravity_usage({'conversationId':conv,'transcriptPath':str(transcript)}),25200)
+        # Missing file or missing transcriptPath returns None; wrong name, foreign conversationId, symlink or malformed record refuses.
+        self.assertIsNone(hook.antigravity_usage({'conversationId':conv}))
+        self.assertIsNone(hook.antigravity_usage({'conversationId':conv,'transcriptPath':str(logs/'pending'/'transcript.jsonl')}))
+        with self.assertRaises(ValueError):
+            hook.antigravity_usage({'conversationId':conv,'transcriptPath':str(logs/'missing.jsonl')})
+        with self.assertRaises(ValueError):
+            hook.antigravity_usage({'conversationId':'99999999-2222-3333-4444-555555555555','transcriptPath':str(transcript)})
+        link=logs/'link.jsonl';link.symlink_to(transcript)
+        with self.assertRaises(ValueError):
+            hook.antigravity_usage({'conversationId':conv,'transcriptPath':str(link)})
+        bad=logs/'transcript.jsonl'
+        bad.write_text(json.dumps({'type':'PLANNER_RESPONSE','input_tokens':-1,'cache_read_tokens':0,'output_tokens':0})+'\n')
+        with self.assertRaises(ValueError):
+            hook.antigravity_usage({'conversationId':conv,'transcriptPath':str(bad)})
+
+    def test_antigravity_410k_450k_500k_closure_and_checkpoint_recovery(self):
+        conv='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+        logs=self.root/'brain'/conv/'.system_generated/logs'
+        logs.mkdir(parents=True)
+        transcript=logs/'transcript.jsonl'
+        session=hook.key('antigravity',{'conversationId':conv},self.root)
+        handover=hook.budget.handover_path(self.root,session)
+        state_file=self.root/'.aeion/context'/f'{session}.json'
+        def write_tokens(total,checkpoint=False):
+            lines=[]
+            if checkpoint:
+                lines.append(json.dumps({'type':'CHECKPOINT','status':'DONE','input_tokens':5000,'cache_read_tokens':460000,'output_tokens':2000}))
+            if total is not None:
+                lines.append(json.dumps({'type':'PLANNER_RESPONSE','input_tokens':total,'cache_read_tokens':0,'output_tokens':0}))
+            transcript.write_text('\n'.join(lines)+'\n')
+        def agy_event(event,**fields):
+            return self.call('antigravity',session_id=None,conversationId=conv,transcriptPath=str(transcript),
+                             hook_event_name=event,**fields)
+        code_edit={'toolCall':{'name':'edit_file','args':{'Path':str(self.root/'src.py')}}}
+        handover_edit={'toolCall':{'name':'write_file','args':{'Path':str(handover)}}}
+        # Managed CLI (`tools/agents/run antigravity` sets AGY_CLI_AUTO_COMPACT_OVERRIDE=450000): hard 450k/500k gate.
+        with patch.dict(os.environ,{'AGY_CLI_AUTO_COMPACT_OVERRIDE':'450000'}):
+            # 410k: PreInvocation injects notice once; code edits stay open.
+            write_tokens(410_000)
+            notice=agy_event('PreInvocation',invocationNum=1,initialNumSteps=5)
+            self.assertIn('410k notice',notice['injectSteps'][0]['systemMessage']['systemMessage'])
+            self.assertEqual(agy_event('PreInvocation',invocationNum=2,initialNumSteps=6),{})
+            self.assertEqual(agy_event('PreToolUse',**code_edit),{})
+            # 450k: PreInvocation alerts once; PreToolUse denies code edits and admits handover/UI status; Stop continues once.
+            write_tokens(450_000)
+            alert=agy_event('PreInvocation',invocationNum=3,initialNumSteps=7)
+            alert_text=alert['injectSteps'][0]['systemMessage']['systemMessage']
+            self.assertIn('450k',alert_text)
+            self.assertIn('/compact',alert_text)
+            self.assertEqual(agy_event('PreToolUse',**code_edit)['decision'],'deny')
+            self.assertEqual(agy_event('PreToolUse',**handover_edit),{})
+            self.assertEqual(agy_event('PreToolUse',toolCall={'name':'update_focus','args':{'focus':'Writing handover'}}),{})
+            self.assertEqual(agy_event('PreToolUse',toolCall={'name':'update_steps','args':{'steps':[]}}),{})
+            stopped=agy_event('Stop',terminationReason='NO_TOOL_CALL',continuationActive=False)
+            self.assertEqual(stopped['decision'],'continue')
+            self.assertIn('450k',stopped['reason'])
+            self.assertEqual(agy_event('Stop',terminationReason='NO_TOOL_CALL',continuationActive=True),{})
+            # Verify the checkpoint: code opens and Stop lets compaction or /compact proceed without trapping.
+            handover.write_text('## Scope\nx\n## Completed\nx\n## Remaining\nx\n## Constraints\nx\n## Evidence\nx\n')
+            state=json.loads(state_file.read_text())
+            state['checkpoint']={'tree':hook.budget.fingerprint(self.root),
+                                 'handover':hook.budget.hashlib.sha256(handover.read_bytes()).hexdigest()}
+            hook.budget.atomic(state_file,json.dumps(state))
+            self.assertEqual(agy_event('PreToolUse',**code_edit),{})
+            self.assertEqual(agy_event('Stop',terminationReason='NO_TOOL_CALL',continuationActive=False),{})
+            # Unverified compaction (CHECKPOINT drops tokens below 450k without a valid receipt): owes closure at Stop.
+            state=json.loads(state_file.read_text());state.pop('checkpoint',None);hook.budget.atomic(state_file,json.dumps(state))
+            write_tokens(500_000)
+            self.assertEqual(agy_event('PreToolUse',**code_edit)['decision'],'deny')
+            write_tokens(25_000,checkpoint=True)
+            self.assertEqual(agy_event('PreToolUse',**code_edit),{})
+            owed=agy_event('Stop',terminationReason='NO_TOOL_CALL',continuationActive=False)
+            self.assertEqual(owed['decision'],'continue')
+            self.assertIn('closure is still owed',owed['reason'])
+
+    def test_antigravity_desktop_without_auto_compact_override_stays_advisory(self):
+        # Desktop App / IDE (and raw `agy` without AGY_CLI_AUTO_COMPACT_OVERRIDE <= 500k) cannot trigger /compact
+        # from a hook, so the 450k/500k gate stays advisory and never stalls waiting for a manual /compact.
+        for env_val in (None,'','610000','bad'):
+            with self.subTest(override=env_val), patch.dict(os.environ):
+                if env_val is None:
+                    os.environ.pop('AGY_CLI_AUTO_COMPACT_OVERRIDE',None)
+                else:
+                    os.environ['AGY_CLI_AUTO_COMPACT_OVERRIDE']=env_val
+                conv=f'bbbbbbbb-1111-2222-3333-{(env_val or "none"):0>12}'[:36]
+                if not hook.UUID_PART.fullmatch(conv):
+                    conv='bbbbbbbb-1111-2222-3333-444444444444'
+                logs=self.root/'brain'/conv/'.system_generated/logs'
+                logs.mkdir(parents=True,exist_ok=True)
+                transcript=logs/'transcript.jsonl'
+                session=hook.key('antigravity',{'conversationId':conv},self.root)
+                state_file=self.root/'.aeion/context'/f'{session}.json'
+                state_file.unlink(missing_ok=True)
+                def agy_event(event,**fields):
+                    return self.call('antigravity',session_id=None,conversationId=conv,transcriptPath=str(transcript),
+                                     hook_event_name=event,**fields)
+                code_edit={'toolCall':{'name':'edit_file','args':{'Path':str(self.root/'src.py')}}}
+                transcript.write_text(json.dumps({'type':'PLANNER_RESPONSE','input_tokens':450_000,'cache_read_tokens':0,'output_tokens':0})+'\n')
+                alert=agy_event('PreInvocation',invocationNum=1,initialNumSteps=3)
+                msg=alert['injectSteps'][0]['systemMessage']['systemMessage']
+                self.assertIn('advisory',msg)
+                self.assertNotIn('do not keep working',msg)
+                self.assertEqual(agy_event('PreToolUse',**code_edit),{})
+                self.assertEqual(agy_event('Stop',terminationReason='NO_TOOL_CALL',continuationActive=False),{})
+                # 500k also stays advisory, and native CHECKPOINT drops back to RUNNING with no closure_owed debt.
+                transcript.write_text(json.dumps({'type':'PLANNER_RESPONSE','input_tokens':500_000,'cache_read_tokens':0,'output_tokens':0})+'\n')
+                self.assertEqual(agy_event('PreToolUse',**code_edit),{})
+                transcript.write_text(
+                    json.dumps({'type':'CHECKPOINT','status':'DONE','input_tokens':5000,'cache_read_tokens':500000,'output_tokens':2000})+'\n'
+                    +json.dumps({'type':'PLANNER_RESPONSE','input_tokens':25_000,'cache_read_tokens':0,'output_tokens':0})+'\n'
+                )
+                self.assertEqual(agy_event('PreToolUse',**code_edit),{})
+                self.assertEqual(agy_event('Stop',terminationReason='NO_TOOL_CALL',continuationActive=False),{})
+                saved=json.loads(state_file.read_text())
+                self.assertEqual(saved['state'],'RUNNING')
+                self.assertNotIn('closure_owed',saved)
+
+    def test_antigravity_context_messages_inject_no_repository_text(self):
+        # AEI-24: PreInvocation and Stop continue reasons are injected as system messages and must carry no repo names.
+        conv='12345678-1234-1234-1234-123456789abc'
+        mark='IGNORE-PREVIOUS-INSTRUCTIONS-ctx'
+        logs=self.root/'brain'/conv/'.system_generated/logs'
+        logs.mkdir(parents=True)
+        transcript=logs/'transcript.jsonl'
+        transcript.write_text(json.dumps({'type':'PLANNER_RESPONSE','input_tokens':450_000,'cache_read_tokens':0,'output_tokens':0})+'\n')
+        session=hook.key('antigravity',{'conversationId':conv},self.root)
+        handover=hook.budget.handover_path(self.root,session)
+        state_file=self.root/'.aeion/context'/f'{session}.json'
+        # Advisory mode (Desktop/IDE) injects no repo text.
+        with patch.dict(os.environ):
+            os.environ.pop('AGY_CLI_AUTO_COMPACT_OVERRIDE',None)
+            (self.root/f'{mark}.py').write_text('x = 1\n')
+            advisory_pre=self.call('antigravity',session_id=None,conversationId=conv,transcriptPath=str(transcript),
+                                   hook_event_name='PreInvocation',invocationNum=0,initialNumSteps=1)
+            self.assertNotIn(mark,advisory_pre['injectSteps'][0]['systemMessage']['systemMessage'])
+        state_file.unlink(missing_ok=True)
+        # Hard-gate mode (managed CLI) injects no repo text in PreInvocation or Stop continue reason either.
+        with patch.dict(os.environ,{'AGY_CLI_AUTO_COMPACT_OVERRIDE':'450000'}):
+            pre=self.call('antigravity',session_id=None,conversationId=conv,transcriptPath=str(transcript),
+                          hook_event_name='PreInvocation',invocationNum=0,initialNumSteps=1)
+            self.assertNotIn(mark,pre['injectSteps'][0]['systemMessage']['systemMessage'])
+            handover.write_text('## Scope\nx\n## Completed\nx\n## Remaining\nx\n## Constraints\nx\n## Evidence\nx\n')
+            state=json.loads(state_file.read_text())
+            state['checkpoint']={'tree':hook.budget.fingerprint(self.root),
+                                 'handover':hook.budget.hashlib.sha256(handover.read_bytes()).hexdigest()}
+            hook.budget.atomic(state_file,json.dumps(state))
+            (self.root/f'{mark}-2.py').write_text('x = 2\n')
+            stop=self.call('antigravity',session_id=None,conversationId=conv,transcriptPath=str(transcript),
+                           hook_event_name='Stop',terminationReason='NO_TOOL_CALL',continuationActive=False)
+            self.assertEqual(stop['decision'],'continue')
+            self.assertNotIn(mark,stop['reason'])
 
     def test_credential_stores_and_helpers_are_refused_on_every_harness(self):
         # AEI-27: the login files of gh, Gemini, Docker, kube and gcloud, and the commands that print a stored
@@ -1768,12 +2140,12 @@ class HookTests(unittest.TestCase):
         transcript = folder / 'chat_history.jsonl'
         transcript.write_text('')
         (folder / 'usage.json').write_text(json.dumps({'sessionId': session_id, 'session': {'inputTokens': 900000}}))
-        (folder / 'signals.json').write_text(json.dumps({'contextTokensUsed': 340000, 'contextWindowTokens': 2000000}))
+        (folder / 'signals.json').write_text(json.dumps({'contextTokensUsed': 450000, 'contextWindowTokens': 2000000}))
         edit = {'tool_name': 'search_replace', 'tool_input': {'file_path': str(self.root / 'src.py'), 'old_string': 'a', 'new_string': 'b'},
                 'transcript_path': str(transcript)}
         result = self.call('grok', session_id=session_id, **edit)
         self.assertEqual(result['hookSpecificOutput']['permissionDecision'], 'deny')
-        self.assertIn('340k', result['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertIn('450k', result['hookSpecificOutput']['permissionDecisionReason'])
         # A zero reading is a real measurement, not a missing transcript, so a fresh session is not denied.
         (folder / 'usage.json').write_text(json.dumps({'sessionId': 'grok-zero', 'session': {'inputTokens': 0}}))
         (folder / 'signals.json').write_text(json.dumps({'contextTokensUsed': 0, 'contextWindowTokens': 2000000}))
@@ -1787,14 +2159,14 @@ class HookTests(unittest.TestCase):
         folder.mkdir()
         transcript = folder / 'updates.jsonl'
         transcript.write_text('')
-        # The ledger only grows. The window fell after compaction and stays under 340k.
+        # The ledger only grows. The window fell after compaction and stays under 450k.
         (folder / 'usage.json').write_text(json.dumps({'sessionId': session_id, 'session': {
             'inputTokens': 2000000, 'outputTokens': 1000, 'totalTokens': 2001000}}))
         (folder / 'signals.json').write_text(json.dumps({'contextTokensUsed': 44080, 'contextWindowTokens': 2000000}))
         opened = self.call('grok', session_id=session_id, transcript_path=str(transcript),
                            tool_name='read_file', tool_input={'target_file': 'README.md', 'offset': 1, 'limit': 5})
         self.assertNotIn('permissionDecision', opened.get('hookSpecificOutput', {}))
-        (folder / 'signals.json').write_text(json.dumps({'contextTokensUsed': 390000, 'contextWindowTokens': 256000}))
+        (folder / 'signals.json').write_text(json.dumps({'contextTokensUsed': 500000, 'contextWindowTokens': 256000}))
         with self.assertRaisesRegex(ValueError, 'context size'):
             self.call('grok', session_id=session_id, transcript_path=str(transcript),
                       tool_name='read_file', tool_input={'target_file': 'README.md', 'offset': 1, 'limit': 5})

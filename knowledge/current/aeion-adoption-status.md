@@ -65,6 +65,14 @@ production or Adyen TEST call was made by the adoption itself.
   text; the first 20 calls after a compaction pass unmeasured; a headless Pi run keeps its session,
   so a review stopped at its deadline can be reopened. AGENTS.md kept its wording and, on the
   owner's yes, gained a row pointing hashes, signatures and keys to the crypto policy.
+- 2026-12-27: updated to Æion Template v6.2.0 via `template-update --ref v6.2.0` (through
+  v4.8.0–v6.2.0): the copied skill library and `skill-route` left, the context rule is 450k/500k
+  with a 410k handover notice, key docs are asked once per context, prompt defense reads 256 KiB,
+  `tools/framework/serve|spec|spec-change|spec-signoff`, `tools/security/repo-check|unseen` and the
+  `.devcontainer/` arrived, and `work/` is ignored by git with its copy untracked here; the
+  committed `knowledge/spec/spec.json` with `axiom.lock.json` turns framework mode on in every
+  clone without a service. The project's TypeScript knowledge checker, docs, AGENTS.md map, test
+  commands and deny rules stayed the project's.
 - 2026-12-11: updated to Æion Template v4.5.0 on the owner's ask: the optional loops (off here) run
   with narrower rights (`.claude/hooks/loop_rules.py` bounds their git and gh calls, the retro only
   proposes, writing jobs run in their own worktree), and the path guard also runs on Glob, which

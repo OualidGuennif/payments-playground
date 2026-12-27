@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Spec: knowledge/components/framework-mode.md
-"""Read the project's AxiomSpec from its aeion-framework service (framework mode only).
+"""Read the project's AxiomSpec: from its aeion-framework service when one is connected, else, for node, from its own file.
 
     tools/framework/axiom-api ready
     tools/framework/axiom-api node ID [--full]                    what a requirement demands
@@ -122,7 +122,7 @@ def snapshot(text):
 
 def parser():
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--snapshot", type=snapshot, default="current")
+    common.add_argument("--snapshot", type=snapshot, default=None)
     common.add_argument("--root", default=str(ROOT), help=argparse.SUPPRESS)
     page = argparse.ArgumentParser(add_help=False)
     page.add_argument("--budget", type=budget, default=BUDGET[2])
@@ -160,14 +160,42 @@ def continuation(argv, cursor):
     return shlex.join(["tools/framework/axiom-api", *kept, "--cursor", cursor])
 
 
+def from_file(args, spec, sha256, path):
+    """The answers one file gives; the others need the service, which computes them once for everybody."""
+    if args.command != "node" or args.snapshot not in (None, "current", sha256):
+        print(f"axiom-api: {path} answers node ID for its own release; {args.command} needs the service: the owner starts it "
+              "with tools/framework/serve up", file=sys.stderr)
+        return 3
+    view = settings.spec_view(spec, sha256, args.id, args.full)
+    if view is None:
+        print(f"axiom-api: NOT_FOUND: {args.id} is not in {path}", file=sys.stderr)
+        return 1
+    print(json.dumps(view, indent=1, ensure_ascii=False))
+    return 0
+
+
 def main(argv):
     args = parser().parse_args(argv)
     url, _, problem = settings.framework(Path(args.root))
+    if not url:
+        spec, sha256, path, broken = settings.local_spec(Path(args.root))
+        if broken:
+            print(f"axiom-api: {broken}", file=sys.stderr)
+            return 1
+        if spec:
+            return from_file(args, spec, sha256, path)
     if problem or not url:
         print(f"axiom-api: framework mode is off ({problem or 'no API address'}); "
               "the owner connects it with tools/aeion-settings framework <url>", file=sys.stderr)
         return 3
-    release = f"/v1/snapshots/{args.snapshot}"
+    if args.snapshot is not None:
+        release_id = args.snapshot
+    else:
+        release_id, _, snap_problem = settings.framework_snapshot(Path(args.root))
+        if snap_problem or not release_id:
+            print(f"axiom-api: {snap_problem or 'invalid snapshot'}", file=sys.stderr)
+            return 1
+    release = f"/v1/snapshots/{release_id}"
     try:
         if args.command == "ready":
             answer = fetch(url, "/health/ready")

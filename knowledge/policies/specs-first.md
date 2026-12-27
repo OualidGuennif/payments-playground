@@ -58,10 +58,14 @@ that run both ways between docs and code (below).
   documented fact needs no doc change, and says so with a `Docs-Checked` trailer.
 - **Decisions.** A choice with more than one defensible answer gets a record in
   `knowledge/decisions/` before the code that depends on it.
-- **Framework mode (optional, off here).** A project specified with aeion-framework keeps its
-  requirements in the AxiomSpec the framework serves; code names them with `@req REQ-001` and the
-  agent reads them through the framework API. This project sets no framework address
-  ([ADR-013](../decisions/ADR-013-aeion-template-v4-without-source-analysis.md)).
+- **Framework mode (on here through the committed specification).** A project specified with
+  aeion-framework keeps its requirements in the AxiomSpec the framework serves; code names them
+  with `@req REQ-001` and the agent reads them through the framework API. It may change an ordinary
+  one, in a release of the specification of its own; only the owner approves a core one
+  ([spec change](../components/spec-change.md)). This project commits `knowledge/spec/spec.json`
+  with `axiom.lock.json`, so framework mode is on in every clone without a service
+  ([ADR-013](../decisions/ADR-013-aeion-template-v4-without-source-analysis.md)). A disagreement goes
+  to `axiom-proposals.md` for the owner.
 
 # Links between docs and code
 

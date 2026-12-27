@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: "Æion Template v4.0.3: upstream and local adaptations"
-description: "The template release this repository adopted (v4.0.3, now v4.7.0), how it got there from Æion Factory v1.7.0, what was kept, what was omitted and where the local adaptations live."
+description: "The template release this repository adopted (v4.0.3, now v6.2.0), how it got there from Æion Factory v1.7.0, what was kept, what was omitted and where the local adaptations live."
 status: stable
 generated:
   by: claude-code/opus-5.5
@@ -32,17 +32,19 @@ Updated to `v4.3.0` (commit `e7f8e2f`) on 2026-12-07 the same way, in the commit
 to `v4.5.0` (commit `d1452d3`) on 2026-12-11, `v4.5.2` (commit `dc58d70`) the same day, and
 `v4.6.1` (commit `55b1297`) on 2026-12-13, then `v4.6.3` (commit `28d03cd`) on 2026-12-14,
 skipping `v4.6.2`, then `v4.6.5` (commit `ca2ce5f`) and `v4.6.7` (commit `1f3e03d`) the same day,
-and `v4.7.0` (commit `fe43f9b`) on 2026-12-15.
+`v4.7.0` (commit `fe43f9b`) on 2026-12-15, and `v6.2.0` (commit `6812064`) on 2026-12-27, through
+v4.8.0–v6.1.0.
 
 ## Adopted
 
 - `AGENTS.md` routing, the knowledge format, `work/` task state and `tech-watch/`.
 - The checks: knowledge, links, repository health, release and `tools/template-tests`.
 - The maintained skills, the harness adapters and the shared hooks, byte for byte, including the doc
-  gate (`enforce`) and the 340k/390k context rule.
+  gate (`enforce`) and the 450k/500k context rule.
 - The git gates, CI, release flow and the optional loops (off by default). The team git flow runs
   because the owner set `aeion.mode team`.
-- Framework mode exists but is off: no aeion-framework address is set.
+- Framework mode is on in every clone from the committed `knowledge/spec/spec.json` and
+  `axiom.lock.json`; no service address is set.
 
 ## Omitted deliberately
 

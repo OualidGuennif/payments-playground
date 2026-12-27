@@ -15,20 +15,29 @@ run python3 tools/knowledge/tests/test_doc_links.py
 run bun test tools/knowledge/knowledge-check.test.ts
 run python3 tools/knowledge/tests/test_stale.py
 run python3 tools/knowledge/tests/test_orphans.py
-# The hook suite starts as an agent runner starts it, with the factory profile exported: it must set each
-# test's profile itself, so its human-profile cases still pass.
+run python3 tools/knowledge/tests/test_public_docs.py
+# The hook suite and the adapter suite (tools/agents/tests/test_hooks.py) start as an agent runner starts them,
+# with the factory profile exported: each must clear it itself, so its human-profile cases still pass.
 run env AEION_PROFILE=factory python3 .claude/hooks/test_hooks.py
 run python3 .claude/hooks/test_token_feedback.py
 run python3 tools/repo-health/tests/test_repo_health.py
 run python3 tools/git-hooks/tests/test_pre_push.py
+run python3 tools/git-hooks/tests/test_host_hooks.py
 run python3 tools/release/tests/test_release.py
+run python3 tools/release/tests/test_release_notes.py
 run python3 tools/context/tests/test_budget.py
 run python3 tools/security/tests/test_crypto_check.py
+run python3 tools/security/tests/test_repo_check.py
 run python3 tools/framework/tests/test_settings.py
 run python3 tools/framework/tests/test_packs.py
 run tools/aeion-pack validate
 run python3 tools/framework/tests/test_axiom_api.py
-run python3 tools/agents/tests/test_hooks.py
+run python3 tools/framework/tests/test_spec.py
+run python3 tools/framework/tests/test_spec_signoff.py
+run python3 tools/framework/tests/test_spec_change.py
+run python3 tools/framework/tests/test_serve.py
+run env AEION_PROFILE=factory python3 tools/agents/tests/test_hooks.py
+run python3 tools/agents/tests/test_odd_events.py
 run python3 tools/agents/tests/test_prompt_defense.py
 run python3 tools/agents/tests/test_adapter_check.py
 run python3 tools/agents/tests/test_dsh_install.py

@@ -1,4 +1,5 @@
 import { test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -202,6 +203,18 @@ test("factory caps: description, component sections, verified and work state", (
       (error) => error.includes("over 10 lines"),
     ),
   );
+});
+
+test("a git-tracked work/current.md fails with the fix", () => {
+  const root = fixture({ "work/current.md": "## A — ACTIVE\n" });
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    execFileSync("git", ["add", "-f", "work/current.md"], { cwd: root });
+    const errors = checkKnowledge(root, NOW).errors;
+    assert(errors.some((error) => error.includes("work/current.md: tracked by git")));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("a component with interface sources and no Interface section warns, never fails", () => {

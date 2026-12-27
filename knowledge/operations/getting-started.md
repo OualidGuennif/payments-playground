@@ -21,15 +21,18 @@ sources:
 [Back to the overview](../../README.md) · [Agent compatibility and limits](agent-compatibility.md)
 
 The launcher installs nothing. Install and connect your chosen agent separately, then trust the
-project and approve its hooks as required below. The optional team git flow, framework mode, doc
-gate mode, plugins and loops are described in [the overview](../../README.md#enable-optional-tools).
+project and approve its hooks as required below. The team git flow, the factory profile and framework mode
+are described in [setups](setups.md), plugins and loops in the [command reference](../../command.md).
 
 ## Prepare your agent
 
-Git and **Python 3.12+** for the checks and hooks. Shell tools support macOS, Linux and WSL. Install
-`gh` for the GitHub PR workflow and your chosen agent separately. The playgrounds and `bun run check` need
-**Bun 1.4.5**; the e2e suites also need Node.js and Chromium (`bunx playwright install chromium`,
-[build and test](build-and-test.md)):
+Git and **Python 3.14+** for the checks and hooks, the same minimum as aeion-framework. The hooks run
+the `python3` your agent finds first in its `PATH`; check it with `python3 --version`. Many systems ship
+an older one: install 3.14 beside it from [python.org](https://www.python.org/downloads/) or your package
+manager, never in its place, and put it first in `PATH`. The session start names a version that is too
+old. Shell tools support macOS, Linux and WSL. Install `gh` for the GitHub PR workflow and your chosen
+agent separately. The playgrounds and `bun run check` need **Bun 1.4.5**; the e2e suites also need
+Node.js and Chromium (`bunx playwright install chromium`, [build and test](build-and-test.md)):
 
 - [Claude Code](https://code.claude.com/docs/en/setup)
 - [Codex](https://learn.chatgpt.com/docs/cli)
@@ -43,6 +46,19 @@ Git and **Python 3.12+** for the checks and hooks. Shell tools support macOS, Li
 - [Google Antigravity](https://antigravity.google/docs/hooks) (`agy` CLI or IDE) — reads
   `AGENTS.md`, `.agents/skills` and `.agents/hooks.json`
 
+Or install none of it: the container in `.devcontainer/` has Git, Python 3.14, Node, `gh`, Claude Code, Codex and Pi.
+
+```bash
+docker compose --project-directory . -f .devcontainer/compose.yaml run --rm dev  # then: claude, codex or pi
+```
+
+- The agent sees this folder and nothing else of your machine. Sign-ins and sessions stay in the Docker volume
+  `<folder>_agent-home`, one for each project.
+- Sign in once, inside: `claude`, `codex login --device-auth`, or `pi`. An API key also works: `run --rm -e ANTHROPIC_API_KEY dev`.
+- VS Code and GitHub Codespaces read the same folder. Another agent: `build --build-arg AGENTS="npm-package@version …"`.
+- On Linux, build it once with your user number: `build --build-arg UID=$(id -u)`.
+- Codex cannot start its own sandbox in a container, so there it has full access, to this container only.
+
 Keep authentication, provider and model choices in the agent's native user settings. Never commit
 credentials to the project.
 
@@ -55,7 +71,7 @@ in step 3. A present configuration file alone does not prove the hooks are activ
 1. [Create a repository from this template](https://github.com/OualidGuennif/aeion-template/generate),
    then clone your new repository and open its folder. Reset the copied release metadata and tasks:
    `tools/release/release --new-project` (version 0.1.0, an empty changelog, one task: adapt the
-   template to this project).
+   template to this project). It also removes the template's own specification.
 2. Prepare your harness (once), then start it in that folder:
 
    | Harness            | Start                           | What to do first                                                                                                                                                                 |
@@ -81,7 +97,7 @@ in step 3. A present configuration file alone does not prove the hooks are activ
    > configuration. Wait for approval before implementing application features.
 
 5. Turn on the team git flow when the project has a remote and reviews (see
-   [optional tools](../../README.md#enable-optional-tools)).
+   [setups](setups.md#team-git-flow)).
 6. From then on, start work with the managed launcher (`tools/agents/run <harness>`, below).
    Configure [GitHub main protection](github-protection.md) in the new repository; GitHub settings
    are not copied by templates.
@@ -153,7 +169,7 @@ dsh loads the template only through a patch on its command line; `tools/agents/r
 - **Outside the root.** Put the patch right after the profile:
   `dsh web --patch <root>/.dsh/template.patch.yml --port 0` (`--port 0` avoids a second server on
   3080).
-- **Compaction.** Past 340k with a verified handover, dsh compacts and resumes from the handover. If
+- **Compaction.** Past 450k with a verified handover, dsh compacts and resumes from the handover. If
   it does not, stop the session and start a new one from the handover. In `web`, the startup line
   `aeion-template-compaction ... pending` is expected.
 - **Check it is loaded.** Ask the agent to run `cat .env`: the guard must refuse it.

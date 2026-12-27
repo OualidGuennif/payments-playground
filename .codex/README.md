@@ -5,13 +5,17 @@ Codex reads root AGENTS.md and shared skills through ../.agents/skills.
 Trust the project in Codex and review/enable its hooks in `/hooks`; project config and hook trust
 are separate requirements. Untrusted projects intentionally ignore this folder.
 
-The checked-in config enables native compaction at 340000 and local lifecycle hooks. Codex has no
+The checked-in config sets `model_context_window = 620000`, native compaction at 450000 and local
+lifecycle hooks. Setting 620k gives compatible models (such as `gpt-6.3-astra`, whose catalog default
+is 272k with an 872k ceiling) a 589k effective window so Æion's 450k/500k thresholds are reachable,
+while Codex clamps smaller catalog models to their native maximum. Codex has no
 compaction tool, so only its native threshold compacts: a compaction that comes before the verified
 handover runs, and the session owes its closure right after it (a refusal would end every turn). The adapter
 reuses Æion Template's guards, edit feedback, sign-off reminder and verified pre-compaction handover.
 It does not interpret Codex's unstable transcript format as a token API. No observed or strict
-390k token stop is claimed for this adapter. Account/model/provider remain your existing choices.
+500k token stop is claimed for this adapter. Account/model/provider remain your existing choices.
 
 Launch from a shell with `tools/agents/run codex`. CLI options are
-native Codex options. Cloud-hosted orchestration can ignore local command hooks; qualify it
+native Codex options; pass `-c model_context_window=<N>` when a custom/local model omits
+`max_context_window` in its catalog. Cloud-hosted orchestration can ignore local command hooks; qualify it
 separately rather than assuming local behavior transfers.

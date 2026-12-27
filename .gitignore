@@ -13,7 +13,9 @@ env.local
 
 # Æion Template local state: reference clone, sessions, settings, reviews
 .aeion/
-work/handovers/
+# Local task state and recovery files, created on each machine; durable facts remain in knowledge/. The whole folder:
+# a search skips an ignored folder, but reads an ignored file its glob names.
+/work/
 # Evaluation records grow with every run and stay on this machine.
 tools/evals/results.jsonl
 # .factory/ belongs to Factory's Droid; only its config is tracked, older local state stays ignored.

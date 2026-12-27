@@ -20,7 +20,7 @@ packages/platform/           server only: Adyen client, SQLite, security, state 
 packages/ui/                 browser-safe: components, tokens, Adyen Web configuration
 tools/                       dev/build/start, checks, hooks, docker entrypoint, release, agent adapters
 knowledge/                   canonical knowledge (OKF v0.2), loaded from knowledge/index.md
-work/current.md              open task state only; handovers/ is ignored
+work/                        local and ignored by git: current.md, open tasks; handovers/
 loops/                       optional inner/middle/outer loop jobs, off by default
 tech-watch/                  dated dependency and practice watch
 docs/                        public SECURITY.md and KNOWN_LIMITS.md
@@ -52,16 +52,17 @@ them: they run locally; CI repeats the other checks on pull requests and `main`.
 
 | Task                        | Open first                                                                                         |
 | --------------------------- | -------------------------------------------------------------------------------------------------- |
-| Agent setup, harness limits | [Agent compatibility](knowledge/operations/agent-compatibility.md)                                 |
+| Agent setup, modes, harness limits | [Getting started](knowledge/operations/getting-started.md); [Setups](knowledge/operations/setups.md); [Agent compatibility](knowledge/operations/agent-compatibility.md) |
 | Any change                  | [knowledge/index.md](knowledge/index.md); [plan skill](.claude/skills/plan/SKILL.md)               |
 | A feature or component      | [specs first](knowledge/policies/specs-first.md); [spec skill](.claude/skills/spec/SKILL.md)       |
 | Tracing code before editing | its `Spec:` header; `tools/knowledge/doc-links --for FILE` names the docs to read first            |
 | A bug or a failing check    | [debug](.claude/skills/debug/SKILL.md), then [test](.claude/skills/test/SKILL.md)                  |
 | Finishing a task            | [sign-off](.claude/skills/sign-off/SKILL.md)                                                       |
-| Security-sensitive code     | [security](knowledge/policies/security.md); [security-scan](.claude/skills/security-scan/SKILL.md) |
+| Security-sensitive code     | [security](knowledge/policies/security.md); [untrusted repositories](knowledge/policies/untrusted-repositories.md); [security-scan](.claude/skills/security-scan/SKILL.md) |
 | Hashes, signatures, keys    | [crypto policy](knowledge/policies/crypto.md); `tools/security/crypto-check --diff BASE`           |
 | A user interface            | [UI and UX](knowledge/policies/ui-ux.md)                                                           |
 | Context limits and handover | [Context safety](knowledge/operations/context-safety.md)                                           |
+| Framework mode, spec rules  | [Framework mode](knowledge/components/framework-mode.md); [spec sign-off](knowledge/components/spec-signoff.md); [writing a spec](knowledge/operations/write-an-axiomspec.md) |
 | The loops or the commands   | [Loops](knowledge/operations/loops.md); [command.md](command.md)                                   |
 | Review or release           | [pr-review](.claude/skills/pr-review/SKILL.md); [ship](.claude/skills/ship/SKILL.md)               |
 | A new template release      | [template-update](.agents/skills/template-update/SKILL.md); `tools/agents/template-update`         |
@@ -82,8 +83,8 @@ them: they run locally; CI repeats the other checks on pull requests and `main`.
 9. English only: code, comments, tests, docs, commits. Comments say why, not what.
 10. Claim a result only at the verification level reached, with evidence:
     [verification and reporting](knowledge/policies/verification-and-reporting.md).
-11. Full rules: [engineering](knowledge/policies/engineering.md). Context rule: 340k closure with a
-    verified handover, 390k forces handover and compaction again; never a stop.
+11. Full rules: [engineering](knowledge/policies/engineering.md). Context rule: 450k closure with a
+    verified handover, 500k forces handover and compaction again; never a stop.
 12. Scratch files go to the ignored `.aeion/tmp/`: inside the project, outside the checkpoint
     receipt, safe to `rm -rf`.
 
@@ -95,6 +96,9 @@ them: they run locally; CI repeats the other checks on pull requests and `main`.
   `.aeion/reviews/<sha>.md`; `tools/git-hooks/pre-push` refuses without it.
 - A release is a reviewed pull request `develop → main`, merged with a merge commit after green CI,
   then tagged `vX.Y.Z` by [ship](.claude/skills/ship/SKILL.md). Render deploys `main` only.
+- Release note, in every mode: named `vX.Y.Z`, written for users, always `## New`, `## Improvements`, `## Bug fixes`
+  in that order, without the empty ones; ten lines at most, `- New: …`, `- Improved: …` or `- Fixed: …`, then `(link)`
+  if it had a pull request, and last `**Full Changelog**: https://github.com/<owner>/<repo>/compare/vOLD...vNEW`.
 - This flow needs `git config aeion.mode team`, set by the owner in each clone; without it the
   session runs in local mode and commits stay local.
 - A deploy or a human decision waits for that human.

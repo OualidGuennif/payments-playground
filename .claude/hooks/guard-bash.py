@@ -7,14 +7,17 @@ reason on stderr blocks it; a JSON "ask" decision asks a human; exit 0 lets it r
 not a guarantee: the rules are in knowledge/policies/security.md.
 """
 import fnmatch
+import functools
 import glob
 import json
 import os
 import posixpath
 import re
 import shlex
+import subprocess
 import sys
 from pathlib import Path, PurePosixPath
+from foreign_repo import refusal as foreign_refusal
 from loop_rules import loop_refusal, read_only_refusal
 from secret_names import (brace_variants, inside_git, is_secret, joined_stores, named_secrets, named_stores,
                           secret_store, secret_under, shell_pattern)
@@ -264,6 +267,12 @@ def without_code_accessors(command):
 
 
 def tokens_of(text):
+    return list(split_once(text))
+
+
+# The checks split the same command some thirty times; on a long one that alone passed the hook's three seconds.
+@functools.lru_cache(maxsize=None)
+def split_once(text):
     try:
         lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>\n")
         lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, ""
@@ -277,7 +286,7 @@ def tokens_of(text):
             out += [p for p in re.split(r"([()])", t) if p]
         else:
             out.append(t)
-    return out
+    return tuple(out)
 
 
 def simple_commands(command):
@@ -367,8 +376,9 @@ def shell_script(args):
     return None
 
 
-def program(words):
-    """The program a simple command runs, after assignments and wrappers; a nested script is checked whole."""
+def program(words, containers=True):
+    """The program a simple command runs, after assignments and wrappers; a nested script is checked whole. Without
+    containers, a docker run or exec is the program itself, not the command it gives its container."""
     words = list(words)
     while words:
         w = PurePosixPath(words[0]).name
@@ -382,7 +392,7 @@ def program(words):
                 words.pop(0)
         elif w in ("docker", "docker-compose", "podman"):
             sub, rest = docker_subcommand(words)
-            if sub not in ("exec", "run"):
+            if not containers or sub not in ("exec", "run"):
                 break
             words = skip_options(rest, "docker")[1:]
         elif w == "env":
@@ -416,13 +426,16 @@ def program(words):
     return words
 
 
-def loop_commands(command):
-    """Every simple command the shell would run, a nested script (sh -c, ssh) included, as program sees it."""
+def loop_commands(command, docker=False):
+    """Every simple command the shell would run, a nested script (sh -c, ssh) included, as program sees it; with
+    docker, a docker run or exec too, before the command it gives its container."""
     found = []
     for words in simple_commands(command):
-        words = program(words)
+        outer, words = program(words, containers=False), program(words)
+        if docker and outer != words:
+            found.append(outer)
         if words and words[0] == "<script>":
-            found += loop_commands(words[1])
+            found += loop_commands(words[1], docker)
         elif words:
             found.append(words)
     return found
@@ -1055,7 +1068,7 @@ def intake_dump(command, base, changed_directory=False):
 
 try:
     event = json.load(sys.stdin)
-    command = event.get("tool_input", {}).get("command", "")
+    command = event["tool_input"].get("command", "")
     if not isinstance(command, str):
         raise TypeError("command is not a string")
 except Exception:
@@ -1127,9 +1140,11 @@ if refuses(docker_inspect_dump, command):
 if refuses(compose_config, command):
     deny("docker compose config prints the configuration with the secrets filled in.")
 
-# History and checks are not bypassed.
-if re.search(r"\bgit\s+push\b", command) and re.search(r"\s(-f|--force|--force-with-lease)(\s|=|$)", command):
-    deny("force-pushing rewrites shared history.")
+# History and checks are not bypassed. The flag counts inside the push's own command: a later rm -f is not a force push.
+for part in re.split(r"(?<!>)[;&|]|(?<!\\)\n", command):
+    push = re.search(r"\bgit\s+push\b", part)
+    if push and re.search(r"\s(-f|--force|--force-with-lease)(\s|=|$)", part[push.end():]):
+        deny("force-pushing rewrites shared history.")
 if re.search(r"\bgit\b", command) and "--no-verify" in tokens:
     deny("--no-verify skips the pre-commit checks.")
 bypass = refuses(git_bypass, command)
@@ -1150,4 +1165,13 @@ try:
              + INTAKE_REASON.removeprefix("bounded intake: "))
 except (OSError, TypeError, RecursionError):
     deny("the dump size could not be verified; " + INTAKE_REASON)
+
+# Code somebody else wrote: a person agrees first, unless repo-check read these files.
+try:
+    foreign = foreign_refusal(without_written_text(command), loop_commands(command, docker=True), bases,
+                              Path(__file__).resolve().parents[2])
+except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
+    foreign = "it could not be checked whether it runs another project's code"
+if foreign:
+    ask(f"Untrusted code: {foreign} (knowledge/policies/untrusted-repositories.md).")
 sys.exit(0)

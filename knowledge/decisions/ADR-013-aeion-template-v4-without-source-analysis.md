@@ -60,10 +60,15 @@ CLI credential stores and credential-printing commands; they still hold. Amended
 v4.7.0 (`--ref v4.7.0`), adding declarative `Aeion Packs` (`packs/`, `tools/aeion-pack`,
 `aeion_packs.py`); `packs/` ships in the source archive, which stays self-consistent, and the
 project's root test helpers moved to `tools/testing/` to keep 9 top-level folders; they still hold.
+Amended 2026-12-27: updated to v6.2.0 (`--ref v6.2.0`, through v4.7.1 to v6.2.0). The copied
+skill library and `skill-route` left the template, the context rule is 450k/500k, key docs are
+asked once per context, and the committed `knowledge/spec/spec.json` with `axiom.lock.json` turns
+framework mode on in every clone without a service; that supersedes the bullet that kept framework
+mode off. The TypeScript knowledge checker stays canonical.
 
 ## Consequences
 
-- One tool fewer to install; checks need Python 3.12+, Node for the harness plugin tests, and the
+- One tool fewer to install; checks need Python 3.14+, Node for the harness plugin tests, and the
   app runtimes.
 - A later release is one `template-update` run from a fresh clone of `OualidGuennif/aeion-template`.
 - Structural questions are answered by the `Spec:` headers, `tools/knowledge/doc-links --for` and

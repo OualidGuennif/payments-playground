@@ -3,8 +3,9 @@
 """Stop hook: before an agent stops, the docs its change touches are current (the sign-off).
 
 Input: the Stop event on stdin. In the default human profile only the files this session edited
-count (after-edit.py and tools/agents/hook.py record them), and it runs only in the team flow (git
-config aeion.mode team) and checks covering docs (tools/knowledge/doc-links L3), work/current.md, CHANGELOG.md, new top-level
+count (after-edit.py and tools/agents/hook.py record them). In local mode it asks one question per context, when a
+key doc is unread or the changelog has no line (local_closing). In the team flow (git
+config aeion.mode team) it checks the key docs, covering docs (tools/knowledge/doc-links L3), work/current.md, CHANGELOG.md, new top-level
 folders in AGENTS.md, interface-file browser evidence and stale handovers. In the factory profile
 (AEION_PROFILE=factory or .aeion/settings.json profile="factory"), it runs headlessly on any git
 branch without human-only work/current.md or CHANGELOG.md prompts, writes this session's own
@@ -26,7 +27,12 @@ listing of the changes since it fails (its tree unreadable, as in a partial clon
 never an empty change. An event
 with "on_demand": true is that command's run of these checks now: it prints the findings instead of
 blocking and marks none as seen, so the real Stop still blocks once on them. Outside the factory profile
-such an event checks nothing and exits 0, so it marks nothing as seen either.
+such an event checks nothing and exits 0, so it marks nothing as seen either. A Stop paused on in-flight
+background work (Claude Code's `background_tasks` with a running/pending task, or Antigravity's
+`fullyIdle: false`) leaves findings unblocked and unseen (in the factory profile it still writes the
+receipt) so the final Stop still checks them. Seen findings are bound to the repo and session state
+(`aeion_settings.sign_off_inputs`), so repeated Stops without new work never loop while later edits
+re-enable reminders for findings that remain true.
 """
 import hashlib
 import json
@@ -46,6 +52,8 @@ import handovers  # noqa: E402
 import aeion_settings  # noqa: E402
 
 DOC_PREFIXES = ("knowledge/", "work/", ".claude/", "tech-watch/")
+# The agent's next message becomes its last one, and headless callers read only that.
+LAST_WORD = "\nThen give your full answer again: this message replaces the one before it."
 # The change listings leave out the ignored .aeion/ state, as aeion_settings.work_state does for the receipt's tree.
 SCOPE = ("--", ".", ":(exclude).aeion")
 
@@ -137,11 +145,79 @@ def unstaged_in_commit():
     return listed("diff", "--name-only", "--no-renames", "-z", staged, worktree, *SCOPE)
 
 
+def waiting_for_background(event):
+    """Whether this Stop is paused on in-flight background work rather than finishing the task.
+
+    Claude Code sends `background_tasks` with in-flight running/pending entries (each carrying `id` and
+    `status`); Antigravity sends `fullyIdle: false` while background tasks remain active. Malformed or
+    already-finished entries fail closed (not waiting).
+    """
+    if event.get("fullyIdle") is False:
+        return True
+    tasks = event.get("background_tasks")
+    if not isinstance(tasks, list):
+        return False
+    return any(isinstance(task, dict) and isinstance(task.get("id"), str) and bool(task["id"])
+               and task.get("status") in {"running", "pending"} for task in tasks)
+
+
+def seen_state_tag(checked, session, is_factory):
+    """Short digest of the repo and session state inspected, so seen findings reset once work moves on."""
+    if is_factory and "head" in checked:
+        inputs = {key: checked.get(key) for key in ("head", "state", "edited", "base", "handover")}
+    else:
+        inputs, _ = aeion_settings.sign_off_inputs(ROOT, session)
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()[:16]
+
+
+
+def saved_since(path, start):
+    """Whether path was saved at or after start; a deleted file has no save time and does not count."""
+    try:
+        return (ROOT / path).stat().st_mtime >= start
+    except OSError:
+        return False
+
+
+def local_closing(event, session):
+    """Local mode's one question before "done", and only when something is missing: this session changed code while a
+    key doc was not read in this context, or without its changelog line. Once per context, never again."""
+    if aeion_settings.doc_gate(ROOT)[0] == "off" or waiting_for_background(event) \
+            or aeion_settings.doc_lines(session, "closing"):
+        return
+    # What was uncommitted before this session is not its work; a start nobody recorded leaves only the edit log.
+    try:
+        start = aeion_settings.doc_log(session, "started").stat().st_mtime
+    except OSError:
+        start = float("inf")
+    # Uncommitted code counts however it was written: a script or a generator reaches no edit hook.
+    open_work = (listed("diff", "--name-only", "-z", "HEAD", *SCOPE) or set()) \
+        | (listed("ls-files", "--others", "--exclude-standard", "-z", *SCOPE) or set())
+    base = aeion_settings.resolve_base(ROOT)
+    changed = open_work | ((listed("diff", "--name-only", "-z", f"{base}...HEAD", *SCOPE) or set()) if base else set())
+    mine = (changed & (aeion_settings.edited_files(session) or set())) | {p for p in open_work if saved_since(p, start)}
+    code = sorted(path for path in mine if not path.startswith(DOC_PREFIXES) and not path.endswith(".md"))
+    if not code:
+        return
+    missing = []
+    if docs := aeion_settings.key_docs_owed(ROOT, session, code):
+        missing.append(f"not read in this context: {', '.join(docs)}. Read them and check the change against them.")
+    # Local mode commits on main, where a committed line no longer shows in changed.
+    if (ROOT / "CHANGELOG.md").exists() and "CHANGELOG.md" not in changed and not saved_since("CHANGELOG.md", start):
+        missing.append("CHANGELOG.md has no line for this change, if users will notice it.")
+    if not missing:
+        return
+    aeion_settings.doc_log(session, "closing").write_text("asked\n", encoding="utf-8")
+    print(json.dumps({"decision": "block", "reason": (
+        f"Before you say it is done ({len(code)} code file(s) changed):\n" + "\n".join(f"- {line}" for line in missing)
+        + "\nThen report only the checks that ran (AGENTS.md, Definition of done). Asked once; go on if it does not apply."
+        + LAST_WORD)}))
+
 
 # A reminder, not a guard: unreadable input or an unusable session id has nothing recorded to check.
 try:
     event = json.load(sys.stdin)
-except (ValueError, OSError):
+except (ValueError, OSError, RecursionError):
     sys.exit(0)
 if not isinstance(event, dict) or event.get("stop_hook_active"):
     sys.exit(0)
@@ -157,11 +233,12 @@ is_factory = aeion_settings.profile(ROOT)[0] == "factory"
 # findings as seen with nobody reading them (an Antigravity Stop after a cancel), so the next real Stop would not ask.
 if not is_factory and event.get("on_demand") is True:
     sys.exit(0)
-# Human local mode, the default, has no task-closure ritual; team flow and headless factory mode check.
-if not is_factory and git("config", "--local", "--get", "aeion.mode").stdout.strip() != "team":
-    sys.exit(0)
 session = event.get("session_id", "none")
-if not isinstance(session, str) or not session or any(char in session for char in "/\\\0"):
+if not aeion_settings.usable_session(session):
+    sys.exit(0)
+# Human local mode, the default, has no task-closure ritual, only one question; team flow and factory mode check.
+if not is_factory and git("config", "--local", "--get", "aeion.mode").stdout.strip() != "team":
+    local_closing(event, session)
     sys.exit(0)
 # Each session writes only its own receipt: a reader picks it by session id and checks the session field.
 # The id as sent, not the "none" stand-in, so sessions without one never share a receipt.
@@ -242,6 +319,23 @@ if base:
             findings += [f"{path} is partly staged: the index holds another version than the checked working tree, "
                          "so a commit would take what was not checked. Stage it fully (git add -A) or unstage it "
                          "(git restore --staged)." for path in sorted(partly)]
+# The rules of the repository's own specification that this change touches, each with its proof, go in the receipt. A
+# repository without a lock, now and on the base, has none; with one, or when git cannot say, a check that cannot run is
+# a finding.
+if base:
+    try:
+        if aeion_settings.spec_locks(ROOT) or aeion_settings.spec_locks(ROOT, base):
+            done = subprocess.run([sys.executable, str(ROOT / "tools/framework/spec-signoff"), "--diff", base, "--worktree",
+                                   "--allow-planned", "--json"], cwd=ROOT, capture_output=True, text=True, check=False, timeout=60)
+            checked["spec"] = json.loads(done.stdout)
+            findings += checked["spec"]["findings"]
+            findings += [f"{rule['id']} ({rule['title']}): {test['path']} {test['symbol'] or ''} is {test['outcome']}; run it and write its "
+                         "JUnit report to .aeion/test-reports (knowledge/components/spec-signoff.md)."
+                         for spec in checked["spec"]["specs"] for rule in spec["touched"]
+                         for test in rule["tests"] or [{"path": "no test", "symbol": None, "outcome": "unknown"}]
+                         if test["outcome"].startswith("unknown")]
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        findings.append(f"tools/framework/spec-signoff could not check the specification ({type(error).__name__}): run it directly.")
 # Factory: every changed file, however it was written (a shell edit reaches no edit hook). Human: this session's edits.
 examined = changed if is_factory else changed & edited
 code = sorted(p for p in examined if not p.startswith(DOC_PREFIXES) and not p.endswith(".md"))
@@ -270,8 +364,12 @@ if check_links:
         findings.append("doc-links could not verify this change: run it directly and resolve the check error.")
 if code:
     if not is_factory and complete:
-        if "work/current.md" not in changed:
+        # Git does not track the task list, so its save time stands in for a diff.
+        handovers.ensure_task_list(ROOT)
+        if not handovers.task_list_updated(ROOT, base):
             findings.append("work/current.md did not change: update the task's entry, or delete it if the task is done.")
+        if docs := aeion_settings.key_docs_owed(ROOT, session, code):
+            findings.append(f"not read in this context: {', '.join(docs)}. Read them and check the change against them.")
         # The release notes are written as the work lands, not reconstructed at release time.
         if (ROOT / "CHANGELOG.md").exists() and "CHANGELOG.md" not in changed:
             findings.append("CHANGELOG.md did not change: add a line under '## [Unreleased]' for what users will notice.")
@@ -297,13 +395,19 @@ if on_demand:
     # tools/aeion-settings sign-off --run: the agent reads every finding now; the real Stop still blocks once.
     print("\n".join(findings))
     sys.exit(0)
+if waiting_for_background(event):
+    # Paused on in-flight background work: do not interrupt the wait or consume findings before the real final Stop.
+    sys.exit(0)
 
-# Each finding is shown once per session, so a long task is reminded, never looped.
+# Each finding is shown once per repo/session state, so a long task is reminded when work moves on, never looped.
+state_tag = seen_state_tag(checked, session, is_factory)
+state_header = f"state:{state_tag}"
 seen_log = Path(tempfile.gettempdir()) / f"claude-sign-off-{session}"
 try:
     fd = os.open(seen_log, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
     with os.fdopen(fd, "r", encoding="utf-8") as f:
-        seen = set(f.read().split())
+        lines = f.read().splitlines()
+    seen = set(lines[1:]) if lines[:1] == [state_header] else set()
 except OSError:
     seen = set()
 digest = lambda line: hashlib.sha256(line.encode()).hexdigest()[:16]
@@ -314,7 +418,7 @@ tmp_seen = None
 try:
     handle, tmp_seen = tempfile.mkstemp(dir=seen_log.parent, prefix=f".{seen_log.name}-", suffix=".tmp")
     with os.fdopen(handle, "w", encoding="utf-8") as f:
-        f.write("".join(item + "\n" for item in sorted(seen | {digest(l) for l in fresh})))
+        f.write(state_header + "\n" + "".join(item + "\n" for item in sorted(seen | {digest(l) for l in fresh})))
     os.replace(tmp_seen, seen_log)
 except OSError:
     if tmp_seen:
@@ -328,6 +432,6 @@ else:
     reason = ("Sign-off before stopping: " + (str(len(code)) + " code file(s) you edited changed since the base branch."
                                              if code else "no code file you edited changed.") + "\n"
               + "\n".join(fresh[:10])
-              + ("\nUpdate them (skill okf-update), or say in your answer why no documented fact changed." if code else ""))
+              + ("\nUpdate them (skill okf-update), or say in your answer why no documented fact changed." if code else "") + LAST_WORD)
 print(json.dumps({"decision": "block", "reason": reason}))
 sys.exit(0)

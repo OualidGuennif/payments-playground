@@ -22,9 +22,9 @@ sys.path.insert(0, str(ROOT / ".claude/hooks"))
 from secret_names import is_secret  # noqa: E402
 from project_files import git_active, project_files  # noqa: E402
 import handovers  # noqa: E402
-NOTICE = 300_000
-WARNING = 340_000
-LIMIT = 390_000
+NOTICE = 410_000
+WARNING = 450_000
+LIMIT = 500_000
 # Every message names the thresholds from these labels, so the text never drifts from the numbers.
 NOTICE_K = f"{NOTICE // 1000}k"
 WARN_K = f"{WARNING // 1000}k"
@@ -34,7 +34,7 @@ FIELDS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_token
 DOC_ROOTS = ("knowledge/", "work/")
 DOC_FILES = {"AGENTS.md", "CLAUDE.md", "README.md", "command.md", "Workflow_Agent.md", "CREDITS.md"}
 CHECKS = (("tools/knowledge/knowledge-check",), ("tools/repo-health/repo-health",))
-# Tool calls a just-compacted epoch may make before its first answer persists its usage.
+# Tool calls a new session, or a just-compacted epoch, may make before its first answer persists its usage.
 UNMEASURED_GRACE = 20
 
 
@@ -248,15 +248,15 @@ def ready(root, session, state):
 
 
 def closure_tool(root, event):
-    """What closure admits at 340k and 390k alike: reads, docs and task state, the fixed checks and this root's
-    checkpoint. The checkpoint verifies those docs (doc-links L3) and work/current.md, so 390k keeps them open too;
+    """What closure admits at 450k and 500k alike: reads, docs and task state, the fixed checks and this root's
+    checkpoint. The checkpoint verifies those docs (doc-links L3) and work/current.md, so 500k keeps them open too;
     code stays frozen at both."""
     tool = event.get("tool_name")
     data = event.get("tool_input", {})
     if not isinstance(data, dict):
         return False
     # An adapter marks a call closure admits: a harness tool that acts only through calls this gate judges one by
-    # one (Droid's Script), or any Droid call once its 340k handover verified (tools/agents/hook.py).
+    # one (Droid's Script), or any Droid call once its 450k handover verified (tools/agents/hook.py).
     if event.get("closure_safe") is True:
         return True
     # The handover must describe live state (a background run, an open page), so reading it stays open.
@@ -300,7 +300,7 @@ def doc_path(root, path):
 
 def git_doc_write(root, event, command, words):
     """`git add <doc files>` and `git commit -m <message>` while only doc paths are staged: the team flow commits
-    the handover's docs and work/current.md. `--allow-empty` only when every message is one Docs-Checked trailer,
+    the docs closure updated. `--allow-empty` only when every message is one Docs-Checked trailer,
     and `--only` with it whatever the index holds. No other flag beyond -m/-q, so no --amend, -a, -F, hook skipping
     or pathspec."""
     if len(words) < 3 or words[0] != "git" or words[1] not in {"add", "commit"} or shell_operator(command):
@@ -437,7 +437,7 @@ def checkpoint_call(root, event, words):
 
 
 def apply_usage(root, session, state, name, event, usage):
-    """The 340k/390k rule every harness shares, from the context usage that harness measured."""
+    """The 450k/500k rule every harness shares, from the context usage that harness measured."""
     handover = handover_path(root, session)
     state["observed_tokens"] = usage
     result = {}
@@ -446,12 +446,12 @@ def apply_usage(root, session, state, name, event, usage):
     elif usage is None:
         reason = "Æion Template native usage temporarily unavailable; work is blocked. Retry after transcript persistence; no terminal stop was latched."
         # Transcripts persist asynchronously: deny only this call so the agent can retry it, not stop the agent.
-        # Two calls need no measurement. A compaction ends its transcript with its boundary, so the new epoch reads
-        # no usage until its first answer persists, and its context is small by construction: denying its first
-        # call (even a task-list update) only costs a retry. A bounded grace keeps a transcript that never
-        # records usage from running unmeasured. And a call closure admits is open at any size.
-        recovering = state.get("state") == "RECOVERING" and state.get("unmeasured", 0) < UNMEASURED_GRACE
-        if name == "PreToolUse" and recovering:
+        # Two calls need no measurement. A new session and a new epoch after a compaction read no usage until their
+        # first answer persists, and their context is small by construction: denying the first call (even a
+        # task-list update) only costs a retry. A bounded grace keeps a transcript that never records usage from
+        # running unmeasured. And a call closure admits is open at any size.
+        small = state.get("state") == "RECOVERING" or not (state.get("measured") or event.get("agent_id"))
+        if name == "PreToolUse" and small and state.get("unmeasured", 0) < UNMEASURED_GRACE:
             state["unmeasured"] = state.get("unmeasured", 0) + 1
         elif name == "PreToolUse" and closure_tool(root, {**event, "session_id": session}):
             pass
@@ -460,12 +460,12 @@ def apply_usage(root, session, state, name, event, usage):
         elif name != "PostToolUse":
             result = stop(name, reason)
     else:
-        state["bootstrapped"] = True
+        state["bootstrapped"] = state["measured"] = True
         state.pop("unmeasured", None)
-        # A verified receipt settles the debt the 390k stopgap deferred; the state machine then continues as before.
+        # A verified receipt settles the debt the 500k stopgap deferred; the state machine then continues as before.
         if state.get("closure_owed") == "due" and ready(root, session, state):
             state.pop("closure_owed", None)
-        # 390k never stops the run: it forces the handover and compaction again, with the same closure as 340k.
+        # 500k never stops the run: it forces the handover and compaction again, with the same closure as 450k.
         if usage >= LIMIT and state["state"] != "COMPACT_REQUIRED":
             state["state"] = "COMPACT_REQUIRED"
             state["warning_pending"] = True
@@ -484,13 +484,13 @@ def apply_usage(root, session, state, name, event, usage):
             # A zero is the stand-in for a harness that has measured nothing yet, never a real measurement.
             state["state"] = "RUNNING"
             state.pop("warning_pending", None)
-            if not ready(root, session, state):
+            if not ready(root, session, state) and event.get("compaction_unavailable") is not True:
                 state["closure_owed"] = "due"
         if name == "PreCompact":
             if not ready(root, session, state):
                 handover = ensure_handover(root, session)
                 if state["state"] == "COMPACT_REQUIRED":
-                    # 390k stopgap: code is already frozen here, so a check that failed before this session would
+                    # 500k stopgap: code is already frozen here, so a check that failed before this session would
                     # leave no way to verify and no way to repair. The compaction runs, the closure stays owed.
                     state["closure_owed"] = "due"
                     result = {"systemMessage": f"Æion Template {LIMIT_K}: compacting before a verified checkpoint; the "
@@ -499,7 +499,7 @@ def apply_usage(root, session, state, name, event, usage):
                 elif event.get("trigger") == "manual":
                     # Only a person types /compact. Refusing it left a session whose checkpoint could not pass with no
                     # way out but a git command run by hand: the owner's call wins. Compact, record that no receipt
-                    # exists, and keep the debt for Stop, as the 390k stopgap does.
+                    # exists, and keep the debt for Stop, as the 500k stopgap does.
                     state["closure_owed"] = "due"
                     result = {"systemMessage": f"Æion Template {WARN_K}: manual compaction without a verified checkpoint; "
                                                f"no receipt exists, and the closure stays owed until "
@@ -557,9 +557,9 @@ def apply_usage(root, session, state, name, event, usage):
                     result["systemMessage"] = message
         elif state["state"] == "RECOVERING":
             state["state"] = "RUNNING"
-        # Claude compacts natively at 340k, so the alert and the compaction arrive together and the handover gets
+        # Claude compacts natively at 450k, so the alert and the compaction arrive together and the handover gets
         # written from the summary. A notice 40k earlier asks for it while the agent still holds the detail; it
-        # refuses nothing. It is sent once per climb: a fall under 300k (a compaction) re-arms it.
+        # refuses nothing. It is sent once per climb: a fall under 410k (a compaction) re-arms it.
         if usage < NOTICE:
             state.pop("notice_sent", None)
         elif (usage < WARNING and state["state"] == "RUNNING" and not state.get("notice_sent") and not result
@@ -570,7 +570,7 @@ def apply_usage(root, session, state, name, event, usage):
                        f"while you hold the detail ({SHAPE}): what a compaction summary drops, the owner's rules, the "
                        f"exact next commands and the evidence ids. Nothing is refused yet.")
             result = {"systemMessage": message, "hookSpecificOutput": {"hookEventName": name, "additionalContext": message}}
-        # A closure the 390k stopgap deferred is still owed: the run ends with its receipt, or not at all.
+        # A closure the 500k stopgap deferred is still owed: the run ends with its receipt, or not at all.
         if not result and name in {"Stop", "SubagentStop"} and state.get("closure_owed") == "due" and not ready(root, session, state):
             result = stop(name, f"Æion Template {LIMIT_K}: closure is still owed; fix the failing check and verify the "
                                 f"checkpoint: {checkpoint_command(root, session)}. Task has not been signed off.")
@@ -620,7 +620,7 @@ def handle(root, event):
         handover = handover_path(root, session)
         compact_verified = name == "SessionStart" and event.get("source") == "compact" and ready(root, session, state)
         if name == "SessionStart" and event.get("source") == "compact" and state.get("state") != "STOPPED":
-            # A compaction the 390k stopgap let through still owes its closure; the new epoch must not forget it.
+            # A compaction the 500k stopgap let through still owes its closure; the new epoch must not forget it.
             owed = state.get("closure_owed") == "due"
             state = {"epoch": state["epoch"] + 1, "state": "RECOVERING", "warning_pending": state.get("warning_pending", False)}
             if owed:
@@ -688,13 +688,13 @@ def checkpoint(root, session, base):
                     if path and not os.fsdecode(path).startswith((".aeion/", "work/handovers/"))}
         # Local mode, the default, keeps no work/current.md entry; only the team flow (aeion.mode team) does.
         local = not repository or subprocess.run(["git", "config", "--local", "--get", "aeion.mode"], cwd=root, capture_output=True, text=True).stdout.strip() != "team"
-        if changed and not local and "work/current.md" not in changed:
+        if changed and not local and not handovers.task_list_updated(root, base):
             raise ValueError("update work/current.md before checkpointing")
         after = tree_files(root)
         if fingerprint(root, after) != before:
             raise ValueError(f"files changed during checkpoint validation: {changed_paths(files, after)} "
                              "(a live log in the tree makes every receipt stale: git-ignore it)")
-        # The closure the receipt was taken in: Droid keeps a 340k one open until its compaction.
+        # The closure the receipt was taken in: Droid keeps a 450k one open until its compaction.
         state["checkpoint"] = {"tree": before, "files": files, "handover": hashlib.sha256(handover.read_bytes()).hexdigest(),
                                "state": state["state"]}
         # `closure_owed` stays until the next event reads this receipt: Codex and Droid leave their closure state

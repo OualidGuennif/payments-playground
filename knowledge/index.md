@@ -38,5 +38,5 @@ This bundle is the canonical engineering knowledge. Open only what your task nee
   [README](../README.md), [SECURITY.md](../docs/SECURITY.md) (threat model and controls) and
   [KNOWN_LIMITS.md](../docs/KNOWN_LIMITS.md) (what is simulated or not done). Concepts link to them
   rather than copy them.
-- Ongoing task state lives in [work/current.md](../work/current.md), not here.
+- Ongoing task state lives in the local `work/current.md`, not here.
 - Change history is `git log`. It is not retold as prose.

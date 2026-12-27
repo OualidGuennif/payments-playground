@@ -96,9 +96,9 @@ regular-file checks before any project file is written; a linked release folder,
 ignore file, or an existing file occupying a parent directory, refuses the update. A `migrate` line
 names what the owner must run for a release crossed, such as `git config aeion.mode team` for 2.0.0
 when the project has a `develop` branch and no team mode, or, for 4.0.0 when the project has a
-`knowledge/spec/spec.json`, the aeion-framework migration of that spec; the tool never runs it. A
-write ends by recording `<ref> <commit>` in `.aeion-template` and naming the verification and the
-commit.
+`knowledge/spec/spec.json`, the aeion-framework migration of that spec, or, whatever the release, `git rm --cached work/current.md`
+when the project still tracks its task list; the tool never runs it. A write ends by recording
+`<ref> <commit>` in `.aeion-template` and naming the verification and the commit.
 
 Exit code 0 when nothing needs a human, 1 when a merge, conflict, review or migration remains (and,
 under `--check`, when anything would change or the inferred baseline is partial), and 2 on a

@@ -19,6 +19,21 @@ sources:
 
 # How code is written here
 
+## Transitions and coherence
+
+Coherence degrades faster than features ship whenever a codebase holds two half-finished models of
+the same boundary. Every migration or cleanup follows four rules:
+
+- **Finish transitions.** Name the closing criterion upfront and remove the old path in the same
+  effort; do not leave permanent half-old, half-new hybrids behind.
+- **One transition per scope.** Never start a second structural migration on a component or boundary
+  before the first one closes; mixing three partial models multiplies integration paths faster than
+  any team or agent can verify.
+- **Subtract before adding.** Remove dead paths, stale flags and redundant glue before introducing
+  new abstractions, and finish a cleanup rather than stopping as soon as velocity looks acceptable.
+- **Stay human-readable.** Prefer proven standards and existing tools over bespoke layers. A change
+  that leaves code too opaque for a person to inspect and repair without an agent is a defect.
+
 ## Code reads top to bottom
 
 A function that chains steps writes them one after the other, one call per step, each preceded by a
@@ -74,24 +89,26 @@ tests for what changed and the `CHANGELOG.md` line are the whole ritual. Without
 run.
 
 - Daily work is committed on `develop`; a parallel session uses a worktree on `task/<slug>` cut from
-  `develop` and merges back locally. Small commits, each with its `CHANGELOG.md` line under
-  Unreleased.
+  `develop` and merges back locally. Small commits, each with its `CHANGELOG.md` line under Unreleased:
+  it starts with `- New: `, `- Improved: ` or `- Fixed: `, its first sentence has 140 characters at most, and `(#12)`,
+  the pull request, ends it ([release notes](release-notes.md)).
 - Before each push of `develop`, the skill `pr-review` reviews `origin/develop..HEAD`, verifies
   every finding and records `Review: OK` or `Review: NOT OK` (at most five findings) for the exact
   commit in `.aeion/reviews/<sha>.md`, then posts it on the commit. The hook
   `tools/git-hooks/pre-push` (`git config core.hooksPath tools/git-hooks`) refuses a push of
-  `develop` without `Review: OK` and any direct push to `main`. One push needs no review: a
-  fast-forward from the remote `develop` that changes only `work/current.md`, because task state is
-  not code. CI runs on pushes to `main` and
+  `develop` without `Review: OK` and any direct push to `main`. CI runs on pushes to `main` and
   `develop` and on pull requests into them (`.github/workflows/ci.yml`). A loop's pull request into `develop` merges after its `Review: OK`
   comment and a green CI; then the local `develop` pulls it before new commits.
 - A release (skill `ship`): `tools/release/release <part>` bumps `VERSION` (SemVer) and dates the
-  changelog; a pull request `develop → main` is reviewed again and merged with a merge commit after
-  a green CI; the merged commit is tagged `vX.Y.Z` with its changelog section as release notes.
+  changelog (if it stops on the way, the same command finishes it); a pull request `develop → main` is
+  reviewed again and merged with a merge commit after a green CI; the merged commit is tagged `vX.Y.Z`.
+  The GitHub release is named exactly `vX.Y.Z` — never a sentence, never a summary — and its body is what
+  `tools/release/release --notes X.Y.Z` prints, unedited, in the one shape `AGENTS.md` gives (How a task flows, Release note).
 - A new project or a demo copy starts with `tools/release/release --new-project`: `VERSION` 0.1.0,
-  an empty `Unreleased`, and `work/current.md` holding only the "Adapt Æion Template to this
-  project" entry, dated today, and records the release in `.aeion-template`. It refuses in Æion
-  Template's own clone (origin `OualidGuennif/aeion-template`, or `aeion-factory` before the
+  an empty `Unreleased`, and the "Adapt Æion Template to this project" entry first in the local
+  `work/current.md`, dated today; `.aeion-template` records the template release copied
+  (`v<VERSION>`), which `tools/agents/template-update` reads as the update baseline. It refuses in
+  Æion Template's own clone (origin `OualidGuennif/aeion-template`, or `aeion-factory` before the
   rename), and running it twice changes nothing.
 - Independent review requires an authorized independent pass. Reading a pool agent profile does not
   authorize creating an agent; local self-assessment cannot issue the independent push-gate receipt.
@@ -125,5 +142,5 @@ contracts unless the task requires changing them. No abstraction is created "for
 ## Passive upstream data
 
 The 525-folder upstream skill/agent pool and the `demo/` playground are deliberately not imported.
-The 16 maintained procedures live in `.claude/skills`; the template adaptations are checked by
+The maintained procedures live in `.claude/skills`; the template adaptations are checked by
 `tools/template-tests`. No upstream executable is tracked or run.

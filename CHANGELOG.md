@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Improved: The agents that work here follow Æion Template 6.2.0.
+
 ## [0.36.1] - 2026-12-27
 
 - Improved: The shopping assistant pays with a saved card only a total the shopper already saw in the chat. A checkout made or changed

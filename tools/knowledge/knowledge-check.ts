@@ -7,6 +7,7 @@
  *
  * Exit 0 when every required check passes (warnings may print), 1 otherwise.
  */
+import { spawnSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
@@ -263,8 +264,28 @@ function checkIndexes(files: string[], concepts: Concept[], root: string, report
   }
 }
 
+function gitActive(root: string): boolean {
+  const result = spawnSync("git", ["rev-parse", "--is-inside-work-tree", "--show-prefix"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  const lines = (result.stdout ?? "").split("\n");
+  return result.status === 0 && lines[0] === "true" && lines[1] === "";
+}
+
 function checkWork(root: string, report: Report) {
   const path = join(root, "work/current.md");
+  if (gitActive(root)) {
+    const tracked = spawnSync("git", ["ls-files", "--error-unmatch", "work/current.md"], {
+      cwd: root,
+      stdio: "ignore",
+    });
+    if (tracked.status === 0) {
+      report.errors.push(
+        "work/current.md: tracked by git, but task state stays on each machine; list it in .gitignore, then run git rm --cached work/current.md (your copy stays)",
+      );
+    }
+  }
   if (!exists(path)) return;
   const text = readText(path);
   if (text.split("\n").length - 1 > WORK_MAX_LINES) {

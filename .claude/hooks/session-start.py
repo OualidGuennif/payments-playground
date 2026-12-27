@@ -17,6 +17,7 @@ from project_files import git_active  # noqa: E402
 import aeion_settings  # noqa: E402
 import handovers  # noqa: E402
 
+MINIMUM_PYTHON = (3, 14)
 STALE_DAYS = 30
 WAITING = ("— WAITING-OWNER", "— BACKLOG")
 
@@ -25,22 +26,13 @@ def out(*command):
     return [l for l in subprocess.run(command, cwd=ROOT, capture_output=True, text=True).stdout.split("\n") if l.strip()]
 
 
-def heading_ages(heading_lines):
-    """{line number: commit time} for work/current.md's heading lines, from one `git blame --porcelain`."""
-    blame = subprocess.run(["git", "blame", "--porcelain", "--", "work/current.md"], cwd=ROOT, capture_output=True,
-                           text=True, check=False).stdout.split("\n")
-    times, at, commit = {}, {}, None
-    wanted = {number for number, _ in heading_lines}
-    for line in blame:
-        header = re.fullmatch(r"([0-9a-f]{40}) \d+ (\d+)(?: \d+)?", line)
-        if header:
-            commit = header.group(1)
-            if int(header.group(2)) in wanted:
-                at[int(header.group(2))] = commit
-        elif line.startswith("committer-time ") and commit:
-            times[commit] = int(line.split()[1])
-    # An uncommitted line blames the all-zero commit, whose time is now.
-    return {number: times.get(commit, time.time()) for number, commit in at.items()}
+def task_entries(text, today):
+    """[(title, latest date its lines name, or None)] for each entry; a date still to come is a plan, not a change."""
+    entries = []
+    for entry in re.split(r"(?m)^(?=## )", text)[1:]:
+        dates = [found for found in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", entry) if found <= today]
+        entries.append((entry.split("\n", 1)[0][3:], max(dates, default=None)))
+    return entries
 
 
 # The hook event names the session. Run by hand, or under a parent whose stdin stays open, waiting for EOF would
@@ -53,7 +45,7 @@ try:
             break
         data += chunk
     event = json.loads(data or b"{}")
-except (ValueError, OSError):
+except (ValueError, OSError, RecursionError):
     event = {}
 
 
@@ -66,6 +58,11 @@ def capped(items):
 lines = []
 lines += ["Bounded intake: full reads/dumps above 64 KiB or 400 lines are refused.",
           "Use targeted Read ranges, limited searches and summaries; see knowledge/policies/bounded-intake.md."]
+# Said, never enforced: the guards still work on an older Python, and a refusal here would turn them off.
+if sys.version_info < MINIMUM_PYTHON:
+    lines.append(f"Python: the hooks run on {sys.version_info[0]}.{sys.version_info[1]}; the minimum is "
+                 f"{MINIMUM_PYTHON[0]}.{MINIMUM_PYTHON[1]}, as the first python3 in PATH: "
+                 "knowledge/operations/getting-started.md#prepare-your-agent")
 try:
     repository = git_active(ROOT)
 except subprocess.SubprocessError:
@@ -79,7 +76,7 @@ else:
     # The flow mode decides whether work ends in a reviewed push or a local commit; local unless set to team.
     if out("git", "config", "--local", "--get", "aeion.mode") != ["team"]:
         lines.append("Æion Template mode: local (git lifecycle off: no develop, review, PR or release gate; "
-                     "safety guards stay on). Team flow: README.md#team-git-flow")
+                     "safety guards stay on). Team flow: knowledge/operations/setups.md#team-git-flow")
     else:
         branch = " ".join(out("git", "branch", "--show-current")) or "a detached HEAD"
         lines.append(f"Æion Template mode: team on {branch} "
@@ -105,12 +102,17 @@ session = session if isinstance(session, str) and aeion_settings.SESSION_ID.full
 gate, gate_problem = aeion_settings.doc_gate(ROOT)
 prof, _, prof_problem = aeion_settings.profile(ROOT)
 url, _, framework_problem = aeion_settings.framework(ROOT)
-if framework_problem:
+held = (None, None, None, None) if url else aeion_settings.local_spec(ROOT)
+if framework_problem and not held[3]:
     framework = f"off ({framework_problem})"
 elif url:
     version, unready = aeion_settings.cached_health(ROOT, url)
     framework = (f"on → {url} (aeion-framework {version}, ready)" if version
                  else f"on → {url}, but {unready}; spec reads fail until it answers") + "; skill framework"
+elif held[0]:
+    framework = f"from {held[2]} in this repository ({held[1][:16]}), no service needed; skill framework"
+elif held[3]:
+    framework = f"off, and @req files stay closed: {held[3]}"
 else:
     framework = "off"
     # Committed @req annotations say this project is specified with aeion-framework; this clone is not connected.
@@ -120,6 +122,11 @@ settings_line = f"doc gate: {gate}" + (f" ({gate_problem})" if gate_problem else
 if prof == "factory" or prof_problem:
     settings_line += f"; profile: {prof}" + (f" ({prof_problem})" if prof_problem else "")
 lines.append(settings_line)
+# After a compaction the rules are a summary at best. AGENTS.md first: it holds for answers and plans, not only edits.
+if isinstance(event, dict) and event.get("source") in ("compact", "clear") and gate != "off":
+    key = [doc for doc in aeion_settings.KEY_DOCS if (ROOT / doc).is_file()]
+    lines.append(f"context reset ({event['source']}): read AGENTS.md again now"
+                 + (f", and {', '.join(key)} before the next code edit or plan" if key else ""))
 if prof == "factory":
     skills = aeion_settings.skill_set(ROOT, "factory")
     muted = ", ".join(skills["muted"]) or "none"
@@ -140,26 +147,25 @@ if session:
     if moved:
         lines.append(f"handover: work/handovers/{session}.md is behind ({' and '.join(moved)} moved after it was "
                      "saved); check git log and work/current.md before trusting it, and update it.")
-# Open tasks: the ones moving are listed; the ones waiting on the owner are counted, with the oldest one's age,
-# so they stop repeating at every start and still remind the owner. An entry's age is when its heading line
-# (title and status) last changed in git; uncommitted lines are today's.
+# Open tasks, in a file git ignores: a fresh clone or worktree gets an empty one here, in every harness.
 work = ROOT / "work/current.md"
-heading_lines = [(n, l[3:]) for n, l in enumerate(work.read_text(encoding="utf-8").split("\n"), 1)
-                 if l.startswith("## ")] if work.exists() else []
-changed_at = heading_ages(heading_lines) if repository else {}
-moving, waiting = [], []
-for number, title in heading_lines:
-    since = changed_at.get(number)
-    old = since is not None and time.time() - since > STALE_DAYS * 86400
-    label = title + (f" (unchanged since {time.strftime('%Y-%m-%d', time.gmtime(since))})" if old else "")
-    (waiting if title.endswith(WAITING) else moving).append((since, label))
-summary = f"work/current.md: {len(heading_lines)} open task(s)"
+try:
+    created = handovers.ensure_task_list(ROOT)
+    tasks = task_entries(work.read_text(encoding="utf-8"), time.strftime("%Y-%m-%d"))
+    summary = "work/current.md: " + ("created, empty; git ignores it" if created else f"{len(tasks)} open task(s)")
+except (OSError, UnicodeDecodeError) as error:
+    tasks, summary = [], f"work/current.md: missing or unreadable ({type(error).__name__}); create it before the first task"
+# The ones moving are listed; the ones waiting on the owner are counted, with the oldest one's date, so they stop
+# repeating at every start and still remind the owner.
+stale = time.strftime("%Y-%m-%d", time.localtime(time.time() - STALE_DAYS * 86400))
+moving = [title + (f" (last dated {dated})" if dated and dated < stale else "")
+          for title, dated in tasks if not title.endswith(WAITING)]
+waiting = [dated for title, dated in tasks if title.endswith(WAITING)]
 if waiting:
-    oldest = min((since for since, _ in waiting if since is not None), default=None)
-    summary += f"; {len(waiting)} waiting on the owner or in backlog" + (
-        f", oldest unchanged since {time.strftime('%Y-%m-%d', time.gmtime(oldest))}" if oldest else "")
+    oldest = min(filter(None, waiting), default=None)
+    summary += f"; {len(waiting)} waiting on the owner or in backlog" + (f", oldest last dated {oldest}" if oldest else "")
 lines.append(summary)
-lines += capped([label for _, label in moving])
+lines += capped(moving)
 # The scorecard always shows; the lists above give way to it within the 25 lines.
 score = out("tools/repo-health/repo-health")[:25]
 print("\n".join(lines[:25 - len(score)] + score))

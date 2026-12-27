@@ -53,9 +53,9 @@ class BudgetTests(unittest.TestCase):
     def test_warning_boundary_and_latched_closure(self):
         self.observe(249999)
         self.assertEqual(self.call(), {})
-        self.observe(340000)
+        self.observe(450000)
         first = self.call()
-        self.assertIn("340k", first["systemMessage"])
+        self.assertIn("450k", first["systemMessage"])
         self.assertEqual(first["hookSpecificOutput"]["permissionDecision"], "deny")
         again = self.call()
         self.assertNotIn("systemMessage", again)
@@ -66,20 +66,32 @@ class BudgetTests(unittest.TestCase):
         self.assertIn("closure is still owed", self.call(hook_event_name="Stop")["stopReason"])
 
     def test_a_second_fall_clears_the_latch_while_the_debt_survives(self):
-        # The first fall sets closure_owed; climbing back over 340k re-latches. A harness that compacts again
+        # The first fall sets closure_owed; climbing back over 450k re-latches. A harness that compacts again
         # without a SessionStart must still be released, or the debt turns the latch into a permanent gate:
         # the debt is enforced by Stop, never by keeping the session latched.
-        self.observe(350000)
-        self.assertIn("340k", self.call()["systemMessage"])
+        self.observe(460000)
+        self.assertIn("450k", self.call()["systemMessage"])
         self.observe(100)
         self.assertEqual(self.call(), {})
-        self.observe(350000)
-        self.assertIn("340k", self.call()["systemMessage"])
+        self.observe(460000)
+        self.assertIn("450k", self.call()["systemMessage"])
         self.observe(100)
         self.assertEqual(self.call(), {})
         state = json.loads((self.root / ".aeion/context/test-session.json").read_text())
         self.assertEqual(state["state"], "RUNNING")
         self.assertEqual(state["closure_owed"], "due")
+
+    def test_advisory_compaction_fall_does_not_latch_closure_owed(self):
+        # When compaction_unavailable is true (advisory gate), the harness compacts on its own without requiring a
+        # pre-compaction receipt, so falling back under 450k returns to RUNNING without latching closure_owed.
+        state = {"epoch": 0, "state": "RUNNING"}
+        advisory = {"compaction_unavailable": True, "tool_name": "Edit", "tool_input": {"file_path": str(self.root / "src.py")}}
+        alert = budget.apply_usage(self.root, "advisory-session", state, "PreToolUse", advisory, 460000)
+        self.assertIn("advisory", alert["systemMessage"])
+        self.assertEqual(budget.apply_usage(self.root, "advisory-session", state, "PreToolUse", advisory, 100), {})
+        self.assertEqual(state["state"], "RUNNING")
+        self.assertNotIn("closure_owed", state)
+        self.assertEqual(budget.apply_usage(self.root, "advisory-session", state, "Stop", advisory, 100), {})
 
     def test_handover_is_created_only_when_closure_needs_it(self):
         handover = budget.handover_path(self.root, "test-session")
@@ -87,7 +99,7 @@ class BudgetTests(unittest.TestCase):
         self.assertNotIn("Recovery", start["hookSpecificOutput"]["additionalContext"])
         self.call()
         self.assertFalse(handover.exists())
-        self.observe(340000)
+        self.observe(450000)
         self.assertIn(str(handover.relative_to(self.root)), self.call()["systemMessage"])
         self.assertIn("TODO", handover.read_text())
         resume = self.call(hook_event_name="SessionStart", source="resume")
@@ -103,11 +115,11 @@ class BudgetTests(unittest.TestCase):
         self.assertTrue(handover.is_file())
 
     def test_observed_limit_forces_handover_and_compaction_without_stopping(self):
-        self.observe(390000)
+        self.observe(500000)
         first = self.call()
-        self.assertIn("390k", first["systemMessage"])
+        self.assertIn("500k", first["systemMessage"])
         self.assertEqual(first["hookSpecificOutput"]["permissionDecision"], "deny")
-        # 390k keeps 340k's closure: the checkpoint verifies the docs and work/current.md, so freezing them left
+        # 500k keeps 450k's closure: the checkpoint verifies the docs and work/current.md, so freezing them left
         # a failing doc-links unrepairable before compaction. Code stays frozen.
         handover = budget.handover_path(self.root, "test-session")
         for path in (handover, self.root / "work/current.md", self.root / "knowledge/policy.md"):
@@ -126,10 +138,10 @@ class BudgetTests(unittest.TestCase):
 
     def test_cache_counts_once_per_latest_request(self):
         usage = {"input_tokens": 1000, "cache_creation_input_tokens": 4000,
-                 "cache_read_input_tokens": 334000, "output_tokens": 1000}
+                 "cache_read_input_tokens": 444000, "output_tokens": 1000}
         record = json.dumps({"type": "assistant", "message": {"usage": usage}}) + "\n"
         self.transcript.write_text(record * 2)
-        self.assertEqual(budget.native_usage(self.transcript, "test-session"), 340000)
+        self.assertEqual(budget.native_usage(self.transcript, "test-session"), 450000)
 
     def test_synthetic_records_do_not_hide_the_latest_request(self):
         synthetic = json.dumps({"type": "assistant", "message": {"model": "<synthetic>",
@@ -146,7 +158,7 @@ class BudgetTests(unittest.TestCase):
         self.observe(1000)
         self.transcript.write_text(self.transcript.read_text() + boundary + synthetic)
         self.assertIsNone(budget.native_usage(self.transcript, "test-session"))
-        self.observe(390000)
+        self.observe(500000)
         self.transcript.write_text(self.transcript.read_text() + synthetic)
         self.assertEqual(self.call()["hookSpecificOutput"]["permissionDecision"], "deny")
 
@@ -159,12 +171,18 @@ class BudgetTests(unittest.TestCase):
         self.transcript.write_text("")
         self.call(hook_event_name="SessionStart", source="startup")
         self.assertEqual(self.call(hook_event_name="UserPromptSubmit"), {})
-        # The tool call is denied, but the agent keeps running so it can retry the call.
-        self.assertEqual(self.call()["hookSpecificOutput"]["permissionDecision"], "deny")
-        self.assertNotIn("continue", self.call())
-        self.assertEqual(self.call(hook_event_name="PostToolUse"), {})
-        self.observe(1000)
-        self.assertEqual(self.call(), {})
+        # A new session is small, so its first calls run unmeasured: refusing the first one only cost a retry.
+        with patch.object(budget, "UNMEASURED_GRACE", 2):
+            self.assertEqual([self.call(), self.call()], [{}, {}])
+            # Then a call is denied, but the agent keeps running so it can retry it.
+            self.assertEqual(self.call()["hookSpecificOutput"]["permissionDecision"], "deny")
+            self.assertNotIn("continue", self.call())
+            self.assertEqual(self.call(hook_event_name="PostToolUse"), {})
+            self.observe(1000)
+            self.assertEqual(self.call(), {})
+            # Once measured, an unknown reading denies again.
+            self.transcript.write_text("")
+            self.assertEqual(self.call()["hookSpecificOutput"]["permissionDecision"], "deny")
 
     def test_delayed_usage_after_compaction_can_recover_without_new_prompt(self):
         self.call(hook_event_name="SessionStart", source="compact")
@@ -175,25 +193,27 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(self.call(), {})
 
     def test_precompact_latches_warning_and_delivers_it_at_next_supported_event(self):
-        self.observe(340000)
+        self.observe(450000)
         self.assertEqual(self.call(hook_event_name="PreCompact")["decision"], "block")
         state = json.loads((self.root / ".aeion/context/test-session.json").read_text())
         self.assertEqual(state["state"], "HANDOVER_REQUIRED")
-        self.assertIn("340k", self.call(tool_name="Read")["systemMessage"])
+        self.assertIn("450k", self.call(tool_name="Read")["systemMessage"])
 
     def test_resume_does_not_claim_an_unverified_compaction(self):
-        self.observe(340000)
+        self.observe(450000)
         self.call(hook_event_name="PreCompact")
         result = self.call(hook_event_name="SessionStart", source="resume")
         self.assertIn("closure remains required", result["systemMessage"])
         self.assertNotIn("verified handover was retained", result["systemMessage"])
 
     def test_untracked_code_requires_current_task_update_before_checkpoint(self):
-        (self.root / '.gitignore').write_text('.aeion/\nwork/handovers/\n*.jsonl\n')
+        (self.root / '.gitignore').write_text('.aeion/\nwork/\n*.jsonl\n')
         (self.root / 'work').mkdir(exist_ok=True)
         current = self.root / 'work/current.md'
+        # Git ignores the task list: its save time, before or after the base commit, says whether it was updated.
         current.write_text('# Current work\n')
-        budget.git(self.root, 'add', '.gitignore', 'work/current.md')
+        os.utime(current, (0, 0))
+        budget.git(self.root, 'add', '.gitignore')
         budget.git(self.root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'task fixture')
         self.call()
         handover = budget.ensure_handover(self.root, 'test-session')
@@ -333,7 +353,7 @@ class BudgetTests(unittest.TestCase):
         self.assertIsNone(budget.native_usage(self.transcript, "test-session"))
 
     def test_closure_alert_and_settlement_name_the_checkpoint_command(self):
-        self.observe(340000)
+        self.observe(450000)
         command = budget.checkpoint_command(self.root, 'test-session')
         # An agent that is never told the command cannot run it; exploration commands are denied in closure.
         self.assertIn(command, self.call()['hookSpecificOutput']['permissionDecisionReason'])
@@ -343,7 +363,7 @@ class BudgetTests(unittest.TestCase):
         self.assertIn('No verified checkpoint receipt', stop['stopReason'])
 
     def test_closure_admits_project_markdown_but_not_code(self):
-        self.observe(340000)
+        self.observe(450000)
         allowed = ('cockpit/README.md', 'docs/guide.mdx')
         for path in allowed:
             result = self.call(tool_name='Edit', tool_input={'file_path': str(self.root / path)})
@@ -399,7 +419,7 @@ class BudgetTests(unittest.TestCase):
         # only work the gate admits is the checkpoint, so a session that edited once could never compact again.
         handover = budget.ensure_handover(self.root, "test-session")
         handover.write_text("".join(f"## {h}\nEvidence\n" for h in budget.HEADINGS))
-        self.observe(350000)
+        self.observe(460000)
         self.call()
         state_file = self.root / ".aeion/context/test-session.json"
         state = json.loads(state_file.read_text())
@@ -412,10 +432,10 @@ class BudgetTests(unittest.TestCase):
         self.assertIn("compacting now", result["systemMessage"])
         self.assertEqual(json.loads(state_file.read_text())["closure_owed"], "due")
 
-    def test_390k_stopgap_compacts_and_keeps_the_closure_owed(self):
-        # The 390k profile freezes code, so a check that failed before this session would leave no verified
+    def test_500k_stopgap_compacts_and_keeps_the_closure_owed(self):
+        # The 500k profile freezes code, so a check that failed before this session would leave no verified
         # checkpoint and no way to repair it. The compaction runs; the closure stays owed.
-        self.observe(390000)
+        self.observe(500000)
         self.call()
         result = self.call(hook_event_name="PreCompact")
         self.assertNotIn("decision", result)
@@ -432,7 +452,7 @@ class BudgetTests(unittest.TestCase):
         self.assertIn("checkpoint --session test-session", stop["stopReason"])
 
     def test_a_verified_checkpoint_settles_the_owed_closure(self):
-        self.observe(390000)
+        self.observe(500000)
         self.call()
         self.call(hook_event_name="PreCompact")
         self.call(hook_event_name="SessionStart", source="compact")
@@ -452,7 +472,7 @@ class BudgetTests(unittest.TestCase):
         self.assertNotIn("closure_owed", json.loads(state_file.read_text()))
 
     def test_document_edits_allowed_and_shell_injection_denied_during_closure(self):
-        self.observe(340000)
+        self.observe(450000)
         self.assertNotIn("permissionDecision", self.call(tool_input={"file_path": str(self.root / "knowledge/policy.md")}).get("hookSpecificOutput", {}))
         for command in ("tools/knowledge/doc-links; touch /tmp/unsafe", "python3 -c 'print(1)'",
                         "git status --short && echo unsafe", "tools/knowledge/doc-links\nrm -rf x", "echo 'unterminated"):
@@ -461,7 +481,7 @@ class BudgetTests(unittest.TestCase):
 
     def test_plain_shell_reads_are_closure_tools(self):
         # Codex reads only through its shell, so closure must let it read the handover it has to fill.
-        self.observe(340000)
+        self.observe(450000)
         for command in ("sed -n 1,200p work/handovers/x.md", "rg -n TODO work/handovers/x.md", "cat AGENTS.md",
                         "head -n 40 knowledge/index.md"):
             result = self.call(tool_name="Bash", tool_input={"command": command})
@@ -475,7 +495,7 @@ class BudgetTests(unittest.TestCase):
 
     def test_read_only_tools_stay_open_during_closure(self):
         # A live check frozen mid-step left a handover describing a page and a background run it could not see.
-        self.observe(340000)
+        self.observe(450000)
         self.call()
         browser = "mcp__Claude_Browser__"
         # A review hung in closure must be stoppable: the harness lets these end only this session's own tasks.
@@ -502,7 +522,7 @@ class BudgetTests(unittest.TestCase):
     def test_closure_commits_docs_checked_trailers_with_nothing_staged(self):
         # An adopter's checkpoint wanted six Docs-Checked trailers for docs whose facts had not moved. Nothing was
         # staged, so closure refused every commit and the session could leave closure only by a hand-typed command.
-        self.observe(340000)
+        self.observe(450000)
         self.call()
         bash = lambda command: self.call(tool_name='Bash', tool_input={'command': command}, cwd=str(self.root))
         denied = lambda result: result.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
@@ -536,7 +556,7 @@ class BudgetTests(unittest.TestCase):
     def test_closure_commits_trailers_with_only_while_code_stays_staged(self):
         # A half-finished batch of staged code left L3 unsatisfiable: no trailer commit while code was staged and no
         # way to unstage it, so the checkpoint never verified and a manual /compact was the only way out.
-        self.observe(340000)
+        self.observe(450000)
         self.call()
         (self.root / 'src.py').write_text('x = 1\n')
         budget.git(self.root, 'add', 'src.py')
@@ -559,7 +579,7 @@ class BudgetTests(unittest.TestCase):
 
     def test_quoted_operators_are_text_not_shell(self):
         # `grep -E 'a|b'` was refused in closure because the raw command held a `|` the shell never sees.
-        self.observe(340000)
+        self.observe(450000)
         self.call()
         bash = lambda command: self.call(tool_name='Bash', tool_input={'command': command}, cwd=str(self.root))
         denied = lambda result: result.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
@@ -575,7 +595,7 @@ class BudgetTests(unittest.TestCase):
         # Right after a compaction the transcript ends with its boundary, so usage is unknown until the first answer
         # persists: the first call, even a task-list update, was denied and had to be retried.
         boundary = json.dumps({"type": "system", "subtype": "compact_boundary"}) + "\n"
-        self.observe(350000)
+        self.observe(460000)
         self.call()
         self.call(hook_event_name="SessionStart", source="compact")
         self.transcript.write_text(boundary)
@@ -597,7 +617,7 @@ class BudgetTests(unittest.TestCase):
 
     def test_manual_compaction_runs_without_a_receipt_and_keeps_the_closure_owed(self):
         # A checkpoint that could not pass left the owner's /compact refused too, by the same missing receipt.
-        self.observe(350000)
+        self.observe(460000)
         self.call()
         self.assertEqual(self.call(hook_event_name="PreCompact", trigger="auto")["decision"], "block")
         result = self.call(hook_event_name="PreCompact", trigger="manual")
@@ -613,15 +633,15 @@ class BudgetTests(unittest.TestCase):
 
     def test_closure_commits_staged_docs_and_the_commit_keeps_the_receipt(self):
         # Adopters reported a loop: verify, commit the handover's docs, the receipt goes stale, closure again.
-        (self.root / '.gitignore').write_text('.aeion/\nwork/handovers/\n*.jsonl\n')
+        (self.root / '.gitignore').write_text('.aeion/\nwork/\n*.jsonl\n')
         (self.root / 'work').mkdir(exist_ok=True)
         (self.root / 'knowledge').mkdir(exist_ok=True)
         (self.root / 'work/current.md').write_text('# Current work\n')
         (self.root / 'old.md').write_text('# Old\n')
-        budget.git(self.root, 'add', '.gitignore', 'work/current.md', 'old.md')
+        budget.git(self.root, 'add', '.gitignore', 'old.md')
         commit = ('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm')
         budget.git(self.root, *commit, 'fixture')
-        self.observe(340000)
+        self.observe(450000)
         self.call()
         (self.root / 'work/current.md').write_text('# Current work\nTask updated.\n')
         (self.root / 'knowledge/a.md').write_text('# A\n')
@@ -629,7 +649,7 @@ class BudgetTests(unittest.TestCase):
         (self.root / 'old.md').unlink()
         bash = lambda command: self.call(tool_name='Bash', tool_input={'command': command}, cwd=str(self.root))
         denied = lambda result: result.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
-        for command in ('git add work/current.md knowledge/a.md', 'git add -- old.md', 'git add knowledge/a.md'):
+        for command in ('git add old.md knowledge/a.md', 'git add -- old.md', 'git add knowledge/a.md'):
             self.assertFalse(denied(bash(command)), command)
         for command in ('git add src.py', 'git add -A', 'git add knowledge', 'git add knowledge/*.md',
                         'git add -f knowledge/a.md', 'git add ../outside.md', "git add ':!README.md'",
@@ -639,10 +659,12 @@ class BudgetTests(unittest.TestCase):
         (self.root / 'tool.py').write_text('x = 1\n')
         budget.git(self.root, 'add', 'tool.py')
         budget.git(self.root, *commit, 'a code file')
+        # That commit is the base now, so the closure's task update comes after it.
+        (self.root / 'work/current.md').write_text('# Current work\nTask updated.\n')
         budget.git(self.root, 'mv', 'tool.py', 'knowledge/tool.md')
         self.assertTrue(denied(bash('git commit -m x')))
         budget.git(self.root, 'mv', 'knowledge/tool.md', 'tool.py')
-        budget.git(self.root, 'add', 'work/current.md', 'knowledge/a.md', 'old.md')
+        budget.git(self.root, 'add', 'knowledge/a.md', 'old.md')
         for command in ('git commit -m "docs: closure"', 'git commit -q -m x -m y', 'git commit --message x'):
             self.assertFalse(denied(bash(command)), command)
         for command in ('git commit --amend -m x', 'git commit -a -m x', 'git commit -n -m x', 'git commit -m x src.py',
@@ -663,7 +685,7 @@ class BudgetTests(unittest.TestCase):
         self.assertNotIn('old.md', refused)
 
     def test_closure_refusal_lists_what_it_admits_and_what_staled_the_receipt(self):
-        self.observe(340000)
+        self.observe(450000)
         refused = self.call()['hookSpecificOutput']['permissionDecisionReason']
         self.assertIn('Closure admits: Read, Grep, Glob', refused)
         self.assertIn('git commit -m while only docs are staged', refused)
@@ -687,28 +709,28 @@ class BudgetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'lines \d+, \d+ over 1000 characters: split them'):
             budget.checkpoint(self.root, 'test-session', 'HEAD')
 
-    def test_a_300k_notice_asks_for_the_handover_once_per_climb_and_refuses_nothing(self):
+    def test_a_410k_notice_asks_for_the_handover_once_per_climb_and_refuses_nothing(self):
         self.observe(299999)
         self.assertEqual(self.call(), {})
-        self.observe(300000)
+        self.observe(410000)
         notice = self.call()
-        self.assertIn("300k notice", notice["systemMessage"])
+        self.assertIn("410k notice", notice["systemMessage"])
         self.assertNotIn("permissionDecision", notice["hookSpecificOutput"])
         self.assertTrue(budget.handover_path(self.root, "test-session").is_file())
-        self.observe(320000)
+        self.observe(430000)
         self.assertEqual(self.call(), {})
         # A compaction brings the size back down; the next climb gets its own notice.
         self.observe(1000)
         self.assertEqual(self.call(), {})
-        self.observe(310000)
-        self.assertIn("300k notice", self.call(hook_event_name="PostToolUse")["systemMessage"])
-        # Stop cannot carry it; the 340k alert replaces it.
+        self.observe(420000)
+        self.assertIn("410k notice", self.call(hook_event_name="PostToolUse")["systemMessage"])
+        # Stop cannot carry it; the 450k alert replaces it.
         self.observe(1000)
         self.call()
-        self.observe(305000)
+        self.observe(415000)
         self.assertEqual(self.call(hook_event_name="Stop"), {})
-        self.observe(345000)
-        self.assertIn("340k alert", self.call()["systemMessage"])
+        self.observe(455000)
+        self.assertIn("450k alert", self.call()["systemMessage"])
 
     def test_unfilled_skeletons_are_pruned_after_a_week_and_a_written_handover_reports_what_moved(self):
         handovers = budget.handovers
@@ -764,7 +786,7 @@ class BudgetTests(unittest.TestCase):
 
     def test_checkpoint_is_admitted_from_any_folder_and_only_for_this_root(self):
         # A shell left in a subfolder at the alert must still reach this root's checkpoint.
-        self.observe(340000)
+        self.observe(450000)
         self.call()
         root = self.root.resolve()
         (root / "demo/copy").mkdir(parents=True)
@@ -802,9 +824,9 @@ class BudgetTests(unittest.TestCase):
 
     def test_alerts_name_the_handover_headings(self):
         # An agent that writes the handover itself never sees the template (Pi FB-002).
-        self.observe(340000)
+        self.observe(450000)
         self.assertIn("## Scope, ## Completed, ## Remaining, ## Constraints, ## Evidence", self.call()["systemMessage"])
-        self.observe(390000)
+        self.observe(500000)
         self.assertIn("## Evidence", self.call()["systemMessage"])
 
     def test_stale_receipt_names_the_changed_paths(self):
@@ -822,7 +844,7 @@ class BudgetTests(unittest.TestCase):
         self.assertIn("run.jsonl changed since it", self.call(hook_event_name="PreCompact")["reason"])
 
     def test_sessions_are_isolated(self):
-        self.observe(390000)
+        self.observe(500000)
         self.call()
         other = self.root / "other.jsonl"
         other.write_text(json.dumps({"type": "assistant", "message": {"usage": {
@@ -855,7 +877,7 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(self.call(agent_id="child2", hook_event_name="PreToolUse"), {})
 
     def test_child_uses_own_usage_and_cannot_stop_or_inherit_parent_budget(self):
-        self.observe(340000)
+        self.observe(450000)
         self.call()
         child = self.root / "test-session/subagents/agent-child1.jsonl"
         child.parent.mkdir(parents=True)
@@ -863,7 +885,7 @@ class BudgetTests(unittest.TestCase):
         child.write_text(json.dumps({"type": "assistant", "message": {"usage": usage}}) + "\n")
         event = {"agent_id": "child1", "agent_transcript_path": str(child)}
         self.assertEqual(self.call(**event), {})
-        usage["input_tokens"] = 390000
+        usage["input_tokens"] = 500000
         child.write_text(json.dumps({"type": "assistant", "message": {"usage": usage}}) + "\n")
         self.assertEqual(self.call(**event)["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertFalse(self.call(agent_id="agent-child1", agent_transcript_path=str(child), hook_event_name="SubagentStop")["continue"])

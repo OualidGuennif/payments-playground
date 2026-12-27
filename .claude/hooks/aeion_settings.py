@@ -1,11 +1,12 @@
 # Spec: knowledge/components/framework-mode.md
 """The owner's per-clone settings, read the same way by every hook and tool.
 
-.aeion/settings.json (ignored local state, with or without git) holds three keys:
-  doc_gate   "enforce" (the default), "warn" or "off": what the doc gate does before an edit
-  framework  the aeion-framework API address; its presence is what turns framework mode on
-  profile    "human" (the default) or "factory": selects the skill set and headless sign-off
-AEION_FRAMEWORK_URL overrides the address and AEION_PROFILE overrides the profile for one process
+.aeion/settings.json (ignored local state, with or without git) holds:
+  doc_gate            "enforce" (the default), "warn" or "off": what the doc gate does before an edit
+  framework           the aeion-framework API address; its presence is what turns framework mode on
+  framework_snapshot  "current" (the default) or a 64-hex release digest for organization-mode services
+  profile             "human" (the default) or "factory": selects the skill set and headless sign-off
+AEION_FRAMEWORK_URL, AEION_FRAMEWORK_SNAPSHOT and AEION_PROFILE override the file for one process
 tree (CI, a container, a sandbox, Orca); AEION_FRAMEWORK_TOKEN, never stored, is sent to a gateway.
 A file that cannot be read fails closed: the gate enforces, framework mode is off, profile is human."""
 import hashlib
@@ -13,6 +14,7 @@ import http.client
 import ipaddress
 import json
 import os
+import posixpath
 import re
 import shutil
 import stat
@@ -24,14 +26,17 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from project_files import git_active, project_files
+from project_files import INTERFACE_SUFFIXES, git_active, project_files
 
 SETTINGS = ".aeion/settings.json"
 HEALTH_CACHE = ".aeion/framework-health.json"
 # One factory sign-off receipt per session, so one session's result never stands for another's.
 SIGN_OFF_REPORTS = ".aeion/sign-off"
-# A branch is signed off against where it left develop, or main without one: the first of these that exists.
-SIGN_OFF_BASES = ("origin/develop", "develop", "origin/main", "main")
+# A branch is signed off against where it left develop, or main without one: the first of these that exists. Whole names:
+# git reads a short origin/main as a tag or a local branch of that name first.
+SIGN_OFF_BASES = ("refs/remotes/origin/develop", "refs/heads/develop", "refs/remotes/origin/main", "refs/heads/main")
+# Those an agent cannot move with a local commit.
+PUSHED_BASES = tuple(ref for ref in SIGN_OFF_BASES if ref.startswith("refs/remotes/"))
 # A session id safe to name a file with; any other id gets no per-session file.
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
 # The key tools/agents/hook.py falls back to for a Devin, Droid or Antigravity session with neither a native id nor
@@ -44,15 +49,24 @@ FACTORY_ONLY_SKILLS = ("factory-run", "goldfish-spec")
 # The aeion-framework releases this template is written against: from 1.1 up to, not including, 2.0.
 # The tech-watch moves both values once a newer release is read and tested.
 SUPPORTED = ((1, 1), (2, 0))
-TESTED = "1.1.9"
+TESTED = "1.1.11"
 HEALTH_SECONDS = 600
 # aeion-framework's code annotation: a comment holding "@req", then the IDs of the requirements the code
 # implements on the same line, separated by spaces or commas; "@req:" and "@req(" open it too.
 ID = re.compile(r"^[A-Z][A-Z0-9_]*-[0-9]{3,6}\Z")
+SNAPSHOT = re.compile(r"^([0-9a-f]{64}|current)\Z")
 REQ_MARK = re.compile(r"@req\b[:(]?")
 REQ_NEXT = re.compile(r"[ \t]*,?[ \t]*([A-Z][A-Z0-9_]*-[0-9]{3,6})\b")
 REQ_GIT = r"@req[:(]?[[:space:]]*[A-Z][A-Z0-9_]*-[0-9]{3,6}"
 REQUEST_SECONDS = 3
+# The file that names a repository's own specification and its fingerprint, and the folders it may be in besides the root.
+SPEC_LOCK = "axiom.lock.json"
+SPEC_FOLDERS = ("spec/", "knowledge/spec/")
+# What an @req may name besides a node, and what aeion-framework's lookup calls it.
+SPEC_OBJECTS = {"environments": "Environment", "flags": "Flag", "imports": "Import", "bindings": "Binding", "actors": "Actor",
+                "sources": "Source", "context_assets": "ContextAsset"}
+# One file of a specification, as aeion-framework bounds it.
+SPEC_BYTES = 1_048_576
 
 
 def req_ids(text):
@@ -70,6 +84,17 @@ def req_ids(text):
 def unbound_session(session):
     """Whether session is the per-clone key shared by sessions without a native id or nonce (tools/agents/hook.py)."""
     return isinstance(session, str) and UNBOUND_SESSION.fullmatch(session) is not None
+
+
+def usable_session(session):
+    """Whether a session id can be part of the name of a file in the temporary folder: no separator, and short
+    enough that the longest name built on it still fits the 255 bytes a file system allows."""
+    if not isinstance(session, str) or any(char in session for char in "/\\\0"):
+        return False
+    try:
+        return 0 < len(session.encode("utf-8")) <= 200
+    except UnicodeEncodeError:
+        return False
 
 
 def sign_off_report(session):
@@ -154,6 +179,41 @@ def work_state(root):
     return digest.hexdigest()
 
 
+# What holds for any code, whatever file is edited, small enough to read whole in every context.
+KEY_DOCS = ("knowledge/policies/engineering.md", "knowledge/policies/owner-preferences.md")
+SECURITY_DOC = "knowledge/policies/security.md"
+UI_DOC = "knowledge/policies/ui-ux.md"
+# Names that suggest a boundary. A wrong guess costs one question, since key docs are asked for once.
+SENSITIVE = re.compile(r"auth(?!or(?!i[sz]))|login|passw|secret|token|crypt|permission|payment|webhook|upload|jwt|csrf", re.I)
+
+
+def doc_log(session, kind):
+    """This session's doc-gate memory, one path per line: the docs read, warned about or asked for, a reset context."""
+    return Path(tempfile.gettempdir()) / f"claude-doc-{kind}-{session}"
+
+
+def doc_lines(session, kind):
+    try:
+        return set(doc_log(session, kind).read_text(encoding="utf-8").splitlines())
+    except OSError:
+        return set()
+
+
+def key_docs_owed(root, session, paths):
+    """The key docs this context has not read, for work on paths; none with the gate off. Every harness loads AGENTS.md
+    when a session starts, so it is owed only once a compaction or a clear dropped it; security.md is for a sensitive
+    name and ui-ux.md for an interface file."""
+    if doc_gate(root)[0] == "off":
+        return []
+    wanted = (["AGENTS.md"] if doc_lines(session, "reset") else []) + list(KEY_DOCS)
+    if any(SENSITIVE.search(path) for path in paths):
+        wanted.append(SECURITY_DOC)
+    if any(path.lower().endswith(INTERFACE_SUFFIXES) for path in paths):
+        wanted.append(UI_DOC)
+    read = doc_lines(session, "read")
+    return [doc for doc in wanted if doc not in read and (root / doc).is_file()]
+
+
 def edited_log(session):
     """Where the edit hooks (after-edit.py, tools/agents/hook.py) record this session's edited files, one per line."""
     return Path(tempfile.gettempdir()) / f"claude-edited-{session}"
@@ -185,12 +245,20 @@ def sign_off_base(root, edited):
     return resolve_base(root)
 
 
-def resolve_base(root):
-    """Where HEAD left the first ref of SIGN_OFF_BASES that exists, or None when git cannot name it: no such ref,
+def full_name(root, name):
+    """A branch by its whole name, the pushed one first; anything else as it is given."""
+    for ref in (f"refs/remotes/{name}", f"refs/heads/{name}"):
+        if not subprocess.run(["git", "show-ref", "--verify", "--quiet", ref], cwd=root, timeout=30).returncode:
+            return ref
+    return name
+
+
+def resolve_base(root, refs=SIGN_OFF_BASES):
+    """Where HEAD left the first of these refs that exists, or None when git cannot name it: no such ref,
     or git merge-base fails or prints nothing (an orphan branch, a shallow clone without the common commit).
     The factory sign-off always needs it. No base is "cannot say", never "nothing changed"."""
     try:
-        for ref in SIGN_OFF_BASES:
+        for ref in refs:
             found = subprocess.run(["git", "rev-parse", "--verify", "--quiet", ref], cwd=root, capture_output=True,
                                    text=True, timeout=30)
             if found.returncode == 0:
@@ -412,6 +480,33 @@ def framework(root):
     return url.strip().rstrip("/"), "file", None
 
 
+def snapshot_problem(value):
+    """Why value cannot name an aeion-framework snapshot, or None."""
+    if not isinstance(value, str) or not SNAPSHOT.fullmatch(value.strip()):
+        return "must be 'current' or a release digest of 64 lowercase hex digits"
+    return None
+
+
+def framework_snapshot(root):
+    """(snapshot or None, source "env" | "file" | None, problem or None). Default: 'current'."""
+    env = os.environ.get("AEION_FRAMEWORK_SNAPSHOT")
+    if env is not None and env.strip():
+        problem = snapshot_problem(env)
+        if problem:
+            return None, "env", f"AEION_FRAMEWORK_SNAPSHOT: {problem}"
+        return env.strip(), "env", None
+    data, problem = load(root)
+    if problem:
+        return None, "file", problem
+    value = data.get("framework_snapshot")
+    if value is None:
+        return "current", None, None
+    problem = snapshot_problem(value)
+    if problem:
+        return None, "file", f"{SETTINGS} framework_snapshot: {problem}"
+    return value.strip(), "file", None
+
+
 def supported(version):
     """Whether an aeion-framework version is inside the supported range."""
     try:
@@ -525,18 +620,18 @@ def cached_health(root, url, now=None):
 
 
 def annotated(root, limit=5000):
-    """Whether the project's code names aeion-framework requirements (@req ID). Markdown and the passive
-    skills pool are prose, never annotations. An unreadable tree answers no: this only drives a hint."""
+    """Whether the project's code names aeion-framework requirements (@req ID). Markdown is prose,
+    never an annotation. An unreadable tree answers no: this only drives a hint."""
     root = Path(root)
     try:
         if git_active(root):
-            done = subprocess.run(["git", "grep", "-qIE", REQ_GIT, "--", ".", ":!*.md", ":!skills/"],
+            done = subprocess.run(["git", "grep", "-qIE", REQ_GIT, "--", ".", ":!*.md"],
                                   cwd=root, capture_output=True, timeout=5)
             return done.returncode == 0
         for count, relative in enumerate(project_files(root)):
             if count >= limit:
                 return False
-            if relative.endswith(".md") or relative.startswith("skills/"):
+            if relative.endswith(".md"):
                 continue
             try:
                 with open(root / relative, "rb") as stream:
@@ -547,3 +642,124 @@ def annotated(root, limit=5000):
     except (OSError, subprocess.SubprocessError):
         return False
     return False
+
+
+def canonical(value):
+    """The exact bytes aeion-framework fingerprints and signs."""
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def fingerprint(spec):
+    return hashlib.sha256(canonical(spec)).hexdigest()
+
+
+def requirement_statement(node):
+    """The sentence a requirement's fields render to, as aeion-framework writes it (AX-M-006)."""
+    data = node["data"]
+    held, when = " and ".join(data["conditions"]), data["trigger"]
+    opening = {"ubiquitous": "", "event": f"When {when}, ", "state": f"While {held}, ", "unwanted": f"If {when}, then ",
+               "optional": f"Where {data['feature']}, ", "composite": f"While {held}, when {when}, "}[data["pattern"]]
+    sentence = f"{opening}the {data['subject']} shall {data['response']}."
+    return sentence[0].upper() + sentence[1:]
+
+
+def spec_locks(root, commit=None):
+    """Every specification lock of the working tree, or of a commit, wherever it is. Raises when git cannot list them:
+    "cannot say" is never "no specification"."""
+    listing = ["ls-tree", "-r", "--name-only", "-z", commit] if commit else ["ls-files", "-co", "--exclude-standard", "-z"]
+    done = subprocess.run(["git", *listing], cwd=root, capture_output=True, text=True, timeout=30, check=True)
+    names = {name for name in done.stdout.split("\0") if posixpath.basename(name) == SPEC_LOCK}
+    return sorted(names if commit else (name for name in names if (Path(root) / name).is_file()))
+
+
+def lock_in_place(name):
+    """Whether a lock is where every tool looks for one."""
+    return name == SPEC_LOCK or name.startswith(SPEC_FOLDERS)
+
+
+def local_spec(root):
+    """(specification, fingerprint, project-relative path, problem) from the files of this checkout, with or without git.
+    All None when the project holds no lock; a problem, and no specification, when its lock does not vouch for one. The
+    owner's settings stand: a broken address, or another pinned release, is a problem and never a reason to read the file."""
+    root, held = Path(root).resolve(), []
+    try:
+        for name in (SPEC_LOCK, *(f"{folder}{SPEC_LOCK}" for folder in SPEC_FOLDERS)):
+            if os.path.lexists(root / name):
+                held.append(name)
+        if not held:
+            return None, None, None, None
+        if len(held) > 1:
+            return None, None, None, f"several specification locks: {', '.join(held)}"
+        lock = json.loads(_own_file(root, held[0]), object_pairs_hook=_one_value_each)
+        path = posixpath.normpath(posixpath.join(posixpath.dirname(held[0]), lock["spec_path"]))
+        spec = json.loads(_own_file(root, path), object_pairs_hook=_one_value_each)
+        found = fingerprint(spec)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as error:
+        return None, None, None, f"{held[0] if held else SPEC_LOCK} or its specification cannot be read ({type(error).__name__})"
+    if found != lock.get("spec_sha256"):
+        return None, None, path, f"{held[0]} does not hold the fingerprint of {path} (it is {found})"
+    if not isinstance(spec, dict) or not isinstance(spec.get("nodes"), list) or not isinstance(spec.get("edges"), list):
+        return None, None, path, f"{path} is not one whole specification; one stored in parts needs the service"
+    for key, section, field in (("project_id", "project", "id"), ("version", "release", "version")):
+        named = spec[section].get(field) if isinstance(spec.get(section), dict) else None
+        if not named or lock.get(key) != named:
+            return None, None, path, f"{held[0]} names the {key} {lock.get(key)}, and {path} names {named}"
+    pinned, _, problem = framework_snapshot(root)
+    problem = framework(root)[2] or problem
+    if not problem and pinned not in ("current", found):
+        problem = f"another release is pinned ({pinned[:16]})"
+    return (None, None, path, problem) if problem else (spec, found, path, None)
+
+
+def _one_value_each(pairs):
+    """A JSON object whose fields are each given once: two readers never take two different values from one file."""
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("a field is given twice")
+    return dict(pairs)
+
+
+def _own_file(root, name):
+    """The bytes of a regular file of the project, by a relative path, through no link, never past the size bound."""
+    path = root / name
+    if posixpath.isabs(name) or path.resolve() != path or not path.is_relative_to(root) or not path.is_file():
+        raise ValueError(f"{name} is not a file of the project")
+    if path.stat().st_size > SPEC_BYTES:
+        raise ValueError(f"{name} is over {SPEC_BYTES} bytes")
+    return path.read_bytes()
+
+
+def spec_view(spec, sha256, rid, full=False):
+    """What the service's lookup answers for rid, from the file: the parts one file can give. None for an unknown ID."""
+    held = ((kind or item["kind"], item) for section, kind in (("nodes", None), *SPEC_OBJECTS.items())
+            for item in spec.get(section) or [] if item.get("id") == rid)
+    keys = (("ApprovalKey", key) for key in (spec.get("approval") or {}).get("keys") or [] if key.get("id") == rid)
+    kind, node = next(held, None) or next(keys, (None, None))
+    if node is None:
+        return None
+    links = [{"relation": edge.get("relation"), "direction": "out" if edge["from"] == rid else "in",
+              "id": edge["to"] if edge["from"] == rid else edge["from"]}
+             for edge in spec["edges"] if rid in (edge["from"], edge["to"])]
+    links.sort(key=lambda link: (str(link["relation"]), link["direction"], link["id"]))
+    view = {"snapshot_id": sha256, "id": rid, "kind": kind, "status": node.get("status"),
+            "title": node.get("title") or node.get("name"),
+            "statement": requirement_statement(node) if kind == "Requirement" else None,
+            "links": links, "links_total": len(links)}
+    return {**view, "content": node} if full else view
+
+
+def pushed_spec(root):
+    """(specification, fingerprint) of the one specification the pushed branch held where HEAD left it, when its
+    lock names that very fingerprint; else None. Neither the working tree nor a local commit answers for the service."""
+    def show(path):
+        done = subprocess.run(["git", "show", f"{base}:{path}"], cwd=root, capture_output=True, timeout=REQUEST_SECONDS, check=True)
+        return json.loads(done.stdout)
+    base = resolve_base(root, PUSHED_BASES)
+    if base is None:
+        return None
+    try:
+        lock_path, = filter(lock_in_place, spec_locks(root, base))
+        lock = show(lock_path)
+        spec = show(posixpath.normpath(posixpath.join(posixpath.dirname(lock_path), lock["spec_path"])))
+        return (spec, lock["spec_sha256"]) if fingerprint(spec) == lock["spec_sha256"] else None
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return None

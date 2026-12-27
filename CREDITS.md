@@ -10,8 +10,8 @@
   https://github.com/anthropics/claude-plugins-official · https://code.claude.com/docs
 - **Addy Osmani, `agent-skills`** (MIT) — the skill anatomy (overview, when to use, process,
   rationalizations, red flags, verification) and the DEFINE → PLAN → BUILD → VERIFY → REVIEW → SHIP
-  lifecycle that Æion Template's skills follow. https://github.com/addyosmani/agent-skills · "Own
-  the Outer Loop" (2026).
+  lifecycle that Æion Template's skills follow. https://github.com/addyosmani/agent-skills ·
+  "Own the Outer Loop" (2026).
 - **Vectorize, Hindsight** (MIT) — agent memory with retain, recall and reflect.
   https://github.com/vectorize-io/hindsight
 - **The language servers:** Microsoft TypeScript 7 (native `tsc --lsp`), Deno's built-in server,
@@ -19,9 +19,9 @@
 
 ## Research and practice
 
-- **Jesse Vincent / obra, Superpowers** (MIT) — investigation, evidence before completion, precise
-  plans and verified review feedback inspired the focused Æion Template skill updates.
-  https://github.com/obra/superpowers · [license notice](docs/licenses/superpowers-MIT.txt).
+- **Jesse Vincent / obra, Superpowers** (MIT) — investigation, evidence before completion,
+  precise plans and verified review feedback inspired the focused Æion Template skill updates.
+  https://github.com/obra/superpowers · [license notice](#superpowers-license-notice).
 - **Mert Koseoğlu, context-mode** (Elastic-2.0) — bounded output and pre-compaction recovery
   informed the context design. No context-mode code or MCP runtime is bundled.
   https://github.com/mksglu/context-mode
@@ -29,16 +29,15 @@
   a design fitted to the change, idempotent operations, one writer for shared state) are adapted in
   our own words; no ub-mode text is copied. https://github.com/unclebob/ub-mode
 - **AxiomSpec** (aeion-framework, MIT) — the specification method the optional framework mode reads
-  through its service; nothing of it is vendored here.
-  https://github.com/OualidGuennif/aeion-framework
+  through its service; nothing of it is vendored here. https://github.com/OualidGuennif/aeion-framework
 
-- Chroma, _Context Rot_ (2025) — long inputs degrade every model measured.
+- Chroma, *Context Rot* (2025) — long inputs degrade every model measured.
 - Gloaguen et al., context files and agent success (arXiv 2602.11988, 2026).
 - Lulla et al., AGENTS.md and agent runtime (arXiv 2601.20404, 2026).
-- Anthropic, _Effective context engineering for AI agents_ (2025).
+- Anthropic, *Effective context engineering for AI agents* (2025).
 - Doc-to-code trace links with LLMs (arXiv 2506.16440, 2025).
 - Microsoft Learn, the developer inner and outer loop.
-- Cyrille Martraire, _Living Documentation_.
+- Cyrille Martraire, *Living Documentation*.
 - OWASP cheat sheets: secrets management, database security.
 - GitHub docs: security policies, CODEOWNERS.
 
@@ -52,13 +51,33 @@ Mistakes in how these ideas are combined here are ours, not theirs.
   selection and source-based workflow discovery. Existing attribution above is retained.
 - **Anthropic official plugins / security-guidance contributors** (Apache-2.0 for that plugin):
   data-flow-oriented security inspection. Plugin-specific terms still apply; proprietary
-  `claude-security` definitions are not transplanted into the cross-host pool.
-- **Anthropic knowledge-work-plugins contributors** (upstream component terms apply): passive
-  specialist workflow references. https://github.com/anthropics/knowledge-work-plugins
+  `claude-security` definitions are not transplanted.
 
-The versioned skills/catalog.json records exact source commits, entrypoint fingerprints and license
-files. Native Template text is selectively adapted, not a wholesale copy of upstream prompts. The
-separate passive pool contains upstream skill/agent files and supporting resources, with three
-source-hash-bound scanner annotation comments recorded in tools/skills/annotations.json, with
-license texts under skills/licenses/. No upstream agent-launch mandate, model setting or generic
-threshold is adopted.
+The template's skills are adapted by hand; no upstream file is copied. No upstream agent-launch mandate, model setting or
+generic threshold is adopted.
+
+## Superpowers license notice
+
+```text
+MIT License
+
+Copyright (c) 2025 Jesse Vincent
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

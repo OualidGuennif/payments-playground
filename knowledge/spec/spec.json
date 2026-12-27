@@ -2,9 +2,37 @@
   "format": "axiomspec/0.3",
   "profile": "AX-CORE-0.3",
   "release": {
-    "version": "1.0.0",
-    "previous": null,
-    "compatibility": []
+    "version": "1.1.0",
+    "previous": {
+      "version": "1.0.0",
+      "spec_sha256": "589dbe4b01917c455e22f88f6b8470c4f3e5feed5e54a036d4c4d62ed419a363"
+    },
+    "compatibility": [
+      {
+        "subject_id": "REQ-001",
+        "classification": "compatible",
+        "decision_id": "DEC-001",
+        "migration": null
+      },
+      {
+        "subject_id": "REQ-002",
+        "classification": "compatible",
+        "decision_id": "DEC-001",
+        "migration": null
+      },
+      {
+        "subject_id": "REQ-005",
+        "classification": "compatible",
+        "decision_id": "DEC-001",
+        "migration": null
+      },
+      {
+        "subject_id": "REQ-011",
+        "classification": "compatible",
+        "decision_id": "DEC-001",
+        "migration": null
+      }
+    ]
   },
   "project": {
     "id": "PROJECT-007",
@@ -94,9 +122,9 @@
     {
       "id": "REQ-001",
       "kind": "Requirement",
-      "revision": 1,
+      "revision": 2,
       "status": "active",
-      "title": "The playground only ever uses Adyen's test environment (partly proven)",
+      "title": "The playground only ever uses Adyen's test environment",
       "owner": "ACTOR-001",
       "created_by": "ACTOR-002",
       "source_ids": [
@@ -112,7 +140,7 @@
         "trigger": null,
         "feature": null,
         "subject": "playground",
-        "response": "send every payment request to Adyen's test environment and accept no live browser key (partly proven)",
+        "response": "send every payment request to Adyen's test environment and accept no live browser key",
         "weight_minor": 100,
         "flag_id": null
       }
@@ -204,7 +232,7 @@
     {
       "id": "TEST-005",
       "kind": "TestCase",
-      "revision": 1,
+      "revision": 2,
       "status": "active",
       "title": "The shared guard refuses a live address",
       "owner": "ACTOR-001",
@@ -214,8 +242,8 @@
       ],
       "data": {
         "level": "unit",
-        "oracle": "The guard the two other shops share refuses a live environment, a live address and a value that looks like one.",
-        "state": "planned",
+        "oracle": "The guard the two other shops share refuses a live environment, whatever its spelling.",
+        "state": "implemented",
         "runner": "bun test",
         "negative": true,
         "witness_scenario_ids": [],
@@ -225,9 +253,9 @@
     {
       "id": "REQ-002",
       "kind": "Requirement",
-      "revision": 1,
+      "revision": 2,
       "status": "active",
-      "title": "The Adyen API key and the webhook key never reach a browser (partly proven)",
+      "title": "The Adyen API key and the webhook key never reach a browser",
       "owner": "ACTOR-001",
       "created_by": "ACTOR-002",
       "source_ids": [
@@ -243,7 +271,7 @@
         "trigger": null,
         "feature": null,
         "subject": "server",
-        "response": "keep the Adyen API key and the webhook key out of every answer it sends to a browser (partly proven)",
+        "response": "keep the Adyen API key and the webhook key out of every answer it sends to a browser",
         "weight_minor": 95,
         "flag_id": null
       }
@@ -272,7 +300,7 @@
     {
       "id": "TEST-007",
       "kind": "TestCase",
-      "revision": 1,
+      "revision": 2,
       "status": "active",
       "title": "The first answer to a page holds no secret key",
       "owner": "ACTOR-001",
@@ -282,8 +310,8 @@
       ],
       "data": {
         "level": "integration",
-        "oracle": "With every key configured, the answer that starts a page and the list of profiles contain neither the API key nor the webhook key.",
-        "state": "planned",
+        "oracle": "With every key configured, the answer that starts a page, its headers included, holds neither the API key nor the webhook key, for a browser with a stored profile as for one without.",
+        "state": "implemented",
         "runner": "bun test",
         "negative": true,
         "witness_scenario_ids": [],
@@ -450,9 +478,9 @@
     {
       "id": "REQ-005",
       "kind": "Requirement",
-      "revision": 1,
+      "revision": 2,
       "status": "active",
-      "title": "An order is paid only when Adyen says so, never the browser (partly proven)",
+      "title": "An order is paid only when Adyen says so, never the browser",
       "owner": "ACTOR-001",
       "created_by": "ACTOR-002",
       "source_ids": [
@@ -468,7 +496,7 @@
         "trigger": "a browser reports that a payment succeeded",
         "feature": null,
         "subject": "shop",
-        "response": "leave the order unpaid until Adyen itself confirms it (partly proven)",
+        "response": "leave the order unpaid until Adyen itself confirms it",
         "weight_minor": 75,
         "flag_id": null
       }
@@ -518,7 +546,7 @@
     {
       "id": "TEST-015",
       "kind": "TestCase",
-      "revision": 1,
+      "revision": 2,
       "status": "active",
       "title": "The online checkout takes no payment result from a browser",
       "owner": "ACTOR-001",
@@ -529,7 +557,7 @@
       "data": {
         "level": "integration",
         "oracle": "A success claimed by the browser, in a request or in the return address, leaves the order's state as it was.",
-        "state": "planned",
+        "state": "implemented",
         "runner": "bun test",
         "negative": true,
         "witness_scenario_ids": [],
@@ -881,9 +909,9 @@
     {
       "id": "REQ-011",
       "kind": "Requirement",
-      "revision": 1,
+      "revision": 2,
       "status": "active",
-      "title": "While a capture, cancellation or refund waits for Adyen, a new one of the same kind is refused (partly proven)",
+      "title": "While a capture, cancellation or refund waits for Adyen, a new one of the same kind is refused",
       "owner": "ACTOR-001",
       "created_by": "ACTOR-002",
       "source_ids": [
@@ -901,7 +929,7 @@
         "trigger": "a new request of the same kind is made",
         "feature": null,
         "subject": "online checkout",
-        "response": "refuse it and send nothing to Adyen (partly proven)",
+        "response": "refuse it and send nothing to Adyen",
         "weight_minor": 75,
         "flag_id": null
       }
@@ -951,7 +979,7 @@
     {
       "id": "TEST-028",
       "kind": "TestCase",
-      "revision": 1,
+      "revision": 2,
       "status": "active",
       "title": "The route sends Adyen nothing, for a cancellation too",
       "owner": "ACTOR-001",
@@ -962,7 +990,7 @@
       "data": {
         "level": "integration",
         "oracle": "While one capture, cancellation or refund waits, the same request sent again with another key is refused and Adyen is not called.",
-        "state": "planned",
+        "state": "implemented",
         "runner": "bun test",
         "negative": true,
         "witness_scenario_ids": [],
@@ -1046,6 +1074,69 @@
       "data": {
         "level": "integration",
         "oracle": "An agent's payment without an answer from Adyen stays counted on its limit until the outcome is known or the shopper approves a new limit; a clear refusal gives the amount back once.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-033",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "The shared guard refuses a live address",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "unit",
+        "oracle": "The guard the two other shops share refuses a live address.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-034",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "A value that looks live is refused before anything is asked",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "unit",
+        "oracle": "A live address in any value of a profile is refused before the client that calls Adyen exists.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
+      "id": "TEST-035",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "The list of profiles holds no secret key",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "With every key configured, the list of profiles, its headers included, holds neither the API key nor the webhook key.",
         "state": "implemented",
         "runner": "bun test",
         "negative": true,
@@ -1211,6 +1302,26 @@
       "data": {
         "responsibility": "Decides what may be captured, cancelled or refunded",
         "boundary": "packages/platform/lifecycle.ts, packages/platform/modifications.ts, apps/adyen-digital/src/server/routes/back-office.ts"
+      }
+    },
+    {
+      "id": "DEC-001",
+      "kind": "Decision",
+      "revision": 1,
+      "status": "active",
+      "title": "New words for REQ-001, REQ-002, REQ-005, REQ-011",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [],
+      "data": {
+        "question": "Should REQ-001, REQ-002, REQ-005, REQ-011 change?",
+        "options": [
+          "Change the words",
+          "Keep the words"
+        ],
+        "answer": "Change the words",
+        "blocking": false,
+        "rationale": "The checks that were still missing were written on 2026-12-27: the rule no longer says that they are planned, and names them."
       }
     }
   ],
@@ -1678,6 +1789,62 @@
       "to": "REQ-008",
       "origin": "declared",
       "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-059",
+      "from": "TEST-033",
+      "relation": "verifies",
+      "to": "REQ-001",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-060",
+      "from": "TEST-034",
+      "relation": "verifies",
+      "to": "REQ-001",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-061",
+      "from": "TEST-035",
+      "relation": "verifies",
+      "to": "REQ-002",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-062",
+      "from": "DEC-001",
+      "relation": "governs",
+      "to": "REQ-001",
+      "origin": "declared",
+      "rationale": "The decision says why the rule changes."
+    },
+    {
+      "id": "EDGE-063",
+      "from": "DEC-001",
+      "relation": "governs",
+      "to": "REQ-002",
+      "origin": "declared",
+      "rationale": "The decision says why the rule changes."
+    },
+    {
+      "id": "EDGE-064",
+      "from": "DEC-001",
+      "relation": "governs",
+      "to": "REQ-005",
+      "origin": "declared",
+      "rationale": "The decision says why the rule changes."
+    },
+    {
+      "id": "EDGE-065",
+      "from": "DEC-001",
+      "relation": "governs",
+      "to": "REQ-011",
+      "origin": "declared",
+      "rationale": "The decision says why the rule changes."
     }
   ],
   "bindings": [
@@ -1722,9 +1889,9 @@
       "kind": "test",
       "node_id": "TEST-005",
       "path": "packages/platform/live-address.test.ts",
-      "symbol": null,
+      "symbol": "the shared guard refuses a live environment, whatever its spelling",
       "language": "typescript",
-      "expected_resolution": "planned"
+      "expected_resolution": "must_resolve"
     },
     {
       "id": "BIND-006",
@@ -1740,9 +1907,9 @@
       "kind": "test",
       "node_id": "TEST-007",
       "path": "packages/platform/first-answer.test.ts",
-      "symbol": null,
+      "symbol": "the answer that starts a page holds no secret key of the server",
       "language": "typescript",
-      "expected_resolution": "planned"
+      "expected_resolution": "must_resolve"
     },
     {
       "id": "BIND-008",
@@ -1812,9 +1979,9 @@
       "kind": "test",
       "node_id": "TEST-015",
       "path": "packages/platform/apps.integration.test.ts",
-      "symbol": null,
+      "symbol": "a success claimed by the browser leaves the order as it was: only Adyen's answer settles it",
       "language": "typescript",
-      "expected_resolution": "planned"
+      "expected_resolution": "must_resolve"
     },
     {
       "id": "BIND-016",
@@ -1929,9 +2096,9 @@
       "kind": "test",
       "node_id": "TEST-028",
       "path": "packages/platform/apps.integration.test.ts",
-      "symbol": null,
+      "symbol": "while a capture, cancellation or refund waits, the same request with another key never reaches Adyen",
       "language": "typescript",
-      "expected_resolution": "planned"
+      "expected_resolution": "must_resolve"
     },
     {
       "id": "BIND-029",
@@ -2227,6 +2394,33 @@
       "node_id": "TEST-032",
       "path": "apps/adyen-agentic-commerce/src/server/commerce/agent-limit.test.ts",
       "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-062",
+      "kind": "test",
+      "node_id": "TEST-033",
+      "path": "packages/platform/live-address.test.ts",
+      "symbol": "the shared guard refuses a live address",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-063",
+      "kind": "test",
+      "node_id": "TEST-034",
+      "path": "packages/platform/live-address.test.ts",
+      "symbol": "a live address in any value of a profile is refused before a client exists",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-064",
+      "kind": "test",
+      "node_id": "TEST-035",
+      "path": "packages/platform/first-answer.test.ts",
+      "symbol": "the list of profiles holds no secret key of the server",
       "language": "typescript",
       "expected_resolution": "must_resolve"
     }

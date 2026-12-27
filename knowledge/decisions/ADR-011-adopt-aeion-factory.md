@@ -4,8 +4,8 @@ title: "ADR-011: Adopt Æion Factory v1.7.0"
 description: "Adopt the factory repository and agent architecture while keeping the four apps, TEST-only rules, Render root and public docs as they are."
 status: stable
 generated:
-  by: aeion-adoption/1.0
-  at: 2026-11-27T11:40:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-27
 sources:
   - resource: ../../AGENTS.md
     title: "The merged project and agent rules"
@@ -59,3 +59,6 @@ Adopt the factory's phase 1–7 structure in this repository, merged with what a
 - Amended 2026-11-15: Deno is gone ([ADR-014](ADR-014-every-playground-on-bun-and-next.md)); the
   checks need Bun 1.4.4 and Python, and the Deno fmt/lint exclusions went with `deno.json`; the
   same template-owned folders (and `opencode.json`) are excluded from Biome in `biome.json`.
+- Amended 2026-12-27: the project follows Æion Template v6.2.0. The checks need Python 3.14+, `work/` is
+  local and ignored by git, and the context rule is 450k/500k
+  ([ADR-013](ADR-013-aeion-template-v4-without-source-analysis.md)).

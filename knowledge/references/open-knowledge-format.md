@@ -5,8 +5,8 @@ description: "The external format this knowledge/ bundle follows, and this repos
 tags: [reference, okf, format]
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-07T21:00:00Z
+  by: claude-code/opus-5.6
+  at: 2026-12-27
 sources:
   - id: spec
     resource: https://github.com/GoogleCloudPlatform/open-knowledge-format
@@ -35,6 +35,7 @@ read with `Bun.YAML`, so dates arrive as strings and are parsed with `new Date`)
   not checked.
 - `AGENTS.md` stays at or under 120 lines and 20 KiB; `CLAUDE.md` is a symlink to it or the line
   `@AGENTS.md`.
+- `work/current.md` is never tracked by git: task state stays on each machine (since 2026-12-27).
 - A warning, never a failure: a `Component` that lists interface files (`.tsx`, `.jsx`, `.vue`,
   `.svelte`, `.css`, `.scss`, `.html`) in its `sources` without a `## Interface` section, as in
   Æion Template 4.2.0 ([specs first](../policies/specs-first.md)).

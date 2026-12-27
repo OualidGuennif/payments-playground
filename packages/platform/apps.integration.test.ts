@@ -580,3 +580,164 @@ test("a 3D Secure answer is stored on the order Adyen names, or nowhere", () => 
   assertEquals(orderOfAnswer(answer("digital-0-unknown"), named), undefined);
   assertEquals(orderOfAnswer(answer(foreign.reference), named), undefined);
 });
+
+// The headers of one visitor who holds an alias's key: what a page of this browser sends.
+async function browserOf(visitor: string): Promise<Record<string, string>> {
+  const { id, cookie } = await saveAlias();
+  const signed = await signedValue(digitalContext.config.signingSecret, `${visitor}:${Date.now()}`);
+  return {
+    ...CSRF,
+    "content-type": "application/json",
+    "x-profile-id": id,
+    cookie: `${CSRF.cookie}; ${cookie}; adyen_session=${encodeURIComponent(signed)}`,
+  };
+}
+
+const sendAs = (headers: Record<string, string>, path: string, body: unknown = {}) =>
+  digitalHandle(
+    new Request(`http://localhost${path}`, { method: "POST", headers, body: JSON.stringify(body) }),
+  );
+
+// @req REQ-005
+test("a success claimed by the browser leaves the order as it was: only Adyen's answer settles it", async () => {
+  const repository = digitalContext.repository;
+  const amount = { value: 2500, currency: "EUR" };
+  const browser = await browserOf("5d2e3f40-0000-4000-8000-00000000c003");
+  const claim = {
+    resultCode: "Authorised",
+    sessionResult: "Authorised",
+    state: "paid",
+    pspReference: "PSPCLAIMED000001",
+    success: true,
+  };
+  const make = async (flow: string) => {
+    const order = repository.createOrder({ appId: "digital", flow, amount });
+    const attempt = repository.createAttempt({
+      orderId: order.id,
+      amount,
+      state: "pending",
+      paymentMethod: "ideal",
+    });
+    await claimTimeline(
+      digitalContext,
+      new Request("http://127.0.0.1/", { headers: browser }),
+      order.id,
+    );
+    return { order, attempt };
+  };
+  const unchanged = ({ order, attempt }: Awaited<ReturnType<typeof make>>) => {
+    assertEquals(repository.getOrder(order.id)?.state, order.state);
+    assertEquals(
+      repository.listAttempts(order.id).map(({ id, state }) => [id, state]),
+      [[attempt.id, "pending"]],
+    );
+  };
+  // Adyen, asked by the server, says the payment was refused, whatever the browser claims.
+  const details = spyOn(AdyenTestClient.prototype, "paymentDetails").mockResolvedValue({
+    resultCode: "Refused",
+    pspReference: "PSPREFUSED000001",
+  });
+  try {
+    const sessions = await make("sessions-dropin");
+    const advanced = await make("advanced-dropin");
+    for (const made of [sessions, advanced]) {
+      const id = made.order.id;
+      // In the return address, as the page and the API read it.
+      const query = "resultCode=Authorised&sessionResult=Authorised&state=paid";
+      const read = await digitalHandle(
+        new Request(`http://localhost/api/digital/orders/${id}?${query}`, { headers: browser }),
+      );
+      assertEquals(read.status, 200);
+      assertEquals(
+        ((await read.json()) as { order: { state: string } }).order.state,
+        made.order.state,
+      );
+      // In what the page reports of Adyen Web's own callbacks.
+      const callback = { correlationId: id, name: "onPaymentCompleted", payload: claim };
+      assertEquals((await sendAs(browser, "/api/callbacks", callback)).status, 201);
+      // In a request that brings no proof from Adyen.
+      const bare = await sendAs(browser, `/api/digital/orders/${id}/redirect-result`, claim);
+      assertEquals([400, 409].includes(bare.status), true);
+      unchanged(made);
+    }
+    // A Sessions return is Adyen Web's to submit: refused here even with a redirectResult.
+    const redirected = { ...claim, redirectResult: "made-up-redirect-result" };
+    const path = (id: string) => `/api/digital/orders/${id}/redirect-result`;
+    assertEquals((await sendAs(browser, path(sessions.order.id), redirected)).status, 409);
+    unchanged(sessions);
+    assertEquals(details.mock.calls.length, 0);
+    // With one, Adyen is asked, and its refusal wins over the claim beside it.
+    assertEquals((await sendAs(browser, path(advanced.order.id), redirected)).status, 200);
+    assertEquals(details.mock.calls.length, 1);
+    assertEquals(details.mock.calls[0]?.[0], {
+      details: { redirectResult: "made-up-redirect-result" },
+    });
+    assertEquals(repository.getOrder(advanced.order.id)?.state === "paid", false);
+    assertEquals(
+      repository.listAttempts(advanced.order.id).map(({ state }) => state),
+      ["refused"],
+    );
+  } finally {
+    details.mockRestore();
+  }
+});
+
+// @req REQ-011
+test("while a capture, cancellation or refund waits, the same request with another key never reaches Adyen", async () => {
+  const repository = digitalContext.repository;
+  const amount = { value: 4000, currency: "EUR" };
+  const browser = await browserOf("5d2e3f40-0000-4000-8000-00000000d004");
+  const received = { status: "received", pspReference: "PSPMODIFICATION1" };
+  const spies = {
+    capture: spyOn(AdyenTestClient.prototype, "capture").mockResolvedValue(received),
+    cancel: spyOn(AdyenTestClient.prototype, "cancel").mockResolvedValue(received),
+    refund: spyOn(AdyenTestClient.prototype, "refund").mockResolvedValue(received),
+  };
+  try {
+    for (const action of ["capture", "cancel", "refund"] as const) {
+      const order = repository.createOrder({ appId: "digital", flow: "advanced-dropin", amount });
+      const pspReference = `PSPWAITING${action}`;
+      repository.createAttempt({
+        orderId: order.id,
+        amount,
+        state: "authorised",
+        paymentMethod: "scheme",
+        pspReference,
+      });
+      if (action === "refund") {
+        // Only what was captured can be refunded.
+        applyWebhookItem(
+          {
+            eventCode: "CAPTURE",
+            merchantAccountCode: "CrumblesTestAccount",
+            merchantReference: `capture-${order.reference}`,
+            originalReference: pspReference,
+            pspReference: `CAPTURED${Date.now()}`,
+            success: "true",
+            amount,
+          },
+          true,
+        );
+      }
+      const path = `/api/digital/orders/${order.id}/actions/${action}`;
+      const withKey = (key: string) => sendAs({ ...browser, "idempotency-key": key }, path);
+      const actions = () =>
+        repository.timeline(order.id).filter((entry) => entry.kind === "api_call").length;
+
+      assertEquals((await withKey(`${action}-first`)).status, 202);
+      assertEquals(spies[action].mock.calls.length, 1);
+      const calls = actions();
+      for (const key of [`${action}-second`, `${action}-third`]) {
+        assertEquals((await withKey(key)).status, 409);
+      }
+      assertEquals(spies[action].mock.calls.length, 1);
+      assertEquals(actions(), calls);
+      // The first key again is answered from what is stored.
+      const again = (await (await withKey(`${action}-first`)).json()) as { duplicate?: boolean };
+      assertEquals(again.duplicate, true);
+      assertEquals(spies[action].mock.calls.length, 1);
+    }
+  } finally {
+    for (const spy of Object.values(spies)) spy.mockRestore();
+  }
+});

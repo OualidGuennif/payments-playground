@@ -5,7 +5,7 @@ description: "Secrets, untrusted input, SQL and commands, access boundaries, lea
 status: stable
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-22T23:19:00Z
+  at: 2026-12-28T06:17:00Z
 verified:
   - at: 2026-12-14
     what: "Template v4.6.7: .claude/hooks/test_hooks.py 1296 passed (CLI credential stores as path ends, credential-printing commands refused) and tools/agents/tests/test_hooks.py 90 passed in tools/template-tests PASS; guard-bash.py, guard-path.py and secret_names.py byte-identical to the tag"
@@ -25,8 +25,6 @@ sources:
     title: "prompt-defense.py, which names this doc as its spec"
   - resource: ../../.gitleaksignore
     title: ".gitleaksignore, which names this doc as its spec"
-  - resource: ../../osv-scanner.toml
-    title: "Time-bounded OSV-Scanner dependency waivers approved by the owner"
   - resource: ../../.claude/hooks/prompt-defense.py
     title: "prompt-defense.py, which flags injected instructions in tool output"
 ---

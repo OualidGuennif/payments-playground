@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Improved: The shopping assistant runs on a hono version with no known vulnerability.
+
 ## [0.36.2] - 2026-12-27
 
 - Improved: The agents that work here follow Æion Template 6.2.0.

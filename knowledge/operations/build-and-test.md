@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-27T00:59:00Z
+  at: 2026-12-28T23:36:00Z
 verified:
   - at: 2026-12-17
     what: "AEI-54 R3, dummy values: PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT and PWDEBUG refused by name, nothing started; kill -9 after a matcher failure and a plain error left 0 typed values and no page snapshot"
@@ -72,6 +72,10 @@ sources:
     title: "The @std/assert subset the bun:test suites import"
   - resource: ../../tools/template-tests
     title: The template test runner
+  - resource: ../../tools/isolated_git.py
+    title: "isolated_git.py, which names this doc as its spec"
+  - resource: ../../tools/semgrep/requirements.in
+    title: "requirements.in, which names this doc as its spec"
   - resource: ../../tools/knowledge/orphans
     title: Docs nothing links to
   - resource: ../../tools/knowledge/stale
@@ -116,7 +120,7 @@ a new pin must be at least that old. A version already in `bun.lock` installs as
 crypto check's own tests; the check itself, `tools/security/crypto-check --diff BASE`, runs from
 skill `security-scan` or by hand ([crypto policy](../policies/crypto.md)). `tools/template-tests` runs the template's own suites (hooks, settings, packs via
 `tools/framework/tests/test_packs.py` and `tools/aeion-pack validate`, crypto check, knowledge,
-adapters and loops, the repository check and the framework specification checks). Under
+adapters and loops, the repository check, the dependency scan's decisions and the framework specification checks). Under
 `AEION_PROFILE=factory`, `.claude/hooks/sign-off.py` runs headlessly and records a session-bound
 JSON receipt under `.aeion/sign-off/<session>.json` checked by `tools/aeion-settings sign-off`
 ([framework mode](../components/framework-mode.md)); outside the factory, the hook exits 0 on an
@@ -126,7 +130,9 @@ variable they inherit, and a test that needs a profile sets it itself; `template
 `AEION_PROFILE=factory` exported, as an agent runner starts them, and the adapter suite keeps the
 hooks' per-session files in a temporary folder of its own per run, so another user's files in a
 shared `/tmp` cannot refuse them. The pre-push and loops suites set `core.hooksPath` to `/dev/null`
-in their disposable repositories, so a host's global git hooks cannot refuse their pushes.
+in their disposable repositories, so a host's global git hooks cannot refuse their pushes. The suite of
+the dependency scan imports `tools/isolated_git.py`, which drops the settings a caller gives git for one
+command (`GIT_CONFIG_COUNT` with its keys and values, `GIT_CONFIG_PARAMETERS`).
 
 `work/` is local and ignored by git (template 5.0.0): session start creates an empty
 `work/current.md` when a clone or worktree has none, `knowledge-check` fails when git tracks it, and
@@ -456,6 +462,33 @@ The `agentic` test "a Google Pay payment the store stops leaves the bag page wor
 Google's SDK and the store's `express-payable` answer with stand-ins, since Google's sheet cannot open
 in a headless browser: it proves the page ends a stopped payment itself and sends Adyen nothing, not
 that Google Pay works.
+
+## The two scans on your machine
+
+`check` does not run them; CI does, with the same commands. OSV-Scanner is pinned by its checksum in
+`tools/osv/osv-scan`, and Semgrep with all its packages by their hashes in
+`tools/semgrep/requirements.txt`. Both need the network. The dependency scan runs on Linux x86-64 and
+judges what git tracks, staged changes included ([what makes it red](../policies/security.md#scans-and-reviews));
+`--self-test` shows that it refuses an empty scan. OSV-Scanner run by hand refuses `osv-scanner.toml`:
+use this program, which applies the entries itself:
+
+```bash
+tools/osv/osv-scan
+```
+
+Semgrep looks for unsafe code patterns (OWASP Top Ten). It goes in a throwaway environment outside the
+project, with Python 3.14:
+
+```bash
+venv=$(mktemp -d)
+python3 -m venv "$venv"
+"$venv/bin/python" -m pip install --require-hashes --no-deps --only-binary :all: -r tools/semgrep/requirements.txt
+PATH="$venv/bin:$PATH" semgrep scan --config p/owasp-top-ten --error --exclude .aeion --exclude .git
+```
+
+`tools/semgrep/` and `tools/osv/` come from the template: a new Semgrep version arrives with a template
+update. Run the dependency scan after it: an entry of `osv-scanner.toml` that the new version no longer
+needs is listed as unused, and goes away.
 
 ## Tests that reach the network
 

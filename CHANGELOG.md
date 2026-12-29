@@ -6,6 +6,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 ## [Unreleased]
 
 - Improved: The shopping assistant runs on a hono version with no known vulnerability.
+- Chore: The dependency scan fails when it reads nothing, and Semgrep is installed by hash without a container. Seven advisories in
+  packages that only CI installs are accepted in `osv-scanner.toml`, for one named file, until 2027-03-31.
+- Chore: The optional outer loop and the review example use claude-code-action 1.0.298.
 
 ## [0.36.2] - 2026-12-27
 

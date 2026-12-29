@@ -5,7 +5,7 @@ description: "Secrets, untrusted input, SQL and commands, access boundaries, lea
 status: stable
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-28T06:17:00Z
+  at: 2026-12-28T23:36:00Z
 verified:
   - at: 2026-12-14
     what: "Template v4.6.7: .claude/hooks/test_hooks.py 1296 passed (CLI credential stores as path ends, credential-printing commands refused) and tools/agents/tests/test_hooks.py 90 passed in tools/template-tests PASS; guard-bash.py, guard-path.py and secret_names.py byte-identical to the tag"
@@ -25,6 +25,10 @@ sources:
     title: "prompt-defense.py, which names this doc as its spec"
   - resource: ../../.gitleaksignore
     title: ".gitleaksignore, which names this doc as its spec"
+  - resource: ../../tools/osv/osv-scan
+    title: "osv-scan, which names this doc as its spec"
+  - resource: ../../osv-scanner.toml
+    title: "osv-scanner.toml, which names this doc as its spec"
   - resource: ../../.claude/hooks/prompt-defense.py
     title: "prompt-defense.py, which flags injected instructions in tool output"
 ---
@@ -248,10 +252,30 @@ credentials. Loops never deploy, restart, migrate data or change a setting.
   not a pass; a real finding is never suppressed to get a green run. A verified false positive goes in
   `.gitleaksignore` by its exact fingerprint, with a comment saying what the value is; an upstream
   dependency advisory with no patched version, or whose patched version is still in the 14-day
-  quarantine ([docs/SECURITY.md](../../docs/SECURITY.md#supply-chain)), may carry, with an explicit
-  owner waiver, a dated `ignoreUntil` entry and reachability rationale in `osv-scanner.toml` until
-  that version can be adopted. A critical advisory takes the fast lane of
+  quarantine ([docs/SECURITY.md](../../docs/SECURITY.md#supply-chain)), or in a package that never
+  reaches a deployed app and whose vulnerable version is pinned by a tool of the CI, may carry, with
+  an explicit owner waiver, a dated `effectiveUntil` entry and reachability rationale in
+  `osv-scanner.toml` until that version can be adopted. A critical advisory takes the fast lane of
   [docs/SECURITY.md](../../docs/SECURITY.md#supply-chain) instead.
+- `tools/osv/osv-scan` reads the dependency files git tracks. It is red when there is none, when
+  OSV-Scanner reads no package in one of them (an empty or broken lockfile, or a kind it does not
+  know, such as `deno.lock`), when a manifest such as `package.json` has no lockfile that covers it or
+  names a package that lockfile does not hold, when OSV-Scanner returns a package of a requirements
+  file without a version (a line that says only `pyyaml`), when a package has a known vulnerability,
+  and when the scanner, its checksum or its answer is not as expected. CI first runs its
+  `--self-test`, which shows in each log that an empty scan is refused, and that an accepted advisory
+  counts for its own file only.
+- That scan has limits. It does not see a kind of file missing from the tables at the head of the
+  program. It does not refuse every requirements line without a pin: `pyyaml>=5.1` passes, checked as
+  a version the scanner chose, and `pyyaml>5.0` or a `git+https://` address beside a pinned line is
+  left out without an error. So pin each line with `==`.
+- `osv-scanner.toml` at the root is the only exception file, and `tools/osv/osv-scan` applies it;
+  OSV-Scanner run by hand refuses it. An entry holds an `id`, the one `file` it counts for (its path
+  from the root, as git tracks it), an `effectiveUntil` date at most 184 days away and a `reason`,
+  nothing else. The same advisory in another file stays red: that file must meet every condition above
+  for an entry of its own. The scan prints each entry, names one that matches nothing any more, and is
+  red again from its date. A new advisory in Semgrep's own packages (`tools/semgrep/requirements.txt`)
+  means: update the template, or meet every condition above for a dated entry.
 - A pull request touching authentication, infrastructure, CI or secret handling gets
   `/claude-security` on its changes (skill `security-scan`); the outer loop scans the codebase
   weekly.

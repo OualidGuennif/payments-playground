@@ -6,7 +6,7 @@ status: stable
 stale_after: 2026-12-31
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-15
+  at: 2026-12-30
 sources:
   - resource: ../../AGENTS.md
     title: "The merged agent rules and repository map"
@@ -19,6 +19,10 @@ sources:
 ---
 
 # Æion Factory adoption: verified state
+
+> **STALE: history, not the present.** The table below is the state of 2026-10-31, on Deno with four
+> apps, and nobody has re-verified it since. For the present, read `.aeion-template` for the template
+> version in use and run `bun run check` for the checks.
 
 Adopted from tag `v1.7.0` (commit `a2dc66e`) on 2026-10-31. Code, tests and builds only; no
 production or Adyen TEST call was made by the adoption itself.
@@ -119,4 +123,3 @@ production or Adyen TEST call was made by the adoption itself.
 ## Open
 
 - Owner opens one real browser flow against the live services.
-- Re-verify this page before 2026-12-31 or mark it STALE.

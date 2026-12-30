@@ -62,3 +62,4 @@ Adopt the factory's phase 1–7 structure in this repository, merged with what a
 - Amended 2026-12-27: the project follows Æion Template v6.2.0. The checks need Python 3.14+, `work/` is
   local and ignored by git, and the context rule is 450k/500k
   ([ADR-013](ADR-013-aeion-template-v4-without-source-analysis.md)).
+- Amended 2026-12-30: the project follows Æion Template v6.4.1.

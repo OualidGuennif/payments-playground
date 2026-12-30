@@ -6,7 +6,7 @@ status: stable
 review_after: 2027-03-31
 generated:
   by: aeion-template/6.0
-  at: 2026-12-26
+  at: 2026-12-29
 verified:
   - at: 2026-12-26
     what: "Throwaway project with real Docker and aeion-framework 1.1.11: serve check, up, down; two projects at once, a taken port, a broken spec, a non-root owner; an edit refused, opened by the brief, and refused again with the service stopped"
@@ -51,7 +51,8 @@ and add a switch when you feel its absence.
 ## Local
 
 Nothing to turn on. [Getting started](getting-started.md) has the setup per agent. The pre-commit checks
-are optional: `git config core.hooksPath tools/git-hooks`.
+are optional: `git config core.hooksPath tools/git-hooks`. The hooks your account or system already has keep running
+([which ones](build-and-test.md)).
 
 ## Team git flow
 
@@ -73,7 +74,8 @@ Back to local: `git config --unset aeion.mode`.
 ## Factory profile
 
 For workers with nobody at the terminal. The worker stops asking for confirmation, hides the skills that
-need a person, and ends with a receipt that says whether its checks passed. The guards stay on.
+need a person, and ends with a receipt that says whether its checks passed. The guards stay on, and refuse what they would
+ask a person elsewhere: the worker takes another way, or reports it as a blocker.
 
 The template prepares the session; it does not start workers. Your orchestrator, a CI job or a terminal does:
 

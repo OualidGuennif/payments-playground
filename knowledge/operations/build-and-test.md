@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-28T23:36:00Z
+  at: 2026-12-30T12:00:00Z
 verified:
   - at: 2026-12-17
     what: "AEI-54 R3, dummy values: PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT and PWDEBUG refused by name, nothing started; kill -9 after a matcher failure and a plain error left 0 typed values and no page snapshot"
@@ -74,6 +74,10 @@ sources:
     title: The template test runner
   - resource: ../../tools/isolated_git.py
     title: "isolated_git.py, which names this doc as its spec"
+  - resource: ../../.claude/hooks/test_command_effects.py
+    title: "test_command_effects.py, the tests of the guard's table"
+  - resource: ../../tools/git-hooks/machine-hook
+    title: "machine-hook, which names this doc as its spec"
   - resource: ../../tools/semgrep/requirements.in
     title: "requirements.in, which names this doc as its spec"
   - resource: ../../tools/knowledge/orphans
@@ -124,15 +128,15 @@ adapters and loops, the repository check, the dependency scan's decisions and th
 `AEION_PROFILE=factory`, `.claude/hooks/sign-off.py` runs headlessly and records a session-bound
 JSON receipt under `.aeion/sign-off/<session>.json` checked by `tools/aeion-settings sign-off`
 ([framework mode](../components/framework-mode.md)); outside the factory, the hook exits 0 on an
-`on_demand` event, checking and marking nothing. Since template v4.6.4 the template suites do not
-depend on the caller's environment: the hook suite and the adapter suite clear every `AEION_`
-variable they inherit, and a test that needs a profile sets it itself; `template:test` runs both with
-`AEION_PROFILE=factory` exported, as an agent runner starts them, and the adapter suite keeps the
-hooks' per-session files in a temporary folder of its own per run, so another user's files in a
-shared `/tmp` cannot refuse them. The pre-push and loops suites set `core.hooksPath` to `/dev/null`
-in their disposable repositories, so a host's global git hooks cannot refuse their pushes. The suite of
-the dependency scan imports `tools/isolated_git.py`, which drops the settings a caller gives git for one
-command (`GIT_CONFIG_COUNT` with its keys and values, `GIT_CONFIG_PARAMETERS`).
+`on_demand` event, checking and marking nothing. The template suites do not depend on the caller's
+environment. Those that run the guards (the two in `.claude/hooks/`, `tools/agents/tests/test_hooks.py`
+and `tools/security/tests/test_repo_check.py`) set the profile each case needs; `template:test` runs them
+with `AEION_PROFILE=factory` exported, as an agent runner starts them. What asks a person in the `human`
+profile is judged again in `factory`, where it must be a refusal. The adapter suite keeps the hooks'
+per-session files in a temporary folder of its own per run, so another user's files in a shared `/tmp`
+cannot refuse them. Every suite that creates a repository imports `tools/isolated_git.py`, which drops the
+settings a caller gives git for one command (`GIT_CONFIG_COUNT` with its keys and values,
+`GIT_CONFIG_PARAMETERS`).
 
 `work/` is local and ignored by git (template 5.0.0): session start creates an empty
 `work/current.md` when a clone or worktree has none, `knowledge-check` fails when git tracks it, and

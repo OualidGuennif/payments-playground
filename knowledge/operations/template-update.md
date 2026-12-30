@@ -5,8 +5,8 @@ description: "tools/agents/template-update: moves an adopted project's template 
 status: stable
 review_after: 2027-01-29
 generated:
-  by: aeion-template/4.0
-  at: 2026-11-12
+  by: claude-code/opus-5.6
+  at: 2026-12-29
 verified:
   - at: 2026-11-12
     what: "tools/agents/tests/test_template_update.py: 41 passed; links and regular-file ancestors refuse before any write, including proposal paths"
@@ -67,6 +67,11 @@ tools/agents/template-update --from-ref v1.8.5 --ref main --root ../app
   `.aeion-template` marker: run it from the template clone. That refusal comes before `--root` is
   checked, since a relative `--root` typed inside a project names a folder that does not exist.
 - `--check` writes nothing; `--force` permits moving to an older template release.
+
+The tool, and `adapter-check` run from the template clone, are that clone's code. When the project's `origin` is another
+account than the template's, or the project has none, the Bash guard asks a person before an agent runs them, and
+`repo-check` cannot clear the clone ([untrusted repositories](../policies/untrusted-repositories.md)). Where the
+harness turns the question into a refusal, the owner runs the command in their own terminal.
 
 ## Outputs
 
@@ -157,9 +162,9 @@ Template clone`
 13. A template file the project holds as an older release's untouched copy takes the target, even
     when the template left it alone since the baseline; an edited one is never caught up —
     `test_an_older_untouched_copy_takes_the_target`, `test_an_edited_older_copy_is_never_caught_up`.
-14. A template link the release removed is removed, a folder new in the template comes in while one
-    the project left out stays out, and a renamed file moves —
-    `test_a_removed_template_link_is_removed`,
+14. A template link the release removed is removed, a new one comes in unless the project has a file there, a folder new in
+    the template comes in while one the project left out stays out, and a renamed file moves —
+    `test_a_removed_template_link_is_removed`, `test_a_new_link_comes_in_and_the_file_of_the_project_stays`,
     `test_a_new_template_folder_comes_in_and_a_left_out_one_does_not`,
     `test_a_renamed_template_file_moves_and_its_empty_folder_goes`.
 15. An untouched project adopted at v2.1.1 commits again after the update and the step it names (the

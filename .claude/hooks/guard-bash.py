@@ -3,28 +3,28 @@
 """PreToolUse hook on Bash: blocks commands that would expose a secret or bypass a guard.
 
 Input: the hook event as JSON on stdin; tool_input.command is the command. Output: exit 2 with the
-reason on stderr blocks it; a JSON "ask" decision asks a human; exit 0 lets it run. A seatbelt,
-not a guarantee: the rules are in knowledge/policies/security.md.
+reason on stderr blocks it; a JSON "ask" decision asks a human, or blocks it in the factory profile; exit 0 lets it
+run. A seatbelt, not a guarantee: the rules are in knowledge/policies/security.md.
 """
 import fnmatch
-import functools
-import glob
 import json
 import os
 import posixpath
 import re
-import shlex
+import signal
 import subprocess
 import sys
 from pathlib import Path, PurePosixPath
+from command_effects import TOKEN_SPLIT, verdict
 from foreign_repo import refusal as foreign_refusal
 from loop_rules import loop_refusal, read_only_refusal
-from secret_names import (brace_variants, inside_git, is_secret, joined_stores, named_secrets, named_stores,
-                          secret_store, secret_under, shell_pattern)
+from secret_names import brace_variants, shell_pattern
+from shell_commands import (GIT_VALUE_FLAGS, HEREDOC, INTERPRETER, QUOTED_GLOB, REDIRECT_CHARS, SEPARATOR_CHARS, base_name,
+                            directories, docker_subcommand, fed_commands, group_variants, program, shell_words, simple_commands,
+                            skip_options, tokens_of, with_defaults, without_inert_heredocs, without_written_text)
 
-READERS = {"cat", "less", "more", "head", "tail", "grep", "rg", "awk", "sed", "strings", "base64",
-           "xxd", "od", "source", ".", "cp", "scp", "rsync", "jq", "python3", "python", "node", "vim", "nano"}
 MAX_INTAKE_BYTES, MAX_INTAKE_LINES = 65536, 400
+MAX_COMMAND = 150_000
 LOOP_BODIES = ".aeion/loop-bodies/"
 INTAKE_REASON = ("bounded intake: replace the dump with head -n 80, head -c 65536, "
                  "a targeted rg search or a summary; keep a limiter last in its own pipeline "
@@ -37,113 +37,9 @@ def deny(reason):
 
 
 def ask(reason):
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
-                                             "permissionDecisionReason": reason}}))
-    sys.exit(0)
-
-
-def directories(command, base):
-    """The directories a glob in the command may expand in: its own and each literal one a cd moves to."""
-    current, found = base, [base]
-    for words in simple_commands(command):
-        words = program(words)
-        if words and words[0] == "<script>":
-            found += directories(words[1], current)
-        elif words and PurePosixPath(words[0]).name in ("cd", "pushd"):
-            target = next((w for w in words[1:] if not w.startswith("-")), "~")
-            current = os.path.join(current, os.path.expanduser(target))
-            found.append(current)
-    return found
-
-
-GROUP = re.compile(r"([@+?*!]?)\(([^()]*)\)")
-# A parameter default (${X:-word}, :=, :+, :?) expands to its word when X is unset.
-DEFAULT = re.compile(r"\$\{\w+:?[-=+?]([^{}]*)\}")
-
-
-def group_variants(word):
-    """The words a group makes of word: each alternative of (a|b) or @(a|b), innermost first; a group
-    that may match anything else (?(a), *(a), !(a), a zsh qualifier *(D)) widens to a wildcard, and
-    so does every group when there are too many alternatives to list (a long regex)."""
-    variants = [word]
-    while any(GROUP.search(v) for v in variants):
-        expanded = []
-        for variant in variants:
-            match = GROUP.search(variant)
-            if not match:
-                expanded.append(variant)
-                continue
-            op, inner = match.groups()
-            options = ["*"] if op and op in "?*!" else inner.split("|")
-            expanded += [variant[:match.start()] + option + variant[match.end():] for option in options]
-        if len(expanded) > 256:
-            while GROUP.search(word):
-                word = GROUP.sub("*", word)
-            return [word]
-        variants = expanded
-    return variants
-
-
-def with_defaults(text):
-    """Each parameter default as its word, innermost first: ${X:-${Y:-a}}b is ab."""
-    text = re.sub(r"\$\{(\w+)\}", r"$\1", text)
-    while DEFAULT.search(text):
-        text = DEFAULT.sub(r"\1", text)
-    return text
-
-
-SHELL_SPLIT = r"[\s=;&|<>()`]+"
-
-
-def shell_words(text):
-    """The words the shell globs: quotes and escapes dropped (they join a word: .e\\nv), defaults as
-    their word (innermost first), and each word with a group (zsh (i|x)d_rsa, extglob @(i)d_rsa)
-    kept whole besides its parenthesis-split parts."""
-    text = with_defaults(re.sub(r"\\(.)", r"\1", re.sub(r"['\"]", "", text)))
-    # Split on whitespace first: one pattern scan per long word would be quadratic.
-    grouped = [w for w in re.split(r"[\s;&<>`]+", text) if "(" in w]
-    return [t for t in re.split(SHELL_SPLIT, text) if t] + grouped
-
-
-def mentioned_secrets(tokens, shell_tokens, bases, unquoted_globs):
-    """The secret names a command reaches, and the words that reach them: a refusal that listed every secret
-    name the guard knows, without the word at fault, left a 12-line command to guess."""
-    words = {t for t in tokens if is_secret(PurePosixPath(t).name) or secret_store(t)}
-    names = {secret_store(t) or PurePosixPath(t).name for t in words}
-    # A relative word names a store from the folder it is read in, the command's own or one a cd moves to, a linked
-    # folder by its target: cat config in ~/.kube.
-    for base in bases:
-        for t in tokens:
-            path = os.path.join(os.path.expanduser(base), t)
-            store = secret_store(os.path.abspath(path)) or secret_store(os.path.realpath(path))
-            if store:
-                names.add(store)
-                words.add(t)
-    # A credential store with an ordinary name is reached by its folder and its name, in one word or two.
-    for store, reaching in joined_stores(tokens).items():
-        names.add(store)
-        words |= reaching
-    # Only the shell expands braces and globs; a heredoc body fed to a program is text.
-    for token, unquoted in zip(shell_tokens, unquoted_globs):
-        for word in (b for g in group_variants(token) for b in brace_variants(g)):
-            name = PurePosixPath(word).name
-            if is_secret(name) or secret_store(word):
-                names.add(secret_store(word) or name)
-                words.add(token)
-            elif any(char in word for char in "*?["):
-                # A glob is judged by the secret it names wherever it expands, since a variable, a command
-                # substitution or a cd can hide its directory; and by the files it expands to here. A
-                # quoted pattern ('key.*') is a regex or prose the shell never expands, so only the files.
-                found = (set(named_secrets(name)) | named_stores(word)) if unquoted else set()
-                pattern = shell_pattern(os.path.expanduser(word))
-                for base in bases:
-                    matches = glob.glob(pattern, root_dir=None if os.path.isabs(pattern) else base)
-                    found |= {PurePosixPath(m).name for m in matches if is_secret(PurePosixPath(m).name)}
-                    found |= {secret_store(os.path.join(base, m)) for m in matches} - {""}
-                if found:
-                    names |= found
-                    words.add(token)
-    return sorted(names), sorted(words)
+    # Imported here: only a question needs the profile, and the ordinary command stays as fast.
+    from aeion_settings import ask_person
+    ask_person(Path(__file__).resolve().parents[2], "guard-bash.py", reason)
 
 
 # Environment dumps hold keys. The command is split into simple commands (newlines, ; & | && || and
@@ -156,199 +52,13 @@ def mentioned_secrets(tokens, shell_tokens, bases, unquoted_globs):
 # process.env, Deno.env or ENV; jq with env or $ENV. A seatbelt: search for these words from a
 # pattern file (grep -f), and put prose that names them in a file.
 ENV_WORD = re.compile(r"\b(environ|environb|ENVIRON)\b")
-INTERPRETER = re.compile(r"\b(python3?|node|deno|bun|tsx|ts-node|npx|ruby|perl)\b")
 ENV_IN_CODE = re.compile(r"process\.env\b|Deno\.env\b|%ENV\b|\bENV\b")
-# jq, and gh's --jq or -q (gojq), with env or $ENV.
-JQ_ENV = re.compile(r"(\bjq\b|\bgh\b.*\s-[a-zA-Z]*q).*(\benv\b|\$ENV\b)", re.S)
+# jq, and gh's --jq or -q (gojq), with env or $ENV; .env is a key of the input.
+JQ_ENV = re.compile(r"(\bjq\b|\bgh\b.*\s-[a-zA-Z]*q).*((?<!\.)\benv\b|\$ENV\b)", re.S)
 # The env= keyword argument of a call (subprocess) with os.environ copied, optionally with overrides: env=dict(os.environ,
 # K=V), env={**os.environ, K: V}, env=os.environ.copy() or env=os.environ. Overrides hold no parentheses.
 ENV_COPY = re.compile(r"([(,]\s*)env\s*=\s*(dict\(\s*os\.environ\b[^()]*\)|\{\s*\*\*os\.environ\b[^{}()]*\}"
                       r"|os\.environ\.copy\(\)|os\.environ\b(?!\s*[.\[(]))")
-SEPARATOR_CHARS, REDIRECT_CHARS = set(";&|()\n"), set("<>&")
-WRAPPERS = {"sudo", "doas", "time", "nohup", "nice", "xargs", "command", "builtin", "exec", "watch",
-            "timeout", "stdbuf", "setsid", "chroot"}
-DOCKER_VALUE_FLAGS = {"-u", "--user", "-e", "--env", "-w", "--workdir", "--env-file", "--detach-keys",
-                      "-v", "--volume", "--network", "--entrypoint", "-p", "--publish", "--name", "-l",
-                      "--label", "--mount", "--platform", "--pull", "--cpus", "-m", "--memory", "--index"}
-VALUE_FLAGS = {"sudo": {"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U"},
-               "docker": DOCKER_VALUE_FLAGS,
-               "ssh": {"-i", "-p", "-o", "-l", "-F", "-J", "-L", "-R", "-D", "-E", "-b", "-c", "-m", "-O",
-                       "-Q", "-S", "-W", "-w", "-B"},
-               "ps": {"-o", "-p", "-u", "-U", "-G", "-g", "-t", "-O", "-q"},
-               "env": {"-u", "--unset", "-C", "--chdir", "-S", "--split-string"},
-               "xargs": {"-n", "-I", "-i", "-L", "-l", "-P", "-s", "-d", "-E", "-a", "--max-args",
-                         "--replace", "--max-lines", "--max-procs", "--delimiter", "--arg-file"},
-               "timeout": {"-s", "--signal", "-k", "--kill-after"}, "nice": {"-n"}}
-SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
-SHELL_KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "{", "}", "!", "time"}
-DOCKER_GLOBAL_VALUE_FLAGS = {"-f", "--file", "-p", "--project-name", "--project-directory", "--context",
-                             "-c", "-H", "--host", "--env-file", "--profile", "--log-level", "--config",
-                             "--ansi", "--progress", "--parallel"}
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1")
-SHELL_CONSUMER = re.compile(r"\b(sh|bash|zsh|dash|ksh|ssh|exec)\b")
-
-
-def without_inert_heredocs(command):
-    """Drops heredoc bodies fed to anything but a shell: a script's text is not a command line."""
-    out, end, keep = [], None, True
-    for line in command.split("\n"):
-        if end is not None:
-            if keep:
-                out.append(line)
-            if line.strip() == end:
-                end = None
-            continue
-        out.append(line)
-        m = HEREDOC.search(line)
-        if m:
-            before, after = line[:m.start()], line[m.end():]
-            consumer = before + (after if after.lstrip().startswith("|") else "")
-            end = m.group(2)
-            keep = bool(SHELL_CONSUMER.search(consumer)) and not INTERPRETER.search(consumer)
-    return "\n".join(out)
-
-
-# In code, `entry.key)` reads a property, not a file: a name directly followed by ) ] } ; or , and not
-# preceded by a path character is masked, and only in a quoted heredoc that is code or text: read by an
-# interpreter (which can open any file anyway) or git (a message), or written to a file by cat or tee.
-# A bare "server.key" may still be a path; a heredoc fed to a shell, xargs or a read loop names files,
-# so it is never masked.
-ACCESSOR = re.compile(r"(?<![\w$./-])([A-Za-z_$][\w$]*)\.(key|pem|p12|pfx)(?=[)\]};,])")
-CODE_READERS = {"python3", "python", "node", "deno", "bun", "tsx", "ts-node", "ruby", "perl", "git"}
-
-
-def text_heredoc(before, after):
-    """Whether a heredoc's body is code or text: its own simple command is an interpreter or git, or
-    cat or tee writing to a file."""
-    command = re.split(r"[;&|(]", before)[-1] + re.split(r"[;&|]", after)[0]
-    words = command.split()
-    if not words:
-        return False
-    name = PurePosixPath(words[0]).name
-    return name in CODE_READERS or name in {"cat", "tee"} and ">" in command
-
-
-def without_written_text(command):
-    """Drops the body of a quoted heredoc that cat or tee writes to a file: prose naming a secret file
-    is text the shell never opens. The command line itself is kept, so `cat .env > f <<'EOF'` is seen."""
-    out, end = [], None
-    for line in command.split("\n"):
-        if end is not None:
-            if line.strip() == end:
-                end = None
-                out.append(line)
-            continue
-        out.append(line)
-        m = HEREDOC.search(line)
-        if m and m.group(1):
-            before, after = line[:m.start()], line[m.end():]
-            name = PurePosixPath((re.split(r"[;&|(]", before)[-1].split() or [""])[0]).name
-            if name in {"cat", "tee"} and text_heredoc(before, after):
-                end = m.group(2)
-    return "\n".join(out)
-
-
-def without_code_accessors(command):
-    out, end, masked = [], None, False
-    for line in command.split("\n"):
-        if end is not None:
-            if line.strip() == end:
-                end = None
-            elif masked:
-                line = ACCESSOR.sub(r"\1_\2", line)
-            out.append(line)
-            continue
-        out.append(line)
-        m = HEREDOC.search(line)
-        if m:
-            # An unquoted delimiter lets the shell run $(…) in the body, so only a quoted one is plain text.
-            end, masked = m.group(2), bool(m.group(1)) and text_heredoc(line[:m.start()], line[m.end():])
-    return "\n".join(out)
-
-
-def tokens_of(text):
-    return list(split_once(text))
-
-
-# The checks split the same command some thirty times; on a long one that alone passed the hook's three seconds.
-@functools.lru_cache(maxsize=None)
-def split_once(text):
-    try:
-        lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>\n")
-        lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, ""
-        tokens = list(lexer)
-    except ValueError:
-        tokens = re.findall(r"[;&|()<>\n]+|[^\s;&|()<>]+", text)
-    # A parenthesis glued to other punctuation (";)", "))", ");") stands on its own.
-    out = []
-    for t in tokens:
-        if len(t) > 1 and set(t) <= set(";&|()<>\n") and set(t) & set("()"):
-            out += [p for p in re.split(r"([()])", t) if p]
-        else:
-            out.append(t)
-    return tuple(out)
-
-
-def simple_commands(command):
-    current, skip_next, outer = [], False, []
-    for w in tokens_of(without_inert_heredocs(command.replace("\\\n", " "))):
-        chars = set(w)
-        # $( ... ) is a command of its own; its value stands in the outer command.
-        if w == "(" and current and current[-1].endswith("$") and not skip_next:
-            current[-1] = current[-1] + "(...)"
-            outer.append(current)
-            current = []
-            continue
-        if outer and w[:1] == ")" and chars <= SEPARATOR_CHARS | REDIRECT_CHARS:
-            while w[:1] == ")" and outer:
-                yield current
-                current = outer.pop()
-                w = w[1:]
-            if not w:
-                continue
-            chars = set(w)
-        if skip_next:
-            skip_next = False
-        elif w and chars <= SEPARATOR_CHARS | REDIRECT_CHARS and chars & SEPARATOR_CHARS - {"&"}:
-            yield current
-            current = []
-        elif w and chars <= REDIRECT_CHARS and chars & {"<", ">"}:
-            skip_next = True
-            if current and current[-1].isdigit():
-                current.pop()
-        elif w and chars <= {"&"}:
-            yield current
-            current = []
-        else:
-            current.append(w)
-    yield current
-    yield from reversed(outer)
-
-
-def skip_options(words, tool):
-    takes_value = VALUE_FLAGS.get(tool, set())
-    while words and words[0].startswith("-"):
-        flag = words.pop(0)
-        if flag == "--":
-            break
-        if flag in takes_value and words:
-            words.pop(0)
-    return words
-
-
-def docker_subcommand(words):
-    """(subcommand, the words after it) of a docker or docker compose command line, global options skipped."""
-    rest = list(words[1:])
-    while rest:
-        if rest[0] in ("compose", "container"):
-            rest.pop(0)
-        elif rest[0] in DOCKER_GLOBAL_VALUE_FLAGS and len(rest) > 1:
-            rest = rest[2:]
-        elif rest[0].startswith("-"):
-            rest.pop(0)
-        else:
-            return rest[0], rest[1:]
-    return None, []
 
 
 CONFIG_LISTS = {"-q", "--quiet", "--services", "--volumes", "--images", "--profiles", "--networks"}
@@ -358,72 +68,13 @@ def compose_config(command):
     """docker compose config prints the configuration with the secrets filled in (-q only validates)."""
     for words in simple_commands(command):
         words = program(words)
-        if words and PurePosixPath(words[0]).name in ("docker", "docker-compose", "podman"):
+        if words and base_name(words[0]) in ("docker", "docker-compose", "podman"):
             sub, rest = docker_subcommand(words)
             if sub == "config" and not (CONFIG_LISTS & set(rest)):
                 return True
         elif words and words[0] == "<script>" and compose_config(words[1]):
             return True
     return False
-
-
-def shell_script(args):
-    """The -c script of a shell's arguments (-c, -lc, -xc ...), or None."""
-    for i, a in enumerate(args):
-        if a.startswith("-") and not a.startswith("--") and "c" in a[1:]:
-            rest = [x for x in args[i + 1:] if x != "--"]
-            return rest[0] if rest else ""
-    return None
-
-
-def program(words, containers=True):
-    """The program a simple command runs, after assignments and wrappers; a nested script is checked whole. Without
-    containers, a docker run or exec is the program itself, not the command it gives its container."""
-    words = list(words)
-    while words:
-        w = PurePosixPath(words[0]).name
-        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", words[0]) or words[0] in SHELL_KEYWORDS:
-            words.pop(0)
-        elif w == "command" and len(words) > 1 and words[1] in ("-v", "-V"):
-            return []
-        elif w in WRAPPERS:
-            words = skip_options(words[1:], w)
-            if w in ("timeout", "nice") and words and re.fullmatch(r"[\d.]+[smhd]?", words[0]):
-                words.pop(0)
-        elif w in ("docker", "docker-compose", "podman"):
-            sub, rest = docker_subcommand(words)
-            if not containers or sub not in ("exec", "run"):
-                break
-            words = skip_options(rest, "docker")[1:]
-        elif w == "env":
-            # env runs the program after its options and assignments; alone it prints the environment.
-            rest = words[1:]
-            while rest and (rest[0].startswith("-") or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", rest[0])):
-                flag = rest.pop(0)
-                # -S splits its string into env's own arguments (env -S 'FOO=1' still prints them all).
-                if (flag == "--split-string" or re.fullmatch(r"-[a-zA-Z]*S", flag)) and rest:
-                    return ["<script>", "env " + rest[0] + " " + shlex.join(rest[1:])]
-                # A cluster ending in a value flag (-iu HOME; BSD -P path, -L/-U user) takes the next word.
-                if (flag in ("--unset", "--chdir") or re.fullmatch(r"-[a-zA-Z]*[uCPLU]", flag)) and rest:
-                    rest.pop(0)
-            if not rest:
-                break
-            words = rest
-        elif w == "kubectl" and words[1:2] == ["exec"]:
-            words = words[words.index("--") + 1:] if "--" in words else []
-        elif w == "ssh":
-            words = skip_options(skip_options(words[1:], "ssh")[1:], "ssh")
-            if words:
-                return ["<script>", " ".join(words)]
-        elif w == "su":
-            script = shell_script(words[1:])
-            return ["<script>", script] if script is not None else []
-        elif w in SHELLS:
-            script = shell_script(words[1:])
-            return ["<script>", script] if script is not None else words
-        else:
-            break
-    return words
 
 
 def loop_commands(command, docker=False):
@@ -444,7 +95,7 @@ def loop_commands(command, docker=False):
 def prints_environment(words):
     if not words:
         return False
-    name, args = PurePosixPath(words[0]).name, words[1:]
+    name, args = base_name(words[0]), words[1:]
     if name == "<script>":
         return env_dump(args[0])
     if name == "printenv":
@@ -461,6 +112,9 @@ def prints_environment(words):
         return not args or args == ["-p"]
     if name == "set":
         return not args
+    if name == "make":
+        # make -p prints its whole database, the environment included.
+        return sets_letter(args, "p", "CfIjloW") or "--print-data-base" in args
     if name == "ps":
         # BSD "e" is a letter cluster in the first argument (ps eww, ps auxe); -E is macOS's flag.
         if args and re.fullmatch(r"[a-zA-Z]+", args[0]) and "e" in args[0]:
@@ -491,7 +145,7 @@ def docker_inspect_dump(command):
             if docker_inspect_dump(words[1]):
                 return True
             continue
-        if not words or PurePosixPath(words[0]).name not in ("docker", "podman"):
+        if not words or base_name(words[0]) not in ("docker", "podman"):
             continue
         sub, rest = docker_subcommand(words)
         if sub != "inspect":
@@ -555,7 +209,7 @@ def credential_print(command):
             continue
         if not words:
             continue
-        name, args = PurePosixPath(words[0]).name, words[1:]
+        name, args = base_name(words[0]), words[1:]
         operands = [a for a in args if not a.startswith("-")]
         if name == "gh" and operands[:1] == ["auth"] and (
                 operands[1:2] == ["token"] or (operands[1:2] == ["git-credential"] and "get" in operands)
@@ -586,7 +240,6 @@ def credential_print(command):
     return None
 
 
-GIT_VALUE_FLAGS = {"-C", "-c", "--config-env", "--git-dir", "--work-tree", "--namespace"}
 HOOKS_PATH = "tools/git-hooks"
 # Config keys whose value git runs as a program or command line; once set, later git commands run it out of
 # this guard's sight. Keys are matched case folded, as git reads them.
@@ -623,7 +276,7 @@ def git_bypass(command):
             if reason:
                 return reason
             continue
-        if not words or PurePosixPath(words[0]).name != "git":
+        if not words or base_name(words[0]) != "git":
             continue
         rest = list(words[1:])
         while rest and rest[0].startswith("-"):
@@ -738,10 +391,10 @@ def names_git_directory(word, anywhere=False):
 
 
 GIT_CONFIG_REASON = "writing .git/config directly skips the git config checks; use git config."
-SETTINGS_REASON = ("the doc gate, profile and framework address are the owner's settings in .aeion/settings.json; "
+SETTINGS_REASON = ("the doc gate, profile, accounts and framework address are the owner's settings in .aeion/settings.json; "
                    "the owner runs tools/aeion-settings.")
 # The settings tool's subcommands and flags that write; showing settings or skills stays allowed.
-SETTINGS_WRITES = {"doc-gate", "framework", "profile", "--profile"}
+SETTINGS_WRITES = {"doc-gate", "framework", "profile", "--profile", "accounts"}
 
 
 SETTINGS_FILE = re.compile(r"(^|[^\w.-])\.aeion/settings\.json(?![\w.-])")
@@ -779,7 +432,7 @@ def settings_write(command):
             if settings_write(words[1]):
                 return SETTINGS_REASON
             continue
-        names = [PurePosixPath(w).name for w in words[:2]]
+        names = [base_name(w) for w in words[:2]]
         if "aeion-settings" in names and (
             SETTINGS_WRITES & set(words)
             or any(len(w.split("=", 1)[0]) >= 3 and "--profile".startswith(w.split("=", 1)[0]) for w in words)
@@ -805,7 +458,7 @@ def protected_write(command, names, directory, reason):
             continue
         if not words:
             continue
-        name = PurePosixPath(words[0]).name
+        name = base_name(words[0])
         # A word with spaces is prose (a title, a message) unless an interpreter runs it as code.
         code = re.match(r"(python|perl|ruby|node|php)", name)
         args = [as_shell_sees(w, quoted) for w in words[1:] if code or not re.search(r"\s", w)]
@@ -836,8 +489,16 @@ def refuses(check, command):
         return True
 
 
+# What the shell may expand in a word; without any of it, the target of a cd is the word itself.
+EXPANDED = re.compile(r"[$`*?\[{]")
+LIMIT = re.compile(r"-(?:([nc]) ?)?([0-9]{1,6})")
+
+
 def bounded_pipeline(command):
     words = tokens_of(command)
+    # `cd <folder> &&` prints nothing, so the limiter of the one pipeline after it bounds the whole command.
+    if words[:1] == ["cd"] and words[2:3] == ["&&"] and not (words[1].startswith("-") or EXPANDED.search(words[1])):
+        words = words[3:]
     if "|" not in words or any(w != "|" and set(w) <= SEPARATOR_CHARS | REDIRECT_CHARS for w in words):
         return False
     last = words[len(words) - 1 - words[::-1].index("|") + 1:]
@@ -847,225 +508,101 @@ def bounded_pipeline(command):
         return False
     if len(last) == 1:
         return True
-    if len(last) != 3 or last[1] not in {"-n", "-c"} or not re.fullmatch(r"[0-9]{1,6}", last[2]):
-        return False
-    return 0 < int(last[2]) <= (MAX_INTAKE_LINES if last[1] == "-n" else MAX_INTAKE_BYTES)
+    limit = LIMIT.fullmatch(" ".join(last[1:]))
+    return bool(limit) and 0 < int(limit[2]) <= (MAX_INTAKE_BYTES if limit[1] == "c" else MAX_INTAKE_LINES)
 
 
-QUOTED_GLOB = str.maketrans("*?[", "\x01\x02\x03")
-# Programs that never hand an argument to a shell, so a quoted pattern given to them stays a pattern.
-QUOTE_SAFE = {"grep", "egrep", "fgrep", "rg", "jq", "head", "tail", "wc", "uniq", "cut", "tr", "ls", "cat", "echo"}
+# Each relative path is sized in each folder, so a command that moves through many is refused, not cut off.
+MAX_FOLDERS = 8
 
 
-def quotes_inert(command):
-    """Whether the shell keeps quoted text literal: no substitution, escape, comment, ANSI-C quote or
-    here-string can reopen a quote, and every program is a known reader that runs no shell (an
-    unknown one, like env or awk's system(), might; watch runs its words with sh -c, rg with --pre).
-    An assignment can configure a reader to run one (RIPGREP_CONFIG_PATH holding --pre)."""
-    if re.search(r"\$[({']|`|\\|#|<<|[<>]\(|--pre", command):
-        return False
-    for words in simple_commands(command):
-        run = program(words)
-        if any(re.match(r"[A-Za-z_]\w*=", w) for w in words) or "watch" in (PurePosixPath(w).name for w in words):
-            return False
-        # A bare name only: ./grep may be any script; a configured rg may run --pre.
-        if not run or run[0] not in QUOTE_SAFE or run[0] == "rg" and os.environ.get("RIPGREP_CONFIG_PATH"):
-            return False
-    return True
-
-
-# The options of grep, rg and git grep that take a value, so a value is never taken for the pattern.
-GREP_VALUES = {"-A", "-B", "-C", "-D", "-d", "-m", "--after-context", "--before-context", "--context", "--devices",
-               "--directories", "--exclude", "--exclude-dir", "--exclude-from", "--include", "--label", "--max-count",
-               "--binary-files", "--group-separator"}
-SEARCH_VALUES = {"grep": GREP_VALUES, "egrep": GREP_VALUES, "fgrep": GREP_VALUES,
-                 "rg": {"-A", "-B", "-C", "-E", "-M", "-T", "-d", "-g", "-j", "-m", "-r", "-t", "--after-context",
-                        "--before-context", "--context", "--color", "--colors", "--context-separator",
-                        "--dfa-size-limit", "--encoding", "--engine", "--field-context-separator",
-                        "--field-match-separator", "--glob", "--hostname-bin", "--hyperlink-format", "--iglob",
-                        "--ignore-file", "--max-columns", "--max-count", "--max-depth", "--max-filesize",
-                        "--path-separator", "--pre", "--pre-glob", "--regex-size-limit", "--replace", "--sort",
-                        "--sortr", "--threads", "--type", "--type-add", "--type-clear", "--type-not"},
-                 "git": {"-A", "-B", "-C", "-m", "--after-context", "--before-context", "--context", "--max-count",
-                         "--max-depth", "--threads"}}
-PATTERN_FLAGS, PATTERN_FILE_FLAGS = {"-e", "--regexp"}, {"-f", "--file"}
-GREP_LONG = sorted(o for o in GREP_VALUES | {"--recursive", "--dereference-recursive", "--regexp", "--file"}
-                   if o.startswith("--"))
-
-
-def search_parts(words):
-    """(tool, patterns, operands, options) of a grep, egrep, fgrep, rg or git grep command, or None.
-    The patterns are each -e value, else the first operand; a -f file supplies them instead, so every
-    operand is then a path. options are (name, value) pairs, a short cluster split into its letters."""
-    tool = PurePosixPath(words[0]).name if words else ""
-    if tool not in SEARCH_VALUES:
-        return None
-    rest = list(words[1:])
-    if tool == "git":
-        while rest and rest[0].startswith("-"):
-            if rest.pop(0) in GIT_VALUE_FLAGS and rest:
-                rest.pop(0)
-        if rest[:1] != ["grep"]:
-            return None
-        rest.pop(0)
-    takes = SEARCH_VALUES[tool] | PATTERN_FLAGS | PATTERN_FILE_FLAGS
-    operands, options = [], []
-    while rest:
-        word = rest.pop(0)
-        if word == "--":
-            operands += rest
-            break
-        if not word.startswith("-") or word == "-":
-            operands.append(word)
-        elif word.startswith("--"):
-            name, eq, value = word.partition("=")
-            # GNU grep takes any unique prefix of a long option (--recur is --recursive).
-            if tool not in ("rg", "git") and name not in GREP_LONG:
-                matches = [o for o in GREP_LONG if o.startswith(name)]
-                name = matches[0] if len(matches) == 1 else name
-            options.append((name, value if eq else rest.pop(0) if name in takes and rest else None))
-        else:
-            for i, letter in enumerate(word[1:], 2):
-                if "-" + letter in takes:
-                    options.append(("-" + letter, word[i:] or (rest.pop(0) if rest else "")))
-                    break
-                options.append(("-" + letter, None))
-    explicit = [value for name, value in options if name in PATTERN_FLAGS]
-    if explicit or any(name in PATTERN_FILE_FLAGS for name, _ in options):
-        return tool, explicit, operands, options
-    return tool, operands[:1], operands[1:], options
-
-
-def search_patterns(command):
-    """The patterns that a bare grep, rg or git grep reads as text and never opens: only words the shell
-    passes as typed, with no glob, expansion or escape unless quotes surely stay quotes."""
-    if re.search(r"`|<<", command):
+def moved_to(words):
+    """The folders a cd or a pushd surely moves to: the one literal, absolute, readable folder it names, as the shell reads its
+    path (`link/..` is dropped first) and as the system does; none when that is not sure."""
+    target = words[1] if len(words) == 2 else ""
+    if not target.startswith("/") or EXPANDED.search(target) or not os.path.isdir(target) \
+            or not os.access(target, os.R_OK | os.X_OK):
         return []
-    inert = quotes_inert(command)
-    found = []
-    for words in simple_commands(command):
-        words = program(words)
-        parts = search_parts(words)
-        # A path-qualified program (./grep) may be any script.
-        if parts and words[0] == parts[0]:
-            found += [p for p in parts[1] if not re.search(r"[*?\[{~$`\\]", p)
-                      or inert and (f"'{p}'" in command or f'"{p}"' in command)]
-    return found
+    return [Path(os.path.normpath(target)), Path(target)]
 
 
-def without_patterns(tokens, patterns, split, aligned=None):
-    """The tokens, and a list aligned with them, less one occurrence of each piece of each pattern."""
-    tokens, aligned = list(tokens), list(tokens if aligned is None else aligned)
-    for piece in (p for pattern in patterns for p in re.split(split, pattern) if p):
-        if piece in tokens:
-            index = tokens.index(piece)
-            del tokens[index], aligned[index]
-    return tokens, aligned
-
-
-def recursive_secret_read(command, bases):
-    """Why a recursive grep, an rg that skips no ignore file, or ack/ag would read a secret file, or "":
-    they read every file under the folders they search, gitignored ones too."""
-    for words in simple_commands(command):
-        words = program(words)
-        if words and words[0] == "<script>":
-            reason = recursive_secret_read(words[1], bases)
-            if reason:
-                return reason
-            continue
-        hidden = True
-        if words and PurePosixPath(words[0]).name in ("ack", "ack-grep", "ag"):
-            # ack and ag search the current folder by default; their options differ, so every folder named counts.
-            tool, operands, follow, walks = words[0], [w for w in words[1:] if not w.startswith("-")][1:], False, True
-        else:
-            parts = search_parts(words)
-            if not parts or parts[0] == "git":
-                continue
-            tool, _, operands, options = parts
-            follow = any(n in (("-L", "--follow") if tool == "rg" else ("-R", "--dereference-recursive"))
-                         for n, _ in options)
-            if tool == "rg":
-                walks = ("RIPGREP_CONFIG_PATH" in command or os.environ.get("RIPGREP_CONFIG_PATH")
-                         or any(n in ("-u", "--unrestricted") or n.startswith("--no-ignore") for n, _ in options))
-                # Outside a git work tree rg ignores .gitignore and reads every file it does not count as hidden.
-                if not walks and not all(inside_git(base) for base in bases):
-                    walks = True
-                    hidden = any(n in ("--hidden", "-.") for n, _ in options) or [n for n, _ in options].count("-u") > 1
-            else:
-                walks = any(n in ("-r", "-R", "--recursive", "--dereference-recursive")
-                            or n in ("-d", "--directories") and v == "recurse" for n, v in options)
-        if not walks:
-            continue
-        for operand in operands or ["."]:
-            if re.search(r"[$`]", operand):
-                return f"{tool} searches {operand}, a folder that cannot be checked for secret files"
-            for base in bases:
-                path = os.path.join(base, os.path.expanduser(operand))
-                for folder in glob.glob(path) if any(c in operand for c in "*?[") else [path]:
-                    if not os.path.isdir(folder):
-                        continue
-                    found = secret_under(folder, follow, hidden)
-                    if found is None:
-                        return f"{tool} would search {operand}, too many files to check for secret files"
-                    if found:
-                        return f"{tool} would read the secret file {found} under {operand}"
-    return ""
-
-
-def intake_dump(command, base, changed_directory=False):
+def intake_dump(command, folders, known=True):
     """Why the command dumps a file it cannot size, or "" when it does not; the reason names the cause,
-    so a refusal for a variable path or a cd does not read like a missing limiter."""
+    so a refusal for a variable path or a cd does not read like a missing limiter. `folders` are those the shell
+    may be in, as a cd may fail or run in a subshell; `known` is false once a cd may lead somewhere else."""
     if bounded_pipeline(command):
         return ""
-    for words in simple_commands(command):
-        words = program(words)
+    commands, folders = list(fed_commands(command)), list(folders)
+    # The redirection of a group stands after it (`{ x | cat; } < f`), so it counts for every command before it.
+    last_input = max((i for i, part in enumerate(commands) if part.reads), default=-1)
+    for index, (given, piped, *_) in enumerate(commands):
+        words = program(given)
         if not words:
             continue
-        name = PurePosixPath(words[0]).name
-        if name == "cd":
-            changed_directory = True
+        name = base_name(words[0])
+        if name in ("cd", "pushd"):
+            moved = moved_to(words)
+            folders += [folder for folder in dict.fromkeys(moved) if folder not in folders]
+            known = known and moved != [] and len(folders) <= MAX_FOLDERS
         if name == "<script>":
-            reason = intake_dump(words[1], base, changed_directory)
+            reason = intake_dump(words[1], folders, known)
             if reason:
                 return reason
             continue
-        if name == "find" and {"-exec", "-execdir"} & set(words) and {"cat", "less", "more"} & {PurePosixPath(w).name for w in words}:
+        if name == "find" and {"-exec", "-execdir"} & set(words) and {"cat", "less", "more"} & {base_name(w) for w in words}:
             return "find -exec cat dumps every file it finds"
         if name not in {"cat", "less", "more"}:
             continue
         paths = [w for w in words[1:] if not w.startswith("-")]
         # An absolute path names the same file whatever the directory, so only a relative one needs the cwd; a cat
         # of its standard input (a heredoc written to a file) names no path, so a cd changes nothing for it.
-        if changed_directory and any(not PurePosixPath(p).is_absolute() for p in paths):
+        relative = any(not PurePosixPath(p).is_absolute() for p in paths)
+        if relative and not known:
             return f"cannot size {name} after a cd (the path depends on the new directory); use head -n 80 <path>"
         if not paths:
+            # It prints what the command before the pipe prints, judged by itself. Not behind a wrapper: xargs reads names.
+            if piped and index > last_input and words == given:
+                continue
             # Small literal heredocs construct prompt/body text; unknown stdin is not sized.
             if HEREDOC.search(command) and len(command.encode()) <= MAX_INTAKE_BYTES and len(command.splitlines()) <= MAX_INTAKE_LINES:
                 continue
             return f"cannot size {name}'s standard input"
-        total, lines = 0, 0
-        for raw in paths:
-            path = Path(raw)
-            path = path if path.is_absolute() else base / path
-            if not path.exists():
-                if any(char in raw for char in "$*?["):
-                    return f'cannot size "{raw}" (a variable or glob path); use head -n 80 or a literal path'
-                continue
-            if not path.is_file():
-                return f'"{raw}" is not a regular file'
-            if total + path.stat().st_size > MAX_INTAKE_BYTES:
-                return f'"{raw}" is over {MAX_INTAKE_BYTES} bytes'
-            with path.open("rb") as stream:
-                data = stream.read(MAX_INTAKE_BYTES - total + 1)
-            total += len(data)
-            if total > MAX_INTAKE_BYTES:
-                return f'"{raw}" is over {MAX_INTAKE_BYTES} bytes'
-            lines += data.count(b"\n") + bool(data and not data.endswith(b"\n"))
-            if lines > MAX_INTAKE_LINES:
-                return f'"{raw}" is over {MAX_INTAKE_LINES} lines'
+        for folder in folders if relative else folders[:1]:
+            reason = oversized(paths, folder, len(folders) > 1)
+            if reason:
+                return reason
     return ""
 
 
+def oversized(paths, folder, moved):
+    """Why files read from this folder are too much to print, or ""; once the shell moved, the reason names the whole path."""
+    total, lines = 0, 0
+    for raw in paths:
+        path = Path(raw)
+        path = path if path.is_absolute() else folder / path
+        shown = path if moved else raw
+        if not path.exists():
+            if any(char in raw for char in "$*?["):
+                return f'cannot size "{raw}" (a variable or glob path); use head -n 80 or a literal path'
+            continue
+        if not path.is_file():
+            return f'"{shown}" is not a regular file'
+        if total + path.stat().st_size > MAX_INTAKE_BYTES:
+            return f'"{shown}" is over {MAX_INTAKE_BYTES} bytes'
+        with path.open("rb") as stream:
+            data = stream.read(MAX_INTAKE_BYTES - total + 1)
+        total += len(data)
+        if total > MAX_INTAKE_BYTES:
+            return f'"{shown}" is over {MAX_INTAKE_BYTES} bytes'
+        lines += data.count(b"\n") + bool(data and not data.endswith(b"\n"))
+        if lines > MAX_INTAKE_LINES:
+            return f'"{shown}" is over {MAX_INTAKE_LINES} lines'
+    return ""
+
+
+# Answers before the three seconds of .claude/settings.json are over, so that a refusal says why.
+signal.signal(signal.SIGALRM, lambda *_: deny("the command could not be checked in time; split it, or put its text in a file."))
+signal.setitimer(signal.ITIMER_REAL, 2)
 try:
     event = json.load(sys.stdin)
     command = event["tool_input"].get("command", "")
@@ -1073,31 +610,20 @@ try:
         raise TypeError("command is not a string")
 except Exception:
     deny("the hook input could not be read; refusing rather than guessing.")
-TOKEN_SPLIT = r"[\s'\"=;&|<>()`]+"
+if len(command) > MAX_COMMAND:
+    deny(f"a command over {MAX_COMMAND:,} characters cannot be checked in time; put its text in a file with the Write tool.")
 tokens = [t for t in re.split(TOKEN_SPLIT, command) if t]
-secret_tokens = [t for t in re.split(TOKEN_SPLIT, without_code_accessors(without_written_text(command))) if t]
-workdir = event.get("tool_input", {}).get("workdir", event.get("tool_input", {}).get("cwd", event.get("cwd", ".")))
+workdir = event["tool_input"].get("workdir", event["tool_input"].get("cwd", event.get("cwd", ".")))
+workdir = workdir if isinstance(workdir, str) else "."
 try:
-    # Quotes join a shell word (sub/'.e'*), so they are dropped rather than split on.
-    shell_tokens = shell_words(without_inert_heredocs(command))
-    # The same words with quoted glob characters made inert, only where quotes surely stay quotes.
-    inert = without_inert_heredocs(command)
-    if quotes_inert(command):
-        inert = re.sub(r"'[^']*'|\"[^\"]*\"", lambda m: m.group(0).translate(QUOTED_GLOB), inert)
-    marked = shell_words(inert)
-    unquoted_globs = [any(char in t for char in "*?[") for t in marked]
-    # A search pattern is text the program matches, never a file it opens.
-    patterns = search_patterns(command)
-    secret_tokens = without_patterns(secret_tokens, patterns, TOKEN_SPLIT)[0]
-    shell_tokens, unquoted_globs = without_patterns(shell_tokens, patterns, SHELL_SPLIT, unquoted_globs)
-    bases = directories(command, workdir if isinstance(workdir, str) else ".")
-    secrets, culprits = mentioned_secrets(secret_tokens, shell_tokens, bases, unquoted_globs)
-except (OSError, ValueError, RecursionError):
-    deny("the files a glob names could not be verified; name the files explicitly.")
+    refused, asked = verdict(command, workdir)
+    bases = directories(command, workdir)
+# Whatever went wrong, the command was not checked.
+except Exception:
+    deny("the files it reaches could not be verified; name the files explicitly, in a shorter command.")
 
 # Loops read text they did not write; loop_rules.py bounds what that text could make them run.
-loop_dir = event["tool_input"].get("workdir", event["tool_input"].get("cwd", event.get("cwd", ".")))
-loop_dir = Path(loop_dir if isinstance(loop_dir, str) else ".")
+loop_dir = Path(workdir)
 if os.environ.get("AEION_LOOP_READ_ONLY") == "1":
     reason = read_only_refusal(command, loop_dir, os.environ.get("AEION_PROD_READ_COMMAND"))
     if reason:
@@ -1107,24 +633,9 @@ if os.environ.get("AEION_LOOP"):
     if reason:
         deny(reason if isinstance(reason, str) else "the loop command is nested too deeply to verify.")
 
-# Secret files: reading one is refused; any other mention is a human's call.
-if secrets:
-    if READERS & set(tokens):
-        named = ", ".join(f"`{word}`" for word in culprits)
-        deny(f"it reads a secret file: {named} can name {', '.join(secrets)}. Secrets are never read or printed "
-             "(to find where a name is mentioned, make it the search pattern: grep -rn <name> <folder>; to size or "
-             "list hidden folders, name them instead of a glob).")
-    ask(f"The command mentions a secret file ({', '.join(secrets)}).")
-
-# A recursive search reads every file under its folders, hidden and gitignored ones too.
-try:
-    recursive = refuses(lambda text: recursive_secret_read(text, bases), command)
-except OSError:
-    recursive = True
-if recursive:
-    deny((recursive if isinstance(recursive, str) else "the recursive search could not be verified")
-         + "; in a git repository, search with git grep, or rg without -u/--no-ignore: both skip ignored "
-           "files such as .env.")
+# Secret files: what the command does to one decides (command_effects.py). A question waits for every refusal below.
+if refused:
+    deny(refused)
 
 # Environment dumps hold keys.
 if "printenv" in tokens or refuses(env_dump, command):
@@ -1157,15 +668,16 @@ owned = refuses(settings_write, command)
 if owned:
     deny(owned if isinstance(owned, str) else "the command is nested too deeply to verify.")
 try:
-    base = event["tool_input"].get("workdir", event["tool_input"].get("cwd", event.get("cwd", ".")))
-    reason = intake_dump(command, Path(base))
+    reason = intake_dump(command, [Path(workdir)])
     if reason:
         # A limiter counts only when the whole command is one pipeline, so say which file failed and why.
-        deny(f"bounded intake: {reason}. A limiter counts only when the whole command is one pipeline; "
+        deny(f"bounded intake: {reason}. A limiter counts only when the whole command is one pipeline, after one cd at most; "
              + INTAKE_REASON.removeprefix("bounded intake: "))
 except (OSError, TypeError, RecursionError):
     deny("the dump size could not be verified; " + INTAKE_REASON)
 
+if asked:
+    ask(asked if asked.startswith("The command") else f"The command: {asked} (knowledge/policies/security.md).")
 # Code somebody else wrote: a person agrees first, unless repo-check read these files.
 try:
     foreign = foreign_refusal(without_written_text(command), loop_commands(command, docker=True), bases,

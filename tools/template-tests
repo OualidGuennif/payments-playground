@@ -10,24 +10,39 @@ run() {
   "$@"
 }
 
+# Every suite starts as under a runner that gives git settings of its own for each command: a hooks folder whose hooks
+# refuse everything, and signatures nobody can make. A suite that lets them reach its throwaway repositories fails.
+hooks=$(mktemp -d)
+trap 'rm -rf "$hooks"' EXIT
+for hook in pre-commit commit-msg pre-push; do
+  printf '#!/bin/sh\necho "the %s hook of the caller reached a fixture" >&2\nexit 1\n' "$hook" >"$hooks/$hook"
+  chmod +x "$hooks/$hook"
+done
+export GIT_CONFIG_COUNT=4 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="$hooks" \
+  GIT_CONFIG_KEY_1=commit.gpgSign GIT_CONFIG_VALUE_1=true GIT_CONFIG_KEY_2=tag.gpgSign GIT_CONFIG_VALUE_2=true \
+  GIT_CONFIG_KEY_3=gpg.format GIT_CONFIG_VALUE_3=ssh
+
 run python3 tools/knowledge/tests/test_doc_links.py
 # The knowledge checker is the project's own TypeScript one (more rules than the template's).
 run bun test tools/knowledge/knowledge-check.test.ts
 run python3 tools/knowledge/tests/test_stale.py
 run python3 tools/knowledge/tests/test_orphans.py
 run python3 tools/knowledge/tests/test_public_docs.py
-# The hook suite and the adapter suite (tools/agents/tests/test_hooks.py) start as an agent runner starts them,
-# with the factory profile exported: each must clear it itself, so its human-profile cases still pass.
+# The suites that run the guards start as an agent runner starts them, with the factory profile exported: each must set
+# its own, so its human-profile cases still pass.
 run env AEION_PROFILE=factory python3 .claude/hooks/test_hooks.py
+# The inverse mirror of the guard: every line of its table, each way to write a command, and what the programs really do.
+run env AEION_PROFILE=factory python3 .claude/hooks/test_command_effects.py
 run python3 .claude/hooks/test_token_feedback.py
 run python3 tools/repo-health/tests/test_repo_health.py
 run python3 tools/git-hooks/tests/test_pre_push.py
 run python3 tools/git-hooks/tests/test_host_hooks.py
+run python3 tools/git-hooks/tests/test_machine_hooks.py
 run python3 tools/release/tests/test_release.py
 run python3 tools/release/tests/test_release_notes.py
 run python3 tools/context/tests/test_budget.py
 run python3 tools/security/tests/test_crypto_check.py
-run python3 tools/security/tests/test_repo_check.py
+run env AEION_PROFILE=factory python3 tools/security/tests/test_repo_check.py
 run python3 tools/osv/tests/test_osv_scan.py
 run python3 tools/framework/tests/test_settings.py
 run python3 tools/framework/tests/test_packs.py

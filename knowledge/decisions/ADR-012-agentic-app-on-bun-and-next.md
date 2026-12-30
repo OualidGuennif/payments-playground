@@ -6,7 +6,7 @@ tags: [decision, agentic, bun, nextjs, elysia]
 status: stable
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-26T11:50:00Z
+  at: 2026-12-30T13:10:00Z
 sources:
   - id: app
     resource: ../../apps/adyen-agentic-commerce
@@ -56,3 +56,7 @@ all run in the store's own Bun process. **Amended 2026-11-26:** `pi-ai` 1.6.1
 
 **Amended 2026-11-27.** [ADR-019](ADR-019-flagship-storefront.md) adds the flagship storefront's
 motion: the store pins `gsap` 3.15.1 and `@gsap/react` 2.1.2 exactly.
+
+**Amended 2026-12-30.** The store pins `@simplewebauthn/server` 14.2.1, `@simplewebauthn/browser`
+14.2.0, `jose` 6.3.1 and `valibot` 1.6.0
+([ADR-014](ADR-014-every-playground-on-bun-and-next.md)).

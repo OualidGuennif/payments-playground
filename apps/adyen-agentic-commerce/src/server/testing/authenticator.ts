@@ -1,6 +1,7 @@
-// A software WebAuthn authenticator for tests: one ES256 key, "none" attestation, and the exact
-// bytes a browser would send (CBOR attestation object, authenticator data, DER signature), so the
-// store's passkey routes run through the real @simplewebauthn/server checks.
+// A software WebAuthn authenticator for tests: one key (ES256, or ES384 when asked), "none"
+// attestation, and the exact bytes a browser would send (CBOR attestation object, authenticator
+// data, DER signature), so the store's passkey routes run through the real @simplewebauthn/server
+// checks.
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import { createHash, randomBytes } from "node:crypto";
 
@@ -38,24 +39,50 @@ function der(raw: Uint8Array): Uint8Array {
       ? [0x02, trimmed.length + 1, 0, ...trimmed]
       : [0x02, trimmed.length, ...trimmed];
   };
-  const body = [...int(raw.slice(0, 32)), ...int(raw.slice(32))];
+  const half = raw.length / 2;
+  const body = [...int(raw.slice(0, half)), ...int(raw.slice(half))];
   return new Uint8Array([0x30, body.length, ...body]);
 }
 
+// The COSE names of the two key kinds: the algorithm (RFC 9053), its curve and its hash.
+const ALGORITHMS = {
+  ES256: { cose: -7, coseCurve: 1, curve: "P-256", hash: "SHA-256" },
+  ES384: { cose: -35, coseCurve: 2, curve: "P-384", hash: "SHA-384" },
+} as const;
+
+// What a ceremony sends when a test wants something else than the default. A test may change it
+// between two ceremonies.
+export type Behaviour = {
+  // The signature counter; left out, it goes up by one each time, from 1.
+  counter?: number;
+  // False: the user touched the key and was not verified (UP without UV).
+  userVerified?: boolean;
+  // Added to the client data, as a browser does when the page is inside another site's.
+  frame?: { crossOrigin: boolean; topOrigin?: string };
+};
+
 export class SoftAuthenticator {
-  readonly credentialId = new Uint8Array(randomBytes(16));
+  behaviour: Behaviour = {};
   private counter = 0;
   private constructor(
     private readonly keys: CryptoKeyPair,
     private readonly origin: string,
+    private readonly alg: keyof typeof ALGORITHMS,
+    readonly credentialId: Uint8Array,
   ) {}
 
-  static async create(origin: string) {
-    const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
-      "sign",
-      "verify",
-    ]);
-    return new SoftAuthenticator(keys, origin);
+  static async create(origin: string, alg: keyof typeof ALGORITHMS = "ES256") {
+    const keys = await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: ALGORITHMS[alg].curve },
+      true,
+      ["sign", "verify"],
+    );
+    return new SoftAuthenticator(keys, origin, alg, new Uint8Array(randomBytes(16)));
+  }
+
+  // An ES256 authenticator whose key and credential ID the test chose.
+  static restore(origin: string, keys: CryptoKeyPair, credentialId: Uint8Array) {
+    return new SoftAuthenticator(keys, origin, "ES256", credentialId);
   }
 
   get id() {
@@ -63,27 +90,31 @@ export class SoftAuthenticator {
   }
 
   private clientData(type: string, challenge: string) {
-    return new TextEncoder().encode(JSON.stringify({ type, challenge, origin: this.origin }));
+    return new TextEncoder().encode(
+      JSON.stringify({ type, challenge, origin: this.origin, ...this.behaviour.frame }),
+    );
   }
 
   private authData(rpId: string, flags: number, attested?: Uint8Array) {
-    this.counter += 1;
+    this.counter = this.behaviour.counter ?? this.counter + 1;
+    const sent = this.behaviour.userVerified === false ? flags & ~0x04 : flags;
     const count = [
       this.counter >>> 24,
       (this.counter >>> 16) & 0xff,
       (this.counter >>> 8) & 0xff,
       this.counter & 0xff,
     ];
-    return new Uint8Array([...sha256(rpId), flags, ...count, ...(attested ?? [])]);
+    return new Uint8Array([...sha256(rpId), sent, ...count, ...(attested ?? [])]);
   }
 
   // navigator.credentials.create(): user present and verified (UP, UV) with attested data (AT).
   async register(options: { challenge: string; rp: { id?: string } }) {
     const jwk = await crypto.subtle.exportKey("jwk", this.keys.publicKey);
+    const { cose: alg, coseCurve } = ALGORITHMS[this.alg];
     const cose = new Map<Cbor, Cbor>([
       [1, 2],
-      [3, -7],
-      [-1, 1],
+      [3, alg],
+      [-1, coseCurve],
       [-2, new Uint8Array(Buffer.from(jwk.x!, "base64url"))],
       [-3, new Uint8Array(Buffer.from(jwk.y!, "base64url"))],
     ]);
@@ -123,8 +154,9 @@ export class SoftAuthenticator {
     const clientDataJSON = this.clientData("webauthn.get", options.challenge);
     const authenticatorData = this.authData(rpId, 0x05);
     const signed = new Uint8Array([...authenticatorData, ...sha256(clientDataJSON)]);
+    const { hash } = ALGORITHMS[this.alg];
     const raw = new Uint8Array(
-      await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, this.keys.privateKey, signed),
+      await crypto.subtle.sign({ name: "ECDSA", hash }, this.keys.privateKey, signed),
     );
     return {
       id: this.id,

@@ -19,16 +19,16 @@
     "@flue/runtime": "2.3.1",
     "@gsap/react": "catalog:",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
-    "@simplewebauthn/browser": "14.0.0",
-    "@simplewebauthn/server": "14.1.0",
+    "@simplewebauthn/browser": "14.2.0",
+    "@simplewebauthn/server": "14.2.1",
     "elysia": "catalog:",
     "gsap": "catalog:",
-    "jose": "6.2.18",
+    "jose": "6.3.1",
     "next": "catalog:",
     "quickjs-emscripten-core": "0.32.0",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "valibot": "1.5.0"
+    "valibot": "1.6.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",

@@ -2,11 +2,12 @@
 // `handle` the route files serve. A rule missing here is a rule the store does not prove.
 // Spec: knowledge/components/adyen-agentic-commerce.md
 import { afterAll, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
-import { exportJWK } from "jose";
+import { calculateJwkThumbprint, exportJWK, generateKeyPair } from "jose";
 import { handle } from "../api";
 import { recentTrace } from "../core/trace";
 import { freshStore, MCP, ORIGIN, randomIp, TestAgent } from "../testing/agent";
 import { sha256b64url } from "../core/util";
+import { jwkThumbprint } from "../oauth/oauth";
 
 let agent: TestAgent;
 let other: TestAgent;
@@ -192,6 +193,19 @@ describe("the resource", () => {
   });
 });
 
+// The test agent computes its kid with the store's own library, so the two could drift together:
+// the RFC's own example is the outside reference.
+test("a key's thumbprint is the one of RFC 7638 §3.1", async () => {
+  const thumbprint = await jwkThumbprint({
+    kty: "RSA",
+    n: "0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw",
+    e: "AQAB",
+    alg: "RS256",
+    kid: "2011-04-29",
+  });
+  expect(thumbprint).toBe("NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs");
+});
+
 describe("Poppy-Session refusals", () => {
   // PAP's UCP extension §9: on MCP, invalid_session is a JSON-RPC error -32000 naming the code.
   const refused = async (session: Parameters<TestAgent["mcp"]>[2], code = "invalid_session") => {
@@ -204,6 +218,19 @@ describe("Poppy-Session refusals", () => {
 
   test("typ other than poppy-session+jwt", async () => {
     expect(await refused({ session: { header: { typ: "JWT" } } })).toContain("typ");
+  });
+
+  test("alg other than ES256, with a key the delegation binds", async () => {
+    const signedWith = async (alg: string) => {
+      const signer = await generateKeyPair(alg, { extractable: true });
+      const cnf = await exportJWK(signer.publicKey);
+      const delegation = await agent.makeDelegation({ cnf });
+      return { signer, header: { alg, kid: await calculateJwkThumbprint(cnf) }, delegation };
+    };
+    for (const alg of ["ES384", "PS384"])
+      expect(await refused({ session: await signedWith(alg) })).toBe("typ or alg not accepted");
+    // The same Session signed ES256 is accepted: only the algorithm was wrong.
+    expect((await agent.mcp("ping", {}, { session: await signedWith("ES256") })).status).toBe(200);
   });
 
   test("kid that is not the thumbprint of the delegated key", async () => {

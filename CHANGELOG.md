@@ -5,6 +5,9 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Improved: A new passkey in the agentic store can use a stronger signature (ES384) when the shopper's device supports it.
+- Improved: The agentic store checks the page around it when a shopper adds a passkey.
+
 ## [0.36.3] - 2026-12-28
 
 - Improved: The shopping assistant runs on a hono version with no known vulnerability.

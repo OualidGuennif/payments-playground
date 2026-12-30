@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-26T23:50:00Z
+  at: 2026-12-30T13:10:00Z
 verified:
   - at: 2026-12-12
     check: "AEI-13 code replay: 4 new reuse cases fail on 239b639, pass fixed; dropping expiry or PKCE fails its case; 119 oauth, 1296 app tests pass (2 customers timeouts pass at 30 s); types, biome ci, docs:links, knowledge-check, repo:health pass. Full check: host timeouts, next build os error 11."
@@ -109,7 +109,7 @@ before, every deploy or restart emptied orders, agents and grants.
   keep no `__Host-` cookie), so it holds only on the host that set it. Every sign-in (password, passkey or a new account) also sets `__Host-velune_device` (`velune_device` on loopback http): a random token stored as its SHA-256 for the account, 90 days, kept after sign-out, the account's newest ten, one token for every account the browser signs in to (only a token this server gave is kept; `customers.test.ts` "a browser that switches accounts keeps one token, and the accounts keep their other browsers"), an account's failure count leaving the database once its 15 minutes end ("an account's failure count leaves the database once its window ends"); on https every page asked on
   another host (the service's `.onrender.com` name) is redirected (308) to the same path on
   `PUBLIC_ORIGIN` (`src/proxy.ts`). Passkeys use the public origin's host as RP ID; WebAuthn takes no IP
-  address, so a loopback run uses `localhost` and passkeys work there only at `http://localhost:<port>`.
+  address, so a loopback run uses `localhost` and passkeys work there only at `http://localhost:<port>`. The store names no list of key algorithms, so a new passkey is offered `@simplewebauthn/server`'s own: on Bun ML-DSA-44, ES384, EdDSA, ES256, then RS256, and the shopper's device picks the first it can make.
   The browser API reads no bearer token: an agent's token there binds nothing to an account.
 - **Agent's instrument:** `complete_checkout` may carry a `saved_card` instrument (below), or an
   empty `payment.instruments` (or no `payment`), which hands the checkout to the shopper; an
@@ -501,7 +501,7 @@ before, every deploy or restart emptied orders, agents and grants.
     passkey proof (`createdAt`, `confirmedAt`: a chat payment needs one under 60 minutes old,
     [ADR-021](../decisions/ADR-021-durable-ask-grant-step-up-and-in-chat-checkout.md)), valid 7 days and deleted at sign-out; a
     password is stored only as an argon2id hash; a passkey's challenge is used once within 5
-    minutes, and the store holds 10,000 of them, each requester (an address or IPv6 /64, or the account) at most 20, its oldest giving way (F44; `customers.test.ts` "one client keeps at most twenty passkey sign-in starts; another client still starts one"). A sign-in attempt counts per address and per account before the password is checked,
+    minutes, and the store holds 10,000 of them, each requester (an address or IPv6 /64, or the account) at most 20, its oldest giving way (F44; `customers.test.ts` "one client keeps at most twenty passkey sign-in starts; another client still starts one"). A passkey response that names another site's page around the store (`topOrigin`) is refused, when the passkey is made and when it signs in; so is a counter that goes back, while one that stays 0, as synced passkeys send, signs in each time (`customers.test.ts`, "passkeys"). A sign-in attempt counts per address and per account before the password is checked,
     and a right password takes its count back, so ten failures, a burst included, refuse that address
     or account for 15 minutes; an account's count is in the database, out of reach of a flood of
     addresses, and an email is never a key in memory. A browser that signed in to the account before (its `velune_device` token) counts apart from it, so strangers' failures never lock the account out of that browser; a password confirmation counts with that browser's sign-ins, or with the account's when the session's browser holds no token (F43; `customers.test.ts` "a browser the account signed in on still signs in once strangers used up its tries", "strangers' failed sign-ins never refuse a password confirmation from a browser the account signed in on", "session freshness" too; `network-token.test.ts` "wrong passwords at the confirmation count toward the account's sign-in limit").
@@ -535,7 +535,7 @@ before, every deploy or restart emptied orders, agents and grants.
 22. A client assertion is verified only with a key the client publishes and one of the six
     asymmetric algorithms; one signed with an HMAC, or not signed, is `invalid_client`, and a
     Session whose delegation is signed with anything but ES256 or PS384 is `invalid_session`
-    (`src/server/oauth/oauth.test.ts`, "client assertion algorithms").
+    (`src/server/oauth/oauth.test.ts`, "client assertion algorithms"), as is a Session signed with anything but ES256 (`src/server/pap/conformance.test.ts`, "alg other than ES256").
 23. A client assertion's `aud` is exactly the issuer, the issuer with one final slash, or the token
     endpoint URL, as one string (ADR-016); an array, another endpoint, another host or no `aud` is
     `invalid_client`, and the refusal names the received `aud` in printable ASCII without `"` or

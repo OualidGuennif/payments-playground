@@ -1,6 +1,7 @@
 // Customer accounts (ADR-015): password and passkey sign-in, the session cookie, the limits on
 // failures, agents that act for the account that approved them, and the web channel.
 // Spec: knowledge/components/adyen-agentic-commerce.md
+import { createECDH } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { backOfficeView, handle } from "../api";
 import { SESSIONS_PER_MINUTE } from "./account-api";
@@ -10,6 +11,7 @@ import {
   type Customer,
   customerFromCookies,
   isSessionFresh,
+  type Passkey,
   SESSIONS_PER_CUSTOMER,
   SIGNINS_MAX,
   signUp as signUpFrom,
@@ -443,6 +445,38 @@ describe("accounts", () => {
   });
 });
 
+// The authenticator behind STORED_BY_14_1_0: a P-256 key whose private scalar is the byte 01
+// repeated, so no private key is written here, and a credential ID of the byte 02 repeated.
+async function storedAuthenticator() {
+  const ecdh = createECDH("prime256v1");
+  ecdh.setPrivateKey("01".repeat(32), "hex");
+  const point = ecdh.getPublicKey();
+  const jwk = {
+    kty: "EC",
+    crv: "P-256",
+    x: point.subarray(1, 33).toString("base64url"),
+    y: point.subarray(33).toString("base64url"),
+  };
+  const ecdsa = { name: "ECDSA", namedCurve: "P-256" };
+  const d = ecdh.getPrivateKey().toString("base64url");
+  const keys = {
+    publicKey: await crypto.subtle.importKey("jwk", jwk, ecdsa, true, ["verify"]),
+    privateKey: await crypto.subtle.importKey("jwk", { ...jwk, d }, ecdsa, true, ["sign"]),
+  };
+  return SoftAuthenticator.restore(PASSKEY_ORIGIN, keys, new Uint8Array(16).fill(2));
+}
+
+// The row the store wrote when that authenticator registered with @simplewebauthn/server 14.1.0,
+// copied from the database before the upgrade; only customerId is left out.
+const STORED_BY_14_1_0 = {
+  id: "AgICAgICAgICAgICAgICAg",
+  publicKey:
+    "pQECAyYgASFYIG_wO5SSQc4drdQ1GeaWDgqFtBppoFwygQOqK84VlMoWIlggPE91OlW_AdxT9sCwx-7ni0DG_30lqW4igrmJzvccFEo",
+  counter: 1,
+  transports: ["internal"],
+  createdAt: "2026-12-30T12:53:25.138Z",
+};
+
 describe("passkeys", () => {
   async function register(cookie: string, authenticator: SoftAuthenticator) {
     const options = await call("POST", "/api/passkeys/register/options", {
@@ -456,6 +490,14 @@ describe("passkeys", () => {
       body: { challengeId: options.body.challengeId, response },
     });
   }
+  async function passkeySignIn(authenticator: SoftAuthenticator) {
+    const options = await call("POST", "/api/passkeys/login/options", {});
+    const response = await authenticator.login(options.body.options);
+    return call("POST", "/api/passkeys/login/verify", {
+      body: { challengeId: options.body.challengeId, response },
+    });
+  }
+  const counterStored = () => list<Passkey>("passkeys").map((passkey) => passkey.counter);
 
   test("a passkey registered while signed in then signs in alone; its challenge is used once", async () => {
     const { cookie } = await signUpCustomer("ada@example.com");
@@ -567,6 +609,93 @@ describe("passkeys", () => {
     expect((await call("DELETE", path, { cookie: bob.cookie })).status).toBe(404);
     expect(list("passkeys")).toHaveLength(1);
     expect((await call("DELETE", path, { cookie: ada.cookie })).body.passkeys).toEqual([]);
+  });
+
+  // Synced passkeys (iCloud Keychain, Google Password Manager) never count: always 0.
+  test("a passkey whose counter stays 0 registers and signs in again and again", async () => {
+    const { cookie } = await signUpCustomer();
+    const authenticator = await SoftAuthenticator.create(PASSKEY_ORIGIN);
+    authenticator.behaviour = { counter: 0 };
+    expect((await register(cookie, authenticator)).status).toBe(200);
+    expect((await passkeySignIn(authenticator)).status).toBe(200);
+    expect((await passkeySignIn(authenticator)).status).toBe(200);
+    expect(counterStored()).toEqual([0]);
+  });
+
+  test("a passkey whose counter goes back signs no one in, and the stored counter stays", async () => {
+    const { cookie } = await signUpCustomer();
+    const authenticator = await SoftAuthenticator.create(PASSKEY_ORIGIN);
+    authenticator.behaviour = { counter: 5 };
+    expect((await register(cookie, authenticator)).status).toBe(200);
+    expect(counterStored()).toEqual([5]);
+    authenticator.behaviour = { counter: 3 };
+    const refused = await passkeySignIn(authenticator);
+    expect([refused.status, refused.body.error]).toEqual([401, "invalid_passkey"]);
+    expect(refused.headers.get("set-cookie")).toBeNull();
+    expect(counterStored()).toEqual([5]);
+    authenticator.behaviour = { counter: 6 };
+    expect((await passkeySignIn(authenticator)).status).toBe(200);
+  });
+
+  const FRAMED = { frame: { crossOrigin: true, topOrigin: "https://other.example" } };
+
+  test("a passkey made inside another site's page is refused, and none is stored", async () => {
+    const { cookie } = await signUpCustomer();
+    const authenticator = await SoftAuthenticator.create(PASSKEY_ORIGIN);
+    authenticator.behaviour = FRAMED;
+    const refused = await register(cookie, authenticator);
+    expect([refused.status, refused.body.error]).toEqual([401, "invalid_passkey"]);
+    expect(list("passkeys")).toHaveLength(0);
+    authenticator.behaviour = {};
+    expect((await register(cookie, authenticator)).status).toBe(200);
+  });
+
+  test("a passkey used inside another site's page signs no one in", async () => {
+    const { cookie } = await signUpCustomer();
+    const authenticator = await SoftAuthenticator.create(PASSKEY_ORIGIN);
+    expect((await register(cookie, authenticator)).status).toBe(200);
+    authenticator.behaviour = FRAMED;
+    const refused = await passkeySignIn(authenticator);
+    expect([refused.status, refused.body.error]).toEqual([401, "invalid_passkey"]);
+    expect(refused.headers.get("set-cookie")).toBeNull();
+    authenticator.behaviour = {};
+    expect((await passkeySignIn(authenticator)).status).toBe(200);
+  });
+
+  test("a confirmation signed without verifying the user is refused", async () => {
+    const { cookie } = await signUpCustomer();
+    const authenticator = await SoftAuthenticator.create(PASSKEY_ORIGIN);
+    expect((await register(cookie, authenticator)).status).toBe(200);
+    const confirmWith = async (userVerified: boolean) => {
+      const options = await call("POST", "/api/account/confirm/options", { cookie });
+      authenticator.behaviour = { userVerified };
+      const response = await authenticator.login(options.body.options);
+      const confirm = { challengeId: options.body.challengeId, response };
+      return call("POST", "/api/passkeys/register/options", { cookie, body: { confirm } });
+    };
+    const refused = await confirmWith(false);
+    expect([refused.status, refused.body.error]).toEqual([401, "invalid_passkey"]);
+    expect((await confirmWith(true)).status).toBe(200);
+  });
+
+  test("a passkey stored by @simplewebauthn/server 14.1.0 still signs in", async () => {
+    await signUpCustomer("ada@example.com");
+    const customerId = list<Customer>("customers")[0]!.id;
+    put<Passkey>("passkeys", STORED_BY_14_1_0.id, { ...STORED_BY_14_1_0, customerId });
+    const authenticator = await storedAuthenticator();
+    expect(authenticator.id).toBe(STORED_BY_14_1_0.id);
+    authenticator.behaviour = { counter: STORED_BY_14_1_0.counter + 1 };
+    const signedIn = await passkeySignIn(authenticator);
+    expect(signedIn.status).toBe(200);
+    expect(customerFromCookies(cookieOf(signedIn.headers))?.email).toBe("ada@example.com");
+  });
+
+  test("an ES384 passkey registers and signs in twice", async () => {
+    const { cookie } = await signUpCustomer();
+    const authenticator = await SoftAuthenticator.create(PASSKEY_ORIGIN, "ES384");
+    expect((await register(cookie, authenticator)).status).toBe(200);
+    expect((await passkeySignIn(authenticator)).status).toBe(200);
+    expect((await passkeySignIn(authenticator)).status).toBe(200);
   });
 });
 

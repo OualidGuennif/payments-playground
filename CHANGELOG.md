@@ -5,6 +5,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Improved: A new passkey in the agentic store can use a stronger signature (ES384) when the shopper's device supports it.
+- Improved: The agentic store checks the page around it when a shopper adds a passkey.
 - Improved: The agents that work here follow Æion Template 6.4.2 (#106)
 
 ## [0.36.3] - 2026-12-28

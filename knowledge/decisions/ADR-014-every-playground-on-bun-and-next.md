@@ -6,7 +6,7 @@ tags: [decision, bun, nextjs, elysia, eden, workspace]
 status: stable
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-26T11:50:00Z
+  at: 2026-12-30T13:10:00Z
 sources:
   - id: workspace
     resource: ../../package.json
@@ -133,3 +133,7 @@ off). `minimumReleaseAgeExcludes` is gone: every entry was past its date, and `b
 without one. `sharp` 0.35.6, Next's optional dependency that left `bun.lock` on 2026-12-05 for being
 too young, is back with its `@img/*` binaries, `@emnapi/runtime` and `semver`; none has an install
 script, so `protobufjs`'s is still the only one, blocked. No app imports `next/image`.
+
+**Amended 2026-12-30.** Four packages of the agentic store move to versions past the two-week rule:
+`@simplewebauthn/server` 14.2.1, `@simplewebauthn/browser` 14.2.0, `jose` 6.3.1 and `valibot`
+1.6.0. No other package moved in `bun.lock`, and none of the four has an install script.

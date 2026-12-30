@@ -8,7 +8,7 @@ scope: digital-status
 stale_after: 2026-12-15
 generated:
   by: claude-code/fable-5.2
-  at: 2026-12-12T01:40:00Z
+  at: 2026-12-30
 sources:
   - id: api
     resource: ../../apps/adyen-digital/src/server/api.ts
@@ -30,8 +30,11 @@ verified:
 
 # adyen-digital: what is verified, and what is still open
 
+> **STALE since 2026-12-15.** The newest evidence here is from 2026-12-12, and no row has been
+> re-verified since. Each row says what was seen on its own date, not what is true today.
+
 As of 2026-11-15, Adyen Web 6.48.1, Checkout API v72, on Next.js 16 with Elysia and Eden on Bun
-(rows before that date ran on Fresh and Hono). Re-verify before 2026-12-15 or mark STALE.
+(rows before that date ran on Fresh and Hono).
 
 ## Verified
 

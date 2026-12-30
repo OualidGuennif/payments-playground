@@ -1,11 +1,11 @@
 ---
 type: Reference
 title: "Æion Template v4.0.3: upstream and local adaptations"
-description: "The template release this repository adopted (v4.0.3, now v6.4.1), how it got there from Æion Factory v1.7.0, what was kept, what was omitted and where the local adaptations live."
+description: "The template release this repository adopted (v4.0.3, now v6.4.2), how it got there from Æion Factory v1.7.0, what was kept, what was omitted and where the local adaptations live."
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-14
+  by: claude-code/opus-5.6
+  at: 2026-12-30
 sources:
   - resource: https://github.com/OualidGuennif/aeion-template/releases/tag/v4.0.3
     title: "Release v4.0.3"
@@ -33,7 +33,8 @@ to `v4.5.0` (commit `d1452d3`) on 2026-12-11, `v4.5.2` (commit `dc58d70`) the sa
 `v4.6.1` (commit `55b1297`) on 2026-12-13, then `v4.6.3` (commit `28d03cd`) on 2026-12-14,
 skipping `v4.6.2`, then `v4.6.5` (commit `ca2ce5f`) and `v4.6.7` (commit `1f3e03d`) the same day,
 `v4.7.0` (commit `fe43f9b`) on 2026-12-15, `v6.2.0` (commit `6812064`) on 2026-12-27, through
-v4.8.0–v6.1.0, and `v6.4.1` (commit `c8ab235`) on 2026-12-30, through v6.3.x and v6.4.0.
+v4.8.0–v6.1.0, and `v6.4.2` (commit `f5800e8`) on 2026-12-30, through v6.3.x, v6.4.0
+and v6.4.1.
 
 ## Adopted
 

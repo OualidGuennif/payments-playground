@@ -5,7 +5,7 @@ description: "Durable project preferences: Render at the root, TEST only, the fa
 status: stable
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-26T11:50:00Z
+  at: 2026-12-30
 sources:
   - resource: ../../AGENTS.md
     title: "Project rules and owner"
@@ -81,7 +81,7 @@ What the owner asked for that a reviewer should not have to ask again. On a conf
 - Browser tests are Playwright on headless Chromium alone, no BrowserStack and no staging
   (2026-12-17, AEI-54): `bun run e2e` before every push of `develop` and every pull request,
   `bun run e2e:paypal` before a release.
-- Æion Template v6.4.1 through `template-update` (2026-12-30; v6.2.0 on 2026-12-27; v4.7.0 on 2026-12-15; v4.6.7 on 2026-12-14, AEI-23, through v4.6.5 and v4.6.6; v4.6.3 the same day, owner's ask, AEI-20; v4.6.1 on 2026-12-13, v4.5.0–v4.5.2 on 2026-12-11, v4.4.0 since 2026-12-08, v4.3.0 since 2026-12-07, v4.1.1 since 2026-11-27, v4.0.3 since 2026-11-15); Graphify and Archify are removed and
+- Æion Template v6.4.2 through `template-update` (2026-12-30; v6.2.0 on 2026-12-27; v4.7.0 on 2026-12-15; v4.6.7 on 2026-12-14, AEI-23, through v4.6.5 and v4.6.6; v4.6.3 the same day, owner's ask, AEI-20; v4.6.1 on 2026-12-13, v4.5.0–v4.5.2 on 2026-12-11, v4.4.0 since 2026-12-08, v4.3.0 since 2026-12-07, v4.1.1 since 2026-11-27, v4.0.3 since 2026-11-15); Graphify and Archify are removed and
   must not come back; the committed `knowledge/spec/spec.json` with `axiom.lock.json` turns
   aeion-framework mode on in every clone without a service
   ([ADR-013](../decisions/ADR-013-aeion-template-v4-without-source-analysis.md)). The owner sets

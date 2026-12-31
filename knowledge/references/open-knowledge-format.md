@@ -6,7 +6,7 @@ tags: [reference, okf, format]
 status: stable
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-27
+  at: 2026-12-30
 sources:
   - id: spec
     resource: https://github.com/GoogleCloudPlatform/open-knowledge-format
@@ -27,7 +27,9 @@ The root `knowledge/index.md` declares `okf_version: "0.2"`.
 Local extensions, enforced by `tools/knowledge/knowledge-check.ts` (on Bun since 2026-11-15, YAML
 read with `Bun.YAML`, so dates arrive as strings and are parsed with `new Date`):
 
-- `stale_after`: past this date a stable concept must be re-verified or carry STALE near its top.
+- `stale_after`: past this date a stable concept must be re-verified, or open with a banner in its
+  first 12 lines: a quote that starts with `> STALE` or `> **STALE`. The word in a sentence does not
+  count. An index row that names a page's `stale_after` must name the page's own date.
 - `verified`: a list of `{at, check}` entries for checks actually performed.
 - `scope`: at most one stable concept per scope.
 - `superseded_by`: required, and must exist, on a deprecated concept.

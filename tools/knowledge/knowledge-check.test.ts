@@ -118,6 +118,21 @@ test("an index that omits a stable concept fails", () => {
   assert(errors.some((error) => error.includes("does not list overview.md")));
 });
 
+test("an index row that names another stale_after than its page fails", () => {
+  const dated = CONCEPT.replace("status: stable", "status: stable\nstale_after: 2026-12-15");
+  const row = (date: string) =>
+    failures(
+      fixture({
+        "knowledge/architecture/overview.md": dated,
+        "knowledge/architecture/index.md": `# A\n\n| [O](overview.md) | stale_after: ${date} |\n`,
+      }),
+    );
+  assertEquals(row("2026-12-15"), []);
+  assertEquals(row("2026-11-09"), [
+    "knowledge/architecture/index.md: says stale_after 2026-11-09 for overview.md, the page says 2026-12-15",
+  ]);
+});
+
 test("a stable concept past stale_after must say STALE", () => {
   const stale = CONCEPT.replace("status: stable", "status: stable\nstale_after: 2026-10-01");
   assert(
@@ -128,6 +143,26 @@ test("a stable concept past stale_after must say STALE", () => {
   const marked = stale.replace("# Overview", "# Overview\n\n> STALE: re-verify.");
   assertEquals(failures(fixture({ "knowledge/architecture/overview.md": marked })), []);
 });
+
+// Only a banner says that a page is stale: a sentence about the rule once hid an expired page.
+for (const [name, text, accepted] of [
+  ["a banner", "> STALE: the evidence is from 2026-09-01.", true],
+  ["a bold banner", "> **STALE since 2026-10-01.** Old evidence.", true],
+  ["an instruction", "(rows ran on Hono). Re-verify before 2026-10-01 or mark STALE.", false],
+  ["a wrapped line", "Re-verify before 2026-10-01 or mark it\nSTALE.", false],
+  ["a wrapped quote", "> Re-verify before 2026-10-01 or mark it\n> STALE.", false],
+] as const) {
+  test(`past stale_after, ${name} ${accepted ? "marks" : "does not mark"} the page STALE`, () => {
+    const page = CONCEPT.replace("status: stable", "status: stable\nstale_after: 2026-10-01");
+    const errors = failures(
+      fixture({ "knowledge/architecture/overview.md": `${page}\n${text}\n` }),
+    );
+    assertEquals(
+      errors.some((error) => error.includes("stale_after has passed")),
+      !accepted,
+    );
+  });
+}
 
 test("deprecated needs an existing superseded_by, and scopes are unique", () => {
   const deprecated = CONCEPT.replace("status: stable", "status: deprecated");

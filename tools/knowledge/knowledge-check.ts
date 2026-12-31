@@ -27,7 +27,8 @@ const SOURCED_TYPES = new Set([
 ]);
 const AGENTS_MAX_LINES = 120;
 const AGENTS_MAX_BYTES = 20 * 1024;
-const STALE_MARKER = /\bSTALE\b/;
+// A quote that opens with STALE: the word in a sentence ("or mark STALE") hid an expired page.
+const STALE_BANNER = /(?:^|\n\n)> (?:\*\*)?STALE\b/;
 const DESCRIPTION_MAX = 250;
 const BODY_MAX_LINES = 600;
 const VERIFIED_MAX = 3;
@@ -237,8 +238,10 @@ function checkConcept(concept: Concept, root: string, report: Report, now: Date)
       report.errors.push(`${where}: stale_after is not a date`);
     } else if (staleAfter <= now) {
       const head = concept.body.split("\n").slice(0, 12).join("\n");
-      if (meta.status === "stable" && !STALE_MARKER.test(head)) {
-        report.errors.push(`${where}: stale_after has passed; re-verify it or mark it STALE`);
+      if (meta.status === "stable" && !STALE_BANNER.test(head)) {
+        report.errors.push(
+          `${where}: stale_after has passed; re-verify it or open it with a "> STALE: ..." banner`,
+        );
       }
     } else if (staleAfter.getTime() - now.getTime() < 14 * 86_400_000) {
       report.warnings.push(`${where}: stale_after is within 14 days`);
@@ -259,6 +262,16 @@ function checkIndexes(files: string[], concepts: Concept[], root: string, report
         report.errors.push(
           `${relative(root, index)}: does not list ${relative(dir, concept.path)}`,
         );
+      }
+      const name = relative(dir, concept.path);
+      const date = String(concept.meta.stale_after ?? "none").slice(0, 10);
+      for (const line of text.split("\n").filter((line) => line.includes(`](${name})`))) {
+        const named = line.match(/stale_after: (\d{4}-\d{2}-\d{2})/)?.[1];
+        if (named && named !== date) {
+          report.errors.push(
+            `${relative(root, index)}: says stale_after ${named} for ${name}, the page says ${date}`,
+          );
+        }
       }
     }
   }

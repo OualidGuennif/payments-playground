@@ -2,34 +2,16 @@
   "format": "axiomspec/0.3",
   "profile": "AX-CORE-0.3",
   "release": {
-    "version": "1.1.0",
+    "version": "1.2.0",
     "previous": {
-      "version": "1.0.0",
-      "spec_sha256": "589dbe4b01917c455e22f88f6b8470c4f3e5feed5e54a036d4c4d62ed419a363"
+      "version": "1.1.0",
+      "spec_sha256": "871957f8ed16990f466ab61060af3f08fe0f9057710475705223b4ef8b29f3de"
     },
     "compatibility": [
       {
-        "subject_id": "REQ-001",
+        "subject_id": "REQ-010",
         "classification": "compatible",
-        "decision_id": "DEC-001",
-        "migration": null
-      },
-      {
-        "subject_id": "REQ-002",
-        "classification": "compatible",
-        "decision_id": "DEC-001",
-        "migration": null
-      },
-      {
-        "subject_id": "REQ-005",
-        "classification": "compatible",
-        "decision_id": "DEC-001",
-        "migration": null
-      },
-      {
-        "subject_id": "REQ-011",
-        "classification": "compatible",
-        "decision_id": "DEC-001",
+        "decision_id": "DEC-002",
         "migration": null
       }
     ]
@@ -862,9 +844,9 @@
     {
       "id": "REQ-010",
       "kind": "Requirement",
-      "revision": 1,
+      "revision": 2,
       "status": "active",
-      "title": "A visitor cannot start a payment in another visitor's order",
+      "title": "A visitor cannot start or confirm a payment in another visitor's order",
       "owner": "ACTOR-001",
       "created_by": "ACTOR-002",
       "source_ids": [
@@ -877,7 +859,7 @@
         "verification_mode": "executable",
         "pattern": "event",
         "conditions": [],
-        "trigger": "a visitor asks to start a payment in an order another visitor made",
+        "trigger": "a visitor asks to start or confirm a payment in an order another visitor made",
         "feature": null,
         "subject": "online checkout",
         "response": "answer that the order does not exist and send nothing to Adyen",
@@ -1145,6 +1127,27 @@
       }
     },
     {
+      "id": "TEST-036",
+      "kind": "TestCase",
+      "revision": 1,
+      "status": "active",
+      "title": "Another visitor's order takes no confirmation",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [
+        "SRC-001"
+      ],
+      "data": {
+        "level": "integration",
+        "oracle": "On both routes that confirm a payment, another visitor's order answers that it does not exist, Adyen is never called and nothing stored of the order changes; its own visitor confirms it.",
+        "state": "implemented",
+        "runner": "bun test",
+        "negative": true,
+        "witness_scenario_ids": [],
+        "flag_states": []
+      }
+    },
+    {
       "id": "COMP-001",
       "kind": "Component",
       "revision": 1,
@@ -1275,7 +1278,7 @@
     {
       "id": "COMP-009",
       "kind": "Component",
-      "revision": 1,
+      "revision": 2,
       "status": "active",
       "title": "Visitor's own orders",
       "owner": "ACTOR-001",
@@ -1284,8 +1287,8 @@
         "SRC-001"
       ],
       "data": {
-        "responsibility": "Lets a payment into an order only for the visitor who made it",
-        "boundary": "apps/adyen-digital/src/server/payments.ts, apps/adyen-digital/src/server/routes/sessions.ts, apps/adyen-digital/src/server/routes/partial-payments.ts"
+        "responsibility": "Lets a payment, or its confirmation, into an order only for the visitor who made it",
+        "boundary": "apps/adyen-digital/src/server/payments.ts, apps/adyen-digital/src/server/routes/sessions.ts, apps/adyen-digital/src/server/routes/partial-payments.ts, apps/adyen-digital/src/server/orders.ts, apps/adyen-digital/src/server/routes/advanced.ts"
       }
     },
     {
@@ -1322,6 +1325,26 @@
         "answer": "Change the words",
         "blocking": false,
         "rationale": "The checks that were still missing were written on 2026-12-27: the rule no longer says that they are planned, and names them."
+      }
+    },
+    {
+      "id": "DEC-002",
+      "kind": "Decision",
+      "revision": 1,
+      "status": "active",
+      "title": "New words for REQ-010",
+      "owner": "ACTOR-001",
+      "created_by": "ACTOR-002",
+      "source_ids": [],
+      "data": {
+        "question": "Should REQ-010 change?",
+        "options": [
+          "Change the words",
+          "Keep the words"
+        ],
+        "answer": "Change the words",
+        "blocking": false,
+        "rationale": "The rule covers the whole of a payment, its start and its confirmation: each goes only into the visitor's own order."
       }
     }
   ],
@@ -1843,6 +1866,22 @@
       "from": "DEC-001",
       "relation": "governs",
       "to": "REQ-011",
+      "origin": "declared",
+      "rationale": "The decision says why the rule changes."
+    },
+    {
+      "id": "EDGE-066",
+      "from": "TEST-036",
+      "relation": "verifies",
+      "to": "REQ-010",
+      "origin": "declared",
+      "rationale": "The observation shows whether the rule holds."
+    },
+    {
+      "id": "EDGE-067",
+      "from": "DEC-002",
+      "relation": "governs",
+      "to": "REQ-010",
       "origin": "declared",
       "rationale": "The decision says why the rule changes."
     }
@@ -2421,6 +2460,33 @@
       "node_id": "TEST-035",
       "path": "packages/platform/first-answer.test.ts",
       "symbol": "the list of profiles holds no secret key of the server",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-065",
+      "kind": "test",
+      "node_id": "TEST-036",
+      "path": "packages/platform/apps.integration.test.ts",
+      "symbol": "a payment's confirmation goes only into an order its own visitor made",
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-066",
+      "kind": "code",
+      "node_id": "COMP-009",
+      "path": "apps/adyen-digital/src/server/orders.ts",
+      "symbol": null,
+      "language": "typescript",
+      "expected_resolution": "must_resolve"
+    },
+    {
+      "id": "BIND-067",
+      "kind": "code",
+      "node_id": "COMP-009",
+      "path": "apps/adyen-digital/src/server/routes/advanced.ts",
+      "symbol": null,
       "language": "typescript",
       "expected_resolution": "must_resolve"
     }

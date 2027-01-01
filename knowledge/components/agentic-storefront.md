@@ -293,8 +293,9 @@ Analytics tab reads them.
   next payment": `askForConsent`, `CardOnFile`) and shows its saved cards (Drop-in always shows them, and only an owner's session names a shopper);
   a guest's has neither.
   The form wears the store's colours in both themes through Adyen Web 6's CSS custom properties on
-  `.dropin-surface` (surfaces, labels, outlines, the pay button at rest, hover and press and its lock, the focus
-  ring, corners, type). The card fields, drawn in Adyen's frames, take the theme's text and
+  `.dropin-surface` (surfaces, labels, outlines, the pay button at rest, hover and press, the focus
+  ring, corners, type). The pay button's lock is an image of Adyen's: a filter of the store
+  (`--pay-lock-filter`) turns it black on the dark theme's light button. The card fields, drawn in Adyen's frames, take the theme's text and
   background when Drop-in mounts; a switch of the header's theme mounts Drop-in again on the same
   Adyen session, with no new session (a card number typed before the switch is typed again), but
   never while a payment is in flight or once Adyen has answered it. The chat draws no Drop-in:

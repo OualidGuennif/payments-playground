@@ -55,13 +55,13 @@ describe("stage 1: deterministic security", () => {
     expect(reason(text)).toBe("injection_signature");
   });
 
-  // The signatures read the message the length rule measured. The limit is generous on purpose: it
-  // holds on a slow runner too.
+  // The signatures read the message the length rule measured. The limit is far from both times, so
+  // that a slow runner does not decide.
   test("line breaks count once condensed, for the signatures as for the length", () => {
-    const text = `hi${"\n".repeat(16_000)}there`;
+    const text = `hi${"\n".repeat(64_000)}there`;
     const started = performance.now();
     expect(pass(text).text).toBe("hi\n\nthere");
-    expect(performance.now() - started).toBeLessThan(250);
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 
   test("empty and over-long messages refuse", () => {

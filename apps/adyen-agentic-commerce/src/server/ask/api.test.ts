@@ -587,7 +587,13 @@ describe("connecting the account", () => {
     expect(await confirmed.json()).toEqual({ confirmed: true, stepUpRequired: false });
     expect((await signIn(true)).status).toBe(200);
     expect(await browser.view()).toMatchObject({ connected: true, stepUpRequired: false });
-    expect((await browser.call("POST", "/api/ask/widget", pay)).status).not.toBe(401);
+    const spy = spyOn(agent, "callStoreTool");
+    try {
+      await browser.call("POST", "/api/ask/widget", pay);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test("strict mode refuses connect", async () => {

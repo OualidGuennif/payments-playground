@@ -27,8 +27,10 @@ const SOURCED_TYPES = new Set([
 ]);
 const AGENTS_MAX_LINES = 120;
 const AGENTS_MAX_BYTES = 20 * 1024;
-// A quote that opens with STALE: the word in a sentence ("or mark STALE") hid an expired page.
-const STALE_BANNER = /(?:^|\n\n)> (?:\*\*)?STALE\b/;
+// A quote that opens with STALE, after a blank line or the title: the word in a sentence ("or mark
+// STALE") hid an expired page.
+const STALE_BANNER = /(?:^|\n\n|(?:^|\n)#{1,6} [^\n]*\n)> (?:\*\*)?STALE\b/;
+const CODE_BLOCK = /```[\s\S]*?```/g;
 const DESCRIPTION_MAX = 250;
 const BODY_MAX_LINES = 600;
 const VERIFIED_MAX = 3;
@@ -92,7 +94,7 @@ function exists(path: string): boolean {
 
 /** Relative Markdown links only: URLs, mailto and pure anchors are not files. */
 function internalLinks(markdown: string): string[] {
-  const withoutCode = markdown.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
+  const withoutCode = markdown.replace(CODE_BLOCK, "").replace(/`[^`\n]*`/g, "");
   return [...withoutCode.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)]
     .map((match) => match[1])
     .filter((target) => !/^(?:[a-z]+:|#)/i.test(target))
@@ -237,7 +239,9 @@ function checkConcept(concept: Concept, root: string, report: Report, now: Date)
     if (Number.isNaN(staleAfter.getTime())) {
       report.errors.push(`${where}: stale_after is not a date`);
     } else if (staleAfter <= now) {
-      const head = concept.body.split("\n").slice(0, 12).join("\n");
+      // A banner shown in a code block is an example; its lines still count in the first twelve.
+      const shown = concept.body.replace(CODE_BLOCK, (block) => block.replace(/[^\n]+/g, "code"));
+      const head = shown.split("\n").slice(0, 12).join("\n");
       if (meta.status === "stable" && !STALE_BANNER.test(head)) {
         report.errors.push(
           `${where}: stale_after has passed; re-verify it or open it with a "> STALE: ..." banner`,
@@ -265,7 +269,9 @@ function checkIndexes(files: string[], concepts: Concept[], root: string, report
       }
       const name = relative(dir, concept.path);
       const date = String(concept.meta.stale_after ?? "none").slice(0, 10);
-      for (const line of text.split("\n").filter((line) => line.includes(`](${name})`))) {
+      const namesIt = (line: string) =>
+        internalLinks(line).some((target) => resolve(dir, target) === resolve(concept.path));
+      for (const line of text.split("\n").filter(namesIt)) {
         const named = line.match(/stale_after: (\d{4}-\d{2}-\d{2})/)?.[1];
         if (named && named !== date) {
           report.errors.push(

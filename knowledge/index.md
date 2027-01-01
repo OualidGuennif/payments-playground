@@ -26,8 +26,8 @@ This bundle is the canonical engineering knowledge. Open only what your task nee
   (`draft`, `stable` or `deprecated`), `generated` (`by`, `at`) and `sources`. Factual and normative
   types (Architecture, Component, Decision, Policy, Runbook, Current State) must cite sources, and a
   source that is a repository path must still exist.
-- Local extensions: `stale_after` (after this date the concept must be re-verified, or opened
-  with a `> STALE: ...` banner), `verified` (checks actually performed, dated), `scope` (at most one
+- Local extensions: `stale_after` (after this date the concept must be re-verified, or opened with a
+  [`> STALE` banner](references/open-knowledge-format.md)), `verified` (checks actually performed, dated), `scope` (at most one
   stable concept per scope), `superseded_by`.
 - `bun run knowledge:check` validates the bundle, `AGENTS.md` and its `CLAUDE.md` symlink. It runs
   inside `bun run check`.

@@ -80,7 +80,8 @@ export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "adyen",
     label: "Adyen default",
-    description: "Nothing overridden, the Drop-in exactly as Adyen ships it.",
+    description:
+      "Adyen's own tokens and wallet buttons; the card fields start from this page's styles.",
     secure: DEFAULT_SECURE,
     tokens: {},
     wallets: DEFAULT_WALLETS,

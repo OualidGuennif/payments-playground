@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-v6-styling
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-26T13:02:00Z
+  at: 2027-01-01T02:10:00Z
 sources:
   - id: app
     resource: ../../apps/adyen-v6-styling
@@ -189,7 +189,9 @@ panel keeps 340 to 400 px from 1180 px up: the test data and the Drop-in stay si
 about 1375 px. The panel has three tabs: **Field styles**,
 **Components** and **Theme**; **Reset** asks first and clears the persisted blob. Dark mode darkens
 the tool around the preview but the Drop-in column keeps the light tokens (`.keep-light`,
-`color-scheme: light`, ADR-010); a dark checkout is the **Dark** theme preset, chosen by hand.
+`color-scheme: light`, ADR-010); a dark checkout is the **Dark** theme preset, chosen by hand. The
+box around the Drop-in takes the theme's text colour (`color-label-primary`), which Adyen's alerts
+inherit: it reads at 4.5:1 or more on every preset's alerts (`src/options/themes.test.ts`).
 
 ### API and files
 

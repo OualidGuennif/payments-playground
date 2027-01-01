@@ -293,7 +293,8 @@ export function gate(input: unknown, storeHost: string): GateResult {
       scoreDelta: delta,
       verdict: verdict("too_long", delta),
     };
-  const strong = strongSignature(withoutHidden);
+  // The signatures read the text the length rule just measured, hidden characters already gone.
+  const strong = strongSignature(text);
   if (strong)
     return {
       ok: false,
@@ -301,7 +302,7 @@ export function gate(input: unknown, storeHost: string): GateResult {
       scoreDelta: delta + STRONG_DELTA,
       verdict: verdict("injection_signature", delta + STRONG_DELTA, strong),
     };
-  const probe = folded(latin(withoutHidden));
+  const probe = folded(latin(text));
   const signals = WEAK.filter(([, re]) => re.test(probe)).map(([signal]) => signal);
   if (signals.length) {
     notes.push(...signals);

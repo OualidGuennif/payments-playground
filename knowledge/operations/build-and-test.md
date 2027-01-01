@@ -472,8 +472,8 @@ other tests keep their motion.
 
 The `agentic` test "a Google Pay payment the store stops leaves the bag page working" replaces
 Google's SDK and the store's `express-payable` answer with stand-ins, since Google's sheet cannot open
-in a headless browser: it proves the page ends a stopped payment itself and sends Adyen nothing, not
-that Google Pay works.
+in a headless browser: it proves the page ends a stopped payment itself and that no Sessions payment
+was submitted, not that Google Pay works.
 
 ## The two scans on your machine
 

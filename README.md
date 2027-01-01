@@ -44,7 +44,7 @@ assistant.
 
 ## Run locally
 
-Needs Bun 1.4.5. The repository checks also need Python 3.12 or later (3.14.1 excluded).
+Needs Bun 1.4.5. The repository checks also need Python 3.14 or later (3.14.1 excluded).
 
 ```bash
 bun install

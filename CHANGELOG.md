@@ -5,6 +5,11 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Improved: The Personal Shopper's message rules read the condensed text, 1,000 characters at most (#112)
+- Improved: A passkey sign-in confirms a chat payment only when the device checked a code or biometrics (#112)
+- Fixed: An agent whose session key is unusable now gets the 400 `invalid_session` answer (#112)
+- Fixed: The knowledge check reads a STALE banner right under a title, and not one shown in a code block (#112)
+- Fixed: The pay button's lock shows in the store's dark theme, and alerts read in the styling app's Dark theme (#112)
 - Improved: A new passkey in the agentic store can use a stronger signature (ES384) when the shopper's device supports it.
 - Improved: The agentic store checks the page around it when a shopper adds a passkey.
 - Improved: The shopping assistant's WebSocket library has no known vulnerability. (#113)

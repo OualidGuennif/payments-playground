@@ -242,6 +242,13 @@ describe("Poppy-Session refusals", () => {
     expect(await refused({ session: { signer: keys } })).toContain("signature");
   });
 
+  test("a cnf.jwk that is no usable key", async () => {
+    for (const cnf of [{ kty: "unknown" }, { kty: "EC", crv: "P-256" }]) {
+      const delegation = await agent.makeDelegation({ cnf });
+      expect(await refused({ session: { delegation } })).toContain("cnf.jwk");
+    }
+  });
+
   test("htu for another URL", async () => {
     expect(await refused({ session: { claims: { htu: `${ORIGIN}/ucp/v1/carts` } } })).toContain(
       "htu",

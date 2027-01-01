@@ -2,7 +2,8 @@
 // `bun run e2e` (smoke, every app) and `bun run e2e:paypal` (PayPal Express end to end, the agentic
 // store): builds and starts the apps' standalone servers on temporary databases and the dev ports,
 // as verify.ts does, runs Playwright on headless Chromium against them, and stops them whatever
-// happens. With E2E_BASE_URL it starts nothing and tests that deployed app instead.
+// happens. With E2E_BASE_URL, which must be the app's origin in APPS, it starts nothing and tests that
+// deployed app instead.
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
@@ -11,6 +12,7 @@ import { parseDotenv } from "../../packages/platform/dotenv.ts";
 import { type Standalone, startAll } from "../build/standalone.ts";
 import {
   APP_KEY_NAMES,
+  deployedOrigin,
   MIN_SECRET_LENGTH,
   playwrightEnv,
   refusedArgument,
@@ -52,15 +54,29 @@ if (inherited.length > 0) {
 // The documented dev ports: the TEST client key's allowed origins name them (Adyen refuses
 // http://127.0.0.1:8201, checked 2026-12-17), and Drop-in only mounts on an allowed origin. A dev
 // server already on one of them stops the run (below) rather than being tested by mistake.
+// `origin` is the app's PUBLIC_ORIGIN in render.yaml: the one deployed address its tests accept.
 const APPS = [
-  { project: "digital", directory: "apps/adyen-digital", build: "build:digital", port: 8001 },
+  {
+    project: "digital",
+    directory: "apps/adyen-digital",
+    build: "build:digital",
+    port: 8001,
+    origin: "https://digital.payments-playground.com",
+  },
   {
     project: "agentic",
     directory: "apps/adyen-agentic-commerce",
     build: "build:agentic",
     port: 8003,
+    origin: "https://agentic.payments-playground.com",
   },
-  { project: "styling", directory: "apps/adyen-v6-styling", build: "build:styling", port: 8004 },
+  {
+    project: "styling",
+    directory: "apps/adyen-v6-styling",
+    build: "build:styling",
+    port: 8004,
+    origin: "https://styling.payments-playground.com",
+  },
 ] as const;
 type App = (typeof APPS)[number];
 
@@ -73,16 +89,24 @@ const TEST_NAMES =
     ? ["PAYPAL_SANDBOX_BUYER_EMAIL", "PAYPAL_SANDBOX_BUYER_PASSWORD"]
     : ["CONSOLE_PASSWORD"];
 
-const baseUrl = process.env.E2E_BASE_URL;
+const requested = process.env.E2E_BASE_URL;
 const selected: App[] = selectApps();
+// From here on only the list's own value is used, never the caller's string.
+const deployed = requested ? acceptedOrigin(selected[0], requested) : undefined;
 
 function selectApps(): App[] {
   if (suite === "paypal") return APPS.filter((app) => app.project === "agentic");
-  if (!baseUrl) return [...APPS];
+  if (!requested) return [...APPS];
   // One deployed URL is one app: E2E_APP says which, so its tests are the ones that run.
   const app = APPS.find((candidate) => candidate.project === process.env.E2E_APP);
   if (!app) fail("E2E_BASE_URL needs E2E_APP set to digital, agentic or styling.");
   return [app];
+}
+
+function acceptedOrigin(app: App, value: string): string {
+  const result = deployedOrigin(app, value);
+  if ("refusal" in result) fail(result.refusal);
+  return result.origin;
 }
 
 function fail(message: string): never {
@@ -110,7 +134,7 @@ const setting = (app: App, key: string) => process.env[key] || files.get(app.pro
 const missing: string[] = [];
 for (const app of selected) {
   const names = [
-    ...(baseUrl ? [] : SERVER_NAMES),
+    ...(deployed ? [] : SERVER_NAMES),
     ...(app.project === "agentic" ? TEST_NAMES : []),
   ];
   for (const name of names) if (!setting(app, name)) missing.push(`${name} (${app.directory})`);
@@ -136,7 +160,7 @@ if (unsafe.length > 0) {
   );
 }
 // The started apps' Adyen keys are scrubbed too, under the same rule.
-const unsafeKeys = baseUrl ? [] : unsafeAppKeys(selected, setting);
+const unsafeKeys = deployed ? [] : unsafeAppKeys(selected, setting);
 if (unsafeKeys.length > 0) {
   fail(
     `${unsafeKeys.join(", ")} must hold at least ${MIN_SECRET_LENGTH} characters on one line, or ` +
@@ -252,9 +276,10 @@ let exitCode = 1;
 const started = Date.now();
 try {
   const urls: Record<string, string> = {};
-  if (baseUrl) {
+  if (deployed) {
     removeLeftovers();
-    for (const app of selected) urls[`E2E_URL_${app.project.toUpperCase()}`] = baseUrl;
+    urls.E2E_BASE_URL = deployed;
+    for (const app of selected) urls[`E2E_URL_${app.project.toUpperCase()}`] = deployed;
   } else {
     // Before the build, so a busy port fails at once, and again just before the servers start.
     await assertPortsFree();

@@ -6,9 +6,10 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 ## [Unreleased]
 
 - Improved: A new passkey in the agentic store can use a stronger signature (ES384) when the shopper's device supports it.
+- Improved: In the online checkout, a payment's confirmation is written only to an order of the visitor who started it. (#109)
+- Fixed: In the online checkout, a redirect payment made under a saved profile is confirmed with that profile. (#109)
 - Improved: The agentic store checks the page around it when a shopper adds a passkey.
-- Improved: In the online checkout, a payment's confirmation is written only to an order of the visitor who started it.
-- Fixed: In the online checkout, a redirect payment made under a saved profile is confirmed with that profile.
+- Improved: The shopping assistant's WebSocket library has no known vulnerability. (#113)
 
 ## [0.36.3] - 2026-12-28
 

@@ -5,6 +5,7 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- Improved: The Personal Shopper checks every message in a short, bounded time (#NNN)
 - Improved: A new passkey in the agentic store can use a stronger signature (ES384) when the shopper's device supports it.
 - Improved: The agentic store checks the page around it when a shopper adds a passkey.
 

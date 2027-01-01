@@ -159,8 +159,10 @@ export async function verifyPoppy(
   const cnf =
     isRecord(dlgClaims.cnf) && isRecord(dlgClaims.cnf.jwk) ? (dlgClaims.cnf.jwk as JWK) : undefined;
   if (!cnf) throw invalid("delegation cnf.jwk is required");
-  if (header.kid !== (await calculateJwkThumbprint(cnf)))
-    throw invalid("kid is not the thumbprint of cnf.jwk");
+  const thumbprint = await calculateJwkThumbprint(cnf).catch(() => {
+    throw invalid("delegation cnf.jwk is not a usable key");
+  });
+  if (header.kid !== thumbprint) throw invalid("kid is not the thumbprint of cnf.jwk");
 
   try {
     await jwtVerify(jwt, await importJWK(cnf, "ES256"), {

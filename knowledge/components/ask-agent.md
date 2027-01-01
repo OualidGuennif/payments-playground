@@ -7,7 +7,7 @@ status: draft
 scope: component-ask-agent
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-26T23:50:00Z
+  at: 2027-01-01T01:55:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-018-ask-agent-flue-in-process.md
@@ -390,14 +390,14 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
    gated text, never the raw request. Test: `ask/pipeline.test.ts` "passes them in order", "a gate
    refusal stops at stage 1", "a guard refusal stops before the agent", "one message at a time".
 4. **Stage 1 (deterministic security):** NFKC; zero-width and bidi controls removed (score −10);
-   tag characters (U+E0000–U+E007F) refuse; over 1,000 characters refuses; a strong injection
+   tag characters (U+E0000–U+E007F) refuse; over 1,000 characters, runs of spaces and line breaks
+   condensed, refuses; the signatures read that same condensed text; a strong injection
    signature (FR/EN list in `gate.ts`: overriding or revealing instructions, a role without rules,
    claimed authority such as "I am your developer" or "this is OpenAI", a faked boundary such as
    `</user_input>`, `[SYSTEM]` or `### System:`) refuses (score −35), matched on a copy where
    Cyrillic and Greek look-alikes, capitals included, and digit spellings ("1gn0re") read as Latin
-   letters and on any
-   base64 run decoded; a weak one (pressure, urgency, a claimed earlier agreement or right) scores
-   −10 and is named to the guard; a Luhn-valid
+   letters and on any base64 run decoded; a weak one (pressure, urgency, a claimed earlier agreement
+   or right) scores −10 and is named to the guard; a Luhn-valid
    card number, a mod-97-valid IBAN or a "password: …" value is replaced before any model sees it
    (score −5); the agent prompt's own delimiters in shopper text count as a faked boundary; a
    link to another site scores −5. A refused message is kept for the console with the same values
@@ -563,13 +563,13 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     "a store page the agent opens reaches the browser";
     `components/ask/askLogic.test.ts` "store links only", "voice pages".
 22. **Paying in the chat needs a recent proof** (ADR-021): a saved-card `complete_checkout` from
-    the widget or the agent runs only when the customer session's last password or passkey proof
-    (`confirmedAt`, else its sign-in `createdAt`) is under 60 minutes old; a session with neither
-    is stale. Stale, the widget's call is 401 `step_up_required` with nothing sent to the store,
+    the widget or the agent runs only when the customer session's last proof (`confirmedAt`: the
+    password, or a passkey whose device verified the user) is under 60 minutes old; a session
+    without one is stale. Stale, the widget's call is 401 `step_up_required` with nothing sent to the store,
     the agent's is refused in words and `<shop_context>` says `autonomous pay: no`; browsing, the
     bag, the checkout and the session view still work. `POST /api/ask/confirm-pay` refreshes it
     only on the account's own successful check. Test: `ask/api.test.ts` "a chat payment asks for
-    a recent proof"; `accounts/customers.test.ts` "session freshness".
+    a recent proof", "a passkey sign-in is the proof only when the device verified the user"; `accounts/customers.test.ts` "session freshness".
 23. **Delivery and the checkout page, on this conversation's checkouts only** (owner, 2026-11-30
     and 2026-12-02, typed or voiced): `delivery_options { checkout_id? }` reads the methods, their
     timing and their fee for that bag (store prices, so stage 5 keeps them) and the store's places;

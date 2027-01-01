@@ -32,8 +32,8 @@ export type Passkey = {
   lastUsedAt?: string;
 };
 
-// createdAt and confirmedAt (unix seconds) date the sign-in and the last password or passkey proof;
-// a session stored before v0.13.0 has neither (ADR-021).
+// createdAt and confirmedAt (unix seconds) date the sign-in and the last proof: a password, or a
+// passkey whose device verified the user. Without a confirmedAt there was none yet (ADR-021).
 type CustomerSession = {
   id: string;
   customerId: string;
@@ -124,11 +124,10 @@ function sessionFromCookies(header: string | null): CustomerSession | undefined 
 export const CHAT_PAY_FRESH_SECONDS = 3600;
 
 // Until when (unix seconds) the session counts as freshly proven: 0 when there is no session or
-// it predates the timestamps, so it fails closed and asks once.
+// no proof in it, so it fails closed and asks once.
 export function sessionProvenUntil(header: string | null): number {
-  const session = sessionFromCookies(header);
-  const verifiedAt = session?.confirmedAt ?? session?.createdAt;
-  return verifiedAt ? verifiedAt + CHAT_PAY_FRESH_SECONDS : 0;
+  const confirmedAt = sessionFromCookies(header)?.confirmedAt;
+  return confirmedAt ? confirmedAt + CHAT_PAY_FRESH_SECONDS : 0;
 }
 
 export const isSessionFresh = (header: string | null, now = nowSec()) =>
@@ -144,7 +143,8 @@ export function touchSessionConfirmation(header: string | null, now = nowSec()):
 export const customerById = (id: string | undefined) =>
   id ? get<Customer>("customers", id) : undefined;
 
-function startSession(customer: Customer): string {
+// `proven`: this sign-in is itself a proof, a password or a passkey that verified the user (ADR-021).
+function startSession(customer: Customer, proven: boolean): string {
   removeExpired("customer_sessions", nowSec());
   // An account keeps its newest twenty sessions: a script that signs in again and again must not
   // grow the table without end (F51).
@@ -152,13 +152,12 @@ function startSession(customer: Customer): string {
   for (const old of held.slice(SESSIONS_PER_CUSTOMER - 1)) remove("customer_sessions", old.id);
   const token = secret();
   const now = nowSec();
-  // A sign-in is a proof: password, passkey or a new account's password (ADR-021).
   put<CustomerSession>("customer_sessions", sha256(token), {
     id: sha256(token),
     customerId: customer.id,
     expiresAt: now + SESSION_TTL,
     createdAt: now,
-    confirmedAt: now,
+    ...(proven ? { confirmedAt: now } : {}),
   });
   return cookie(token, SESSION_TTL);
 }
@@ -335,7 +334,7 @@ export async function signUp(body: unknown, address: string) {
   if (findBy<Customer>("customers", "email", email).length)
     throw new CustomerError(409, "email_taken", "An account already uses this email");
   put("customers", customer.id, customer);
-  return { customer, cookie: startSession(customer) };
+  return { customer, cookie: startSession(customer, true) };
 }
 
 // The Pay modal's email check (ADR-020): whether an address has an account, nothing about it.
@@ -382,7 +381,7 @@ export async function signIn(body: unknown, address: string, cookies: string | n
   );
   if (!customer || !valid) throw new CustomerError(401, "invalid_login", "Wrong email or password");
   for (const key of keys) uncountFailure(key);
-  return { customer, cookie: startSession(customer) };
+  return { customer, cookie: startSession(customer, true) };
 }
 
 // --- passkeys ---------------------------------------------------------------------------------
@@ -505,8 +504,8 @@ export async function verifyLogin(body: unknown) {
   const customer = customerById(passkey?.customerId);
   if (!passkey || !customer)
     throw new CustomerError(401, "invalid_passkey", "This passkey is not registered here");
-  await checkAssertion(challenge, passkey, response, false);
-  return { customer, cookie: startSession(customer) };
+  const userVerified = await checkAssertion(challenge, passkey, response, false);
+  return { customer, cookie: startSession(customer, userVerified) };
 }
 
 function passkeyOf(body: unknown) {
@@ -516,12 +515,13 @@ function passkeyOf(body: unknown) {
   return { passkey, response };
 }
 
+// Answers whether the device verified the user, with a code or biometrics.
 async function checkAssertion(
   challenge: Challenge,
   passkey: Passkey,
   response: unknown,
   requireUserVerification: boolean,
-) {
+): Promise<boolean> {
   let result: Awaited<ReturnType<typeof verifyAuthenticationResponse>>;
   try {
     result = await verifyAuthenticationResponse({
@@ -547,6 +547,7 @@ async function checkAssertion(
     counter: result.authenticationInfo.newCounter,
     lastUsedAt: new Date().toISOString(),
   });
+  return result.authenticationInfo.userVerified;
 }
 
 // --- step-up confirmation -----------------------------------------------------------------------

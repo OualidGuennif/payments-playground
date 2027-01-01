@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-31T23:22:00Z
+  at: 2027-01-01T00:03:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -396,8 +396,8 @@ and the order and its session row both expire after 25 minutes (`expiresAt`, own
 names (`orderOfAnswer` in `src/server/orders.ts`): the browser names an order, and when the
 answer's `merchantReference` is another digital order's, made by the same visitor under the same
 profile, the call is filed and the attempt settled there, the response carries that order's id, and
-an answer naming any other order, known or not, is refused with 409, its call filed under the reference it names, like an unmatched webhook, and
-on no order's timeline. A webhook item finds its order by its exact `merchantReference`, then,
+an answer naming any other order, known or not, is refused with 409, its call filed
+under `unmatched:<what the answer names>`, which is never an order's id, so it is on no order's timeline. A webhook item finds its order by its exact `merchantReference`, then,
 for a capture, cancel or refund asked here, by the order named in the modification's reference
 (`capture-<order reference>`), then by the PSP reference, and by payment link id only when none
 of those signed fields names an order: the HMAC does not cover `additionalData`, so a signed item

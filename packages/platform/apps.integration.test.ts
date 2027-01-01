@@ -563,24 +563,30 @@ test("a confirmation is stored only on an order this visitor made under the same
   const other = await browserOf("5d2e3f40-0000-4000-8000-00000000e004");
   await withMadeUpAdyen(async (adyen) => {
     const sameProfile = { profileId: "default" };
-    for (const [label, named, answered] of [
-      ["another visitor's", await waitingOrder(other), await waitingOrder(maker)],
+    for (const [label, makeNamed, makeAnswered] of [
+      ["another visitor's", () => waitingOrder(other), () => waitingOrder(maker)],
       [
         "another visitor's, same profile",
-        await waitingOrder(other, sameProfile),
-        await waitingOrder(maker, sameProfile),
+        () => waitingOrder(other, sameProfile),
+        () => waitingOrder(maker, sameProfile),
       ],
-      ["another profile's", await waitingOrder(other), await waitingOrder(other, sameProfile)],
-      ["no recorded maker", await waitingOrder(other), await waitingOrder(undefined, sameProfile)],
+      ["another profile's", () => waitingOrder(other), () => waitingOrder(other, sameProfile)],
+      ["no recorded maker", () => waitingOrder(other), () => waitingOrder(undefined, sameProfile)],
     ] as const) {
-      adyen.answer = authorised(answered.reference, "PSPANSWERED00001");
-      const before = [storedOf(named.id), storedOf(answered.id)];
-      const [path, body] = CONFIRMATIONS[0].ask(named.id);
-      const response = await sendAs(other, path, body);
-      assertEquals(response.status, 409, label);
-      assertEquals([storedOf(named.id), storedOf(answered.id)], before, label);
-      // The call is kept under the reference it names, like an unmatched webhook.
-      assertEquals(digitalContext.repository.timeline(answered.reference).length, 1, label);
+      for (const key of ["id", "reference"] as const) {
+        const moment = `${label}, named by its ${key}`;
+        const named = await makeNamed();
+        const answered = await makeAnswered();
+        adyen.answer = authorised(answered[key], "PSPANSWERED00001");
+        const before = [storedOf(named.id), storedOf(answered.id)];
+        const [path, body] = CONFIRMATIONS[0].ask(named.id);
+        const response = await sendAs(other, path, body);
+        assertEquals(response.status, 409, moment);
+        assertEquals([storedOf(named.id), storedOf(answered.id)], before, moment);
+        // The call is kept once, under a key that is no order's id, whatever the answer names.
+        const kept = digitalContext.repository.timeline(`unmatched:${answered[key]}`);
+        assertEquals(kept.length, 1, moment);
+      }
     }
   });
 });

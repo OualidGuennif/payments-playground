@@ -1,12 +1,12 @@
 ---
 type: Reference
 title: "Checkout API v72: what each endpoint accepts, and other facts this repo relies on"
-description: "Per-endpoint field acceptance learned from rejections, why GET /sessions is not polled, modification references in webhooks, the Node library's query-string quirk, and the fields that tie a checkout together."
+description: "Per-endpoint field acceptance learned from rejections, why GET /sessions is not polled, modification references in webhooks, what makes a session payable, the Node library's query-string quirk, and the fields that tie a checkout together."
 tags: [reference, adyen, checkout-api]
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-11-28T21:05:00Z
+  by: claude-code/opus-5.6
+  at: 2027-01-01T01:50:00Z
 sources:
   - id: api
     resource: ../../apps/adyen-digital/src/server/requests.ts
@@ -44,7 +44,7 @@ anything outside their schema. The field lists in `@adyen/api-library`'s typings
 | `shopperIP`                                                                                         | in typings  | accepted     | not in typings  | Sent on `/payments` only, from the connection, never the body |
 | `storePaymentMethodMode`                                                                            | accepted    | n/a          | n/a             | Advanced uses `enableStoreDetails` + `storePaymentMethod`     |
 | `shopperReference`                                                                                  | sent        | sent         | not sent        | The visitor's own (ADR-026); also on `/paymentMethods`, which lists that reference's stored cards. A link names none, and `/paymentLinks` answered 200 without it. A token charged under another reference: 422 "PaymentDetail not found". Seen on TEST, 2026-11-28 |
-| `lineItems`                                                                                         | accepted    | accepted     | accepted        | Without them BNPL methods (Klarna...) are excluded            |
+| `lineItems`                                                                                         | accepted    | accepted     | accepted        | Without them BNPL methods (Klarna...) are excluded. With them, a session's update takes no other amount (below) |
 | `riskData`, `installments`, `socialSecurityNumber`, `shopperName`, `telephoneNumber`, `dateOfBirth` |             | accepted     |                 | From Adyen Web `state.data`; forward them                     |
 | `clientStateDataIndicator`                                                                          |             | **rejected** |                 | Not in `PaymentRequest` 32; never forward it                  |
 | `checkoutAttemptId` as a sibling field                                                              |             | duplicate    |                 | Already inside `sdkData`; stripped from `paymentMethod`       |
@@ -92,6 +92,24 @@ one not yet observed), which is what a server can count refusals by
 ([ADR-022](../decisions/ADR-022-sessions-renewal-decided-by-the-server.md)). Only refusals count: in one session a gift card paid 50.00 (`Authorised`,
 `remainingAmount` 5999) and the card was then refused five times, each answering `200 Refused`
 (2026-10-16); a counted success would have made the fifth refusal a 422.
+
+## A session made payable by an update
+
+`/sessions` with `payable: false`, then one `PATCH /sessions/{id}` with the final amount and `payable:
+true`: how the agentic store's express wallets pay. Seen on TEST on 2027-01-01; no Adyen document
+found promises it:
+
+- `payable: false` refuses every payment. `allowedPaymentMethods` decides what is shown, not what
+  can pay.
+- After the update only the session data it returned can pay. Older data, and what `/setup` or
+  `/orders` answer afterwards or at the same instant, get 422 `14_0422`. If that answer is lost,
+  nothing can pay the session any more.
+- A session takes one update. Of two sent at once one is 200 and the other 422 `999_422_002`,
+  whichever came first: a 422 alone does not say that the session is not payable.
+- With `lineItems`, an update at an amount they do not add up to is 422 `999_422_001`. Without them, a
+  lower and a higher amount pass, and so do PayPal's order updates (`/paypal/updateOrder`) after them.
+- A PayPal payment's `AUTHORISATION` webhook says `paymentMethod: "paypal"`. The HMAC signature does
+  not cover that field.
 
 ## Gift cards and orders (partial payments)
 

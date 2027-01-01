@@ -37,6 +37,7 @@ import {
   payPalContact,
   payPalMethod,
   repricedRefusal,
+  sessionOver,
 } from "@/lib/expressContact";
 import { sharedStart } from "@/lib/sharedStart";
 import { shopperWords } from "@/lib/shopper-words";
@@ -50,7 +51,7 @@ type ExpressSession = {
   currency: string;
   needsContact: boolean;
   needsAddress: boolean;
-  /** Given to this page alone: the claim below proves it started the session. */
+  /** Given to this page alone: each call below proves with it that this page started the session. */
   claimKey?: string;
   /** Standard and express at the store's prices, when the order ships. */
   delivery?: ExpressDelivery;
@@ -163,6 +164,14 @@ export function ExpressPay({ checkoutId, page, onPaid, onPaying, priced, onRepri
           setRound((n) => n + 1);
           repriced.current?.();
         };
+        // The store made this session payable for nobody, and never will: the next tap needs a new
+        // one. The reason given stays on screen, as above.
+        const redrawIfOver = (code: unknown) => {
+          if (repricedRefusal(code)) return redrawIfRepriced(code);
+          if (!sessionOver(code)) return;
+          explained.current = true;
+          setRound((n) => n + 1);
+        };
         const stop = (message: string, actions: Decide) => {
           stopped = message;
           setError(message);
@@ -241,6 +250,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onPaying, priced, onRepri
               (data as { paymentMethod?: { type?: unknown } }).paymentMethod?.type === "paypal";
             const payable = await checkouts()["express-payable"].post({
               sessionId: session.id,
+              claimKey: session.claimKey,
               sessionData: latest ?? session.sessionData,
               ...(payPal ? { wallet: "paypal" } : {}),
             });
@@ -254,7 +264,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onPaying, priced, onRepri
             };
             if (!active) return refuse();
             if (payable.error || typeof answer?.sessionData !== "string") {
-              redrawIfRepriced(codeOf(payable.error));
+              redrawIfOver(codeOf(payable.error));
               stopped = wordsOf(payable.error, shopperWords("payment_unavailable"));
               setError(stopped);
               return refuse();
@@ -325,6 +335,7 @@ export function ExpressPay({ checkoutId, page, onPaid, onPaying, priced, onRepri
         ): Promise<boolean> => {
           const answer = await checkouts()["express-paypal"].post({
             sessionId: session.id,
+            claimKey: session.claimKey,
             paymentData: component.paymentData ?? "",
             ...(method ? { method } : {}),
           });

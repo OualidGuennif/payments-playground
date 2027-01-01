@@ -67,7 +67,9 @@ test("PayPal Express: login, approval, Adyen authorises; a deployed store places
   page,
   context,
 }) => {
-  await fillBag(page);
+  // PayPal's order starts without the delivery and takes its price in PayPal's window: a bag that
+  // ships free would pass without that step.
+  await fillBag(page, { paidDelivery: true });
   const { created, paypal } = await openPayPal(page, context);
   // From PayPal's window opening to Adyen's answer: what the store page sent and got, where PayPal's
   // window went and which of its own calls failed, and the test's steps. Printed on a failure and on

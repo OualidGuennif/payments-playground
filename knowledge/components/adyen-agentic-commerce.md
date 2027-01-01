@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-30T13:10:00Z
+  at: 2027-01-01T01:50:00Z
 verified:
   - at: 2026-12-12
     check: "AEI-13 code replay: 4 new reuse cases fail on 239b639, pass fixed; dropping expiry or PKCE fails its case; 119 oauth, 1296 app tests pass (2 customers timeouts pass at 30 s); types, biome ci, docs:links, knowledge-check, repo:health pass. Full check: host timeouts, next build os error 11."
@@ -76,7 +76,7 @@ the order, `ECFR` and a count (`Order.number`), shown on its receipt page ([stor
 |                                           | seen JWT ids, idempotency records, protocol trace, webhooks,   |       |                     |
 |                                           | customers, customer sessions, account bags ([spec](account-bag.md)), passkeys, WebAuthn challenges, |       |                     |
 |                                           | the Ask agent's records ([ask-agent](ask-agent.md)), the order count (`counters`), the cookieless counts ([storefront](agentic-storefront.md)) |       |                     |
-| Adyen Checkout API v72 TEST               | `/sessions` and the one update that makes an express session   | Adyen | Per call            |
+| Adyen Checkout API v72 TEST               | `/sessions`, the one update (`PATCH`) that makes an express one | Adyen | Per call            |
 |                                           | payable or hosted (`mode: hosted`), `/paypal/updateOrder`,     |       |                     |
 |                                           | `/payments` (stored card), stored payment methods; never       |       |                     |
 |                                           | `GET /sessions/{id}` ([ADR-034](../decisions/ADR-034-agentic-sessions-settled-by-webhook.md)) |       |                     |
@@ -454,8 +454,8 @@ before, every deploy or restart emptied orders, agents and grants.
    other payment on it that may still pay (an agent's call in flight or left pending), whichever fails last; a
    form's payment is settled by its `AUTHORISATION` webhook alone, no route takes a result from the browser and
    `GET /sessions/{id}` is never called ([ADR-034](../decisions/ADR-034-agentic-sessions-settled-by-webhook.md));
-   a session priced before an edit gets `checkout_changed`; a refusal webhook ends only its own hold
-   (`commerce/lock.test.ts`; `docs/KNOWN_LIMITS.md`).
+   a session priced before an edit gets `checkout_changed`; a refusal webhook ends only its own hold, and so does an express session that gave no browser the data that pays ([storefront](agentic-storefront.md) invariant 17)
+   (`commerce/lock.test.ts`, `commerce/express-orders.test.ts`; `docs/KNOWN_LIMITS.md`).
 5. Every PAP MUST that applies to the merchant side maps to a test (matrix in the app's
    `src/server/pap/conformance.test.ts`).
 6. No secret, token, client assertion or stored payment method id appears in the trace, logs or

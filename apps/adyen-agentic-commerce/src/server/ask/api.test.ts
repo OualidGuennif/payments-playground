@@ -22,6 +22,7 @@ import {
   startFauxRuntime,
   streamed,
 } from "../testing/ask";
+import { SoftAuthenticator } from "../testing/authenticator";
 import { askConfig, readAskConfig, resetAskConfig } from "./config";
 import { CLIENT_SHARE } from "./context";
 import { get, list, put } from "../core/db";
@@ -541,6 +542,52 @@ describe("connecting the account", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  test("a passkey sign-in is the proof only when the device verified the user", async () => {
+    const browser = new Browser();
+    await browser.call("POST", "/api/ask/session");
+    await browser.signUp();
+    await browser.call("POST", "/api/ask/connect/inline", { spendLimit: 15000 });
+    // WebAuthn takes no IP address, so the tests' passkeys live on localhost.
+    const passkey = await SoftAuthenticator.create("http://localhost:8003");
+    const begin = async (path: string, body?: unknown) =>
+      (await (await browser.call("POST", `/api/passkeys/${path}/options`, body)).json()) as {
+        challengeId: string;
+        options: { challenge: string; rp: { id: string }; rpId: string };
+      };
+    const adding = await begin("register", { confirm: { password: "correct horse battery" } });
+    const added = await browser.call("POST", "/api/passkeys/register/verify", {
+      challengeId: adding.challengeId,
+      response: await passkey.register(adding.options),
+    });
+    expect(added.status).toBe(200);
+    const signIn = async (userVerified: boolean) => {
+      passkey.behaviour = { userVerified };
+      const { challengeId, options } = await begin("login");
+      const response = await passkey.login(options);
+      return browser.call("POST", "/api/passkeys/login/verify", { challengeId, response });
+    };
+    const pay = {
+      name: "complete_checkout",
+      arguments: {
+        id: "chk_x",
+        checkout: { payment: { instruments: [{ handler_id: "saved_card", id: "card_1" }] } },
+      },
+    };
+    // Signed in and connected either way; only the payment waits.
+    expect((await signIn(false)).status).toBe(200);
+    expect(await browser.view()).toMatchObject({ connected: true, stepUpRequired: true });
+    const waiting = await browser.call("POST", "/api/ask/widget", pay);
+    expect(waiting.status).toBe(401);
+    expect(await waiting.json()).toMatchObject({ error: "step_up_required", hasPasskey: true });
+    const confirmed = await browser.call("POST", "/api/ask/confirm-pay", {
+      confirm: { password: "correct horse battery" },
+    });
+    expect(await confirmed.json()).toEqual({ confirmed: true, stepUpRequired: false });
+    expect((await signIn(true)).status).toBe(200);
+    expect(await browser.view()).toMatchObject({ connected: true, stepUpRequired: false });
+    expect((await browser.call("POST", "/api/ask/widget", pay)).status).not.toBe(401);
   });
 
   test("strict mode refuses connect", async () => {

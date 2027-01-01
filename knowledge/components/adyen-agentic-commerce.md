@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-30T13:10:00Z
+  at: 2027-01-01T02:10:00Z
 verified:
   - at: 2026-12-12
     check: "AEI-13 code replay: 4 new reuse cases fail on 239b639, pass fixed; dropping expiry or PKCE fails its case; 119 oauth, 1296 app tests pass (2 customers timeouts pass at 30 s); types, biome ci, docs:links, knowledge-check, repo:health pass. Full check: host timeouts, next build os error 11."
@@ -494,11 +494,11 @@ before, every deploy or restart emptied orders, agents and grants.
     `src/server/oauth/device.test.ts`, "resource indicators").
 13. A Session is accepted only with its delegation in the JWT header, signed by a key the client
     publishes, unexpired, and only with `aud` equal to the issuer; a delegation in the claims, an
-    `aud` array or the MCP URL as `aud` is `invalid_session`. Its `jti` is remembered until its
+    `aud` array, the MCP URL as `aud` or a `cnf.jwk` that is no usable key is `invalid_session`. Its `jti` is remembered until its
     `iat` can no longer pass the 300 s check (`max(now, iat) + 300 s`), so it is accepted once (`src/server/pap/conformance.test.ts`).
 14. A customer session is 32 random bytes in an HttpOnly, SameSite=Lax cookie (Secure and
-    `__Host-` on https), stored only as its SHA-256 with its sign-in time and last password or
-    passkey proof (`createdAt`, `confirmedAt`: a chat payment needs one under 60 minutes old,
+    `__Host-` on https), stored only as its SHA-256 with its sign-in time and last proof
+    (`createdAt`, `confirmedAt`: the password, or a passkey whose device verified the user; a chat payment needs one under 60 minutes old,
     [ADR-021](../decisions/ADR-021-durable-ask-grant-step-up-and-in-chat-checkout.md)), valid 7 days and deleted at sign-out; a
     password is stored only as an argon2id hash; a passkey's challenge is used once within 5
     minutes, and the store holds 10,000 of them, each requester (an address or IPv6 /64, or the account) at most 20, its oldest giving way (F44; `customers.test.ts` "one client keeps at most twenty passkey sign-in starts; another client still starts one"). A passkey response that names another site's page around the store (`topOrigin`) is refused, when the passkey is made and when it signs in; so is a counter that goes back, while one that stays 0, as synced passkeys send, signs in each time (`customers.test.ts`, "passkeys"). A sign-in attempt counts per address and per account before the password is checked,

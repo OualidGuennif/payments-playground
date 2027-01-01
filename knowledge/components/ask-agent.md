@@ -563,13 +563,13 @@ Costs are in USD because providers bill in USD and Pi's prices are USD.
     "a store page the agent opens reaches the browser";
     `components/ask/askLogic.test.ts` "store links only", "voice pages".
 22. **Paying in the chat needs a recent proof** (ADR-021): a saved-card `complete_checkout` from
-    the widget or the agent runs only when the customer session's last password or passkey proof
-    (`confirmedAt`, else its sign-in `createdAt`) is under 60 minutes old; a session with neither
-    is stale. Stale, the widget's call is 401 `step_up_required` with nothing sent to the store,
+    the widget or the agent runs only when the customer session's last proof (`confirmedAt`: the
+    password, or a passkey whose device verified the user) is under 60 minutes old; a session
+    without one is stale. Stale, the widget's call is 401 `step_up_required` with nothing sent to the store,
     the agent's is refused in words and `<shop_context>` says `autonomous pay: no`; browsing, the
     bag, the checkout and the session view still work. `POST /api/ask/confirm-pay` refreshes it
     only on the account's own successful check. Test: `ask/api.test.ts` "a chat payment asks for
-    a recent proof"; `accounts/customers.test.ts` "session freshness".
+    a recent proof", "a passkey sign-in is the proof only when the device verified the user"; `accounts/customers.test.ts` "session freshness".
 23. **Delivery and the checkout page, on this conversation's checkouts only** (owner, 2026-11-30
     and 2026-12-02, typed or voiced): `delivery_options { checkout_id? }` reads the methods, their
     timing and their fee for that bag (store prices, so stage 5 keeps them) and the store's places;

@@ -67,8 +67,9 @@ so there is nothing to notify.
   theme everything outside the secured fields.
 
 The **theme picker** next to the market selectors applies a whole look at once. _Adyen default_
-changes nothing at all; _Mono_, _Contrast_ and _Soft_ are starting points you can then edit, the
-picker falls back to _Custom_ as soon as you do.
+changes no token and no wallet button, and its card fields start from the page's own field styles;
+_Mono_, _Contrast_, _Soft_ and _Dark_ are starting points you can then edit, the picker falls back
+to _Custom_ as soon as you do.
 
 At the bottom of the Theme tab, **Class-name rules** targets Adyen's internal class names. It is
 marked in red because those names are private API: they can be renamed in any release, with no

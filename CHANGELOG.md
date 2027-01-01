@@ -8,6 +8,7 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 - Improved: The Personal Shopper checks every message in a short, bounded time (#NNN)
 - Improved: A passkey sign-in confirms a chat payment only when the device checked a code or biometrics (#NNN)
 - Fixed: An agent whose session key is unusable now gets the 400 `invalid_session` answer (#NNN)
+- Fixed: The pay button's lock shows in the store's dark theme, and alerts read in the styling app's Dark theme (#NNN)
 - Improved: A new passkey in the agentic store can use a stronger signature (ES384) when the shopper's device supports it.
 - Improved: The agentic store checks the page around it when a shopper adds a passkey.
 

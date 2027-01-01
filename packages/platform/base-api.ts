@@ -108,7 +108,7 @@ export function createPlatformApi(context: PlatformContext, consoleFigures?: Con
         app: appId,
         environment: "TEST",
         versions: {
-          next: "16.5.1",
+          next: "16.5.3",
           elysia: "1.4.32",
           adyenWeb: "6.50.0",
           checkoutApi: "v72",

@@ -6,7 +6,7 @@ tags: [decision, bun, nextjs, elysia, eden, workspace]
 status: stable
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-30T13:10:00Z
+  at: 2027-01-01T06:56:00Z
 sources:
   - id: workspace
     resource: ../../package.json
@@ -137,3 +137,8 @@ script, so `protobufjs`'s is still the only one, blocked. No app imports `next/i
 **Amended 2026-12-30.** Four packages of the agentic store move to versions past the two-week rule:
 `@simplewebauthn/server` 14.2.1, `@simplewebauthn/browser` 14.2.0, `jose` 6.3.1 and `valibot`
 1.6.0. No other package moved in `bun.lock`, and none of the four has an install script.
+
+**Amended 2027-01-01.** Next.js moves to 16.5.3, published 2026-12-17 and past the two-week rule
+(AEI-190): `next`, `@next/env` and the eight `@next/swc-*` binaries, and no other package in
+`bun.lock`. Built side by side, 16.5.1 and 16.5.3 gave the same status, title and headers at the 94
+addresses the menus and pages link to, and the same API answers, redirects and refusals.

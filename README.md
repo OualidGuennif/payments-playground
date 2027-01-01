@@ -78,7 +78,7 @@ the last build. CI runs `check` on pull requests and on `main`.
 | Dependency           | Version | Used for                                          |
 | -------------------- | ------- | ------------------------------------------------- |
 | Bun                  | 1.4.5   | Runtime, package manager, test runner             |
-| Next.js              | 16.5.1  | Pages, route handlers, standalone build           |
+| Next.js              | 16.5.3  | Pages, route handlers, standalone build           |
 | React                | 19.3.1  | Server and client components                      |
 | Elysia               | 1.4.32  | API router behind each app's `/api/*` handler     |
 | Eden                 | 1.4.10  | Typed browser client for that API                 |

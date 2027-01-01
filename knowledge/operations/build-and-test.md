@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-28T23:36:00Z
+  at: 2027-01-01T06:57:00Z
 verified:
   - at: 2026-12-17
     what: "AEI-54 R3, dummy values: PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT and PWDEBUG refused by name, nothing started; kill -9 after a matcher failure and a plain error left 0 typed values and no page snapshot"
@@ -106,7 +106,7 @@ bun run fmt                # Biome formats in place
 bun run lint               # Biome lint, warnings included
 bun run template:test      # the template suites (hooks, context, links, loops)
 bun run build              # the three Next.js standalone builds
-bun run ssr:assert         # each standalone server renders its home page as a TEST page
+bun run ssr:assert         # each standalone server: home page a TEST page, no image optimizer
 bun run verify             # build, then start the standalone servers and check /healthz and pages
 ```
 

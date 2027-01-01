@@ -7,7 +7,7 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 
 - Improved: A new passkey in the agentic store can use a stronger signature (ES384) when the shopper's device supports it.
 - Improved: The agentic store checks the page around it when a shopper adds a passkey.
-- Improved: The three playgrounds run on Next.js 16.5.3.
+- Improved: The three playgrounds run on Next.js 16.5.3, without its image resizing service, which no page used.
 
 ## [0.36.3] - 2026-12-28
 

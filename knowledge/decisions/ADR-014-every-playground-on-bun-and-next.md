@@ -142,3 +142,5 @@ script, so `protobufjs`'s is still the only one, blocked. No app imports `next/i
 (AEI-190): `next`, `@next/env` and the eight `@next/swc-*` binaries, and no other package in
 `bun.lock`. Built side by side, 16.5.1 and 16.5.3 gave the same status, title and headers at the 94
 addresses the menus and pages link to, and the same API answers, redirects and refusals.
+The image optimizer, which no app uses, is off in the three `next.config.ts`
+(`images: { unoptimized: true }`), and `ssr:assert` checks it.

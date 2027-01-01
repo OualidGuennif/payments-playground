@@ -22,6 +22,8 @@ const config: NextConfig = {
   // Local PUBLIC_ORIGIN is 127.0.0.1, which Next's dev server otherwise treats as cross-origin.
   allowedDevOrigins: ["127.0.0.1"],
   poweredByHeader: false,
+  // No page uses next/image, so the server answers 404 at /_next/image instead of resizing images.
+  images: { unoptimized: true },
   // Off, as the Preact islands effectively were: Strict Mode runs each mount effect twice in dev,
   // and these effects call Adyen (a /sessions order, a single-use redirectResult) more than once.
   reactStrictMode: false,

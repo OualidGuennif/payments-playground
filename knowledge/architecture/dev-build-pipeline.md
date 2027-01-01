@@ -70,6 +70,7 @@ passes `--hostname 127.0.0.1` to `next dev` and `next start` (`tools/dev/listen.
   ([ADR-006](../decisions/ADR-006-adyen-web-one-bundle-in-dev.md)) is not needed.
 - **`agentRules: false` and `experimental.agentUpgrade: false`**: Next otherwise writes an
   `AGENTS.md` into each app (its rules since 16.4, its upgrade reminders since 16.5).
+- **`images: { unoptimized: true }`**: no page uses `next/image`, so `/_next/image` answers 404.
 
 ## Dev server caveats
 
@@ -82,8 +83,9 @@ dependency; pages, components and `src/server/` reload on their own.
 
 `bun run build:<app>` runs `next build` into `.next/standalone/<app path>/server.js` plus
 `.next/static`. `bun run ssr:assert` boots each standalone server on a `:memory:` database and checks
-the home page answers 200 with a `<main>`, the TEST marker and the app's name
-(`tools/build/assert-built-ssr.ts`); each Dockerfile runs the same assertion in its build stage.
+the home page answers 200 with a `<main>`, the TEST marker and the app's name, and that
+`/_next/image` answers 404, where the optimizer would answer 400 (`tools/build/assert-built-ssr.ts`);
+each Dockerfile runs the same assertion in its build stage.
 `bun run verify` starts all three standalone servers and checks `/healthz` and every listed page.
 Both it and `tools/e2e/run.ts` start them through `startAll` (`tools/build/standalone.ts`): the
 servers start at once, and when one fails the others that did start are stopped before the error

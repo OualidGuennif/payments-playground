@@ -2,13 +2,15 @@
 // One /payments call, shared by the Advanced and API-only routes.
 import {
   claimTimeline,
+  cookiesOf,
   countTest,
   visitorMade,
   visitorShopperReference,
 } from "@suite/platform/base-api.ts";
+import { AdyenTestClient } from "@suite/platform/adyen.ts";
 import type { OrderAggregate } from "@suite/platform/types.ts";
 import { rejectRawCardData } from "@suite/platform/sanitize.ts";
-import { requestOrigin, shopperIp } from "@suite/platform/security.ts";
+import { readProfileKeys, requestOrigin, shopperIp } from "@suite/platform/security.ts";
 import { status } from "elysia";
 import { context, profileClient } from "./context.ts";
 import { object, sanitizePaymentMethod, orderReference, amountFrom } from "./input.ts";
@@ -28,6 +30,24 @@ export function mayContinue(
   madeUnder: unknown,
 ): boolean {
   return made && madeUnder === profileId && order.flow === "partial-payment";
+}
+
+/**
+ * The Adyen client that confirms a payment of this order, or undefined when this visitor may not:
+ * they made the order, and their browser opens the profile it was made under. Never the profile now
+ * selected: the page a redirect comes back to names none.
+ */
+export async function confirmationClient(
+  order: OrderAggregate,
+  http: Request,
+): Promise<AdyenTestClient | undefined> {
+  const { profileId } = context.repository.orderMetadata(order.id);
+  if (typeof profileId !== "string" || !(await visitorMade(context, http, order.id))) {
+    return undefined;
+  }
+  const keys = readProfileKeys(cookiesOf(http), "digital");
+  const secrets = await context.profiles.getSecrets(profileId, keys);
+  return secrets && new AdyenTestClient(secrets);
 }
 
 /**

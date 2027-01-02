@@ -7,7 +7,7 @@ status: stable
 scope: component-adyen-digital
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-26T11:50:00Z
+  at: 2027-01-01T00:03:00Z
 sources:
   - resource: ../../apps/adyen-digital
     title: "The Next.js app: pages, Elysia API, client components"
@@ -387,17 +387,17 @@ theme button stores one: each press turns to the next of auto (the system's them
 
 `/sessions` creates the order and its session row; `/orders/:id/sessions` adds a session row to the
 order and marks the previous one `replaced` (one order, many sessions, one in use); `/payments` creates an order unless `orderId`
-names one, and always an attempt; a named order must be a `/partial-orders` order this visitor made under the selected profile, else 404 "Order not found."; `/payment-links`, `/partial-orders` and `/mit` create an order,
+names one, and always an attempt; a named order must be a `/partial-orders` order this visitor made under the selected profile, else 404 "Order not found."; `/payments/details` and `/redirect-result` confirm only an order this visitor made, else 404 (invariant 13); `/payment-links`, `/partial-orders` and `/mit` create an order,
 MIT also an attempt; `/orders` lists each order with its attempts and permissions.
 
 `resolution` is the derived `{state, paidValue}` of the order; `session` is Adyen's session object,
 and the order and its session row both expire after 25 minutes (`expiresAt`, owner, 2026-10-16).
 `/payments/details` settles the attempt `/payments` left pending on the order Adyen's answer
 names (`orderOfAnswer` in `src/server/orders.ts`): the browser names an order, and when the
-answer's `merchantReference` is another digital order's, the call is filed and the attempt
-settled there, the response carries that order's id, and an answer naming no known digital order
-is refused with 409, its call filed under the reference it names, like an unmatched webhook, and
-on no order's timeline. A webhook item finds its order by its exact `merchantReference`, then,
+answer's `merchantReference` is another digital order's, made by the same visitor under the same
+profile, the call is filed and the attempt settled there, the response carries that order's id, and
+an answer naming any other order, known or not, is refused with 409, its call filed
+under `unmatched:<what the answer names>`, which is never an order's id, so it is on no order's timeline. A webhook item finds its order by its exact `merchantReference`, then,
 for a capture, cancel or refund asked here, by the order named in the modification's reference
 (`capture-<order reference>`), then by the PSP reference, and by payment link id only when none
 of those signed fields names an order: the HMAC does not cover `additionalData`, so a signed item
@@ -422,9 +422,10 @@ permission, a partial amount on a method that takes only the full one, raw card 
 without Adyen-encrypted values or a token. 413 for a body over 256 KiB, 415 for a compressed one. 401 for a webhook item whose HMAC does not match the
 default profile's key and whose order was not made under a stored profile, or whose stored profile
 already has 200 items waiting (the whole delivery is refused so Adyen retries). 403 for a CSRF failure or a cross-origin request. 404
-for an unknown order, correlation id or payment link, and for an unknown flow page. 409 for a
+for an unknown order, correlation id or payment link, for a confirmation of an order this visitor did
+not make or whose profile this browser cannot open, and for an unknown flow page. 409 for a
 duplicate action still in flight, no authorised payment, a refused permission (the reason is in
-`error`), a redirect that belongs to another order or to a Sessions order, and a session renewal for an order that is not
+`error`), a confirmation or a redirect that belongs to another order, a redirect of a Sessions order, and a session renewal for an order that is not
 a Sessions order, was made under another profile, has no session, or is paid, pending, part paid,
 cancelled or expired. 429 above 120 requests a minute on one path or 6,000 on all of a client's (an IPv6 /64 is one), and for
 fifteen minutes after ten wrong Basic Auth passwords from one client. 500 is
@@ -527,6 +528,19 @@ the set. Markets are 36 countries with their own currency, locale and default am
     anyone but the order's maker gets 404). The browser's wait ends in an error, never a session, after 60 s —
     `apps/adyen-digital/src/checkout/session-renewal.test.ts`, which also pins that only a
     `Refused` `onPaymentFailed` counts and when the one button renews or starts over.
+13. **A payment's confirmation is written only to an order of the visitor who started it, and Adyen is
+    asked with the profile that order was made under.** `/payments/details` and `/redirect-result`
+    share one gate, `confirmationClient` in `apps/adyen-digital/src/server/payments.ts`: the order has
+    a recorded maker, this visitor, and a recorded profile this browser opens, whichever profile is
+    selected; else 404 and Adyen is asked nothing. When Adyen's answer names another order,
+    `orderOfAnswer` accepts it only from the same visitor under the same profile. A return that
+    arrives in another browser is refused, because another browser is another visitor
+    ([ADR-026](../decisions/ADR-026-shopper-reference-per-visitor-session.md)), and only Adyen's
+    webhook can then settle the order. `packages/platform/apps.integration.test.ts` ("a payment's
+    confirmation goes only into an order its own visitor made", "a confirmation is stored only on an
+    order this visitor made under the same profile", "a confirmation asks Adyen with the key of the
+    order's own profile, whichever is selected", "an order takes no confirmation without a recorded
+    maker and a profile this browser opens").
 
 ## Determinism
 

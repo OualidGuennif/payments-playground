@@ -1,6 +1,6 @@
 {
   "project_id": "PROJECT-007",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "spec_path": "knowledge/spec/spec.json",
-  "spec_sha256": "871957f8ed16990f466ab61060af3f08fe0f9057710475705223b4ef8b29f3de"
+  "spec_sha256": "2ffbf140facad273af764e5ccf0a87587bb36e4ff02f2b90d1648b489d04e15d"
 }

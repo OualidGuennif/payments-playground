@@ -9,6 +9,7 @@ import re
 import shlex
 from pathlib import PurePosixPath
 from typing import NamedTuple
+from substitutions import BODY, FIRST_MARK, HELD, Script, read
 
 # A line that moves through more folders than this is refused: each word is looked up in each of them.
 MAX_FOLDERS = 50
@@ -68,50 +69,66 @@ def shell_words(text):
     return [t for t in re.split(SHELL_SPLIT, text) if t] + grouped
 
 
-INTERPRETER = re.compile(r"\b(python3?|node|deno|bun|tsx|ts-node|npx|ruby|perl)\b")
 SEPARATOR_CHARS, REDIRECT_CHARS = set(";&|()\n"), set("<>&")
-WRAPPERS = {"sudo", "doas", "time", "nohup", "nice", "xargs", "command", "builtin", "exec", "watch",
-            "timeout", "stdbuf", "setsid", "chroot", "busybox", "ionice", "parallel"}
-DOCKER_VALUE_FLAGS = {"-u", "--user", "-e", "--env", "-w", "--workdir", "--env-file", "--detach-keys",
-                      "-v", "--volume", "--network", "--entrypoint", "-p", "--publish", "--name", "-l",
-                      "--label", "--mount", "--platform", "--pull", "--cpus", "-m", "--memory", "--index"}
-VALUE_FLAGS = {"sudo": {"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U"},
-               "docker": DOCKER_VALUE_FLAGS,
-               "ssh": {"-i", "-p", "-o", "-l", "-F", "-J", "-L", "-R", "-D", "-E", "-b", "-c", "-m", "-O",
-                       "-Q", "-S", "-W", "-w", "-B"},
-               "ps": {"-o", "-p", "-u", "-U", "-G", "-g", "-t", "-O", "-q"},
-               "env": {"-u", "--unset", "-C", "--chdir", "-S", "--split-string"},
-               "parallel": {"-j", "--jobs", "-n", "-N", "-L", "-a", "-I", "--colsep", "--delay", "--timeout", "--joblog", "--results"},
-               "xargs": {"-n", "-I", "-i", "-L", "-l", "-P", "-s", "-d", "-E", "-a", "--max-args",
-                         "--replace", "--max-lines", "--max-procs", "--delimiter", "--arg-file"},
-               "timeout": {"-s", "--signal", "-k", "--kill-after"}, "nice": {"-n"}, "ionice": {"-c", "-n", "-p"}}
-SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
-SHELL_KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "{", "}", "!", "time"}
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish"}
+# These run the command that stands after their options.
+WRAPPERS = {"sudo", "doas", "time", "nohup", "nice", "xargs", "command", "builtin", "exec", "watch", "timeout", "stdbuf",
+            "setsid", "chroot", "busybox", "ionice", "parallel", "flock", "script"}
+# Every program unwrapped() looks behind. test_hooks.py writes each one before what the guards refuse, so a name added
+# here needs its line there.
+LAUNCHERS = WRAPPERS | SHELLS | {"env", "eval", "docker", "docker-compose", "podman", "kubectl", "ssh", "su"}
+# One word stands between the options of these and the command: a duration, a new root, a lock, a transcript.
+AHEAD = {"timeout", "chroot", "flock", "script"}
+# These join their words into one text for a shell, unless this option keeps the words as they are.
+JOINING = {"watch": re.compile(r"-[a-zA-Z]*x|--exec"), "parallel": re.compile(r"-[a-zA-Z]*q|--quote")}
+# The options that take the next word as their value, on Linux and on macOS; one whose value is optional takes none.
+VALUE_FLAGS = {tool: set(flags.split()) for tool, flags in {
+    "sudo": "-u --user -g --group -h --host -p --prompt -C --close-from -D --chdir -R --chroot -T --command-timeout "
+            "-U --other-user -r --role -t --type",
+    "doas": "-a -C -u",
+    "time": "-f --format -o --output",
+    "nice": "-n --adjustment",
+    "xargs": "-a --arg-file -d --delimiter -E -I -J -L -n --max-args -P --max-procs -R -S -s --max-chars --process-slot-var",
+    "exec": "-a",
+    "watch": "-n --interval -q --equexit -s --shotsdir",
+    "timeout": "-s --signal -k --kill-after",
+    "stdbuf": "-i --input -o --output -e --error",
+    "chroot": "--groups --userspec -G -g -u",
+    "ionice": "-c --class -n --classdata -p --pid -P --pgid -u --uid",
+    "parallel": "-a --arg-file --arg-file-sep --arg-sep --basefile --bf --block --block-size --block-timeout --bt -C --colsep "
+                "--compress-program --decompress-program --delay -d --delimiter -E --env --filter --group-by --halt --halt-on-error "
+                "--header -I --id -J --profile -j --jobs -P --max-procs --joblog --jl -L --limit --load -N --max-replace-args "
+                "-n --max-args -s --max-chars --memfree --memsuspend --nice --process-slot-var --recend --recstart --results --res "
+                "--retries --return --rpl -S --sshlogin --semaphore-name --semaphore-timeout --st --slf --sshloginfile --ssh "
+                "--ssh-delay --tagstring --timeout --tmpdir --transferfile --tf --trc --trim --wd --workdir",
+    "flock": "-w --wait --timeout -E --conflict-exit-code -c --command",
+    "script": "-I --log-in -O --log-out -B --log-io -T --log-timing -m --logging-format -E --echo -o --output-limit -t "
+              "-c --command",
+    "env": "-u --unset -C --chdir -S --split-string -P -L -U -a --argv0 -f --file",
+    "ssh": "-B -b -c -D -E -e -F -I -i -J -L -l -m -O -o -P -p -Q -R -S -W -w",
+    "docker": "--add-host --annotation -a --attach --blkio-weight --blkio-weight-device --cap-add --cap-drop --cgroup-parent "
+              "--cgroupns --cidfile --cpu-count --cpu-percent --cpu-period --cpu-quota --cpu-rt-period --cpu-rt-runtime -c "
+              "--cpu-shares --cpus --cpuset-cpus --cpuset-mems --detach-keys --device --device-cgroup-rule --device-read-bps "
+              "--device-read-iops --device-write-bps --device-write-iops --dns --dns-option --dns-search --domainname "
+              "--entrypoint -e --env --env-file --env-from-file --expose --gpus --group-add --health-cmd --health-interval "
+              "--health-retries --health-start-interval --health-start-period --health-timeout -h --hostname --index "
+              "--io-maxbandwidth --io-maxiops --ip --ip6 --ipc --isolation -l --label --label-file --link --link-local-ip "
+              "--log-driver --log-opt --mac-address -m --memory --memory-reservation --memory-swap --memory-swappiness --mount "
+              "--name --network --network-alias --oom-score-adj --pid --pids-limit --platform -p --publish --pull --restart "
+              "--runtime --security-opt --shm-size --stop-signal --stop-timeout --storage-opt --sysctl --tmpfs --ulimit "
+              "--umask -u --user --userns --uts -v --volume --volume-driver --volumes-from -w --workdir",
+    "git config": "-f --file --blob -t --type --default --comment --value --url",
+    **dict.fromkeys(SHELLS, "-o -O --rcfile --init-file"),
+}.items()}
+# What a shell acts on in a text: with none of it, joining the words changes nothing.
+SHELL_TEXT = re.compile(r"[\s;&|<>()`$]")
+SHELL_KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "{", "}", "!", "fi", "done", "esac"}
+# The words that open a compound command: only before one of them may a coproc have a name.
+COMPOUND_OPENERS = {"{", "if", "while", "until", "for", "select", "case", "[["}
 DOCKER_GLOBAL_VALUE_FLAGS = {"-f", "--file", "-p", "--project-name", "--project-directory", "--context",
                              "-c", "-H", "--host", "--env-file", "--profile", "--log-level", "--config",
                              "--ansi", "--progress", "--parallel"}
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1")
-SHELL_CONSUMER = re.compile(r"\b(sh|bash|zsh|dash|ksh|ssh|exec)\b")
-
-
-def without_inert_heredocs(command):
-    """Drops heredoc bodies fed to anything but a shell: a script's text is not a command line."""
-    out, end, keep = [], None, True
-    for line in command.split("\n"):
-        if end is not None:
-            if keep:
-                out.append(line)
-            if line.strip() == end:
-                end = None
-            continue
-        out.append(line)
-        m = HEREDOC.search(line)
-        if m:
-            before, after = line[:m.start()], line[m.end():]
-            consumer = before + (after if after.lstrip().startswith("|") else "")
-            end = m.group(2)
-            keep = bool(SHELL_CONSUMER.search(consumer)) and not INTERPRETER.search(consumer)
-    return "\n".join(out)
 
 
 # In code, `entry.key)` reads a property, not a file: a name directly followed by ) ] } ; or , and not
@@ -198,23 +215,147 @@ def split_once(text):
     return tuple(out), whole
 
 
+def may_vanish(word):
+    """Whether the program may never get this word: a variable or a command may give nothing, and the {fd} of {fd}> is a word
+    to dash and none to bash. Quotes are gone here, so a quoted one counts too."""
+    return word[:1] in ("$", "`") or re.fullmatch(r"\{\w+(\[\w*\])?\}", word) is not None
+
+
+class Inner(NamedTuple):
+    """A substitution in the words of a command: where its commands start and end in the line, and what it is there."""
+    start: int
+    end: int
+    source: str            # as it is written
+    text: str              # the same as a text of its own
+    quoted: bool
+    plain: bool            # a $( ) outside quotes
+
+
 class Command(NamedTuple):
     """One simple command of a line, and what links it to the others."""
-    words: list
+    words: list            # a substitution stands in them as $( ), with its mark between: its place in `inner`
     piped: bool = False    # a pipe feeds it
     reads: bool = False    # it redirects its input
     before: str = ""       # the separator before it: "&&", "|", "(", ")"
     files: list = ()       # each redirection, as (operator, word)
-    inner: list = ()       # for each $( ) in its words, where its commands start and end in the line
-    nested: bool = False   # it stands in a $( )
+    inner: list = ()       # an Inner for each substitution in its words, its redirections and its heredocs
+    nested: bool = False   # it stands in a substitution
+
+
+MARK = re.compile(rf"\$\(([{FIRST_MARK}-\U0010ffff])\)")
+MARKED = re.compile(rf"(\$\([{FIRST_MARK}-\U0010ffff]\))")
+# In the text of a substitution, what may split or join its words besides a blank.
+OWN_SPLIT = re.compile(r"""['"\\;&|<>\n]""")
+# A word that goes on after a substitution.
+GLUED = re.compile(rf"\$\([{FIRST_MARK}-\U0010ffff]\)(?=.)", re.S)
+
+
+def place_of(mark):
+    """The place in `inner` that a mark found by MARK stands for."""
+    return ord(mark[1]) - ord(FIRST_MARK)
+
+
+def without_marks(word):
+    return MARK.sub("$(...)", word) if "$(" in word else word
+
+
+def with_sources(word, inner):
+    """A word with each substitution as it is written, but for a $( ) outside quotes."""
+    def source(mark):
+        one = inner[place_of(mark)]
+        return "$(...)" if one.plain else one.source
+    return MARK.sub(source, word)
+
+
+def as_written(part):
+    """A command with the text of its substitutions in its words, split as any text: what a word says counts too, whatever its
+    value. Nothing when they are all a $( ) outside quotes that ends its word."""
+    if all(one.plain for one in part.inner) and not any(map(GLUED.search, part.words)):
+        return []
+    quoted = all(one.quoted for one in part.inner)
+    alike = quoted or not any(one.quoted or one.plain for one in part.inner) and not re.search(r"\s", "".join(part.words))
+    if alike and not part.files and not any(OWN_SPLIT.search(one.source) for one in part.inner):
+        # Only blanks split these, and only outside quotes: a long line of them stays cheap.
+        words = [with_sources(word, part.inner) for word in part.words]
+        return [part._replace(words=words if quoted else " ".join(words).split())]
+
+    @functools.lru_cache(maxsize=None)
+    def text(word):
+        """A word as one may write it: its substitutions as they are, all the rest in quotes."""
+        out = []
+        for piece in MARKED.split(word):
+            mark = MARK.match(piece)
+            one = mark and part.inner[place_of(mark)]
+            if one:
+                out.append("'$(...)' " if one.plain else f'"{one.source}"' if one.quoted else one.source)
+            elif piece:
+                out.append(shlex.quote(piece))
+        return "".join(out) or "''"
+    found = []
+    words = [*map(text, part.words), *(f"{operator} {text(word)}" for operator, word in part.files if operator != "<<")]
+    gather(Script(" ".join(words)), found)
+    return [other._replace(words=list(map(without_marks, other.words)), piped=part.piped) for other in found if other.words]
 
 
 def opened(**links):
     return Command([], files=[], inner=[], **links)
 
 
+@functools.lru_cache(maxsize=None)
 def simple_commands(command):
-    return (part.words for part in fed_commands(command))
+    """The words of each simple command of a line, and of each text the line itself hands to a shell: echo '...' | sh,
+    sh <<< '...', trap '...' EXIT."""
+    # `before` holds the program ahead of a pipe, in each reading of its command.
+    found, before, handed, said = [], [[]], set(), set()
+    for part in fed_commands(command):
+        programs = []
+        for reading in (part._replace(words=list(map(without_marks, part.words))), *as_written(part)):
+            if programs:
+                # Another reading of the same words: once is enough.
+                if reading.words == found[-1] or (key := (*reading.words, reading.piped, *reading.files)) in said:
+                    continue
+                said.add(key)
+            found.append(reading.words)
+            words = program(reading.words)
+            programs.append(words)
+            # The same text again holds no other command: a line may repeat it thousands of times.
+            for text in (text for ahead in before for text in texts_for_shell(words, reading, ahead)):
+                if text not in handed:
+                    handed.add(text)
+                    found += simple_commands(text)
+        # A closing brace or parenthesis runs nothing: what the group before it printed goes on to the pipe.
+        before = list(filter(None, programs)) or before
+    return tuple(found)
+
+
+def texts_for_shell(words, part, before):
+    """The texts a command runs that are no argument of -c; `before` is the program ahead of its pipe."""
+    name = base_name(words[0]) if words else ""
+    if name == "trap":
+        return skip_options(words[1:], name)[:1]
+    if name not in SHELLS:
+        return []
+    # A shell given a script file reads that file, unless -s says its standard input.
+    operands = skip_options(words[1:], name)
+    if operands and operands[0] != "/dev/stdin" and not any(re.fullmatch(r"-[a-zA-Z]*s[a-zA-Z]*", word) for word in words[1:]):
+        return []
+    texts = [word for operator, word in part.files if operator == "<<<"]
+    if part.piped and before and base_name(before[0]) in ("echo", "printf"):
+        texts.append(printed(before))
+    return texts
+
+
+def printed(words):
+    """What an echo or a printf prints."""
+    args = words[1:]
+    while args and re.fullmatch(r"-[neE]+|--", args[0]):
+        args = args[1:]
+    if base_name(words[0]) == "printf" and args:
+        values = iter(args[1:])
+        text = re.sub(r"%[-+ #0]*[\d.*]*[a-zA-Z]", lambda _: next(values, ""), args[0])
+        # printf starts its format again for the values that are left.
+        args = ["\n".join([text, *values])]
+    return " ".join(args).replace("\\n", "\n").replace("\\t", "\t")
 
 
 # find's own \( \) and \; are its words, not the shell's: they pass the split as private characters.
@@ -222,61 +363,112 @@ FIND_WORD = re.compile(r"(?<=\s)\\([();])(?=\s|$)")
 FIND_MARK = {chr(0xE080 + ord(char)): char for char in "();"}
 
 
+# The 2 of 2> is no word; the 5 of `head -n 5 < x` is one, and so is all that stands in quotes.
+REDIRECT_FROM = re.compile(r"""('[^']*'|"(?:\\.|[^"\\])*"|\\.[0-9]*)|(?<![^\s;&|()<>])[0-9]+(?=[<>])""", re.S)
+
+
 @functools.lru_cache(maxsize=None)
 def fed_commands(command):
-    """Each simple command of a line; those of a $( ) stand before the command that uses their value."""
-    text = FIND_WORD.sub(lambda found: chr(0xE080 + ord(found[1])), command.replace("\\\n", " "))
-    found, now, operator, outer = [], opened(), "", []
-    numbered = re.search(r"\d[<>]", text)
-    for w in tokens_of(without_inert_heredocs(text)):
+    """Each simple command of a line; those of a substitution stand before the command that uses their value."""
+    found = []
+    gather(read(command), found)
+    return tuple(found)
+
+
+@functools.lru_cache(maxsize=None)
+def words_of(text):
+    """The words of a text whose substitutions are held."""
+    text = FIND_WORD.sub(lambda found: chr(0xE080 + ord(found[1])), text)
+    return tuple(tokens_of(REDIRECT_FROM.sub(lambda found: found[1] or "", text)))
+
+
+def gather(script, found, nested=False, in_shell=False, before=""):
+    """Adds the commands of a script to `found`. `in_shell` when a shell runs what the script prints."""
+    held, bodies = iter(script.held), iter(script.bodies)
+    now, operator = opened(before=before, nested=nested), ""
+    # The substitutions of the current command, by their text: one that stands there twice holds no other command.
+    known, holder = {}, None
+
+    def marked(word):
+        """The word with a mark for each substitution it holds, whose commands are added first."""
+        nonlocal known, holder
+        if holder is not now.words:
+            known, holder = {}, now.words
+        pieces = word.split(HELD)
+        for at, one in zip(range(1, len(pieces)), held):
+            place = known.get((one.key, one.quoted))
+            if place is None:
+                start, place = len(found), len(now.inner)
+                runs = in_shell or one.script.unsure and program([*now.words, "x"])[0] == "<script>"
+                gather(one.script, found, True, runs)
+                now.inner.append(Inner(start, len(found), one.source, one.text, one.quoted, one.plain))
+                known[one.key, one.quoted] = place
+            pieces[at] = f"$({chr(ord(FIRST_MARK) + place)}){pieces[at]}"
+        return "".join(pieces)
+
+    # Whether a [[ is open, the words where its ]] stands, and those that have a program already: looked at once, so that a
+    # long line stays cheap.
+    testing, tested, plain = False, None, None
+    for w in words_of(script.text):
         if w in FIND_MARK:
             now.words.append(FIND_MARK[w])
             continue
-        chars = set(w)
-        # $( ... ) is a command of its own; its value stands in the outer command.
-        if w == "(" and now.words and now.words[-1].endswith("$") and not operator:
-            now.words[-1] += "(...)"
-            outer.append((now, len(found)))
-            now = opened(nested=True)
+        if w == BODY:
+            body = next(bodies)
+            if body.sure or in_shell:
+                gather(body.script, found, nested, in_shell, "\n")
             continue
-        if outer and w[:1] == ")" and chars <= SEPARATOR_CHARS | REDIRECT_CHARS:
-            while w[:1] == ")" and outer:
-                found.append(now)
-                now, start = outer.pop()
-                now.inner.append((start, len(found)))
-                w = w[1:]
-            if not w:
-                continue
-            chars = set(w)
+        if HELD in w:
+            w = marked(w)
+        chars = set(w)
         # <( ... ) holds commands, not a file name.
         if operator and w != "(":
             now.files.append((operator, w))
             operator = ""
         elif w and chars <= SEPARATOR_CHARS | REDIRECT_CHARS and chars & SEPARATOR_CHARS - {"&"}:
             found.append(now._replace(reads=now.reads or "<" in w))
-            now, operator = opened(piped=w.rstrip("\n") in ("|", "|&"), before=w, nested=now.nested), ""
+            now, operator = opened(piped=w.rstrip("\n") in ("|", "|&"), before=w, nested=nested), ""
         elif w and chars <= REDIRECT_CHARS and chars & {"<", ">"}:
             now, operator = now._replace(reads=now.reads or "<" in w), w
-            # The 2 of 2> is no word; the 5 of `head -n 5 < x` is one.
-            if numbered and now.words and now.words[-1].isdigit():
-                now.words.pop()
         elif w and chars <= {"&"}:
             found.append(now)
-            now = opened(before=w, nested=now.nested)
+            now = opened(before=w, nested=nested)
         else:
+            ends = tested is now.words
+            if w == "[[" and not testing and plain is not now.words:
+                # Only as the program does it open a test.
+                testing = program((*now.words, w)) == [w]
+                plain = None if testing else now.words
+            elif w == "]]" and testing:
+                testing, tested = False, now.words
+            elif now.words[-2:-1] == ["coproc"] and w in SHELL_KEYWORDS - COMPOUND_OPENERS and plain is not now.words:
+                ends = len(program(now.words)) < 2
+                plain = None if ends else now.words
+            if ends and w in SHELL_KEYWORDS:
+                # After a test or the one word of a coproc, a reserved word needs no separator: it starts the next command.
+                found.append(now)
+                now = opened(before=";", nested=nested)
             now.words.append(w)
-    return (*found, now, *(part for part, _ in reversed(outer)))
+    found.append(now)
 
 
 def skip_options(words, tool):
-    takes_value = VALUE_FLAGS.get(tool, set())
     while words and words[0].startswith("-"):
         flag = words.pop(0)
         if flag == "--":
             break
-        if flag in takes_value and words:
+        if words and takes_next(flag, tool):
             words.pop(0)
     return words
+
+
+def takes_next(flag, tool):
+    """Whether an option takes the next word as its value. In a cluster (-nu root) the first letter with a value takes the
+    rest of the cluster, or that word when nothing is left."""
+    takes_value = VALUE_FLAGS.get(tool, set())
+    if flag in takes_value or flag.startswith("--"):
+        return flag in takes_value
+    return next((at for at, letter in enumerate(flag) if at and f"-{letter}" in takes_value), None) == len(flag) - 1
 
 
 def docker_subcommand(words):
@@ -294,12 +486,18 @@ def docker_subcommand(words):
     return None, []
 
 
-def shell_script(args):
-    """The -c script of a shell's arguments (-c, -lc, -xc ...), or None."""
-    for i, a in enumerate(args):
-        if a.startswith("-") and not a.startswith("--") and "c" in a[1:]:
-            rest = [x for x in args[i + 1:] if x != "--"]
-            return rest[0] if rest else ""
+# -c, alone or in a cluster (-lc, -xc), with what is glued to it.
+TEXT_FLAG = re.compile(r"--(?:session-)?command(?:=(.*))?|-[abd-zA-Z]*c(.*)", re.S)
+
+
+def shell_script(args, tool):
+    """The text of the -c of a shell, or of a program that hands it to one, or None. A shell reads -ce as two options; the
+    others read what is glued to -c as the text."""
+    for i, word in enumerate(args):
+        found = TEXT_FLAG.fullmatch(word) if word.startswith("-") else None
+        if found:
+            glued = found[1] or tool not in SHELLS and found[2]
+            return glued or next(iter(skip_options(args[i + 1:], tool)), "")
     return None
 
 
@@ -309,19 +507,47 @@ def program(words, containers=True):
     return list(unwrapped(tuple(words), containers))
 
 
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
+# env splits this text into its own arguments; it may be glued to the option.
+ENV_SPLIT = re.compile(r"-[iv0]*S(.*)|--split-string(?:=(.*))?", re.S)
+
+
 @functools.lru_cache(maxsize=None)
 def unwrapped(words, containers):
     words = list(words)
     while words:
         w = base_name(words[0])
-        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", words[0]) or words[0] in SHELL_KEYWORDS:
-            words.pop(0)
+        # All at once: each deletion moves the rest of the line.
+        ahead = next((at for at, word in enumerate(words) if word not in SHELL_KEYWORDS and not ASSIGNMENT.fullmatch(word)), len(words))
+        if ahead:
+            del words[:ahead]
+        elif words[0] == "function" or words[0] in ("for", "select") and words[2:3] == ["do"]:
+            del words[:2]
+        elif words[0] == "case" and words[3:4] == ["esac"]:
+            del words[:4]
+        elif words[0] == "coproc":
+            # Its name is optional, and stands only before a compound command.
+            named = len(words) > 2 and words[1] not in COMPOUND_OPENERS and words[2] in COMPOUND_OPENERS
+            del words[:2 if named else 1]
+        elif w not in LAUNCHERS:
+            break
         elif w == "command" and len(words) > 1 and words[1] in ("-v", "-V"):
             return []
+        elif w == "eval":
+            return ["<script>", " ".join(words[1:])]
         elif w in WRAPPERS:
-            words = skip_options(words[1:], w)
-            if w in ("timeout", "nice") and words and re.fullmatch(r"[\d.]+[smhd]?", words[0]):
-                words.pop(0)
+            options, words = split_options(words[1:], w)
+            if w in AHEAD:
+                words = words[1:]
+            if w in ("flock", "script"):
+                # The text to run stands among the options, before the file or after it.
+                more, words = split_options(words, w)
+                script = shell_script(options + more, w)
+                if script is not None:
+                    return ["<script>", script]
+            if w in JOINING and words and not any(map(JOINING[w].fullmatch, options)) and (
+                    words[0].startswith(":::") or any(map(SHELL_TEXT.search, words))):
+                return ["<script>", joined(words, w)]
         elif w in ("docker", "docker-compose", "podman"):
             sub, rest = docker_subcommand(words)
             if not containers or sub not in ("exec", "run"):
@@ -330,32 +556,63 @@ def unwrapped(words, containers):
         elif w == "env":
             # env runs the program after its options and assignments; alone it prints the environment.
             rest = words[1:]
-            while rest and (rest[0].startswith("-") or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", rest[0])):
+            while rest and (rest[0].startswith("-") or ASSIGNMENT.fullmatch(rest[0])):
                 flag = rest.pop(0)
                 # -S splits its string into env's own arguments (env -S 'FOO=1' still prints them all).
-                if (flag == "--split-string" or re.fullmatch(r"-[a-zA-Z]*S", flag)) and rest:
-                    return ["<script>", "env " + rest[0] + " " + shlex.join(rest[1:])]
+                split = ENV_SPLIT.fullmatch(flag)
+                if split and (split[1] or split[2] or rest):
+                    text = split[1] or split[2] or rest.pop(0)
+                    return ["<script>", f"env {text} {shlex.join(rest)}"]
                 # A cluster ending in a value flag (-iu HOME; BSD -P path, -L/-U user) takes the next word.
-                if (flag in ("--unset", "--chdir") or re.fullmatch(r"-[a-zA-Z]*[uCPLU]", flag)) and rest:
+                if rest and (flag in ("--unset", "--chdir", "--argv0", "--file") or re.fullmatch(r"-[a-zA-Z0]*[uCPLUaf]", flag)):
                     rest.pop(0)
             if not rest:
                 break
             words = rest
-        elif w == "kubectl" and words[1:2] == ["exec"]:
-            words = words[words.index("--") + 1:] if "--" in words else []
+        elif w == "kubectl":
+            at = words.index("--") if "--" in words else len(words)
+            if "exec" not in words[1:at]:
+                break
+            words = words[at + 1:]
         elif w == "ssh":
             words = skip_options(skip_options(words[1:], "ssh")[1:], "ssh")
             if words:
                 return ["<script>", " ".join(words)]
         elif w == "su":
-            script = shell_script(words[1:])
+            script = shell_script(words[1:], w)
             return ["<script>", script] if script is not None else []
-        elif w in SHELLS:
-            script = shell_script(words[1:])
-            return ["<script>", script] if script is not None else words
         else:
-            break
+            script = shell_script(words[1:], w)
+            return ["<script>", script] if script is not None else words
     return words
+
+
+def split_options(words, tool):
+    """(the options a launcher's words start with, the words after them)."""
+    rest = skip_options(list(words), tool)
+    return words[:len(words) - len(rest)], rest
+
+
+def joined(words, tool):
+    """The text watch or parallel hands to a shell. parallel without a command runs each word it is given; else it puts
+    what it is fed at the end, unless {} or ::: says where."""
+    if words[0].startswith(":::"):
+        return "\n".join(words[1:])
+    text = " ".join(words)
+    return text if tool == "watch" or re.search(r"\{|:::", text) else text + " {}"
+
+
+# These read, print, send or move the words they are given; none runs them as a command.
+TEXT_PROGRAMS = {"cat", "head", "tail", "less", "more", "grep", "rg", "wc", "ls", "stat", "file", "diff", "echo", "printf", "gh",
+                 "sed", "awk", "cp", "mv", "ln", "rm", "touch", "chmod", "ruff", "shellcheck", "mypy", "flake8"}
+
+
+def calls(words, names):
+    """The words from each place where names() knows a program: a launcher ends with the command it runs, so one this module
+    does not know, or an option it does not, hides nothing. None behind a program that takes its words as text."""
+    if not words or base_name(words[0]) in TEXT_PROGRAMS:
+        return []
+    return [words[at:] for at, word in enumerate(words) if names(word)]
 
 
 def directories(command, base):
@@ -375,7 +632,7 @@ def directories(command, base):
     return list(found)
 
 
-GIT_VALUE_FLAGS = {"-C", "-c", "--config-env", "--git-dir", "--work-tree", "--namespace"}
+GIT_VALUE_FLAGS = {"-C", "-c", "--config-env", "--git-dir", "--work-tree", "--namespace", "--attr-source"}
 QUOTED_GLOB = str.maketrans("*?[", "\x01\x02\x03")
 # A quoted span without an escape: a backslash is text between single quotes, and between double quotes unless
 # $, `, ", another backslash or a newline follows it.
@@ -385,23 +642,10 @@ SPECIAL = re.compile(r"[#*?\[{~`\\;&|()<>\n$]")
 SPECIAL_IN_DOUBLE = re.compile(r"[#*?\[{~`\\;&|()<>\n]|\$(?![\w@*#?$!\[-])")
 
 
-# What a backtick may stand in or beside: an escape, a quoted span, or its own pair.
-BACKTICKS = re.compile(r"\\.|'[^']*'|\"(?:[^\"\\]|\\.)*\"|`[^`]*`", re.S)
-
-
-def with_dollar_substitutions(command):
-    """The command with each `...` the shell runs written as $(...)."""
-    def swapped(span):
-        if span[0][0] == '"':
-            return re.sub(r"(?<!\\)`([^`]*)`", r"$(\1)", span[0])
-        return f"$({span[0][1:-1]})" if span[0][0] == "`" else span[0]
-    return BACKTICKS.sub(swapped, command) if "`" in command else command
-
-
 def with_text_marked(command):
     """The command with each special character that quotes hold as text moved to a private code point, so that what
     is still special is what the shell acts on; unchanged when a quote may be reopened."""
-    if not re.search(r"['\"]", command) or re.search(r"\$[({]|[\ue000-\ue0ff]", command) or re.search(
+    if not re.search(r"['\"]", command) or re.search(r"\$[({]|`|[\ue000-\ue0ff]", command) or re.search(
             r"['\"\\#]|\$\0|[<>]\(", SPAN.sub("\0", FIND_WORD.sub("", command))):
         return command
     return SPAN.sub(lambda span: (SPECIAL if span[0][0] == "'" else SPECIAL_IN_DOUBLE).sub(
@@ -409,7 +653,7 @@ def with_text_marked(command):
 
 
 def unmarked(word):
-    return re.sub("[\ue000-\ue07f]", lambda char: chr(ord(char[0]) - 0xE000), word)
+    return re.sub("[\ue000-\ue07f]", lambda char: chr(ord(char[0]) - 0xE000), without_marks(word))
 
 
 def without_words(tokens, words, split, aligned=None):

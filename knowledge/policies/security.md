@@ -5,7 +5,7 @@ description: "Secrets, untrusted input, SQL and commands, access boundaries, lea
 status: stable
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-28T23:36:00Z
+  at: 2027-01-02T01:30:00Z
 verified:
   - at: 2026-12-14
     what: "Template v4.6.7: .claude/hooks/test_hooks.py 1296 passed (CLI credential stores as path ends, credential-printing commands refused) and tools/agents/tests/test_hooks.py 90 passed in tools/template-tests PASS; guard-bash.py, guard-path.py and secret_names.py byte-identical to the tag"
@@ -21,6 +21,8 @@ sources:
     title: "command_effects.py, which names this doc as its spec"
   - resource: ../../.claude/hooks/shell_commands.py
     title: "shell_commands.py, which names this doc as its spec"
+  - resource: ../../.claude/hooks/substitutions.py
+    title: "substitutions.py, which names this doc as its spec"
   - resource: ../../.claude/hooks/test_command_effects.py
     title: "test_command_effects.py, which names this doc as its spec"
   - resource: ../../.claude/hooks/guard-path.py
@@ -56,8 +58,8 @@ Requirements for a change, not claims about what production already satisfies.
 - A guard that cannot parse its event or validate its path returns exit 2 without logging the
   input. Policy PreToolUse hooks block on command failure or timeout (Claude Code 2.1.295+), and the shared
   adapter answers a refusal when its own check fails, a damaged transcript or saved state included.
-  Both guards answer within two seconds, so a refusal says why. They are a seatbelt, not a barrier
-  ([the limit](#what-a-command-does-to-a-secret-file)).
+  Both guards answer within two seconds, so a refusal says why, and an answer at the last moment keeps
+  its exit code. They are a seatbelt, not a barrier ([the limit](#what-a-command-does-to-a-secret-file)).
 - One list names secret files for the guards, doc-links, the context fingerprint and the
   architecture scope: `.claude/hooks/secret_names.py` (dotenv files `.env`, `.env.*`, `.env-*` and
   `*.env`, `env.local`, `.dev.vars`, credential and `auth.json` files, `.git-credentials`,
@@ -109,7 +111,8 @@ Requirements for a change, not claims about what production already satisfies.
   module matches them as the end of a path, normalized and case folded, for the guards only:
   `.config/gh/hosts.yml`, `.docker/config.json`, `.kube/config`. An Ansible `inventory/hosts.yml`
   or a project's `config.json` stays readable. The path guard judges the path and its resolved
-  target, a link included, and a Grep glob or a folder outside git the same way. The Bash guard
+  target, a link included, and a Grep glob or a folder outside git the same way. A call that names
+  two different paths is refused, since the guard cannot know which file the tool will open. The Bash guard
   judges a word ending in a store (`~/.kube/config`, `$HOME/.kube/config`), a glob whose last parts
   match one (`~/.kube/c*`, `~/.*/config`; a dot folder only through a pattern starting with a dot,
   as the shell expands it, so `*/config` is ordinary), a store's folder and what lies under it in
@@ -131,12 +134,26 @@ Requirements for a change, not claims about what production already satisfies.
 - The doc gate's mode, execution profile, accounts and framework address in `.aeion/settings.json` are the owner's, like
   `aeion.mode`: guard-path refuses an agent's Edit or Write of that file, and guard-bash refuses a
   redirection, copy or interpreter writing it and `tools/aeion-settings doc-gate|framework|profile|--profile|accounts`, through
-  the same protected-write check as `.git/config`. Showing the settings and active skills stays allowed.
+  the same protected-write check as `.git/config`. Showing the settings and active skills stays allowed. The tool itself saves a
+  change only when its standard input is a terminal, which an agent's command has not: the owner runs it in their own
+  terminal (over ssh, `ssh -t`), and no option or variable turns that off.
+- A command is judged the same in every compound form of bash, and in every substitution bash runs. `test_hooks.py` takes the
+  places where a command may stand from bash itself, and runs each form in it. One reader, `.claude/hooks/substitutions.py`,
+  finds the substitutions, the comments and the heredocs of a line for every check; where it finds no end, the rest of the line
+  counts as commands. What bash takes as text (single quotes, a comment, a heredoc whose delimiter is quoted) stays text.
+- For the settings tool and for the Git rules below, the guard finds the program at any place of a command: behind the launchers
+  and options it knows (`LAUNCHERS` and `VALUE_FLAGS` in `shell_commands.py`, `sudo`, `watch`, `flock`, `docker run`, ...), behind
+  those it does not, and in a text the line itself hands to a shell (`-c`, `eval`, `trap`, `<<<`, an `echo` piped to `sh`). A
+  program that takes its words as text (`grep`, `echo`, `gh`, a linter) runs none of them, so it passes. A word that decides,
+  such as the key of `git config` or the first word of the settings tool, is refused while the shell still has to
+  expand it. `test_hooks.py` writes each launcher, each of its options and each way to change a setting against each other:
+  a launcher added to the module without its line there turns the suite red.
 - The Bash guard refuses skipping Git hooks or force-pushing in its common spellings: `-n` in a
   commit cluster, any unambiguous prefix of `--no-verify`, a `core.hooksPath` override (`-c`,
   `--config-env`, `GIT_CONFIG_*`, or `git config` set to anything but `tools/git-hooks`; reading it
-  stays allowed), `-f`/`--force*`/`--mirror`/`+refspec` on push (its own flags: `git push && rm -f x` passes). It also refuses setting or
-  unsetting `aeion.mode`, and renaming or removing the `aeion` section, also behind `env`: the mode turns
+  stays allowed), a config key held in a variable (`git config --get "$KEY"` reads any key, and the sections `branch`, `http` and
+  `url` stay open), `git config --edit`, `-f`/`--force*`/`--mirror`/`+refspec` on push (its own flags: `git push && rm -f x` passes). It also refuses setting or
+  unsetting `aeion.mode`, and renaming or removing the `aeion` or `core` section: the mode turns
   the sign-off, the closure checkpoint and the push gate on or off, so the user switches it. It
   refuses setting a key whose value git runs as a program, through `git config`, `-c`,
   `--config-env` or `GIT_CONFIG_*`, because later git commands run it out of the guard's sight:
@@ -157,9 +174,9 @@ Requirements for a change, not claims about what production already satisfies.
   normalized and case folded (`.GIT//Config` is the same file on APFS); a quoted pattern (`-path
   './.git/*'`), prose with spaces (a commit message) and a heredoc fed to a program are not paths.
   Reading it stays allowed. The path guard also judges a symlink by its target, so a link with an
-  ordinary name to `.env` or `.git/config` is refused like the file itself. A text guard sees one call at a time, so
-  a path held in a variable set outside the command, and a script written in one call and run in a later
-  one, are not judged by what they do. CI repeats the checks, so it stays the gate a
+  ordinary name to `.env` or `.git/config` is refused like the file itself. A text guard reads one call at a time: what a
+  program does later with a text or a file it was given is out of its sight. For the settings, the tool's own refusal without a
+  terminal is the second line. CI repeats the checks, so it stays the gate a
   deliberate local bypass cannot pass.
 
 The same PreToolUse hooks also apply [bounded intake](bounded-intake.md) to recognized large
@@ -317,15 +334,15 @@ credentials. Loops never deploy, restart, migrate data or change a setting.
 - `tools/osv/osv-scan` reads the dependency files git tracks. It is red when there is none, when
   OSV-Scanner reads no package in one of them (an empty or broken lockfile, or a kind it does not
   know, such as `deno.lock`), when a manifest such as `package.json` has no lockfile that covers it or
-  names a package that lockfile does not hold, when OSV-Scanner returns a package of a requirements
-  file without a version (a line that says only `pyyaml`), when a package has a known vulnerability,
-  and when the scanner, its checksum or its answer is not as expected. CI first runs its
+  names a package that lockfile does not hold, when a line of a requirements file gives no exact
+  version (the scan names the line; pin it with `==`), when a package has a known vulnerability,
+  and when the scanner, its checksum or its answer is not as expected. A kind of file missing from the
+  tables at the head of the program is not seen. CI first runs its
   `--self-test`, which shows in each log that an empty scan is refused, and that an accepted advisory
   counts for its own file only.
-- That scan has limits. It does not see a kind of file missing from the tables at the head of the
-  program. It does not refuse every requirements line without a pin: `pyyaml>=5.1` passes, checked as
-  a version the scanner chose, and `pyyaml>5.0` or a `git+https://` address beside a pinned line is
-  left out without an error. So pin each line with `==`.
+- Here every known vulnerability stops a pull request, even one that `main` already has. The program can
+  turn that one into a warning, but only in a checkout that holds the commit before, and the job
+  `dependency-scan` checks out a single commit.
 - `osv-scanner.toml` at the root is the only exception file, and `tools/osv/osv-scan` applies it;
   OSV-Scanner run by hand refuses it. An entry holds an `id`, the one `file` it counts for (its path
   from the root, as git tracks it), an `effectiveUntil` date at most 184 days away and a `reason`,

@@ -6,7 +6,7 @@ status: stable
 stale_after: 2026-12-31
 generated:
   by: aeion-adoption/1.0
-  at: 2026-12-30
+  at: 2027-01-02
 sources:
   - resource: ../../AGENTS.md
     title: "The merged agent rules and repository map"
@@ -69,11 +69,15 @@ production or Adyen TEST call was made by the adoption itself.
   text; the first 20 calls after a compaction pass unmeasured; a headless Pi run keeps its session,
   so a review stopped at its deadline can be reopened. AGENTS.md kept its wording and, on the
   owner's yes, gained a row pointing hashes, signatures and keys to the crypto policy.
-- 2026-12-30: updated to Æion Template v6.4.2 via `template-update --ref v6.4.2` (through v6.3.x, v6.4.0 and v6.4.1): the Bash guard
+- 2027-01-02: updated to Æion Template v6.5.1 via `template-update --ref v6.5.1` (through v6.3.x, v6.4.x and v6.5.0): the Bash guard
   judges what a command does to a secret file (`command_effects.py`), a clone of the project's own code runs without a
   question, a question is a refusal in the factory profile, `engineering.md` is given at each start and compaction, a file's
-  short docs come with its first read, and the machine's own git hooks run before the project's. The TypeScript
-  knowledge checker, docs, AGENTS.md map, test commands, scans and deny rules stayed the project's.
+  short docs come with its first read, and the machine's own git hooks run before the project's. The guards judge a command
+  the same way wherever it stands in a line and refuse a call that names two different files, a setting changes only from
+  the owner's own terminal, the pre-commit names the docs a change left behind and looks for secrets where gitleaks is
+  installed, the dependency scan refuses a requirements line without an exact version, Semgrep is 1.190.0, and the crypto
+  policy advises P-384, then ML-DSA. The TypeScript knowledge checker, docs, AGENTS.md map, test commands, CI workflow,
+  accepted advisories and deny rules stayed the project's.
 - 2026-12-27: updated to Æion Template v6.2.0 via `template-update --ref v6.2.0` (through
   v4.8.0–v6.2.0): the copied skill library and `skill-route` left, the context rule is 450k/500k
   with a 410k handover notice, key docs are asked once per context, prompt defense reads 256 KiB,

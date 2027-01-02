@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.6
-  at: 2027-01-01T18:45:00Z
+  at: 2027-01-02T01:30:00Z
 verified:
   - at: 2026-12-17
     what: "AEI-54 R3, dummy values: PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT and PWDEBUG refused by name, nothing started; kill -9 after a matcher failure and a plain error left 0 typed values and no page snapshot"
@@ -137,6 +137,11 @@ per-session files in a temporary folder of its own per run, so another user's fi
 cannot refuse them. Every suite that creates a repository imports `tools/isolated_git.py`, which drops the
 settings a caller gives git for one command (`GIT_CONFIG_COUNT` with its keys and values,
 `GIT_CONFIG_PARAMETERS`).
+
+The pre-commit (`git config core.hooksPath tools/git-hooks`) runs `knowledge-check`, `doc-links` and `repo-health`,
+then gitleaks on what is staged, where it is installed. It also names the docs that a change left behind since the
+default branch of `origin`; a pull request refuses those, the commit does not. The project's hooks need git 2.26 or
+newer: with an older one they refuse.
 
 `work/` is local and ignored by git (template 5.0.0): session start creates an empty
 `work/current.md` when a clone or worktree has none, `knowledge-check` fails when git tracks it, and

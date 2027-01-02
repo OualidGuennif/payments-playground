@@ -19,7 +19,7 @@ import {
   settleAttempt,
   RESULT_CODE_FOR_STATE,
 } from "../orders.ts";
-import { createPayment } from "../payments.ts";
+import { confirmationClient, createPayment } from "../payments.ts";
 import { attemptForRedirect, earlierRedirectAnswer, reloadedResult } from "../redirect-return.ts";
 import { Elysia } from "elysia";
 
@@ -67,8 +67,9 @@ export const advancedRoutes = new Elysia()
     const body = object(rawBody);
     const correlationId = String(body.correlationId ?? "");
     const order = context.repository.getOrder(correlationId);
-    if (!order) return status(404, { error: "Unknown correlationId." });
-    const { client } = await profileClient(http);
+    const client = order && (await confirmationClient(order, http));
+    if (!order || !client) return status(404, { error: "Unknown correlationId." });
+    const visitor = await visitorShopperReference(context, http);
     const request = {
       details: object(body.details),
       ...(typeof body.paymentData === "string" ? { paymentData: body.paymentData } : {}),
@@ -79,13 +80,14 @@ export const advancedRoutes = new Elysia()
       endpoint: "https://checkout-test.adyen.com/v72/payments/details",
       request,
       execute: () => client.paymentDetails(request, crypto.randomUUID()),
-      // Filed under the order the answer names; one that names no order of ours is kept under
-      // its own reference, like an unmatched webhook, and off the timeline the browser named.
+      // Filed under the order the answer names. One that names no order of this visitor is kept on
+      // no order's timeline: timelines go by order id, a UUID, which the prefixed key never is.
       correlate: (answer) =>
-        orderOfAnswer(answer, order)?.id ?? String(resultField(answer, "merchantReference")),
+        orderOfAnswer(answer, order, visitor)?.id ??
+        `unmatched:${String(resultField(answer, "merchantReference"))}`,
     });
     // The browser names an order, Adyen's answer names the payment: the answer decides.
-    const owner = orderOfAnswer(result, order);
+    const owner = orderOfAnswer(result, order, visitor);
     if (!owner) return status(409, { error: "This payment belongs to another order." });
     // The attempt /payments left waiting on 3DS or a redirect.
     const attempt = context.repository
@@ -105,7 +107,8 @@ export const advancedRoutes = new Elysia()
     "/api/digital/orders/:id/redirect-result",
     async ({ params, body: rawBody, request: http }) => {
       const order = context.repository.getOrder(params.id);
-      if (!order) return status(404, { error: "Order not found." });
+      const client = order && (await confirmationClient(order, http));
+      if (!order || !client) return status(404, { error: "Order not found." });
       if (order.flow.startsWith("sessions")) {
         return status(409, {
           error: "A Sessions redirect is submitted by Adyen Web through its session, not here.",
@@ -134,7 +137,6 @@ export const advancedRoutes = new Elysia()
           resolution: resolveAndStore(order),
         };
       }
-      const { client } = await profileClient(http);
       const request = { details: { redirectResult } };
       const result = await recordedCall({
         correlationId: order.id,

@@ -8,7 +8,7 @@ import { list } from "../core/db";
 export function sessionWebhook(
   sessionId: string,
   pspReference: string,
-  options: { amount?: number; refused?: boolean } = {},
+  options: { amount?: number; refused?: boolean; method?: string } = {},
 ): string {
   const record = list<PaymentRecord>("payments").find((p) => p.sessionId === sessionId);
   return applyNotification({
@@ -16,6 +16,7 @@ export function sessionWebhook(
     success: options.refused ? "false" : "true",
     merchantReference: record?.reference,
     pspReference,
+    paymentMethod: options.method ?? "visa",
     ...(options.amount === undefined ? {} : { amount: { value: options.amount, currency: "EUR" } }),
   });
 }

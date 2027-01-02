@@ -115,20 +115,23 @@ export function sessionRequest(input: SessionRequest, merchantAccount: string): 
         ? [...EXPRESS_PAYMENT_METHODS]
         : [...ORDER_PAYMENT_METHODS],
     // Adyen offers Klarna only to a session whose line items add up to its amount: one line for
-    // the whole order, VAT included, so the sum always matches whatever the order holds.
-    lineItems: cardSave
-      ? undefined
-      : [
-          {
-            id: input.reference,
-            description: "Atelier Velune order",
-            quantity: 1,
-            amountIncludingTax: input.amount,
-            amountExcludingTax: input.amount,
-            taxAmount: 0,
-            itemCategory: "PHYSICAL_GOODS",
-          },
-        ],
+    // the whole order, VAT included, so the sum always matches whatever the order holds. An
+    // express session offers no Klarna and sends none: Adyen then takes its final amount, which a
+    // wallet's delivery may move, where it refuses one the line items do not add up to.
+    lineItems:
+      cardSave || input.express
+        ? undefined
+        : [
+            {
+              id: input.reference,
+              description: "Atelier Velune order",
+              quantity: 1,
+              amountIncludingTax: input.amount,
+              amountExcludingTax: input.amount,
+              taxAmount: 0,
+              itemCategory: "PHYSICAL_GOODS",
+            },
+          ],
     metadata: input.metadata,
     // A wallet's sheet may change the delivery, and the amount with it, after the session is made.
     // An express session therefore starts not payable, and the store gives it its final amount
@@ -315,6 +318,7 @@ export type NotificationItem = {
   originalReference?: string;
   merchantReference?: string;
   merchantAccountCode?: string;
+  paymentMethod?: string;
   eventCode?: string;
   success?: string;
   amount?: { value?: number; currency?: string };

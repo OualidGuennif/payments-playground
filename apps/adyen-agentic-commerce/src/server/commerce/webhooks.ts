@@ -51,6 +51,13 @@ export function applyNotification(item: adyen.NotificationItem): string {
   if (success) {
     // A held amount mismatch waits for a person: no payment turns it into an order.
     if (checkout.lastMessage?.code === "amount_mismatch") return "amount mismatch held, no order";
+    // A session bound to PayPal was made payable before any claim, which PayPal alone may ask: paid
+    // by another method, it places no order and waits for a person. Adyen's signature does not
+    // cover this field, so it only ever refuses an order.
+    if (record.payable?.wallet === "paypal" && item.paymentMethod !== "paypal") {
+      holdMismatch(checkout, "the payment was prepared for PayPal and made by another method");
+      return "payment method mismatch, no order";
+    }
     const placed = placePaidOrder(checkout, record, item.pspReference, item.amount?.value);
     if (typeof placed === "string") {
       holdMismatch(checkout, placed);

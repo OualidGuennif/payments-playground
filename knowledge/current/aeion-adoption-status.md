@@ -73,7 +73,7 @@ production or Adyen TEST call was made by the adoption itself.
   judges what a command does to a secret file (`command_effects.py`), a clone of the project's own code runs without a
   question, a question is a refusal in the factory profile, `engineering.md` is given at each start and compaction, a file's
   short docs come with its first read, and the machine's own git hooks run before the project's. The guards judge a command
-  the same way wherever it stands in a line, with the values that line gives to variables, and refuse a call that names two
+  the same way wherever it stands in a line, with the values that line gives to plain variables, and refuse a call that names two
   different files; the settings tool saves only from a terminal, which stops a mistake and an ordinary command, no more
   ([security](../policies/security.md#secrets)); the pre-commit names the docs a change left behind and looks for secrets
   where gitleaks is installed, the dependency scan refuses a requirements line without an exact version, Semgrep is 1.190.0, and the crypto

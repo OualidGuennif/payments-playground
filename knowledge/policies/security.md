@@ -5,7 +5,7 @@ description: "Secrets, untrusted input, SQL and commands, access boundaries, lea
 status: stable
 generated:
   by: claude-code/opus-5.6
-  at: 2027-01-02T10:45:00Z
+  at: 2027-01-02T11:45:00Z
 verified:
   - at: 2026-12-14
     what: "Template v4.6.7: .claude/hooks/test_hooks.py 1296 passed (CLI credential stores as path ends, credential-printing commands refused) and tools/agents/tests/test_hooks.py 90 passed in tools/template-tests PASS; guard-bash.py, guard-path.py and secret_names.py byte-identical to the tag"
@@ -153,12 +153,12 @@ Requirements for a change, not claims about what production already satisfies.
   `git config` that writes and the first word of the settings tool are refused while the shell still has to expand them.
   `test_hooks.py` writes each launcher, each of its options and each way to change a setting against each other:
   a launcher added to the module without its line there turns the suite red.
-- The checks for environment dumps, stored credentials, Git and the settings read a line as it is written, then each of its
-  commands with the values the line gives. A value assigned in clear in the same line is read where a command uses it as it
-  is or as a default, through the branches, loops, functions and nested scripts of the line, and so is what an `echo` prints
-  in a `$( )`; where several values are possible, each one counts. One that a program computes, that the shell rewrites, or
-  that comes from outside the line is not known: that word is judged as it is written. `.claude/hooks/line_values.py` is the
-  one follower of these values, and in `test_hooks.py` bash itself says which words a program gets.
+- The checks for environment dumps, stored credentials, Git and the settings read a line as it is written, then with the
+  values `.claude/hooks/line_values.py` follows: one assigned in clear to a plain variable, where a command in the line uses
+  it as is or as a default, also in branches, loops, function bodies and nested scripts, and what an `echo` prints in a
+  `$( )`. Each possible value counts. One computed by a program, rewritten by the shell, set outside the line or reaching the
+  command in any other way may not be followed: that word is judged as written. `test_hooks.py` asks bash itself.
+  This stops a mistake and an ordinary command, not an agent that looks for a way around; for Git, CI is the gate.
 - The Bash guard refuses skipping Git hooks or force-pushing in its common spellings: `-n` in a
   commit cluster, any unambiguous prefix of `--no-verify`, a `core.hooksPath` override (`-c`,
   `--config-env`, `GIT_CONFIG_*`, or `git config` set to anything but `tools/git-hooks`; reading it

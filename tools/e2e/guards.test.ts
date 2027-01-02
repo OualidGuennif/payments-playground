@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +17,7 @@ import type { TestInfoError } from "@playwright/test";
 import { describe, expect, spyOn, test } from "bun:test";
 import {
   captureFailure,
+  deployedOrigin,
   formsOf,
   playwrightEnv,
   refusedArgument,
@@ -200,19 +202,113 @@ describe("refusedEnvironment and playwrightEnv", () => {
       PATH: "/usr/bin",
       HOME: "/home/x",
       PLAYWRIGHT_BROWSERS_PATH: "/opt/browsers",
-      E2E_BASE_URL: "https://store.example",
+      E2E_BASE_URL: "https://caller.invalid",
       ADYEN_API_KEY: plain,
       OPENAI_API_KEY: plain,
       PW_TEST_REPORTER: "json",
     };
-    expect(playwrightEnv(caller, { E2E_URL_AGENTIC: "http://127.0.0.1:8003" })).toEqual({
+    const basics = {
       PATH: "/usr/bin",
       HOME: "/home/x",
       PLAYWRIGHT_BROWSERS_PATH: "/opt/browsers",
-      E2E_BASE_URL: "https://store.example",
-      E2E_URL_AGENTIC: "http://127.0.0.1:8003",
-    });
+    };
+    const local = { E2E_URL_AGENTIC: "http://127.0.0.1:8003" };
+    expect(playwrightEnv(caller, local)).toEqual({ ...basics, ...local });
+    const deployed = { E2E_BASE_URL: "https://runner.invalid" };
+    expect(playwrightEnv(caller, deployed)).toEqual({ ...basics, ...deployed });
   });
+});
+
+describe("the deployed app", () => {
+  const ORIGINS = {
+    digital: "https://digital.payments-playground.com",
+    agentic: "https://agentic.payments-playground.com",
+    styling: "https://styling.payments-playground.com",
+  };
+  const apps = Object.entries(ORIGINS).map(([project, origin]) => ({ project, origin }));
+
+  test("each app's origin is the PUBLIC_ORIGIN render.yaml gives it", () => {
+    const blueprint = readFileSync(join(import.meta.dir, "../../render.yaml"), "utf8");
+    const values = [...blueprint.matchAll(/key: PUBLIC_ORIGIN\n\s+value: (\S+)/g)];
+    expect(values.map((match) => match[1]).sort()).toEqual(Object.values(ORIGINS).sort());
+  });
+
+  for (const app of apps) {
+    test(`${app.project}: its own origin is accepted, with or without one final /`, () => {
+      expect(deployedOrigin(app, app.origin)).toEqual({ origin: app.origin });
+      expect(deployedOrigin(app, `${app.origin}/`)).toEqual({ origin: app.origin });
+    });
+
+    test(`${app.project}: any other value is refused, and the refusal does not repeat it`, () => {
+      const host = app.origin.slice("https://".length);
+      const others = apps.filter((other) => other !== app).map((other) => other.origin);
+      const values = [
+        `http://${host}`,
+        `https://${host.replace("playground", "playgrounds")}`,
+        `https://${host}.store.invalid`,
+        `https://someone:${plain}@${host}`,
+        `https://${host}@store.invalid`,
+        `${app.origin}:443`,
+        `${app.origin}:8443`,
+        `${app.origin}//`,
+        `${app.origin}/console`,
+        `${app.origin}?q=1`,
+        `${app.origin}#top`,
+        ` ${app.origin}`,
+        `${app.origin} `,
+        `${app.origin}\n`,
+        app.origin.toUpperCase(),
+        host,
+        ...others,
+      ];
+      for (const value of values) {
+        const result = deployedOrigin(app, value);
+        expect({ value, refused: "refusal" in result }).toEqual({ value, refused: true });
+        if (!("refusal" in result)) continue;
+        // The same words whatever was received, so nothing of it can be in them.
+        expect(result.refusal).toBe(refusal(app));
+      }
+    });
+  }
+
+  const refusal = (app: { project: string; origin: string }) =>
+    `E2E_BASE_URL must be exactly ${app.origin} (one final / is accepted) to test the deployed ` +
+    `${app.project} app. Nothing was started.`;
+
+  // The real runner, with a .invalid host, made-up values and no browser: were the check missing,
+  // this would still reach no site and hold no real value.
+  const scratch = join(import.meta.dir, "../../.aeion/tmp/e2e");
+  // A lock taken then released leaves no file, but it moves the folder's modification time.
+  const touched = () => (existsSync(scratch) ? statSync(scratch).mtimeMs : undefined);
+  const [digital, agentic, styling] = apps;
+  for (const { suite, app, env } of [
+    { suite: "smoke", app: digital, env: { E2E_APP: "digital" } },
+    { suite: "smoke", app: agentic, env: { E2E_APP: "agentic" } },
+    { suite: "smoke", app: styling, env: { E2E_APP: "styling" } },
+    { suite: "paypal", app: agentic, env: {} },
+  ]) {
+    test(`${suite}, ${app.project}: the runner stops on another origin before it starts anything`, () => {
+      const before = touched();
+      const child = Bun.spawnSync([process.execPath, join(import.meta.dir, "run.ts"), suite], {
+        // Away from the repository, where Bun would load an env file by itself.
+        cwd: tmpdir(),
+        env: {
+          PATH: process.env.PATH,
+          PLAYWRIGHT_BROWSERS_PATH: join(tmpdir(), "no-such-browsers"),
+          E2E_BASE_URL: "https://store.invalid",
+          CONSOLE_PASSWORD: plain,
+          PAYPAL_SANDBOX_BUYER_EMAIL: plain,
+          PAYPAL_SANDBOX_BUYER_PASSWORD: plain,
+          ...env,
+        },
+        timeout: 30_000,
+      });
+      expect(child.stderr.toString()).toBe(`e2e: ${refusal(app)}\n`);
+      expect(child.stdout.toString()).toBe("");
+      expect(child.exitCode).toBe(1);
+      expect(touched()).toBe(before);
+    }, 40_000);
+  }
 });
 
 describe("sanitizeErrors", () => {

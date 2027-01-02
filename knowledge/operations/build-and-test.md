@@ -39,7 +39,7 @@ sources:
   - resource: ../../tools/e2e/launch.test.ts
     title: "The scrubber and the error-context cleanup, tested"
   - resource: ../../tools/e2e/guards.test.ts
-    title: "The refused values, the printed forms and the argument allowlist, tested"
+    title: "The refused values, the deployed addresses, the printed forms and the argument allowlist, tested"
   - resource: ../../tools/e2e/playwright.config.ts
     title: "The Playwright projects: headless Chromium, no trace, video or screenshot of its own"
   - resource: ../../tools/e2e/fixtures.ts
@@ -297,7 +297,18 @@ after the login.
 **A deployed app.** `E2E_BASE_URL=https://agentic.payments-playground.com E2E_APP=agentic bun run e2e`
 starts nothing and runs that app's tests; `E2E_APP` (`digital`, `agentic` or `styling`) is required
 with it. `e2e:paypal` needs only `E2E_BASE_URL` (the store's URL); the 3-hourly probe of the live
-site reuses it. The console test then needs the deployed `CONSOLE_PASSWORD`. A deployment behind
+site reuses it. Each app has one accepted address, exactly as written here or with one final `/`:
+
+- digital: `https://digital.payments-playground.com`
+- agentic, and `e2e:paypal`: `https://agentic.payments-playground.com`
+- styling: `https://styling.payments-playground.com`
+
+Anything else (`http://`, another host, a port, a path, a space, another app's address) stops the run
+before it starts anything, with exit code 1 and a message naming the address expected, never the
+value received. The list is `APPS` in `tools/e2e/run.ts`; it follows each `PUBLIC_ORIGIN` of
+`render.yaml`, and `guards.test.ts` fails when the two differ.
+
+On the agentic store, the console test needs the deployed `CONSOLE_PASSWORD`. A deployment behind
 basic auth takes `E2E_BASIC_AUTH_USER` and `E2E_BASIC_AUTH_PASSWORD`, sent to that origin only
 (`httpCredentials` in `playwright.config.ts`), never to Adyen or PayPal.
 
@@ -309,9 +320,10 @@ and `--list`, and refuses any other argument (`--config`, `--output`, `--reporte
 its value as the next argument (`-j 1`), never `-j=1`, which Playwright would read as "=1".
 
 The Playwright process gets an environment the runner builds, never the caller's: `PATH`, `HOME`,
-`TMPDIR`, `LANG`, `LC_ALL`, `TZ`, `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR` and `PLAYWRIGHT_BROWSERS_PATH`
-when set, `E2E_BASE_URL` and `E2E_BASIC_AUTH_*`, then the apps' URLs and the test values. So the
-vault's other keys stay out of it. A variable Playwright 1.65.2 reads to change its reporter,
+`TMPDIR`, `LANG`, `LC_ALL`, `TZ`, `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR`, `PLAYWRIGHT_BROWSERS_PATH`
+and `E2E_BASIC_AUTH_*` when set, then what the runner sets itself: the apps' URLs, the test values
+and, for a deployed app, `E2E_BASE_URL`, taken from its list and not from the caller. So the vault's
+other keys stay out of it. A variable Playwright 1.65.2 reads to change its reporter,
 artifacts, browser or debugging stops the run, named, before anything starts: any `PW_*`,
 `PWTEST_*`, `PWDEBUG*`, `PLAYWRIGHT_*` but `PLAYWRIGHT_BROWSERS_PATH`, `SELENIUM_REMOTE_*`, `DEBUG`,
 `DEBUG_FILE` and `NODE_OPTIONS` (an inherited `PW_TEST_REPORTER=json` wrote a report outside the

@@ -90,7 +90,8 @@ export function unsafeAppKeys<App extends { directory: string }>(
 }
 
 // What the Playwright child inherits from the caller, and nothing else: the system basics Node and
-// Chromium use, where the browsers are installed, and the deployed app's settings the config reads.
+// Chromium use, where the browsers are installed, and the deployed app's basic auth. Its address is
+// not among them: the runner sets E2E_BASE_URL itself, from its own list.
 const PASSED_NAMES = [
   "PATH",
   "HOME",
@@ -101,10 +102,24 @@ const PASSED_NAMES = [
   "XDG_CACHE_HOME",
   "XDG_RUNTIME_DIR",
   "PLAYWRIGHT_BROWSERS_PATH",
-  "E2E_BASE_URL",
   "E2E_BASIC_AUTH_USER",
   "E2E_BASIC_AUTH_PASSWORD",
 ];
+
+/** The app's deployed origin when `value` is exactly that string, one final `/` allowed, or why the
+ * run stops. Strings are compared, never the parts of a parsed URL: whatever else differs is refused.
+ * The refusal leaves the value out, since a URL can hold a password. */
+export function deployedOrigin(
+  app: { project: string; origin: string },
+  value: string,
+): { origin: string } | { refusal: string } {
+  if (value === app.origin || value === `${app.origin}/`) return { origin: app.origin };
+  return {
+    refusal:
+      `E2E_BASE_URL must be exactly ${app.origin} (one final / is accepted) to test the deployed ` +
+      `${app.project} app. Nothing was started.`,
+  };
+}
 
 /** Variables Playwright 1.65.2 reads that change its reporters, artifacts, browser or debugging
  * (PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT, PWDEBUG,

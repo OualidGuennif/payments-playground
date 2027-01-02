@@ -4,15 +4,13 @@ title: "How code is written here"
 description: "Steps that read top to bottom, comments that say why, no needless abstraction, and the branch, pull request and review flow."
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-17T21:52:46Z
+  by: aeion-template/6.2.0
+  at: 2026-12-28
 sources:
   - resource: ../../tools/git-hooks/pre-push
     title: "pre-push, which names this doc as its spec"
   - resource: ../../tools/release/release
     title: "release, which names this doc as its spec"
-  - resource: ../../tools/repo-health/repo-health
-    title: "repo-health, which names this doc as its spec"
   - resource: ../../package.json
     title: "The check script and its steps, and the e2e scripts"
 ---
@@ -63,16 +61,8 @@ case". Allowed: a deep function whose name says everything and which hides real 
 Never in a comment: dates, ticket numbers, the story of a bug, or a list of what is not done. The
 story goes in the commit message.
 
-`repo-health` applies source-size/comment heuristics to its documented suffix set and to
-extensionless files that start with a shebang (`#!`), excluding `test_*` files. It reads tracked and
-untracked files alike, ignored ones aside, because local mode keeps the work uncommitted. It also
-counts the unfilled handover skeletons in the ignored `work/handovers/` and warns past 20, without
-failing, since the checkpoint runs it. Three more warnings never fail either, one line each: a
-source file over 600 lines, a folder with more than 25 source files of its own, and an
-`apps/<name>` or `packages/<name>` without a `README.md`
-([repository organization](repo-organization.md)). Its JSON scorecard reports that set and how many
-files were checked. This is a structural scorecard; each project's
-build, linter and tests provide language-specific validation. Here that is Biome (formatter and
+`repo-health` measures the structure only ([what it checks](repo-organization.md#what-repo-health-checks)); the build, the linter
+and the tests validate the code. Here that is Biome (formatter and
 linter), `tsc --noEmit` per package and app, `bun test`, the three Next.js builds and an SSR
 assertion on each standalone server, all through `bun run check`. Outside it, `bun run e2e`
 (Playwright on headless Chromium, [build and test](../operations/build-and-test.md)) passes on the
@@ -100,7 +90,7 @@ run.
   `develop` and on pull requests into them (`.github/workflows/ci.yml`). A loop's pull request into `develop` merges after its `Review: OK`
   comment and a green CI; then the local `develop` pulls it before new commits.
 - A release (skill `ship`): `tools/release/release <part>` bumps `VERSION` (SemVer) and dates the
-  changelog (if it stops on the way, the same command finishes it); a pull request `develop → main` is
+  changelog (if it stops on the way, the same command finishes it, on any day); a pull request `develop → main` is
   reviewed again and merged with a merge commit after a green CI; the merged commit is tagged `vX.Y.Z`.
   The GitHub release is named exactly `vX.Y.Z` — never a sentence, never a summary — and its body is what
   `tools/release/release --notes X.Y.Z` prints, unedited, in the one shape `AGENTS.md` gives (How a task flows, Release note).

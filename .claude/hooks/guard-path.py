@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 # Spec: knowledge/policies/security.md
 """Refuse secret paths and unbounded large reads before native tool execution (exit 2)."""
+import atexit
 import json
 import os
 import posixpath
 import re
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path, PurePosixPath
-from project_files import IMAGE_SUFFIXES
-from secret_names import (glob_may_match, inside_git, is_secret, named_secrets, named_stores, rg_glob_variants,
-                          secret_store, secret_under, shell_pattern)
+from project_files import IMAGE_SUFFIXES, named_path
+from secret_names import (account_file, glob_secret, grep_globs, inside_git, is_secret, named_secrets, named_stores,
+                          pattern_reaches, rg_glob_variants, rg_patterns, secret_store, secret_under)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -145,21 +148,6 @@ def ignored_entries(folder):
             and tuple(part.casefold() for part in parts[:len(under)]) == under]
 
 
-def grep_globs(glob):
-    """The globs a Grep glob may reach ripgrep as: whole, split on whitespace, each word split on commas."""
-    words = glob.split()
-    return {glob, *words, *(piece for word in words for piece in word.split(","))} - {""}
-
-
-def parts_match(globs, parts):
-    """Whether glob components match path components; ** takes zero or more."""
-    if not globs:
-        return not parts
-    if globs[0] == "**":
-        return any(parts_match(globs[1:], parts[k:]) for k in range(len(parts) + 1))
-    return bool(parts) and glob_may_match(parts[0], globs[0]) and parts_match(globs[1:], parts[1:])
-
-
 def glob_reaches_ignored(folder, glob):
     """An ignored or local-state entry a Grep glob lets ripgrep read under the folder, or None.
 
@@ -174,30 +162,19 @@ def glob_reaches_ignored(folder, glob):
     if not pieces:
         return None
     try:
-        variants = {v for piece in pieces for v in rg_glob_variants(piece)}
+        patterns = {p for piece in pieces for p in rg_patterns(piece)}
     except ValueError:
-        variants = None
-    if variants is None or len(variants) > GLOB_CHECK_LIMIT:
+        patterns = None
+    if patterns is None or len(patterns) > GLOB_CHECK_LIMIT:
         return f"the Grep glob {glob!r} has too many variants to check"
     entries = ignored_entries(folder)
     if isinstance(entries, str):
         return entries
     depth = len(project_parts(folder))
-    for variant in sorted(variants):
-        # A backslash escape is dropped, so \* is read as * (a wider match); a trailing / is read as any entry.
-        pattern = shell_pattern(variant).replace("\\", "")
-        # Only a leading / or ./ goes: a leading **/ keeps its meaning, at any depth.
-        while pattern.startswith(("/", "./")):
-            pattern = pattern[1:] if pattern.startswith("/") else pattern[2:]
-        pattern = pattern.rstrip("/")
+    for pattern in sorted(patterns):
         for parts in entries:
-            if "/" in pattern:
-                globs = [part for part in pattern.split("/") if part]
-                reached = any(parts_match(globs, parts[k:]) for k in range(depth + 1))
-            else:
-                reached = not pattern or glob_may_match(parts[-1], pattern)
-            if reached:
-                return f"{'/'.join(parts)}, which the Grep glob {variant!r} lets ripgrep read over .gitignore"
+            if pattern_reaches(pattern, parts, depth):
+                return f"{'/'.join(parts)}, which the Grep glob {pattern!r} lets ripgrep read over .gitignore"
     return None
 
 
@@ -256,6 +233,11 @@ def check_intake(path, tool, data):
         deny("the intake size could not be verified; " + INTAKE_REASON)
 
 
+# Answers before the three seconds of .claude/settings.json are over, so that a refusal says why.
+signal.signal(signal.SIGALRM, lambda *_: deny("the call could not be checked in time; name a smaller folder or file"))
+signal.setitimer(signal.ITIMER_REAL, 2)
+# Off before Python shuts down: there the alarm would kill the guard, and its exit code with it.
+atexit.register(signal.setitimer, signal.ITIMER_REAL, 0)
 try:
     event = json.load(sys.stdin)
 except (ValueError, OSError, RecursionError):
@@ -265,8 +247,7 @@ if not isinstance(event, dict) or not isinstance(event.get("tool_input"), dict):
 if not isinstance(event.get("tool_name", ""), str):
     deny("the tool name must be a string")
 tool_input = event["tool_input"]
-# Grok names the file target_file (read_file) or target_directory (list_dir). The Claude
-# settings hook sees that raw payload, so map those names before the path checks.
+# The Claude settings hook sees Grok's raw payload, so its tool names are mapped before the path checks.
 grok_tools = {
     "read_file": "Read",
     "search_replace": "Edit",
@@ -277,12 +258,10 @@ grok_tools = {
 }
 if event.get("tool_name") in grok_tools:
     event["tool_name"] = grok_tools[event["tool_name"]]
-if "file_path" not in tool_input and isinstance(tool_input.get("target_file"), str):
-    tool_input["file_path"] = tool_input["target_file"]
-if ("file_path" not in tool_input and "path" not in tool_input
-        and isinstance(tool_input.get("target_directory"), str)):
-    tool_input["file_path"] = tool_input["target_directory"]
-path = tool_input.get("file_path", tool_input.get("filePath", tool_input.get("path", tool_input.get("notebook_path"))))
+try:
+    path = named_path(tool_input)
+except ValueError as error:
+    deny(str(error))
 if path is None and event.get("tool_name") in {"Grep", "Glob"}:
     path = ""
 elif not isinstance(path, str) or (not path and event.get("tool_name") not in {"Grep", "Glob"}):
@@ -344,31 +323,36 @@ if loop:
             deny(f"the {loop} loop reads outside text and publishes, so it lists no ignored or local-state file "
                  f"(Glob {pattern!r}); name a tracked folder")
 # Grep's glob filter picks the files it reads, so a glob that names a secret is a read of it.
-names = None
+globs = []
 if event.get("tool_name") == "Grep" and tool_input.get("glob") is not None:
     if not isinstance(tool_input["glob"], str):
         deny("the Grep glob must be a string")
+    globs = grep_globs(tool_input["glob"])
     try:
         # ripgrep, not bash, reads each piece the Grep tool passes as a --glob: {x} and {} are alternations too.
-        variants = list(dict.fromkeys(v for piece in sorted(grep_globs(tool_input["glob"]))
-                                      for v in rg_glob_variants(piece)))
+        variants = list(dict.fromkeys(v for piece in globs for v in rg_glob_variants(piece)))
     except ValueError:
         variants = None
     if variants is None or len(variants) > GLOB_CHECK_LIMIT:
         deny("the Grep glob could not be verified; name the files explicitly")
-    names = [PurePosixPath(p).name for p in variants]
     # A negated glob (!.env) leaves a file out, so it names nothing that is read.
-    if any(is_secret(n) or named_secrets(n) for n in names if not n.startswith("!")) or any(
-            named_stores(v) for v in variants if not v.startswith("!")):
+    named = [v for v in variants if not v.startswith("!")]
+    if any(is_secret(PurePosixPath(v).name) or named_secrets(PurePosixPath(v).name) or named_stores(v) for v in named):
         deny("the Grep glob names a secret file, which is never opened")
-# Outside a git work tree Grep honours no .gitignore and reads every file under its folder.
-if event.get("tool_name") == "Grep" and os.path.isdir(target) and not inside_git(target):
-    globs = None if not names or any(n.startswith("!") for n in names) else [shell_pattern(n) for n in names]
-    # Not lowercased: that narrows a negated class, and .[!E]nv still reads .env.
-    found = secret_under(target, keep=globs and (lambda n: any(glob_may_match(n, g) for g in globs)))
+# A glob goes before .gitignore, and outside a git work tree Grep honours none: it reads every file under its folder.
+if event.get("tool_name") == "Grep" and os.path.isdir(target) and (globs or not inside_git(target)):
+    until = time.monotonic() + 1
+    found = glob_secret(target, globs, until=until) if globs else secret_under(target, until=until)
     if found is None:
         deny(f"Grep would search {target}, too many files to check for secret files; search a smaller folder")
     if found:
-        deny(f"Grep would read the secret file {found} under {target}")
+        deny(f"Grep would read the secret file {found} under {target}; leave it out with the glob !{found}, or drop the glob")
 check_intake(path, event.get("tool_name", "Read"), tool_input)
+# Not a secret, but a door: what these files say runs at the next login, or lets somebody log in.
+opened = next(filter(None, map(account_file, paths)), "") if path and event.get("tool_name") not in {"Read", "Grep", "Glob"} else ""
+if opened:
+    # Imported here: only a question needs the profile, and the ordinary call stays as fast.
+    from aeion_settings import ask_person
+    ask_person(ROOT, "guard-path.py", f"It changes ~/{opened}, a file that opens the account or runs at its next login "
+                                      "(knowledge/policies/security.md).")
 sys.exit(0)

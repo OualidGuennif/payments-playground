@@ -4,8 +4,8 @@ title: "Bounded tool intake"
 description: "Refuse obvious large dumps before execution; use targeted reads and summary commands."
 status: stable
 generated:
-  by: aeion-template/4.0.3
-  at: 2026-12-14T12:00:00Z
+  by: claude-code/opus-5.6
+  at: 2027-01-02
 sources:
   - resource: ../../.claude/hooks/guard-path.py
   - resource: ../../.claude/hooks/guard-bash.py
@@ -30,29 +30,17 @@ errors and summaries from logs, builds and tests; avoid full dumps by default.
 
 ## Inputs and defaults
 
-Shared PreToolUse guards inspect native Read/Grep arguments and recognizable Bash dumps. Constants
-in the two guards set **64 KiB / 400 lines** for ordinary full-file intake. Read windows use a
-positive `limit` and an `offset` of 0 or more (0 and 1 both mean the first line), at most 400 lines
-and 64 KiB, with at most 1 MiB of local scanning. Use a bounded shell selection when a distant
-window exceeds that scan budget. Large-file Grep uses an explicit positive `head_limit`/native
-`limit` of at most 400, or an explicit count/file-name output mode. Directory searches are not
-pre-counted for intake, but an explicit unlimited (`head_limit: 0`) content search is refused on any
-path. A recursive Bash `grep` (or `rg -u`), and a Grep tool search of a folder outside a git work
-tree, are checked for secret files by walking at most 10,000 entries; a larger tree is refused, and
-`git grep`, plain `rg` or a Grep inside the git work tree stays available ([security](security.md)).
-The path guard sizes and judges a symlink's target, not only its name.
-
-## Outputs and refusals
-
-An oversized full read/dump exits 2 with a short alternative. Edit/Write/patch operations retain
-their existing secret guards; editing a large file is not a full read. Known large `cat`, `less` and
-`more` calls, dynamic/glob dumps and `find -exec cat` are refused without a bounded terminal
-pipeline. Use `head -n 80`, `head -c 65536`, `tail -n 80` or a summary such as `wc -l`. Keep the
-bounded pipeline separate from unrelated shell commands. Use `cp` for file copies. The refusal names
-its cause: the file over the limit, a variable or glob path, or a `cat` of a relative path after a
-`cd` (an absolute path is sized whatever the directory; a `cat` of a small literal heredoc names no
-path, so `cd <dir> && cat > file <<'EOF'` is allowed as it is without the `cd`). Tests remain runnable; quiet/fail-fast
-flags and error summaries are guidance in this version.
+Shared PreToolUse guards inspect native Read/Grep arguments and recognizable Bash dumps.
+Constants in the two guards set **64 KiB / 400 lines** for ordinary full-file intake.
+Read windows use a positive `limit` and an `offset` of 0 or more (0 and 1 both mean the first
+line), at most 400 lines and 64 KiB, with at most 1 MiB of local scanning. Use a bounded shell selection when a distant window exceeds that scan budget.
+Large-file Grep uses an explicit positive `head_limit`/native `limit` of at most 400, or an
+explicit count/file-name output mode. Directory searches are not pre-counted for intake, but an
+explicit unlimited (`head_limit: 0`) content search is refused on any path. A recursive Bash `grep`
+(or `rg -u` and `rg -g`), and a Grep tool search with a glob or outside a git work tree, are checked for secret
+files by walking at most 10,000 entries; a larger tree is refused, and `git grep`, plain `rg` or a
+Grep without a glob inside the git work tree stays available ([security](security.md)). The path guard sizes and
+judges a symlink's target, not only its name.
 
 Images in Droid get their own budget. Droid's Read re-encodes an image before it enters the
 context: on 2026-11-24, previews of 18 to 57 KB on disk arrived as 52 to 152 KB each, so the file
@@ -62,6 +50,29 @@ count restarts with the epoch at the compact `SessionStart`. A read that another
 context gate refused is not counted, and one over 64 KiB is refused. In the other harnesses a Read of an image of at
 most 5 MiB passes the size check: a picture costs what it shows, not its bytes, and the [UI policy](ui-ux.md) asks for
 rendered screens.
+
+## Outputs and refusals
+
+An oversized full read/dump exits 2 with a short alternative. Edit/Write/patch operations retain
+their existing secret guards; editing a large file is not a full read. Known large `cat`, `less`
+and `more` calls, dynamic/glob dumps and `find -exec cat` are refused without a bounded terminal
+pipeline. Use `head -n 80` (or `-80`, `-n80`), `head -c 65536`, `tail -n 80` or a summary such as `wc -l`.
+The limiter ends the pipeline of the `cat` it bounds, wherever that pipeline stands in the command; it does not
+bound what goes around the pipe (`1>&2`), nor another `cat`. A `cat` in a substitution is sized like any other.
+Use `cp` for file copies. The refusal names its cause: the file over the limit, a variable, backtick or glob
+path, or a `cat` of a relative path after a `cd` or `pushd` that may lead anywhere (a variable, `~`, `-`, missing
+or unreadable target, over eight folders, or a relative target in a line with a loop, a function or `CDPATH`).
+After a `cd` to a literal folder that exists, a relative path is sized in each folder the shell may be in, the
+earlier ones included, and refused when one of these files is too large. An absolute path is sized whatever
+the directory; a `cat` of a small literal heredoc names no path, so `cd <dir> && cat > file <<'EOF'` is allowed
+as it is without the `cd`. A `cat`, `less` or `more` that a pipe feeds, with no path and no redirected input,
+prints what the command before it prints, and that command is judged by itself (`git diff --stat | cat`);
+behind `xargs`, or alone, it is refused. One whose first input is a `<( )` cannot be sized and is refused too, also
+before a limiter: give the limiter the command itself.
+Tests remain runnable; quiet/fail-fast flags and error summaries are guidance in this version.
+The fifth image Read in one Droid epoch is refused with the reason: the budget is spent, each image
+is resent with every call, so check pages with a script that prints the numbers and leave the visual
+review to the owner; the budget restarts at the next compaction.
 
 Prompt defense (`.claude/hooks/prompt-defense.py`) never refuses either: it reads at most 256 KiB in
 total of a tool result the harness forwards, flags the shapes listed in [the security policy](security.md#prompt-defense-baseline)

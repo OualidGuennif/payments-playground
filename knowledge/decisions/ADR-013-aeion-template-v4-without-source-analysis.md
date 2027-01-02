@@ -5,8 +5,8 @@ description: "The project moves from Æion Factory v1.7.0 to Æion Template v4.0
 tags: [decision, template, tooling]
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-15
+  by: claude-code/opus-5.6
+  at: 2027-01-02
 sources:
   - id: marker
     resource: ../../.aeion-template
@@ -64,7 +64,8 @@ Amended 2026-12-27: updated to v6.2.0 (`--ref v6.2.0`, through v4.7.1 to v6.2.0)
 skill library and `skill-route` left the template, the context rule is 450k/500k, key docs are
 asked once per context, and the committed `knowledge/spec/spec.json` with `axiom.lock.json` turns
 framework mode on in every clone without a service; that supersedes the bullet that kept framework
-mode off. The TypeScript knowledge checker stays canonical.
+mode off. The TypeScript knowledge checker stays canonical. Amended 2027-01-02: updated to v6.5.2
+(`--ref v6.5.2`, through v6.3.x, v6.4.x and v6.5.x); they still hold.
 
 ## Consequences
 

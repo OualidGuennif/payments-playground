@@ -12,6 +12,8 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 - Fixed: The pay button's lock shows in the store's dark theme, and alerts read in the styling app's Dark theme (#112)
 - Improved: A new passkey in the agentic store can use a stronger signature (ES384) when the shopper's device supports it.
 - Improved: The agentic store checks the page around it when a shopper adds a passkey.
+- Fixed: An Apple Pay or Google Pay payment stopped at its last step no longer blocks the checkout for 15 minutes. (#111)
+- Fixed: PayPal express pays an order with a delivery fee, and Google Pay one whose delivery changed in its sheet. (#111)
 - Improved: The shopping assistant's WebSocket library has no known vulnerability. (#113)
 
 ## [0.36.3] - 2026-12-28

@@ -150,6 +150,8 @@ export type Order = {
   createdAt: string;
 };
 
+export type ExpressWallet = "sheet" | "paypal";
+
 export type PaymentRecord = {
   id: string;
   purpose: "agent" | "shopper" | "card-save";
@@ -196,6 +198,10 @@ export type PaymentRecord = {
   // The amount an express session was made payable with (shopper-session.ts): Adyen takes that
   // update once, so a session that is final pays this amount or nothing.
   finalAmount?: number;
+  // Whether a browser was given the data that pays this express session, and the wallet that asked:
+  // Apple Pay or Google Pay ("sheet"), or PayPal. A failed session stays failed. Records made
+  // before this field have none: with a final amount, they count as given.
+  payable?: { state: "asking" | "given" | "failed"; wallet: ExpressWallet };
   // PayPal's lightbox (shopper-session.ts): the price without delivery its session was made
   // payable at, then the delivery last sent to Adyen for the PayPal order and the amount with
   // it. PayPal charges that amount, whatever the session was made payable at.
@@ -276,6 +282,15 @@ export const PAYING_MS = 15 * 60_000;
 /** The Drop-in payment holding this checkout now, if any: an expired hold holds nothing. */
 export const payingNow = (checkout: Checkout, at = Date.now()) =>
   checkout.paying && Date.parse(checkout.paying.until) > at ? checkout.paying : undefined;
+
+export const checkoutChanged = () =>
+  err(
+    409,
+    "checkout_changed",
+    "This checkout changed since the payment form opened",
+    undefined,
+    "requires_buyer_review",
+  );
 
 export const paymentInProgress = () =>
   err(

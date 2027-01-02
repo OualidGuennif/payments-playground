@@ -5,8 +5,8 @@ description: "The agentic store follows ADR-007: a session payment is settled on
 tags: [decision, agentic, sessions, webhooks, checkout]
 status: stable
 generated:
-  by: claude-code/fable-5.2
-  at: 2026-12-04T22:00:00Z
+  by: claude-code/opus-5.6
+  at: 2027-01-01T01:51:00Z
 sources:
   - id: adr-007
     resource: ./ADR-007-order-state-from-authoritative-events.md
@@ -61,3 +61,8 @@ shows the payment as accepted and keeps waiting. Adyen sends no webhook for a pa
 pending, so such a payment no longer moves the checkout to `complete_in_progress`: its hold runs
 out after 15 minutes, as it did when a shopper never came back to the page. A session a shopper
 abandons after a refusal keeps its hold until the refusal's webhook, or those 15 minutes.
+
+**Amended 2027-01-01.** One more thing frees a hold, and it is not the browser's word: an express
+session's own hold ends when the store gave no browser the data that pays it, since nothing can
+then be paid and no webhook will come. And the webhook of a session bound to PayPal places an
+order only when it names PayPal ([storefront](../components/agentic-storefront.md) invariant 17).

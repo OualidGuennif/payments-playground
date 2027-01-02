@@ -14,7 +14,7 @@ Every notable change, newest first ([Keep a Changelog](https://keepachangelog.co
 - Improved: In the online checkout, a payment's confirmation is written only to an order of the visitor who started it. (#109)
 - Fixed: In the online checkout, a redirect payment made under a saved profile is confirmed with that profile. (#109)
 - Improved: The agentic store checks the page around it when a shopper adds a passkey.
-- Improved: The agents that work here follow Æion Template 6.5.1 (#106)
+- Improved: The agents that work here follow Æion Template 6.5.2 (#106)
 - Fixed: An Apple Pay or Google Pay payment stopped at its last step no longer blocks the checkout for 15 minutes. (#111)
 - Fixed: PayPal express pays an order with a delivery fee, and Google Pay one whose delivery changed in its sheet. (#111)
 - Improved: The shopping assistant's WebSocket library has no known vulnerability. (#113)

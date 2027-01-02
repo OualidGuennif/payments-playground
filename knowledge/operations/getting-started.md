@@ -5,8 +5,8 @@ description: "First-run setup, new and existing projects, managed launch command
 status: stable
 review_after: 2027-01-29
 generated:
-  by: claude-code/opus-5.5
-  at: 2027-01-02T01:30:00Z
+  by: claude-code/opus-5.6
+  at: 2027-01-02T10:45:00Z
 sources:
   - resource: ../../README.md
     title: "Project setup and deployment"
@@ -70,8 +70,8 @@ tools/aeion-settings accounts github.com/NAME
 ```
 
 - It holds for this project, on this machine. Give all your accounts in one line: a new line replaces the one before.
-- An agent cannot run it: a setting changes only from a terminal (over ssh, `ssh -t`). `tools/aeion-settings` shows the
-  accounts, `tools/aeion-settings accounts off` removes them.
+- It is yours to run: the guard refuses it to an agent, and a setting changes only from a terminal (over ssh, `ssh -t`).
+  `tools/aeion-settings` shows the accounts, `tools/aeion-settings accounts off` removes them.
 - Code of any other account still needs your yes: [untrusted repositories](../policies/untrusted-repositories.md).
 
 ### Sign-ins

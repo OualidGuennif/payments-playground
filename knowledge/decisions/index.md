@@ -4,8 +4,8 @@ title: Decisions index
 description: "One architecture decision record per durable choice."
 status: stable
 generated:
-  by: claude-code/fable-5.2
-  at: 2026-12-05T18:05:00Z
+  by: claude-code/opus-5.6
+  at: 2027-01-02T10:47:00Z
 ---
 
 # Decisions
@@ -51,3 +51,4 @@ Each ADR states its context, the decision and its consequences. Supersede an ADR
 | [ADR-035: A Content-Security-Policy built from Adyen's recommended configuration](ADR-035-content-security-policy-from-adyens-list.md) | stable | 2026-12-05               |
 | [ADR-036: Cookieless, privacy-first analytics and one hardened /console in each app](ADR-036-privacy-first-analytics-and-console.md) | stable | 2026-12-11               |
 | [ADR-037: Hardened feedback, one like a browser and saved checkout setups on digital](ADR-037-hardened-feedback-likes-and-setup-presets.md) | stable | 2026-12-11               |
+| [ADR-038: PAP Sessions need P-256, a curve that ends in 2027](ADR-038-pap-sessions-need-p-256.md) | stable | recorded 2027-01-02      |

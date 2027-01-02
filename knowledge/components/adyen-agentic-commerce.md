@@ -7,7 +7,7 @@ status: draft
 scope: component-adyen-agentic-commerce
 generated:
   by: claude-code/opus-5.6
-  at: 2027-01-01T18:45:00Z
+  at: 2027-01-02T10:47:00Z
 verified:
   - at: 2026-12-12
     check: "AEI-13 code replay: 4 new reuse cases fail on 239b639, pass fixed; dropping expiry or PKCE fails its case; 119 oauth, 1296 app tests pass (2 customers timeouts pass at 30 s); types, biome ci, docs:links, knowledge-check, repo:health pass. Full check: host timeouts, next build os error 11."
@@ -136,7 +136,7 @@ before, every deploy or restart emptied orders, agents and grants.
   `token_endpoint_auth_signing_alg_values_supported` says: RFC 7523 leaves the algorithm to the
   server, and an MCP client known by its client metadata document (ChatGPT's, 2026-11-18) signs
   with none of PAP's two. Never `none` or an HMAC: the store holds only public keys. A Session's
-  delegation keeps PAP's ES256 or PS384.
+  delegation keeps PAP's ES256 or PS384 ([ADR-038](../decisions/ADR-038-pap-sessions-need-p-256.md)).
   REST catalogue, carts and checkouts work anonymously, and so does `/mcp` for any client
   ([ADR-031](../decisions/ADR-031-guest-mcp-and-tool-level-sign-in.md)): a call with no token is
   a guest's, with the guest access of REST, and only an operation that needs an account answers

@@ -315,19 +315,14 @@ const browserApi = new Elysia({ prefix: "/api" })
     }
   })
   // An express wallet is about to submit: its session becomes payable at the amount the store
-  // holds for it. The body names the session and carries its data, never an amount; PayPal says
-  // it is PayPal, whose order starts at the price without delivery.
+  // holds for it. The body names the session with its key and carries its data, never an amount;
+  // PayPal says it is PayPal, whose order starts at the price without delivery.
   .post("/checkouts/:id/express-payable", async ({ request, params, body }) => {
     const limited = sessionLimit(request, "payment");
     if (limited) return limited;
     const input = isRecord(body) ? body : {};
     try {
-      return await commerce.makeExpressPayable(
-        params.id,
-        input.sessionId,
-        input.sessionData,
-        input.wallet,
-      );
+      return await commerce.makeExpressPayable(params.id, input);
     } catch (error) {
       if (error instanceof commerce.CommerceError) return refusedBy(error);
       return refused(502, "session_failed");
@@ -340,12 +335,7 @@ const browserApi = new Elysia({ prefix: "/api" })
     if (limited) return limited;
     const input = isRecord(body) ? body : {};
     try {
-      return await commerce.updateExpressPayPal(
-        params.id,
-        input.sessionId,
-        input.paymentData,
-        input.method,
-      );
+      return await commerce.updateExpressPayPal(params.id, input);
     } catch (error) {
       if (error instanceof commerce.CommerceError) return refusedBy(error);
       return refused(502, "session_failed");

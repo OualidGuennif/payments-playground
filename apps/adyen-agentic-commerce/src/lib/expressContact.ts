@@ -18,6 +18,17 @@ export { DELIVERY_AREA, deliversTo };
 export const repricedRefusal = (code: unknown): boolean =>
   code === "checkout_changed" || code === "welcome_offer_ineligible";
 
+// The store's refusals, just before the payment is sent, after which this session can never pay: the
+// wallets are drawn again on a new one. Another payment in progress or a limit reached leaves the
+// session as it was, and so may an answer that never came.
+const SESSION_OVER = new Set<unknown>([
+  "checkout_changed",
+  "checkout_not_payable",
+  "not_found",
+  "session_failed",
+]);
+export const sessionOver = (code: unknown): boolean => SESSION_OVER.has(code);
+
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 const record = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};

@@ -9,8 +9,10 @@ import { trace } from "../core/trace";
 import { safeEqual, sha256 } from "../core/util";
 import {
   type Checkout,
+  checkoutChanged,
   type Delivery,
   err,
+  type ExpressWallet,
   now,
   PAYING_MS,
   type PaymentRecord,
@@ -70,11 +72,23 @@ export function claimWebPayment(
 ): Checkout {
   const checkout = get<Checkout>("checkouts", id);
   if (!checkout) throw err(404, "not_found", "Checkout not found");
-  // A hosted page's session is no form's: the page holds the checkout by itself (hosted.ts).
+  // A hosted page's session is no form's: the page holds the checkout by itself (hosted.ts). An
+  // express session is claimed with its key alone (claimExpressPayment).
   const record = findBy<PaymentRecord>("payments", "sessionId", sessionId).find(
-    (p) => p.checkoutId === id && p.purpose === "shopper" && !p.hosted,
+    (p) => p.checkoutId === id && p.purpose === "shopper" && !p.hosted && !p.express,
   );
   if (!record) throw err(404, "not_found", "Unknown payment session");
+  return hold(checkout, record, at, viewerId);
+}
+
+/** The checkout held for this payment, or the refusal: the one place a browser's payment takes it. */
+function hold(
+  checkout: Checkout,
+  record: PaymentRecord,
+  at: number,
+  viewerId: string | undefined,
+): Checkout {
+  const { id } = checkout;
   const held = payingNow(checkout, at);
   if (
     checkout.phase !== "open" ||
@@ -114,15 +128,8 @@ export function claimWebPayment(
     !sameLines(record.lines, checkout.lines) ||
     status === "incomplete" ||
     status === "canceled"
-  ) {
-    throw err(
-      409,
-      "checkout_changed",
-      "This checkout changed since the payment form opened",
-      undefined,
-      "requires_buyer_review",
-    );
-  }
+  )
+    throw checkoutChanged();
   // Another address or pickup point at the same price keeps the form's session; the order then ships
   // where the shopper chose before paying, and the hold below stops any change after this.
   const chosen = checkout.delivery ?? DEFAULT_DELIVERY;
@@ -138,6 +145,30 @@ export function claimWebPayment(
     // shopper who has signed in since.
     payerId: held ? (checkout.payerId ?? payer) : payer,
   });
+}
+
+/**
+ * An express session's checkout and payment, for the browser that holds the key it was started
+ * with. Every route that names an express session gets it here; anyone else names a session the
+ * store does not know, so they learn nothing and nothing is written or asked.
+ */
+export function expressPayment(id: string, sessionId: unknown, claimKey: unknown) {
+  const checkout = get<Checkout>("checkouts", id);
+  const record =
+    checkout && typeof sessionId === "string"
+      ? findBy<PaymentRecord>("payments", "sessionId", sessionId).find(
+          (p) => p.checkoutId === id && p.express === true,
+        )
+      : undefined;
+  const key = typeof claimKey === "string" ? claimKey : "";
+  if (
+    !checkout ||
+    !record?.sessionId ||
+    !record.claimKeyHash ||
+    !safeEqual(sha256(key), record.claimKeyHash)
+  )
+    throw err(404, "not_found", "Unknown express session");
+  return { checkout, record: { ...record, sessionId: record.sessionId } };
 }
 
 /**
@@ -161,42 +192,25 @@ export function claimExpressPayment(
   at = Date.now(),
   viewerId?: string,
 ): Checkout {
-  const checkout = get<Checkout>("checkouts", id);
-  const record =
-    checkout && typeof sessionId === "string"
-      ? findBy<PaymentRecord>("payments", "sessionId", sessionId).find(
-          (p) => p.checkoutId === id && p.express === true,
-        )
-      : undefined;
-  // Only the browser that started the session holds its key; anyone else's claim names a session
-  // the store does not know, so it learns nothing and writes no contact or address.
-  const key = typeof input.claimKey === "string" ? input.claimKey : "";
-  if (
-    !checkout ||
-    !record?.sessionId ||
-    !record.claimKeyHash ||
-    !safeEqual(sha256(key), record.claimKeyHash)
-  )
-    throw err(404, "not_found", "Unknown express session");
+  const { checkout, record } = expressPayment(id, sessionId, input.claimKey);
   if (checkout.phase !== "open")
     throw err(409, "checkout_not_payable", "This checkout cannot be paid now");
-  // PayPal's claim says so itself. It is a hint, not a boundary: whatever a browser claims, an
-  // order is only ever placed for the amount Adyen authorised, equal to the record's.
-  const paypal = input.wallet === "paypal";
+  // A session whose payable data was kept back can never pay: it takes no hold.
+  if (record.payable?.state === "failed") throw checkoutChanged();
+  // What PayPal alone may do follows the wallet that asked for the payable data, never this claim's
+  // word. A payable record from before that was kept names no wallet: its claim is taken as it was.
+  const claiming: ExpressWallet = input.wallet === "paypal" ? "paypal" : "sheet";
+  const unnamed = record.payable === undefined && record.finalAmount !== undefined;
+  const wallet = record.payable?.wallet ?? (unnamed ? claiming : "sheet");
+  if (claiming !== wallet) throw checkoutChanged();
+  const paypal = wallet === "paypal";
   const buyer = expressBuyer(checkout, input, paypal);
   const shipTo = expressAddress(input.address);
   // The wallets were drawn for the session's delivery: a sheet that asked no address cannot pay
   // an order that ships, nor one that asked pay a pickup. A change between the two at the same
   // price (free standard delivery, a pickup point) is a changed checkout: the page draws its
   // wallets again on a new session.
-  if (ships(record.delivery) !== ships(checkout.delivery))
-    throw err(
-      409,
-      "checkout_changed",
-      "This checkout changed since the payment form opened",
-      undefined,
-      "requires_buyer_review",
-    );
+  if (ships(record.delivery) !== ships(checkout.delivery)) throw checkoutChanged();
   // PayPal's lightbox chose through the store (express-paypal): its method is the one the store
   // last sent to Adyen for the PayPal order, never one the browser repeats.
   const chosen = paypal ? record.paypal?.method : expressMethod(input.delivery);
@@ -218,20 +232,14 @@ export function claimExpressPayment(
   // nothing before PayPal's lightbox took its delivery from the store.
   const paypalOrder = paypal && record.paypal?.amount === amount;
   if (!paypalOrder && record.finalAmount !== undefined && record.finalAmount !== amount)
-    throw err(
-      409,
-      "checkout_changed",
-      "This checkout changed since the payment form opened",
-      undefined,
-      "requires_buyer_review",
-    );
-  if (moved) {
-    put("payments", record.id, { ...record, amount, delivery, updatedAt: now() });
-    put("checkouts", checkout.id, { ...checkout, delivery });
-  }
+    throw checkoutChanged();
+  const payment = moved
+    ? put("payments", record.id, { ...record, amount, delivery, updatedAt: now() })
+    : record;
+  const priced = moved ? put("checkouts", checkout.id, { ...checkout, delivery }) : checkout;
   let claimed: Checkout;
   try {
-    claimed = claimWebPayment(id, record.sessionId, at, viewerId);
+    claimed = hold(priced, payment, at, viewerId);
   } catch (error) {
     // Only what this claim moved goes back: the refusal may have changed the checkout itself (a
     // welcome offer withdrawn is removed as it is refused), and that stays.

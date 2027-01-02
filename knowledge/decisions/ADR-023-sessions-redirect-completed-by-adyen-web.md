@@ -6,7 +6,7 @@ tags: [decision, sessions, redirect, adyen-web]
 status: stable
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-28T11:30:00Z
+  at: 2026-12-31T23:48:00Z
 sources:
   - id: redirect
     resource: ../../apps/adyen-digital/src/checkout/session-redirect.ts
@@ -40,8 +40,9 @@ The owner asked to follow the guide (2026-11-28).
   `onPaymentFailed`, and this server makes no `/payments/details` call for it.
 - The order and its attempt follow the HMAC-valid AUTHORISATION webhook, as every other Sessions
   payment ([ADR-007](ADR-007-order-state-from-authoritative-events.md)).
-- `POST /api/digital/orders/:id/redirect-result` serves Advanced only and answers 409 for a
-  Sessions order (fail closed). Advanced keeps `/payments/details`.
+- `POST /api/digital/orders/:id/redirect-result` serves Advanced only (fail closed). A Sessions order
+  gets 409 for its own visitor, and first the 404 of an unknown order for anyone else, or when this
+  browser cannot open the profile the order was made under. Advanced keeps `/payments/details`.
 - The `redirectResult` and `sessionId` leave the URL right before the submit, after the order and
   client-key checks (a failed check leaves them for a reload to retry), so a reload never submits
   them twice. The tab keeps Adyen Web's answer (Pending until it comes) in `sessionStorage` with

@@ -5,8 +5,8 @@ description: "Owner, 2026-11-27: the house agent's grant survives sessions, sign
 tags: [decision, agentic, ask, oauth, security, checkout, mobile]
 status: stable
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-11-27T18:30:00Z
+  by: claude-code/opus-5.6
+  at: 2027-01-01T02:10:00Z
 sources:
   - id: ask
     resource: ../components/ask-agent.md
@@ -53,9 +53,10 @@ about 120 px for the conversation.
    restarts before this decision), and the one-click connect with an active grant reuses it and
    keeps its limit; a higher limit goes through the account's step-up.
 3. **Paying in the chat needs a recent proof.** A customer session records when it signed in
-   (`createdAt`) and when the shopper last proved it with the password or a passkey
-   (`confirmedAt`). It is fresh for 60 minutes after the later of the two; a session created
-   before v0.13.0 has neither and is not fresh. A saved-card `complete_checkout` from the
+   (`createdAt`) and when the shopper last proved it (`confirmedAt`): with the password, or with a
+   passkey whose device verified the user by a code or biometrics, at the sign-in as at a
+   confirmation (completed on 2027-01-01, AEI-221). It is fresh for 60 minutes after `confirmedAt`;
+   a session without one is signed in and not fresh. A saved-card `complete_checkout` from the
    Personal Shopper needs a fresh session: the widget's tap is answered 401 `step_up_required` and
    the panel asks for the password or a passkey (`POST /api/ask/confirm-pay`, the account's own
    check and limits), then retries the same payment; the agent's own call is refused in words and
@@ -87,7 +88,7 @@ about 120 px for the conversation.
 ## Consequences
 
 - A session cookie (seven days) is no longer enough to pay in the chat after an hour: the shopper
-  proves it again. Within the hour after a sign-in or a proof, a conversation pays within the
+  proves it again. Within the hour after a proof, the sign-in's own included, a conversation pays within the
   grant's remaining budget without asking again, as a fresh one-click connect did before.
 - The house agent keeps its grant across conversations: disconnecting it on `/account#agents` is
   how a shopper stops it, and the chat sees that at its next read.

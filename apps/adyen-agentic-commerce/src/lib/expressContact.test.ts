@@ -17,6 +17,7 @@ import {
   payPalContact,
   payPalMethod,
   repricedRefusal,
+  sessionOver,
   splitName,
 } from "./expressContact";
 
@@ -189,6 +190,13 @@ describe("an express wallet's contact", () => {
     // Another payment under way, a contact refused, an unknown answer: the price still stands.
     for (const other of ["payment_in_progress", "invalid_buyer", "not_found", undefined, 409])
       expect(repricedRefusal(other)).toBe(false);
+  });
+
+  test("a session the store will never make payable is over; one that may still pay is not", () => {
+    for (const code of ["checkout_changed", "checkout_not_payable", "not_found", "session_failed"])
+      expect(sessionOver(code)).toBe(true);
+    for (const code of ["payment_in_progress", "rate_limited", "invalid_request", undefined])
+      expect(sessionOver(code)).toBe(false);
   });
 
   test("Google Pay: the address and the delivery its sheet asked for", () => {

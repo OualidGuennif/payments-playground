@@ -7,7 +7,7 @@ status: stable
 scope: build-and-test
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-30T12:00:00Z
+  at: 2027-01-01T18:45:00Z
 verified:
   - at: 2026-12-17
     what: "AEI-54 R3, dummy values: PW_TEST_REPORTER, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE, PW_TEST_CONNECT_WS_ENDPOINT and PWDEBUG refused by name, nothing started; kill -9 after a matcher failure and a plain error left 0 typed values and no page snapshot"
@@ -49,7 +49,7 @@ sources:
   - resource: ../../tools/e2e/digital.e2e.ts
     title: "Digital: Drop-in mounts, a TEST card is Authorised"
   - resource: ../../tools/e2e/agentic.e2e.ts
-    title: "Agentic: PayPal Express order creation, guest Drop-in, the console, the total in view in the chat"
+    title: "Agentic: PayPal Express order creation, guest Drop-in, the console, the total in view in the chat, Google Pay's last step"
   - resource: ../../tools/e2e/ask.ts
     title: "The chat's /api/ask answers as doubles: no model, no Adyen call"
   - resource: ../../tools/e2e/styling.e2e.ts
@@ -249,7 +249,7 @@ the run at once with a message naming the port, before the build and again befor
 server the suite did not start may run other code than the commit, and testing it would be a false
 green. Stop it and run again; two worktrees on one host run their e2e one after the other.
 
-**Smoke** (6 tests, 3 workers; 66 s with a cold build, 17 s of tests, on the Hetzner host,
+**Smoke** (11 tests, 3 workers; 66 s with a cold build, 17 s of tests, on the Hetzner host,
 2026-12-17; budget under 3 minutes). Every test fails on a console error or an uncaught page error.
 - digital: `/sessions?integration=dropin` mounts Drop-in with its methods (Cards among them); the
   TEST Visa `4111 1111 1111 1111` pays and Adyen answers `Authorised` (no 3DS on this account).
@@ -257,10 +257,16 @@ green. Stop it and run again; two worktrees on one host run their e2e one after 
   order through Adyen (`/sessions/{id}/payments` answers PayPal's SDK action with its token) and
   opens PayPal's sandbox window, closed without a login; a guest checkout (email, "Pay as guest",
   name and phone) mounts Drop-in; `/console` signs in with `CONSOLE_PASSWORD` (its Sign out button
-  shows and the password field is gone: the sign-in form shows the same heading).
+  shows and the password field is gone: the sign-in form shows the same heading). Two more tests pay
+  with a stand-in for Google's SDK, whose sheet cannot open here, and choose express delivery in it:
+  Adyen TEST takes the session at the new amount (the payment's own answer is a double, the stand-in
+  holding no Google token); and with the session data altered on its way to the store Adyen TEST
+  refuses the update, then a new express session starts at once and the wallets are back.
 - styling: `/` mounts Drop-in with its methods. That proves the mount, not the styling.
 
-**PayPal** (1 test, about 40 s): the same bag, PayPal's window, the sandbox buyer's login, the
+**PayPal** (1 test, about 40 s): a bag whose delivery is paid (a product under the free delivery
+threshold, read from the store's catalogue), so that PayPal's window adds the delivery to its order,
+then PayPal's window, the sandbox buyer's login, the
 approval and `/sessions/{id}/paymentDetails` answering `Authorised`. The order itself is placed by
 the AUTHORISATION webhook (ADR-034), which reaches a deployed store only. A local run then checks
 the store's "Adyen accepted the payment", stops there and prints that the order was not checked.
@@ -464,8 +470,8 @@ other tests keep their motion.
 
 The `agentic` test "a Google Pay payment the store stops leaves the bag page working" replaces
 Google's SDK and the store's `express-payable` answer with stand-ins, since Google's sheet cannot open
-in a headless browser: it proves the page ends a stopped payment itself and sends Adyen nothing, not
-that Google Pay works.
+in a headless browser: it proves the page ends a stopped payment itself and that no Sessions payment
+was submitted, not that Google Pay works.
 
 ## The two scans on your machine
 

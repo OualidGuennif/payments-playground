@@ -82,5 +82,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--adyen-sdk-border-radius-m, 16px);
   background: var(--adyen-sdk-color-background-primary, white);
+  /* Adyen's alerts set no text colour of their own: they take this one. */
+  color: var(--adyen-sdk-color-label-primary, inherit);
   box-shadow: var(--shadow-card);
 }

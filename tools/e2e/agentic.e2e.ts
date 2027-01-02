@@ -1,9 +1,11 @@
 // Spec: knowledge/operations/build-and-test.md
+import type { Page } from "@playwright/test";
 import {
   expect,
   expectDropin,
   fillBag,
   fillSecret,
+  HOP_MS,
   onSandbox,
   openPayPal,
   test,
@@ -138,9 +140,9 @@ test("a voice call is told a total once it is in view, never while the panel is 
   await expect.poll(() => ask.facts.at(-1)).toBe(B);
 });
 
-test("a Google Pay payment the store stops leaves the bag page working", async ({ page }) => {
-  // Adyen Web calls no onPaymentFailed when beforeSubmit refuses a wallet (6.49.0), so the page has
-  // to end the payment itself. Google's SDK is a stand-in: its sheet cannot open in this browser.
+/** Google's SDK replaced by a stand-in, since its sheet cannot open in this browser: one button, whose
+ * sheet shares a contact and an address and chooses express delivery. Returns the payments sent. */
+async function standInGooglePay(page: Page): Promise<string[]> {
   await page.addInitScript(() => {
     class PaymentsClient {
       callbacks: { onPaymentAuthorized?: (data: unknown) => unknown };
@@ -174,7 +176,7 @@ test("a Google Pay payment the store stops leaves the bag page working", async (
             locality: "Paris",
             countryCode: "FR",
           },
-          // Not the delivery the page priced: a stopped payment must make it read the price again.
+          // Not the delivery the page priced: the amount moves with it.
           shippingOptionData: { id: "express" },
         };
         await this.callbacks.onPaymentAuthorized?.(data);
@@ -183,20 +185,67 @@ test("a Google Pay payment the store stops leaves the bag page working", async (
     }
     Object.assign(window, { google: { payments: { api: { PaymentsClient } } } });
   });
-  // The store's last step before Adyen answers without the session data: the payment stops there.
-  await page.route("**/express-payable", (route) => route.fulfill({ json: {} }));
   const sent: string[] = [];
   page.on("request", (request) => {
     if (/\/sessions\/[^/]+\/payments/.test(request.url())) sent.push(request.url());
   });
+  return sent;
+}
+const googlePay = (page: Page) => page.getByRole("button", { name: "Stand-in Google Pay" });
+
+test("a Google Pay payment the store stops leaves the bag page working", async ({
+  page,
+  browserErrors,
+}) => {
+  // Adyen Web calls no onPaymentFailed when beforeSubmit refuses a wallet (6.49.0), so the page has
+  // to end the payment itself.
+  const sent = await standInGooglePay(page);
+  // The session data is altered on its way to the store, so Adyen TEST itself refuses the update.
+  await page.route("**/express-payable", (route) => {
+    const body = route.request().postDataJSON() as { sessionData: string };
+    const sessionData = [...body.sessionData].reverse().join("");
+    return route.continue({ postData: JSON.stringify({ ...body, sessionData }) });
+  });
   await fillBag(page);
+  await expect(googlePay(page)).toBeVisible();
   const stopped = page.waitForResponse("**/express-payable");
-  await page.getByRole("button", { name: "Stand-in Google Pay" }).click();
-  await stopped;
-  await page.waitForRequest(
+  const priceRead = page.waitForRequest(
     (request) => request.method() === "GET" && /\/api\/checkouts\/[^/]+$/.test(request.url()),
-    { timeout: 10_000 },
+    { timeout: HOP_MS },
   );
+  const redrawn = page.waitForResponse("**/express-session", { timeout: HOP_MS });
+  await googlePay(page).click();
+  expect((await stopped).status(), "Adyen refuses the altered session").toBe(502);
+  await priceRead;
+  // A checkout still held would refuse a new session until its 15 minutes end.
+  expect((await redrawn).status(), "the freed checkout starts a new express session").toBe(200);
+  await expect(googlePay(page), "the wallets are back").toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   expect(sent, "nothing goes to Adyen").toEqual([]);
+  // Chromium logs the refusal this test provokes; that line alone is expected.
+  expect(browserErrors.splice(0)).toEqual([
+    "console: Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+  ]);
+});
+
+test("express delivery chosen in Google Pay's sheet: Adyen takes the session at the new amount", async ({
+  page,
+}) => {
+  const sent = await standInGooglePay(page);
+  // The stand-in holds no Google token, so Adyen's answer to the payment is a double: a refusal.
+  let paidWith: unknown;
+  await page.route(/\/sessions\/[^/]+\/payments/, (route) => {
+    paidWith = (route.request().postDataJSON() as { sessionData?: unknown }).sessionData;
+    return route.fulfill({ json: { resultCode: "Refused", sessionData: paidWith } });
+  });
+  await fillBag(page);
+  await expect(googlePay(page)).toBeVisible();
+  const claimed = page.waitForRequest("**/express-contact");
+  const answered = page.waitForResponse("**/express-payable");
+  await googlePay(page).click();
+  expect((await claimed).postDataJSON()).toMatchObject({ delivery: "express" });
+  const payable = await answered;
+  expect(payable.status(), "Adyen takes the amount the delivery moved").toBe(200);
+  await expect.poll(() => sent.length, "the payment goes on").toBe(1);
+  expect(paidWith, "with the data Adyen returned").toBe((await payable.json()).sessionData);
 });

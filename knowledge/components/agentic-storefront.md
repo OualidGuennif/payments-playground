@@ -7,7 +7,7 @@ status: draft
 scope: component-agentic-storefront
 generated:
   by: claude-code/opus-5.6
-  at: 2026-12-26T18:21:00Z
+  at: 2027-01-01T01:50:00Z
 sources:
   - id: adr
     resource: ../decisions/ADR-019-flagship-storefront.md
@@ -285,7 +285,7 @@ Analytics tab reads them.
   (Portugal), Bizum (Spain) and Pix (Brazil, in reais) stay hidden here; the owner keeps them
   listed. The session carries one line item, the whole order at its amount, since Adyen offers
   Klarna only when the line items add up to it. A card save's session lists the card brands alone, with no
-  line item. Apple Pay and Google Pay sit above the list
+  line item, and an express session has none either (invariant 17). Apple Pay and Google Pay sit above the list
   as express buttons (`instantPaymentTypes`), "Buy with", black on the light theme and white on the
   dark one, with round ends like the store's buttons (the pay button and PayPal's too; fields keep
   12 px corners); Apple Pay shows only in Safari, on a domain registered for it in the Adyen TEST
@@ -294,7 +294,8 @@ Analytics tab reads them.
   a guest's has neither.
   The form wears the store's colours in both themes through Adyen Web 6's CSS custom properties on
   `.dropin-surface` (surfaces, labels, outlines, the pay button at rest, hover and press, the focus
-  ring, corners, type). The card fields, drawn in Adyen's frames, take the theme's text and
+  ring, corners, type). The pay button's lock is an image of Adyen's: a filter of the store
+  (`--pay-lock-filter`) turns it black on the dark theme's light button. The card fields, drawn in Adyen's frames, take the theme's text and
   background when Drop-in mounts; a switch of the header's theme mounts Drop-in again on the same
   Adyen session, with no new session (a card number typed before the switch is typed again), but
   never while a payment is in flight or once Adyen has answered it. The chat draws no Drop-in:
@@ -471,7 +472,7 @@ Analytics tab reads them.
     Test: `src/server/accounts/customers.test.ts` "a checkout handed over without an email takes
     one at its link, once".
 13. A payment session lists exactly the store's methods: an order's `ORDER_PAYMENT_METHODS`, with
-    one line item at the order's amount, a card save's the card brands alone, and none lists `scheme`. Only an account's session can keep a card, an order's only once
+    one line item at the order's amount, an express session's the three wallets and a card save's the card brands, both with no line item, and none lists `scheme`. Only an account's session can keep a card, an order's only once
     the shopper ticks the box; a guest's names no shopper reference and no store mode. Test:
     `src/server/payments/adyen.test.ts`.
 14. A guest's checkout with no email, or with an email but not the three details ("Add your
@@ -493,8 +494,9 @@ Analytics tab reads them.
     and phone and the claim of the checkout reach the store in one step, for that session only
     (`/express-contact`, `claimExpressPayment`), with the session's claim key, which the
     express-session answer gives that browser alone and the store keeps only hashed: the
-    session's id, which a link holder can read from a return URL, claims nothing (404
-    `not_found`, no contact or address written). The contact is checked like a guest's and never
+    session's id alone names nothing on the four routes that take one (`expressPayment`; the
+    form's `pay-intent` knows no express session): 404 `not_found`, Adyen not asked, nothing
+    written. The contact is checked like a guest's and never
     replaces one already given, a contact the store refuses claims nothing, and a claim it
     refuses (another payment, a bag or a price that changed, a session a newer one replaced)
     saves no contact. Nothing is claimed earlier, so a wallet that stops (PayPal shares no
@@ -540,14 +542,22 @@ Analytics tab reads them.
     store to make it payable once, at the amount the store itself holds for that payment
     (`POST /api/checkouts/:id/express-payable`, `makeExpressPayable`): never an amount from the
     browser; only the checkout's newest express session, on an open checkout no other payment
-    holds; a session already payable answers again at the same amount and is refused
-    (`checkout_changed`, wallets drawn again) at another, since Adyen takes one update. A payment
+    holds, and for Apple Pay and Google Pay only while that session's claim holds it. It sends no
+    line item, so Adyen takes the amount a delivery moved
+    ([API notes](../references/adyen-checkout-api-notes.md)). The payment's `payable` keeps the
+    wallet that asked and how it ended: `asking` (a second ask is `payment_in_progress`),
+    `given` (the browser has the data that pays; the same wallet at the same amount goes on with
+    it, anything else is `checkout_changed`) or `failed`, for good. Once Adyen has answered, the
+    checkout is read again: the data goes to the browser only if the checkout is open, the session
+    still its newest, and its hold still there (PayPal, which has not claimed yet: nobody else's).
+    In every other case, an update refused or unanswered included, the data is kept back, this
+    session's own hold ends at once, and the session claims and asks nothing more. A payment
     that fails after the sheet changed the delivery reads the page's price again, and draws the
     wallets again once Adyen's answer has released the checkout. One the store stops at
     `express-payable` is ended by the page itself, since Adyen Web calls `onPaymentFailed` for no
     wallet stopped there (6.49.0; e2e test in `tools/e2e/agentic.e2e.ts`): the page reads the price
-    again in the same case, but nothing releases the checkout, and its hold runs out by itself
-    within 15 minutes. The address is kept on
+    again in the same case, and draws the wallets again on a new session, the reason left on
+    screen, unless that session may still pay (`sessionOver`). The address is kept on
     that payment's record once its claim passed and on the order it pays (`shipTo`), never on
     the checkout: another payment of the same checkout ships to the place its page shows. The
     order page shows "Delivered to": the whole address to the order's own signed-in account,
@@ -562,16 +572,21 @@ Analytics tab reads them.
     that amount only as the order's first amount plus the delivery selected (422 otherwise,
     seen on TEST 2026-12-03), so PayPal's session, for an order that ships, is made payable at
     the price without delivery (`express-payable` with `wallet: "paypal"`, `paypal.base`), and
-    the lightbox adds the delivery. A session made payable so pays nothing else: any other
-    wallet's claim, and a PayPal claim before the lightbox took its delivery from the store,
-    is refused before it claims (`checkout_changed`, wallets drawn again). PayPal's claim
+    the lightbox adds the delivery. Asking so binds the session to PayPal (`payable.wallet`) and
+    gives no right by itself: any other wallet's claim, a PayPal claim on a session not bound to
+    it, and one before the lightbox took its delivery from the store, is refused before it claims
+    (`checkout_changed`, wallets drawn again), and its webhook places an order only if it names
+    PayPal (`paymentMethod` `paypal`); otherwise the payment waits for a person, as an amount
+    mismatch does. PayPal's claim
     ships by the method the store last sent, at that amount, with the address of the approved
     order. PayPal shares a phone only when the merchant's PayPal account asks for one, so its
-    claim alone (`wallet: "paypal"`) may come with the email and the name without a phone
+    claim alone, on a session bound to it, may come with the email and the name without a phone
     (`phoneWaived` on that payment), and its order is placed so; every other way of paying
-    still needs a guest's phone. The claim's word is a hint, never a boundary: an order is only
-    placed for the amount Adyen authorised, equal to the payment's.
-    Tests: `src/server/commerce/express.test.ts`; `src/lib/sharedStart.test.ts`;
+    still needs a guest's phone. An order is only placed for the amount Adyen authorised, equal to
+    the payment's. A payment recorded before `payable` existed counts as given once it has its
+    final amount, and names no wallet.
+    Tests: `src/server/commerce/express.test.ts`; `src/server/commerce/express-payable.test.ts`;
+    `src/server/commerce/express-orders.test.ts` (every order of the steps); `src/lib/sharedStart.test.ts`;
     `src/lib/delivery.test.ts` "an order's delivery line";
     `src/lib/bagCheckout.test.ts` "the bag's summary"; `src/lib/expressContact.test.ts`;
     `src/server/payments/adyen.test.ts` "an express session lists Apple Pay, Google Pay and

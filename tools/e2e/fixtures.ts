@@ -13,6 +13,10 @@ import {
 } from "@playwright/test";
 import process from "node:process";
 import {
+  FREE_SHIPPING_FROM,
+  STANDARD_FEE,
+} from "../../apps/adyen-agentic-commerce/src/lib/delivery.ts";
+import {
   captureFailure,
   formsOf,
   redact,
@@ -103,8 +107,20 @@ export async function expectDropin(page: Page, browserErrors: string[]): Promise
   return names.allInnerTexts();
 }
 
-/** From the shop to the bag, as a shopper does: the first product, its default variant. */
-export async function fillBag(page: Page): Promise<void> {
+/** A product that does not reach free delivery, and has every variant in stock: its page in the shop. */
+async function paidDeliveryProduct(page: Page): Promise<string> {
+  const answer = await page.request.get(`/api/catalog?max_price=${FREE_SHIPPING_FROM - 1}`);
+  const { products } = (await answer.json()) as {
+    products: { id: string; variants: { available: boolean }[] }[];
+  };
+  const product = products.find((p) => p.variants.every((v) => v.available));
+  if (!product) throw new Error("the shop has no product whose delivery is paid");
+  return `/products/${product.id}`;
+}
+
+/** From the shop to the bag, as a shopper does: the first product, its default variant; with
+ * `paidDelivery`, a product whose order pays its delivery. */
+export async function fillBag(page: Page, options: { paidDelivery?: boolean } = {}): Promise<void> {
   // Under reduced motion the store shows its content in place (its spec, invariant 3), so the rest
   // of the purchase does not depend on the animations' timing; the animated click on a card has its
   // own test (AEI-56). Never reset: the rest of the test on this page (bag, PayPal button, checkout,
@@ -112,15 +128,21 @@ export async function fillBag(page: Page): Promise<void> {
   // their motion.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/shop");
-  await page.locator("a[href^='/products/']").first().click();
-  await expect(page, "the first product's link was clicked, the shop did not open it").toHaveURL(
-    /\/products\//,
+  const product = options.paidDelivery ? await paidDeliveryProduct(page) : "/products/";
+  await page.locator(`a[href^='${product}']`).first().click();
+  await expect(page, "the product's link was clicked, the shop did not open it").toHaveURL(
+    new RegExp(product),
   );
   const add = page.getByRole("button", { name: /^Add to bag/ });
   await expect(add).toBeEnabled();
   await add.click();
   await page.goto("/cart");
   await expect(page.getByRole("heading", { name: "Bag" })).toBeVisible();
+  if (options.paidDelivery)
+    await expect(
+      page.getByRole("complementary", { name: "Order summary" }).locator("dl"),
+      "this bag's delivery is paid",
+    ).toContainText((STANDARD_FEE / 100).toFixed(2));
 }
 
 /** The PayPal button inside its own frame, drawn by Adyen Web's PayPal component, in the frame PayPal

@@ -31,7 +31,7 @@ verified:
 # adyen-digital: what is verified, and what is still open
 
 > **STALE since 2026-12-15.** The newest evidence here is from 2026-12-12, and no row has been
-> re-verified since. Each row says what was seen on its own date, not what is true today.
+> re-verified since. Each row says what was seen at the time, not what is true today.
 
 As of 2026-11-15, Adyen Web 6.48.1, Checkout API v72, on Next.js 16 with Elysia and Eden on Bun
 (rows before that date ran on Fresh and Hono).

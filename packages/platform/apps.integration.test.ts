@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, spyOn, test } from "bun:test";
+import adyenApiLibrary from "@adyen/api-library";
 import { assertEquals } from "../../tools/testing/assert.ts";
 import { handle as digitalHandle } from "../../apps/adyen-digital/src/server/api.ts";
 import { context as digitalContext } from "../../apps/adyen-digital/src/server/context.ts";
@@ -443,6 +444,224 @@ test("a payment, a renewed session or a cancel goes only into an order its own v
   }
 });
 
+/** The two routes that confirm a payment of an order the request names: another one is one more row. */
+const CONFIRMATIONS: Array<{ route: string; ask: (orderId: string) => [string, unknown] }> = [
+  {
+    route: "/payments/details",
+    ask: (correlationId) => [
+      "/api/digital/payments/details",
+      { correlationId, details: { redirectResult: "made-up-redirect-result" } },
+    ],
+  },
+  {
+    route: "/redirect-result",
+    ask: (orderId) => [
+      `/api/digital/orders/${orderId}/redirect-result`,
+      { redirectResult: "made-up-redirect-result" },
+    ],
+  },
+];
+
+const DEFAULT_API_KEY = "made-up-default-api-key";
+
+/**
+ * Runs with a made-up Adyen in place of the library's transport: it gives `adyen.answer` to every
+ * call and keeps the API key each one was sent with.
+ */
+async function withMadeUpAdyen(
+  run: (adyen: { answer: Record<string, unknown>; keys: unknown[] }) => Promise<void>,
+): Promise<void> {
+  const secrets = digitalContext.config.defaultSecrets;
+  const savedKey = secrets.apiKey;
+  const savedAccount = secrets.merchantAccount;
+  secrets.apiKey = DEFAULT_API_KEY;
+  secrets.merchantAccount = "CrumblesTestAccount";
+  const adyen = { answer: {} as Record<string, unknown>, keys: [] as unknown[] };
+  const transport = spyOn(
+    adyenApiLibrary.HttpURLConnectionClient.prototype,
+    "request",
+  ).mockImplementation(async (_endpoint, _json, config) => {
+    adyen.keys.push(config.apiKey);
+    return JSON.stringify(adyen.answer);
+  });
+  try {
+    await run(adyen);
+  } finally {
+    transport.mockRestore();
+    secrets.apiKey = savedKey;
+    secrets.merchantAccount = savedAccount;
+  }
+}
+
+/** An order waiting for its confirmation, as /payments leaves it. */
+async function waitingOrder(
+  maker: Record<string, string> | undefined,
+  metadata: Record<string, unknown> = { profileId: maker?.["x-profile-id"] },
+  flow = "advanced-dropin",
+) {
+  const amount = { value: 2500, currency: "EUR" };
+  const order = digitalContext.repository.createOrder({ appId: "digital", flow, amount, metadata });
+  digitalContext.repository.createAttempt({
+    orderId: order.id,
+    amount,
+    state: "pending",
+    paymentMethod: "ideal",
+  });
+  if (maker) {
+    const request = new Request("http://127.0.0.1/", { headers: maker });
+    await claimTimeline(digitalContext, request, order.id);
+  }
+  return order;
+}
+
+/** All that is stored of an order: its state and paid value, attempts, payment parts, timeline. */
+const storedOf = (id: string) => ({
+  order: digitalContext.repository.getOrder(id),
+  attempts: digitalContext.repository.listAttempts(id),
+  parts: digitalContext.repository.database
+    .prepare("SELECT * FROM payment_parts WHERE order_id = ?")
+    .all(id),
+  timeline: digitalContext.repository.timeline(id),
+});
+
+const authorised = (merchantReference: string, pspReference: string) => ({
+  resultCode: "Authorised",
+  merchantReference,
+  pspReference,
+});
+
+test("a payment's confirmation goes only into an order its own visitor made", async () => {
+  const maker = await browserOf("5d2e3f40-0000-4000-8000-00000000e001");
+  const other = await browserOf("5d2e3f40-0000-4000-8000-00000000e002");
+  await withMadeUpAdyen(async (adyen) => {
+    for (const { route, ask } of CONFIRMATIONS) {
+      const order = await waitingOrder(maker);
+      const sessions = await waitingOrder(maker, undefined, "sessions-dropin");
+      adyen.answer = authorised(order.reference, `PSPOWNED${route}`);
+      const unknown = await (await sendAs(other, ...ask("order-unknown"))).json();
+      const refused = async (id: string, moment: string) => {
+        const before = storedOf(id);
+        const asked = adyen.keys.length;
+        const response = await sendAs(other, ...ask(id));
+        assertEquals(response.status, 404, `${route} ${moment}`);
+        assertEquals(await response.json(), unknown, `${route} ${moment}`);
+        assertEquals(adyen.keys.length, asked, `${route} ${moment}: Adyen is not asked`);
+        assertEquals(storedOf(id), before, `${route} ${moment}`);
+      };
+      await refused(order.id, "while the payment waits");
+      await refused(sessions.id, "a Sessions order");
+      // Its maker confirms it; the same request from anyone else is refused as before.
+      assertEquals((await sendAs(maker, ...ask(order.id))).status, 200, route);
+      assertEquals(digitalContext.repository.listAttempts(order.id)[0]?.state, "authorised");
+      await refused(order.id, "once the payment is confirmed");
+    }
+  });
+});
+
+test("a confirmation is stored only on an order this visitor made under the same profile", async () => {
+  const maker = await browserOf("5d2e3f40-0000-4000-8000-00000000e003");
+  const other = await browserOf("5d2e3f40-0000-4000-8000-00000000e004");
+  await withMadeUpAdyen(async (adyen) => {
+    const sameProfile = { profileId: "default" };
+    for (const [label, makeNamed, makeAnswered] of [
+      ["another visitor's", () => waitingOrder(other), () => waitingOrder(maker)],
+      [
+        "another visitor's, same profile",
+        () => waitingOrder(other, sameProfile),
+        () => waitingOrder(maker, sameProfile),
+      ],
+      ["another profile's", () => waitingOrder(other), () => waitingOrder(other, sameProfile)],
+      ["no recorded maker", () => waitingOrder(other), () => waitingOrder(undefined, sameProfile)],
+    ] as const) {
+      for (const key of ["id", "reference"] as const) {
+        const moment = `${label}, named by its ${key}`;
+        const named = await makeNamed();
+        const answered = await makeAnswered();
+        adyen.answer = authorised(answered[key], "PSPANSWERED00001");
+        const before = [storedOf(named.id), storedOf(answered.id)];
+        const [path, body] = CONFIRMATIONS[0].ask(named.id);
+        const response = await sendAs(other, path, body);
+        assertEquals(response.status, 409, moment);
+        assertEquals([storedOf(named.id), storedOf(answered.id)], before, moment);
+        // The call is kept once, under a key that is no order's id, whatever the answer names.
+        const kept = digitalContext.repository.timeline(`unmatched:${answered[key]}`);
+        assertEquals(kept.length, 1, moment);
+      }
+    }
+  });
+});
+
+test("a confirmation asks Adyen with the key of the order's own profile, whichever is selected", async () => {
+  const browser = await browserOf("5d2e3f40-0000-4000-8000-00000000e005");
+  const { "x-profile-id": alias, ...unselected } = browser;
+  await withMadeUpAdyen(async (adyen) => {
+    for (const { route, ask } of CONFIRMATIONS) {
+      for (const [profileId, key] of [
+        [alias, "fake-test-api-key"],
+        ["default", DEFAULT_API_KEY],
+      ]) {
+        // The page a redirect comes back to names no profile at all.
+        for (const headers of [browser, { ...browser, "x-profile-id": "default" }, unselected]) {
+          const label = `${route}, order of ${profileId}, selected ${new Headers(headers).get("x-profile-id")}`;
+          const order = await waitingOrder(browser, { profileId });
+          adyen.answer = authorised(order.reference, "PSPPROFILE000001");
+          adyen.keys.length = 0;
+          assertEquals((await sendAs(headers, ...ask(order.id))).status, 200, label);
+          assertEquals(adyen.keys, [key], label);
+          assertEquals(
+            digitalContext.repository.listAttempts(order.id).map(({ state }) => state),
+            ["authorised"],
+            label,
+          );
+        }
+      }
+    }
+  });
+});
+
+test("an order takes no confirmation without a recorded maker and a profile this browser opens", async () => {
+  const browser = await browserOf("5d2e3f40-0000-4000-8000-00000000e006");
+  const { id: elsewhere } = await saveAlias();
+  await withMadeUpAdyen(async (adyen) => {
+    for (const { route, ask } of CONFIRMATIONS) {
+      for (const [label, order] of [
+        ["no maker", await waitingOrder(undefined, { profileId: "default" })],
+        ["no profile", await waitingOrder(browser, {})],
+        ["another browser's profile", await waitingOrder(browser, { profileId: elsewhere })],
+        ["a deleted profile", await waitingOrder(browser, { profileId: crypto.randomUUID() })],
+      ] as const) {
+        adyen.answer = authorised(order.reference, "PSPUNRECORDED001");
+        const before = storedOf(order.id);
+        assertEquals((await sendAs(browser, ...ask(order.id))).status, 404, `${route} ${label}`);
+        assertEquals(storedOf(order.id), before, `${route} ${label}`);
+      }
+    }
+    assertEquals(adyen.keys, []);
+  });
+});
+
+test("two payments of one visitor under one profile: the confirmation follows the order Adyen names", async () => {
+  const browser = await browserOf("5d2e3f40-0000-4000-8000-00000000e007");
+  await withMadeUpAdyen(async (adyen) => {
+    for (const profileId of ["default", browser["x-profile-id"]]) {
+      const named = await waitingOrder(browser, { profileId });
+      const answered = await waitingOrder(browser, { profileId });
+      adyen.answer = authorised(answered.reference, "PSPFOLLOWED00001");
+      const before = storedOf(named.id);
+      const [path, body] = CONFIRMATIONS[0].ask(named.id);
+      const response = await sendAs(browser, path, body);
+      assertEquals(response.status, 200);
+      assertEquals(
+        ((await response.json()) as { correlationId: string }).correlationId,
+        answered.id,
+      );
+      assertEquals(storedOf(named.id), before);
+      assertEquals(digitalContext.repository.listAttempts(answered.id)[0]?.state, "authorised");
+      assertEquals(digitalContext.repository.timeline(answered.id).length, 1);
+    }
+  });
+});
+
 test("an order's recorded calls are read in full only by the visitor who made it", async () => {
   const secret = digitalContext.config.signingSecret;
   const sessionCookie = async (id: string) =>
@@ -569,16 +788,23 @@ test("a capture's webhook goes to the order that asked for it, whoever else hold
 test("a 3D Secure answer is stored on the order Adyen names, or nowhere", () => {
   const repository = digitalContext.repository;
   const amount = { value: 10999, currency: "EUR" };
-  const named = repository.createOrder({ appId: "digital", flow: "api-only-pci", amount });
-  const other = repository.createOrder({ appId: "digital", flow: "api-only-pci", amount });
-  const foreign = repository.createOrder({ appId: "styling", flow: "sessions-dropin", amount });
+  const visitor = "shopper-of-both-orders";
+  const metadata = { profileId: "default" };
+  const make = (appId: "digital" | "styling", flow: string) => {
+    const order = repository.createOrder({ appId, flow, amount, metadata });
+    repository.claimTimeline(order.id, visitor);
+    return order;
+  };
+  const named = make("digital", "api-only-pci");
+  const other = make("digital", "api-only-pci");
+  const foreign = make("styling", "sessions-dropin");
   const answer = (merchantReference?: string) => ({ resultCode: "Authorised", merchantReference });
-  assertEquals(orderOfAnswer(answer(named.reference), named)?.id, named.id);
-  assertEquals(orderOfAnswer(answer(other.reference), named)?.id, other.id);
+  assertEquals(orderOfAnswer(answer(named.reference), named, visitor)?.id, named.id);
+  assertEquals(orderOfAnswer(answer(other.reference), named, visitor)?.id, other.id);
   // Another 3D Secure step carries no reference yet: it stays with the order the browser named.
-  assertEquals(orderOfAnswer({ action: { type: "threeDS2" } }, named)?.id, named.id);
-  assertEquals(orderOfAnswer(answer("digital-0-unknown"), named), undefined);
-  assertEquals(orderOfAnswer(answer(foreign.reference), named), undefined);
+  assertEquals(orderOfAnswer({ action: { type: "threeDS2" } }, named, visitor)?.id, named.id);
+  assertEquals(orderOfAnswer(answer("digital-0-unknown"), named, visitor), undefined);
+  assertEquals(orderOfAnswer(answer(foreign.reference), named, visitor), undefined);
 });
 
 // The headers of one visitor who holds an alias's key: what a page of this browser sends.
@@ -611,7 +837,12 @@ test("a success claimed by the browser leaves the order as it was: only Adyen's 
     success: true,
   };
   const make = async (flow: string) => {
-    const order = repository.createOrder({ appId: "digital", flow, amount });
+    const order = repository.createOrder({
+      appId: "digital",
+      flow,
+      amount,
+      metadata: { profileId: browser["x-profile-id"] },
+    });
     const attempt = repository.createAttempt({
       orderId: order.id,
       amount,

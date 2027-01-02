@@ -36,8 +36,15 @@ mock.module("../payments/adyen", () => ({
     fake.sessions.push(input);
     fake.onSession?.();
     if (fake.sessionFails) throw new Error("Adyen refused the session");
+    const id = `CS_${input.reference}`;
+    const sent = real.sessionRequest(input, "FakeMerchantECOM");
+    fake.open.set(id, {
+      items: sent.lineItems?.reduce((sum, l) => sum + (l.amountIncludingTax ?? 0), 0),
+      amount: input.amount,
+      payableAs: sent.payable === false ? undefined : "fake",
+    });
     return {
-      id: `CS_${input.reference}`,
+      id,
       sessionData: "fake",
       url: input.hosted ? `https://test.adyen.link/${input.reference}` : undefined,
       expiresAt: input.hosted?.expiresAt.toISOString(),
@@ -45,17 +52,25 @@ mock.module("../payments/adyen", () => ({
   },
   makeSessionPayable: async (sessionId: string, _sessionData: string, amount: number) => {
     fake.payable.push({ sessionId, amount });
-    const settle = fake.settle;
+    const { lost, settle } = fake;
+    fake.lost = undefined;
     fake.settle = undefined;
+    // Adyen decides as the update arrives; its answer may then be held back or lost.
+    let answer: () => string;
+    try {
+      const data = lost === "before" ? "" : fake.update(sessionId, amount);
+      answer = () => data;
+    } catch (error) {
+      answer = () => {
+        throw error;
+      };
+    }
     await settle?.();
-    if (fake.payableFails) throw new Error("Adyen refused the update");
-    return "fake-payable";
+    if (lost) throw new Error("Adyen did not answer");
+    return answer();
   },
-  updatePayPalOrder: async (input: Parameters<typeof real.updatePayPalOrder>[0]) => {
-    fake.paypalOrders.push({ ...input, paymentData: "sent" });
-    if (fake.payableFails) throw new Error("Adyen refused the update");
-    return `paypal-${fake.paypalOrders.length}`;
-  },
+  updatePayPalOrder: async (input: Parameters<typeof real.updatePayPalOrder>[0]) =>
+    fake.updatePayPal(input),
   forgetCard: async (id: string) => {
     fake.cards = fake.cards.filter((c) => c.storedPaymentMethodId !== id);
   },

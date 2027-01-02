@@ -21,12 +21,23 @@ import { resultField, responseStatus } from "./input.ts";
  * merchantReference: when that is not the order the browser named, the result goes to the order
  * Adyen names, or nowhere. One page that started two payments sent the first one's 3D Secure
  * result under the second one's id, and a paid order showed on the wrong row (owner, 2026-12-06).
+ * That other order must be this visitor's too, made under the same profile as the named one.
  */
-export function orderOfAnswer(answer: unknown, named: OrderAggregate): OrderAggregate | undefined {
+export function orderOfAnswer(
+  answer: unknown,
+  named: OrderAggregate,
+  visitor: string,
+): OrderAggregate | undefined {
   const reference = resultField(answer, "merchantReference");
   if (typeof reference !== "string" || reference === named.reference) return named;
   const other = context.repository.getOrderByReference(reference);
-  return other?.appId === "digital" ? other : undefined;
+  if (other?.appId !== "digital") return undefined;
+  if (context.repository.timelineOwner(other.id) !== visitor) return undefined;
+  const { profileId } = context.repository.orderMetadata(other.id);
+  const sameProfile =
+    typeof profileId === "string" &&
+    profileId === context.repository.orderMetadata(named.id).profileId;
+  return sameProfile ? other : undefined;
 }
 
 export async function recordedCall<T>(input: {

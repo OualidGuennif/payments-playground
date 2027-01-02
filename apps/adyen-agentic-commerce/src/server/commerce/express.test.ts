@@ -186,8 +186,7 @@ describe("express checkout", () => {
   test("an authorised express payment that came without contact places no order and is held", async () => {
     const checkout = commerce.createCheckout({ line_items: items() });
     const session = await commerce.startShopperSession(checkout, undefined, { express: true });
-    // A browser that skipped the wallet's step and claimed as the full form does.
-    commerce.claimWebPayment(checkout.id, session.id);
+    // No claim brought a contact before Adyen's webhook.
     sessionWebhook(session.id, "PSPNOCONTACT");
     expect(list("orders")).toHaveLength(0);
     const held = reload(checkout.id);
@@ -444,6 +443,7 @@ describe("express checkout: the delivery chosen in the wallet's sheet", () => {
     // The session becomes payable at that amount, whatever the browser adds to its request.
     const made = await call(payable(checkout.id), {
       sessionId: session.id,
+      claimKey: session.claimKey,
       sessionData: "fake",
       amount: 1,
     });
@@ -537,12 +537,12 @@ describe("express checkout: the delivery chosen in the wallet's sheet", () => {
   });
 
   test("a session becomes payable once: again at the same amount, never at another", async () => {
-    // PayPal asks before its sheet opens, so before any claim: the checkout's own price.
     const { checkout, session } = await express();
-    const body = { sessionId: session.id, sessionData: "fake" };
+    const body = { sessionId: session.id, claimKey: session.claimKey, sessionData: "fake" };
+    await call(contact(checkout.id), { ...CONTACT, ...body });
     expect((await call(payable(checkout.id), body)).body).toEqual({ sessionData: "fake-payable" });
     expect(fake.payable).toEqual([{ sessionId: session.id, amount: 1695 }]);
-    expect(reload(checkout.id).paying).toBeUndefined();
+    expect(reload(checkout.id).paying?.reference).toBe(`${checkout.id}-s1`);
     // Asked again (a retry in the same sheet): Adyen is not asked twice, the data goes on.
     const again = await call(payable(checkout.id), { ...body, sessionData: "newer" });
     expect([again.status, again.body]).toEqual([200, { sessionData: "newer" }]);
@@ -569,7 +569,7 @@ describe("express checkout: the delivery chosen in the wallet's sheet", () => {
     const full = commerce.createCheckout({ line_items: items(), buyer: GUEST });
     const other = await commerce.startShopperSession(full);
     for (const [body, status, code] of [
-      [{ sessionId: session.id }, 400, "invalid_request"],
+      [{ sessionId: session.id, claimKey: session.claimKey }, 400, "invalid_request"],
       [{ sessionData: "fake" }, 400, "invalid_request"],
       [{ sessionId: session.id, sessionData: "x".repeat(20001) }, 400, "invalid_request"],
       [{ sessionId: "CS_unknown", sessionData: "fake" }, 404, "not_found"],
@@ -579,38 +579,43 @@ describe("express checkout: the delivery chosen in the wallet's sheet", () => {
       const refused = await call(payable(checkout.id), body);
       expect([refused.status, refused.body.code]).toEqual([status, code]);
     }
-    // Adyen fails: nothing is kept, and the same session may ask again.
+    // Adyen fails: no amount is kept.
+    const failing = await express();
+    const ask = (s: typeof session) => ({
+      sessionId: s.id,
+      claimKey: s.claimKey,
+      sessionData: "fake",
+      wallet: "paypal",
+    });
     fake.payableFails = true;
-    const failed = await call(payable(checkout.id), { sessionId: session.id, sessionData: "fake" });
+    const failed = await call(payable(failing.checkout.id), ask(failing.session));
     expect([failed.status, failed.body.code]).toEqual([502, "session_failed"]);
-    expect(record(checkout.id)?.finalAmount).toBeUndefined();
+    expect(record(failing.checkout.id)?.finalAmount).toBeUndefined();
     fake.payableFails = false;
     // A bag that changed since the session was priced.
     commerce.updateCheckout(reload(checkout.id), {
       line_items: [{ item: { id: SOCKS }, quantity: 2 }],
     });
-    const changed = await call(payable(checkout.id), {
-      sessionId: session.id,
-      sessionData: "fake",
-    });
+    const changed = await call(payable(checkout.id), ask(session));
     expect([changed.status, changed.body.code]).toEqual([409, "checkout_changed"]);
     // A session a newer one replaced.
     const newer = await commerce.startShopperSession(reload(checkout.id), undefined, {
       express: true,
     });
-    const replaced = await call(payable(checkout.id), {
-      sessionId: session.id,
-      sessionData: "fake",
-    });
+    const replaced = await call(payable(checkout.id), ask(session));
     expect([replaced.status, replaced.body.code]).toEqual([409, "checkout_changed"]);
     expect(fake.payable).toHaveLength(1);
-    const made = await call(payable(checkout.id), { sessionId: newer.id, sessionData: "fake" });
+    const claimed = { sessionId: newer.id, claimKey: newer.claimKey, sessionData: "fake" };
+    await call(contact(checkout.id), { ...CONTACT, ...claimed });
+    const made = await call(payable(checkout.id), claimed);
     expect(made.status).toBe(200);
     expect(fake.payable.at(-1)).toEqual({ sessionId: newer.id, amount: 2895 });
   });
 
   test("a claim that arrives while Adyen is asked cannot move the amount under the call", async () => {
     const { checkout, session } = await express();
+    const body = { sessionId: session.id, claimKey: session.claimKey, sessionData: "fake" };
+    await call(contact(checkout.id), { ...CONTACT, ...body });
     let racing: Promise<{ status: number; body: { code?: string } }> | undefined;
     fake.settle = async () => {
       racing = call(contact(checkout.id), {
@@ -621,7 +626,7 @@ describe("express checkout: the delivery chosen in the wallet's sheet", () => {
       });
       await racing;
     };
-    const made = await call(payable(checkout.id), { sessionId: session.id, sessionData: "fake" });
+    const made = await call(payable(checkout.id), body);
     expect(made.status).toBe(200);
     const raced = await racing;
     expect([raced?.status, raced?.body.code]).toEqual([409, "checkout_changed"]);
@@ -642,17 +647,14 @@ describe("express checkout: PayPal's lightbox", () => {
   const NO_PHONE = { email: "wallet@example.com", firstName: "Ada", lastName: "Lovelace" };
 
   test("PayPal's claim alone may come without a phone, and its order is placed", async () => {
-    const { checkout, session } = await express();
-    const body = {
-      ...NO_PHONE,
-      phone: "",
-      sessionId: session.id,
-      claimKey: session.claimKey,
-      address: ADDRESS,
-    };
+    const { checkout, session } = await lightbox();
+    const noPhone = { ...NO_PHONE, phone: "", address: ADDRESS };
+    const body = { ...noPhone, sessionId: session.id, claimKey: session.claimKey };
     // Any other wallet still owes the phone, and PayPal still owes the name.
-    for (const refusedBody of [body, { ...body, wallet: "googlepay" }]) {
-      const refused = await call(contact(checkout.id), refusedBody);
+    const other = await express();
+    const sheet = { ...noPhone, sessionId: other.session.id, claimKey: other.session.claimKey };
+    for (const refusedBody of [sheet, { ...sheet, wallet: "googlepay" }]) {
+      const refused = await call(contact(other.checkout.id), refusedBody);
       expect([refused.status, refused.body.code]).toEqual([400, "invalid_buyer_details"]);
     }
     const nameless = await call(contact(checkout.id), { ...body, lastName: "", wallet: "paypal" });
@@ -667,7 +669,7 @@ describe("express checkout: PayPal's lightbox", () => {
       last_name: "Lovelace",
     });
     expect(record(checkout.id)?.phoneWaived).toBe(true);
-    sessionWebhook(session.id, "PSPPAYPAL");
+    sessionWebhook(session.id, "PSPPAYPAL", { method: "paypal" });
     expect(list<commerce.Order>("orders")).toEqual([
       expect.objectContaining({
         pspReference: "PSPPAYPAL",
@@ -679,7 +681,7 @@ describe("express checkout: PayPal's lightbox", () => {
   });
 
   test("a phone PayPal does share is kept, and nothing is waived", async () => {
-    const { checkout, session } = await express();
+    const { checkout, session } = await lightbox();
     const claim = await call(contact(checkout.id), {
       ...CONTACT,
       sessionId: session.id,
@@ -693,7 +695,7 @@ describe("express checkout: PayPal's lightbox", () => {
   });
 
   test("a waiver is that payment's alone: the same checkout paid another way still owes the phone", async () => {
-    const { checkout, session } = await express();
+    const { checkout, session } = await lightbox();
     await call(contact(checkout.id), {
       ...NO_PHONE,
       sessionId: session.id,
@@ -706,11 +708,10 @@ describe("express checkout: PayPal's lightbox", () => {
     expect(reload(checkout.id).phase).toBe("open");
     const full = await call(`/api/checkouts/${checkout.id}/session`);
     expect(full.status).toBe(409);
-    // A browser that claims the next session as the full form does places no order without it.
+    // The next session, paid without a claim that brought the phone, places no order.
     const next = await commerce.startShopperSession(reload(checkout.id), undefined, {
       express: true,
     });
-    commerce.claimWebPayment(checkout.id, next.id);
     sessionWebhook(next.id, "PSPNOPHONE");
     expect(list("orders")).toHaveLength(0);
     expect(reload(checkout.id).lastMessage?.code).toBe("amount_mismatch");
@@ -722,10 +723,19 @@ describe("express checkout: PayPal's lightbox", () => {
     const started = await express();
     const made = await call(payable(started.checkout.id), {
       sessionId: started.session.id,
+      claimKey: started.session.claimKey,
       sessionData: "fake",
       wallet: "paypal",
     });
     expect(made.status).toBe(200);
+    return started;
+  };
+  // Then the lightbox opens, and the PayPal order takes the checkout's own delivery.
+  const lightbox = async () => {
+    const started = await clicked();
+    const { id: sessionId, claimKey } = started.session;
+    const opened = { sessionId, claimKey, paymentData: "pd" };
+    expect((await call(paypal(started.checkout.id), opened)).status).toBe(200);
     return started;
   };
 
@@ -738,12 +748,14 @@ describe("express checkout: PayPal's lightbox", () => {
       paypal: { base: 1200 },
     });
     // PayPal clicked again asks again at that amount; Adyen is not asked twice.
-    const body = { sessionId: session.id, sessionData: "newer", wallet: "paypal" };
+    const { claimKey } = session;
+    const body = { sessionId: session.id, claimKey, sessionData: "newer", wallet: "paypal" };
     expect((await call(payable(checkout.id), body)).body).toEqual({ sessionData: "newer" });
     expect(fake.payable).toHaveLength(1);
     // Another wallet cannot pay that session: it is refused before it claims anything, and
     // its wallets are drawn again on a new session.
-    const other = await call(payable(checkout.id), { sessionId: session.id, sessionData: "x" });
+    const sheet = { sessionId: session.id, claimKey, sessionData: "x" };
+    const other = await call(payable(checkout.id), sheet);
     expect([other.status, other.body.code]).toEqual([409, "checkout_changed"]);
     const claim = await call(contact(checkout.id), {
       ...CONTACT,
@@ -760,7 +772,12 @@ describe("express checkout: PayPal's lightbox", () => {
     const atPickup = await commerce.startShopperSession(reload(pickup.id), undefined, {
       express: true,
     });
-    await call(payable(pickup.id), { sessionId: atPickup.id, sessionData: "f", wallet: "paypal" });
+    await call(payable(pickup.id), {
+      sessionId: atPickup.id,
+      claimKey: atPickup.claimKey,
+      sessionData: "f",
+      wallet: "paypal",
+    });
     expect(fake.payable.at(-1)).toEqual({ sessionId: atPickup.id, amount: atPickup.amount });
     expect(record(pickup.id)).toMatchObject({
       amount: atPickup.amount,
@@ -772,6 +789,7 @@ describe("express checkout: PayPal's lightbox", () => {
     fake.payableFails = true;
     const failed = await call(payable(failing.checkout.id), {
       sessionId: failing.session.id,
+      claimKey: failing.session.claimKey,
       sessionData: "fake",
       wallet: "paypal",
     });
@@ -785,6 +803,7 @@ describe("express checkout: PayPal's lightbox", () => {
     const { checkout, session } = await clicked();
     const opened = await call(paypal(checkout.id), {
       sessionId: session.id,
+      claimKey: session.claimKey,
       paymentData: "pd-opened",
       amount: 1,
     });
@@ -806,6 +825,7 @@ describe("express checkout: PayPal's lightbox", () => {
     ]);
     const chose = await call(paypal(checkout.id), {
       sessionId: session.id,
+      claimKey: session.claimKey,
       paymentData: "paypal-1",
       method: "express",
     });
@@ -815,6 +835,7 @@ describe("express checkout: PayPal's lightbox", () => {
     // Another address in the lightbox names no method: the delivery last chosen stands.
     const moved = await call(paypal(checkout.id), {
       sessionId: session.id,
+      claimKey: session.claimKey,
       paymentData: "paypal-2",
     });
     expect(moved.body).toEqual({ paymentData: "paypal-3", method: "express" });
@@ -837,15 +858,16 @@ describe("express checkout: PayPal's lightbox", () => {
     const { checkout, session } = await clicked();
     const full = commerce.createCheckout({ line_items: items(), buyer: GUEST });
     const other = await commerce.startShopperSession(full);
+    const open = { sessionId: session.id, claimKey: session.claimKey, paymentData: "pd" };
     for (const [body, status, code] of [
-      [{ sessionId: session.id }, 400, "invalid_request"],
+      [{ sessionId: session.id, claimKey: session.claimKey }, 400, "invalid_request"],
       [{ paymentData: "pd" }, 400, "invalid_request"],
       [{ sessionId: session.id, paymentData: "x".repeat(20001) }, 400, "invalid_request"],
       [{ sessionId: "CS_unknown", paymentData: "pd" }, 404, "not_found"],
       [{ sessionId: other.id, paymentData: "pd" }, 404, "not_found"],
       // The lightbox offers the two methods that ship, nothing else.
-      [{ sessionId: session.id, paymentData: "pd", method: "pickup" }, 400, "invalid_delivery"],
-      [{ sessionId: session.id, paymentData: "pd", method: "drone" }, 400, "invalid_delivery"],
+      [{ ...open, method: "pickup" }, 400, "invalid_delivery"],
+      [{ ...open, method: "drone" }, 400, "invalid_delivery"],
     ] as const) {
       const refused = await call(paypal(checkout.id), body);
       expect([refused.status, refused.body.code]).toEqual([status, code]);
@@ -854,17 +876,24 @@ describe("express checkout: PayPal's lightbox", () => {
     // Adyen would refuse the sum, so it is not asked.
     const unclicked = await express();
     const whole = await express();
-    await call(payable(whole.checkout.id), { sessionId: whole.session.id, sessionData: "fake" });
+    const asked = {
+      sessionId: whole.session.id,
+      claimKey: whole.session.claimKey,
+      sessionData: "fake",
+    };
+    await call(contact(whole.checkout.id), { ...CONTACT, ...asked });
+    expect((await call(payable(whole.checkout.id), asked)).status).toBe(200);
     for (const { checkout: c, session: s } of [unclicked, whole]) {
-      const refused = await call(paypal(c.id), { sessionId: s.id, paymentData: "pd" });
+      const refused = await call(paypal(c.id), { ...open, sessionId: s.id, claimKey: s.claimKey });
       expect([refused.status, refused.body.code]).toEqual([409, "checkout_changed"]);
     }
     expect(fake.paypalOrders).toHaveLength(0);
     // Adyen fails: the delivery last sent stays the one on record.
-    await call(paypal(checkout.id), { sessionId: session.id, paymentData: "pd" });
+    await call(paypal(checkout.id), open);
     fake.payableFails = true;
     const failed = await call(paypal(checkout.id), {
       sessionId: session.id,
+      claimKey: session.claimKey,
       paymentData: "pd",
       method: "express",
     });
@@ -876,11 +905,10 @@ describe("express checkout: PayPal's lightbox", () => {
     commerce.updateCheckout(reload(checkout.id), {
       line_items: [{ item: { id: SOCKS }, quantity: 2 }],
     });
-    const stale = { sessionId: session.id, paymentData: "pd" };
-    const changedBag = await call(paypal(checkout.id), stale);
+    const changedBag = await call(paypal(checkout.id), open);
     expect([changedBag.status, changedBag.body.code]).toEqual([409, "checkout_changed"]);
     await commerce.startShopperSession(reload(checkout.id), undefined, { express: true });
-    const replaced = await call(paypal(checkout.id), stale);
+    const replaced = await call(paypal(checkout.id), open);
     expect([replaced.status, replaced.body.code]).toEqual([409, "checkout_changed"]);
     expect(fake.paypalOrders).toHaveLength(sent);
   });
@@ -889,6 +917,7 @@ describe("express checkout: PayPal's lightbox", () => {
     const { checkout, session } = await clicked();
     await call(paypal(checkout.id), {
       sessionId: session.id,
+      claimKey: session.claimKey,
       paymentData: "pd",
       method: "express",
     });
@@ -904,7 +933,7 @@ describe("express checkout: PayPal's lightbox", () => {
     expect([claim.status, claim.body.held]).toEqual([200, true]);
     expect(reload(checkout.id).delivery).toMatchObject({ method: "express" });
     expect(record(checkout.id)).toMatchObject({ amount: 2195, delivery: { method: "express" } });
-    sessionWebhook(session.id, "PSPPAYPAL", { amount: 2195 });
+    sessionWebhook(session.id, "PSPPAYPAL", { amount: 2195, method: "paypal" });
     expect(list<commerce.Order>("orders")).toEqual([
       expect.objectContaining({
         pspReference: "PSPPAYPAL",
@@ -916,8 +945,7 @@ describe("express checkout: PayPal's lightbox", () => {
   });
 
   test("the delivery the checkout already had is paid at the checkout's own price", async () => {
-    const { checkout, session } = await clicked();
-    await call(paypal(checkout.id), { sessionId: session.id, paymentData: "pd" });
+    const { checkout, session } = await lightbox();
     const claim = await call(contact(checkout.id), {
       ...NO_PHONE,
       sessionId: session.id,
@@ -927,7 +955,7 @@ describe("express checkout: PayPal's lightbox", () => {
     });
     expect([claim.status, claim.body.held]).toEqual([200, true]);
     expect(record(checkout.id)).toMatchObject({ amount: 1695, finalAmount: 1200 });
-    sessionWebhook(session.id, "PSPSTD", { amount: 1695 });
+    sessionWebhook(session.id, "PSPSTD", { amount: 1695, method: "paypal" });
     expect(list<commerce.Order>("orders")).toEqual([
       expect.objectContaining({ pspReference: "PSPSTD", total: 1695 }),
     ]);
@@ -952,6 +980,7 @@ describe("express checkout: PayPal's lightbox", () => {
     const { checkout, session } = await clicked();
     await call(paypal(checkout.id), {
       sessionId: session.id,
+      claimKey: session.claimKey,
       paymentData: "pd",
       method: "express",
     });
@@ -963,13 +992,13 @@ describe("express checkout: PayPal's lightbox", () => {
       wallet: "paypal",
     });
     // The price without delivery, or the standard price, is not what this payment was sent for.
-    sessionWebhook(session.id, "PSPOLD", { amount: 1200 });
+    sessionWebhook(session.id, "PSPOLD", { amount: 1200, method: "paypal" });
     expect(list("orders")).toHaveLength(0);
     expect(reload(checkout.id).lastMessage?.code).toBe("amount_mismatch");
   });
 
   test("a claim that only says PayPal moves nothing the lightbox did not choose", async () => {
-    // No PayPal order was priced: the claim pays the session's own delivery and amount.
+    // PayPal never asked for this session: a claim that says it is PayPal claims nothing.
     const { checkout, session } = await express();
     const claim = await call(contact(checkout.id), {
       ...CONTACT,
@@ -979,13 +1008,15 @@ describe("express checkout: PayPal's lightbox", () => {
       delivery: "express",
       wallet: "paypal",
     });
-    expect([claim.status, claim.body.held]).toEqual([200, true]);
+    expect([claim.status, claim.body.code]).toEqual([409, "checkout_changed"]);
+    expect(reload(checkout.id).paying).toBeUndefined();
     expect(reload(checkout.id).delivery?.method ?? "standard").toBe("standard");
     expect(record(checkout.id)).toMatchObject({ amount: 1695 });
     // Another wallet's claim never rides a PayPal order, whatever delivery it names.
     const other = await clicked();
     await call(paypal(other.checkout.id), {
       sessionId: other.session.id,
+      claimKey: other.session.claimKey,
       paymentData: "pd",
       method: "express",
     });

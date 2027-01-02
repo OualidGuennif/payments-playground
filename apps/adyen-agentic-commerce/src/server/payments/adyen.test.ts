@@ -79,7 +79,8 @@ describe("the payment session request", () => {
     for (const shopperReference of [undefined, "cus_1"]) {
       const body = sessionRequest({ ...order, express: true, shopperReference }, "M");
       expect(body.allowedPaymentMethods).toEqual(["applepay", "googlepay", "paypal"]);
-      expect(body.lineItems).toHaveLength(1);
+      // Adyen refuses an update at an amount the line items do not add up to: none is sent.
+      expect(body.lineItems).toBeUndefined();
       // A wallet's sheet may change the amount: the session starts not payable.
       expect(body.payable).toBe(false);
     }

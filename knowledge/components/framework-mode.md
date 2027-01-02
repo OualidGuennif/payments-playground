@@ -4,8 +4,8 @@ title: "Framework mode and the owner's settings"
 description: "The owner's per-clone settings (the doc gate, execution profile, aeion-framework address), and what framework mode adds once a specification is committed or a service is connected: @req briefs and a bounded client."
 status: draft
 generated:
-  by: aeion-template/4.0
-  at: 2026-11-12
+  by: claude-code/opus-5.6
+  at: 2027-01-02
 verified:
   - at: 2026-12-22
     what: "tools/framework/tests/test_settings.py (44 passed) and test_axiom_api.py (22 passed); AEION_FRAMEWORK_SNAPSHOT / framework_snapshot validation, precedence, CLI --snapshot, and fail-closed org-mode current refusal verified"
@@ -70,7 +70,12 @@ The same per-clone settings carry the doc gate's mode. Agents read the settings 
 ## Inputs
 
 - `tools/aeion-settings` with no argument shows the settings and where each comes from.
+- Every change below (`doc-gate`, `accounts`, `profile`, `--profile`, `framework`) needs a terminal on standard input (over ssh,
+  `ssh -t`): without one it is refused, exit 1 (2 for `framework` without an address), and nothing is saved. Showing, `skills` and `sign-off` need none. A worker
+  without a terminal gets its own values from `AEION_PROFILE` and `AEION_FRAMEWORK_URL`.
 - `tools/aeion-settings doc-gate enforce|warn|off`.
+- `tools/aeion-settings accounts github.com/NAME ...`: the owner's other accounts, whose code runs without a question
+  ([untrusted repositories](../policies/untrusted-repositories.md)); `accounts off` removes them.
 - `tools/aeion-settings --profile human|factory` (or `tools/aeion-settings profile human|factory`):
   switches the execution profile between interactive `human` (default) and headless `factory`.
 - `tools/aeion-settings skills [--json]`: prints the active and muted native skills for the active profile.
@@ -103,7 +108,7 @@ The same per-clone settings carry the doc gate's mode. Agents read the settings 
 ## Outputs
 
 - `doc_gate()` answers `enforce`, `warn` or `off`; `enforce` when absent. The [doc gate](doc-gate.md) reads it at each event.
-- `profile()` answers `human` or `factory` and its source (`env`, `file`, or `None`); defaults and fails closed to `human`. `skill_set()` resolves `human`/`factory` through [Aeion Packs](aeion-packs.md) (`packs/human-dev/pack.toml` and `packs/autonomous-factory/pack.toml`, falling back to the built-in muted sets on legacy clones and failing closed to `human` on corruption) and partitions native skills under `.agents/skills/` into `active` and `muted`.
+- `profile()` answers `human` or `factory` and its source (`env`, `file`, or `None`); defaults and fails closed to `human`. `ask_person()` ends a guard on its question: asked in `human`, refused with the same reason in `factory`. `skill_set()` resolves `human`/`factory` through [Aeion Packs](aeion-packs.md) (`packs/human-dev/pack.toml` and `packs/autonomous-factory/pack.toml`, falling back to the built-in muted sets on legacy clones and failing closed to `human` on corruption) and partitions native skills under `.agents/skills/` into `active` and `muted`.
 - `framework()` answers the address and its source, or none.
 - `local_spec()` answers the specification of the working tree, its fingerprint and its path when its lock vouches for it; nothing
   when there is no lock; a problem when there are several locks, a link or a path out of the project, another fingerprint, project or
@@ -115,7 +120,7 @@ The same per-clone settings carry the doc gate's mode. Agents read the settings 
   non-200 answer, an unsupported or missing version.
 - Session start prints `doc gate: <mode>; framework: ...` (plus `; profile: factory` and a one-line factory skill/headless sign-off summary naming this session's receipt `.aeion/sign-off/<session>.json` and its `tools/aeion-settings sign-off <session>` check, and the `--run` form to use before closing, when the `factory` profile is active, or a diagnostic if the profile setting is invalid).
 - The guards refuse an agent's write of `.aeion/settings.json` (Edit, Write, a redirection, a copy, an
-  interpreter) and an agent's `tools/aeion-settings doc-gate|framework|profile|--profile`; reading, showing, `skills` and `sign-off` (with `--run`, which writes only ignored `.aeion/sign-off/` state) stay open.
+  interpreter) and an agent's `tools/aeion-settings doc-gate|framework|profile|--profile|accounts`; reading, showing, `skills` and `sign-off` (with `--run`, which writes only ignored `.aeion/sign-off/` state) stay open.
 - `serve` builds the image `aeion-framework:<tested release>` from that release's tag when it is missing, then runs one
   container per checkout, in sandbox mode, on `127.0.0.1` only. The container sees the spec's folder and the code folders
   read-only, never the project's root, with a read-only filesystem, no capability and bounded memory and processes. `up`
@@ -157,7 +162,9 @@ The same per-clone settings carry the doc gate's mode. Agents read the settings 
    never through a proxy from the environment, which would read the token and could answer for the
    service. A port that answers something other than HTTP is unreachable, and an error status with a
    broken body keeps its status: neither ends a hook.
-4. Only the owner changes a setting; the agent's guards refuse every write path they recognize.
+4. A setting is the owner's to change: the agent's guards refuse every write path they recognize, and `save()`, the only
+   writer of the tool, refuses without a terminal, whoever opened it. This stops a mistake and an ordinary command, not an
+   agent that looks for a way around ([security](../policies/security.md#secrets)).
 5. CI never depends on framework mode.
 6. Without an address, `axiom-api` sends nothing and nothing is fetched. Without an address and without a lock, no brief loads.
 7. An answer bigger than the asked budget is never cut by the client; the service names what did not
@@ -176,7 +183,7 @@ The same per-clone settings carry the doc gate's mode. Agents read the settings 
 | 1 | `tools/framework/tests/test_settings.py` (`test_an_unreadable_file_fails_closed`, `test_the_gate_takes_only_its_three_modes`); session-start cases in `.claude/hooks/test_hooks.py` |
 | 2 | `test_settings.py` (`test_connect_refuses_and_saves_nothing`, `test_a_service_that_is_not_ready_or_too_old_or_absent`, `test_a_malformed_address_is_refused_without_a_traceback`) |
 | 3 | `test_settings.py` (`test_the_token_travels_only_in_the_header`, `test_a_redirect_is_never_followed`, `test_the_token_goes_only_over_https_or_to_this_machine`, `test_this_machine_is_never_reached_through_a_proxy`, `test_an_address_that_http_cannot_use_is_unreachable_never_a_crash`) |
-| 4 | `.claude/hooks/test_hooks.py` (`bash deny settings write`, `path deny: … on .aeion/settings.json`) |
+| 4 | `.claude/hooks/test_hooks.py` (`bash deny settings write`, `launcher …, settings`, `the tool without a terminal …`, `path deny: … on .aeion/settings.json`); `test_settings.py` (`test_a_ready_service_is_not_saved_without_a_terminal`, `test_save_asks_for_a_terminal_and_for_nothing_else`) |
 | 5, 6 | `tools/framework/tests/test_axiom_api.py` (`test_framework_off_sends_nothing`); every test uses a local stand-in |
 | 9 | `tools/framework/tests/test_serve.py` |
 | 10 | `test_axiom_api.py` (`test_the_file_of_the_project_answers_without_a_service`, `test_a_connected_service_answers_before_the_file`, `test_a_file_its_lock_does_not_vouch_for_keeps_the_code_closed`, `test_the_client_reads_a_node_from_the_file`) |

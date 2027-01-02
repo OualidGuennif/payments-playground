@@ -3,23 +3,38 @@
 
 Run with: python3 .claude/hooks/test_hooks.py
 """
+import contextlib
+import functools
+import importlib.util
+import io
+import itertools
 import json
 import os
+import random
+import re
+import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 # No AEION_ setting of the caller reaches a hook under test: an agent runner exports AEION_PROFILE=factory to its
-# workers, and the human-profile cases would run as factory. Each test sets the profile, loop or address it covers.
+# workers, and the human-profile cases would run as factory. Each test sets the profile, loop or address it covers; the
+# others run as human, whatever this clone's settings say.
 for name in [name for name in os.environ if name.startswith("AEION_")]:
     del os.environ[name]
+os.environ["AEION_PROFILE"] = "human"
 HOOKS = Path(__file__).resolve().parent
 ROOT = HOOKS.parents[1]
-sys.path.insert(0, str(HOOKS))
+sys.path[:0] = [str(HOOKS), str(ROOT / "tools")]
+import isolated_git  # noqa: E402, F401
 import aeion_settings  # noqa: E402
+import shell_commands  # noqa: E402
+from project_files import PATH_FIELDS  # noqa: E402
 RUN = str(abs(hash(tempfile.mkdtemp())))
 failures, passes = [], 0
 
@@ -47,17 +62,67 @@ for name, event, code in (("guard-bash.py", {}, 2), ("guard-path.py", {}, 2), ("
     if "Traceback" in result.stderr:
         failures.append(f"{name} crashed on an odd event: {result.stderr!r}")
 
+# A guard whose time ends while Python shuts down keeps its answer: there SIGALRM has its default action again, which
+# kills the process. The probe arms a minute instead of the guard's two seconds, so that no slow machine reaches it, and
+# sends the alarm itself once the guard's own exit steps have run, if the timer still counts.
+LATE_ALARM = """import atexit, runpy, signal, sys
+def late():
+    if signal.getitimer(signal.ITIMER_REAL)[0]:
+        signal.signal(signal.SIGALRM, signal.SIG_DFL)
+        signal.raise_signal(signal.SIGALRM)
+atexit.register(late)
+arm = signal.setitimer
+signal.setitimer = lambda which, seconds, interval=0: arm(which, seconds and 60, interval)
+sys.path.insert(0, sys.argv[1].rsplit("/", 1)[0])
+runpy.run_path(sys.argv[1], run_name="__main__")
+"""
+LOGIN_FILE = {"tool_name": "Write", "tool_input": {"file_path": os.path.expanduser("~/.bashrc")}}
+# Each way out of each guard: the event, the profile, the exit code, and words of the answer ("" for no answer at all).
+WAYS_OUT = {
+    "guard-bash.py": [("refused", {"tool_input": {"command": "printenv"}}, "human", 2, "prints an environment"),
+                      ("allowed", {"tool_input": {"command": "git status"}}, "human", 0, ""),
+                      ("asked", {"tool_input": {"command": "ls -la .env"}}, "human", 0, '"ask"'),
+                      ("asked in the factory profile", {"tool_input": {"command": "ls -la .env"}}, "factory", 2, "Nobody can agree"),
+                      ("too long to check", {"tool_input": {"command": "git push " * 17_000}}, "human", 2, "cannot be checked in time"),
+                      ("unreadable", {}, "human", 2, "could not be read")],
+    "guard-path.py": [("refused", {"tool_input": {"file_path": "/x/.env"}}, "human", 2, "holds secrets"),
+                      ("allowed", {"tool_input": {"file_path": "VERSION"}}, "human", 0, ""),
+                      ("asked", LOGIN_FILE, "human", 0, '"ask"'),
+                      ("asked in the factory profile", LOGIN_FILE, "factory", 2, "Nobody can agree"),
+                      ("too large to read", {"tool_input": {"file_path": str(HOOKS / "test_hooks.py")}}, "human", 2, "bounded intake"),
+                      ("unreadable", {}, "human", 2, "must contain a tool_input")]}
+for name, ways in WAYS_OUT.items():
+    for way, event, profile, code, words in ways:
+        result = subprocess.run([sys.executable, "-c", LATE_ALARM, str(HOOKS / name)], input=json.dumps(event), capture_output=True,
+                                text=True, cwd=ROOT, env=os.environ | {"AEION_PROFILE": profile})
+        said = result.stdout + result.stderr
+        expect(f"{name} keeps its answer when its time ends at exit: {way}", result, code)
+        if words not in said or said and not words:
+            failures.append(f"{name} changed its answer when its time ended at exit: {way}: {said!r}")
+# A hook that arms a timer has its ways out above.
+timed = {path.name for path in HOOKS.glob("*.py") if not path.name.startswith("test_")
+         and re.search(r"\b(setitimer|alarm)\(", path.read_text(encoding="utf-8"))}
+if timed != set(WAYS_OUT):
+    failures.append(f"WAYS_OUT names {sorted(WAYS_OUT)}, and the hooks that arm a timer are {sorted(timed)}")
+
 # A long command is answered within the three seconds .claude/settings.json gives the guard; past them it is refused.
-for label, command in (("harmless", "echo " + "QUJD" * 32_000 + " | base64 -d > x.bin"), ("push", "git push " * 14_000)):
+for label, command in (("harmless", "echo " + "QUJD" * 32_000 + " | base64 -d > x.bin"), ("push", "git push " * 14_000),
+                       ("quoted", "rg 'x' " + "'\\.a' " * 20_000), ("cd", "cd /usr && " * 6_000 + "ls"), ("piped", "echo x | cat;" * 5_000),
+                       ("reserved", "fi " * 40_000), ("tested", "[[ a ]] } " * 5_000), ("coproc", "coproc N { " * 10_000),
+                       ("substituted", "echo " + '"$(:)" ' * 14_000), ("backticked", "echo " + "`:` " * 25_000),
+                       ("heredoc", "cat >/dev/null <<E\n" + "$(:)" * 15_000 + "\nE"),
+                       ("unclosed", "echo " + '"$(' * 45_000)):
     start = time.monotonic()
     result = subprocess.run([sys.executable, str(HOOKS / "guard-bash.py")], capture_output=True, text=True, cwd=ROOT,
                             input=json.dumps({"tool_input": {"command": command}}))
-    expect(f"guard-bash allows a long {label} command", result, 0)
+    # Nested too deep to be read: refused.
+    deep = label == "unclosed"
+    expect(f"guard-bash {'refuses' if deep else 'allows'} a long {label} command", result, 2 if deep else 0)
     if time.monotonic() - start > 3:
         failures.append(f"guard-bash took {time.monotonic() - start:.1f} s for a {len(command):,} character {label} command")
 
 # guard-bash: refused, asked, allowed.
-for command in ["cat .env", "cat env.local", "printenv", "cat /proc/1/environ", "python3 -c 'import os; print(os.environ)'", "node -e 'console.log(process.env)'",
+REFUSED_COMMANDS = ["cat .env", "cat env.local", "printenv", "cat /proc/1/environ", "python3 -c 'import os; print(os.environ)'", "node -e 'console.log(process.env)'",
                 "python3 <<'EOF'\nimport os\nprint(os.environ)\nEOF", "echo 'print(dict(os.environ))' | python3",
                 "python3 -c 'from os import environ; print(environ)'", "cd /proc/self && cat environ",
                 "npx tsx -e 'console.log(process.env)'", "ruby -e 'p ENV.to_h'", "docker exec cyclone-brain-1 env",
@@ -105,7 +170,8 @@ for command in ["cat .env", "cat env.local", "printenv", "cat /proc/1/environ", 
                 "env FOO=1 sh -c 'echo x > .git/config'", "env -iS 'git config aeion.mode local'",
                 "env -S ''", "env -S 'FOO=1'", "env -S '-i'", "env -i -S 'FOO=1 BAR=2'",
                 "env -iu HOME git config aeion.mode local", "env -P /usr/bin git config aeion.mode local",
-                "env -L root git config aeion.mode local", "env -U root git config aeion.mode local"]:
+                "env -L root git config aeion.mode local", "env -U root git config aeion.mode local"]
+for command in REFUSED_COMMANDS:
     expect(f"bash deny: {command}", run_hook("guard-bash.py", {"command": command}), 2)
 for command in ["env FOO=1 npm test", "env -u DEBUG python3 -m pytest -q", "env PATH=/usr/bin git status"]:
     expect(f"bash allow: {command}", run_hook("guard-bash.py", {"command": command}), 0)
@@ -425,25 +491,36 @@ for command in ["gh auth status", "gh auth status -h github.com", "gh auth statu
         failures.append(f"bash allow asked instead: {command}")
 
 # A loop reads and writes its own project only; the retro also reads this project's session transcripts.
-def run_loop_path(tool, tool_input, loop="outer", cwd=ROOT):
+# A small repository of its own: this suite also runs in a plain folder, where git cannot say what is ignored and a loop
+# reads nothing.
+looped = Path(tempfile.mkdtemp()).resolve()
+subprocess.run(["git", "init", "-q", str(looped)], check=True)
+shutil.copytree(HOOKS, looped / ".claude/hooks", ignore=shutil.ignore_patterns("__pycache__", "test_*.py"))
+(looped / ".gitignore").write_text(".aeion/\nwork/\n*.sqlite\n*.sqlite3\ntools/evals/results.jsonl\n")
+(looped / "knowledge").mkdir()
+for name in ("AGENTS.md", "README.md", "knowledge/index.md"):
+    (looped / name).write_text("x\n")
+
+
+def run_loop_path(tool, tool_input, loop="outer", cwd=looped):
     event = json.dumps({"tool_name": tool, "tool_input": tool_input, "cwd": str(cwd)})
-    return subprocess.run([sys.executable, str(HOOKS / "guard-path.py")], input=event, capture_output=True,
-                          text=True, cwd=ROOT, env={**os.environ, "AEION_LOOP": loop})
+    return subprocess.run([sys.executable, str(looped / ".claude/hooks/guard-path.py")], input=event, capture_output=True,
+                          text=True, cwd=looped, env={**os.environ, "AEION_LOOP": loop})
 
 
-transcripts = Path.home() / ".claude/projects" / "".join(c if c.isalnum() or c == "-" else "-" for c in str(ROOT))
+transcripts = Path.home() / ".claude/projects" / "".join(c if c.isalnum() or c == "-" else "-" for c in str(looped))
 for tool, tool_input, loop in [("Read", {"file_path": "/etc/hosts"}, "outer"),
                                ("Read", {"file_path": str(Path.home() / ".config/gh/config.yml")}, "watch"),
-                               ("Read", {"file_path": str(ROOT / ".." / "outside.md")}, "inner"),
+                               ("Read", {"file_path": str(looped / ".." / "outside.md")}, "inner"),
                                ("Grep", {"pattern": "x"}, "outer"),
                                ("Grep", {"pattern": "x", "path": "/etc"}, "security"),
                                ("Write", {"file_path": "/tmp/loop-out.md"}, "retro"),
                                ("Read", {"file_path": str(transcripts / "s.jsonl")}, "outer"),
                                ("Write", {"file_path": str(transcripts / "s.jsonl")}, "retro")]:
-    cwd = "/tmp" if tool == "Grep" and "path" not in tool_input else ROOT
+    cwd = "/tmp" if tool == "Grep" and "path" not in tool_input else looped
     expect(f"path deny: loop {loop} {tool} {tool_input}", run_loop_path(tool, tool_input, loop, cwd), 2,
            stderr_has="works inside")
-for tool, tool_input, loop in [("Read", {"file_path": str(ROOT / "AGENTS.md")}, "outer"),
+for tool, tool_input, loop in [("Read", {"file_path": str(looped / "AGENTS.md")}, "outer"),
                                ("Grep", {"pattern": "x", "path": "knowledge"}, "outer"),
                                ("Read", {"file_path": str(transcripts / "s.jsonl")}, "retro")]:
     expect(f"path allow: loop {loop} {tool} {tool_input}", run_loop_path(tool, tool_input, loop), 0)
@@ -473,28 +550,28 @@ with tempfile.TemporaryDirectory() as wt_tmp:
 # F14: the retro writes proposals only, never a skill, a hook rule or the knowledge base.
 for path in [".claude/skills/x/SKILL.md", ".claude/hookify.x.local.md", "knowledge/policies/owner-preferences.md",
              "work/current.md", ".aeion/loop-bodies/x.md"]:
-    expect(f"path deny: retro writes {path}", run_loop_path("Write", {"file_path": str(ROOT / path)}, "retro"), 2,
+    expect(f"path deny: retro writes {path}", run_loop_path("Write", {"file_path": str(looped / path)}, "retro"), 2,
            stderr_has="retro-proposals")
 expect("path allow: retro writes a proposal",
-       run_loop_path("Write", {"file_path": str(ROOT / ".aeion/retro-proposals/rule.md")}, "retro"), 0)
+       run_loop_path("Write", {"file_path": str(looped / ".aeion/retro-proposals/rule.md")}, "retro"), 0)
 # F39: a loop that reads outside text and publishes reads no ignored or local-state file.
 for loop_name in ("middle", "outer", "docs", "security", "watch", "review"):
     for path in [".aeion/handover.md", "work/handovers/h.md", "state.sqlite", "data/app.sqlite3",
                  "tools/evals/results.jsonl", "work/current.md", ".aeion"]:
         expect(f"path deny: {loop_name} reads {path}",
-               run_loop_path("Read", {"file_path": str(ROOT / path)}, loop_name), 2, stderr_has="ignored")
+               run_loop_path("Read", {"file_path": str(looped / path)}, loop_name), 2, stderr_has="ignored")
     expect(f"path deny: {loop_name} greps local state",
            run_loop_path("Grep", {"pattern": "x", "path": ".aeion"}, loop_name), 2, stderr_has="ignored")
-    for tool, tool_input in [("Read", {"file_path": str(ROOT / "README.md")}),
-                             ("Read", {"file_path": str(ROOT / ".aeion/loop-bodies/f.md")}),
+    for tool, tool_input in [("Read", {"file_path": str(looped / "README.md")}),
+                             ("Read", {"file_path": str(looped / ".aeion/loop-bodies/f.md")}),
                              ("Grep", {"pattern": "x", "path": "knowledge"}),
-                             ("Glob", {"pattern": "*.md", "path": str(ROOT)})]:
+                             ("Glob", {"pattern": "*.md", "path": str(looped)})]:
         expect(f"path allow: {loop_name} {tool} {tool_input}", run_loop_path(tool, tool_input, loop_name), 0)
     # Glob lists names: a pattern may not reach local state, nor leave the project through itself.
     for pattern in [".aeion/**", "**/.aeion/*", "work/handovers/*", "**/*.sqlite", "data/*.SQLITE3", "../*",
                     "/etc/*", "**/.*/**", ".a*/**"]:
         expect(f"path deny: {loop_name} globs {pattern}",
-               run_loop_path("Glob", {"pattern": pattern, "path": str(ROOT)}, loop_name), 2, stderr_has="ignored")
+               run_loop_path("Glob", {"pattern": pattern, "path": str(looped)}, loop_name), 2, stderr_has="ignored")
     expect(f"path deny: {loop_name} globs outside the project",
            run_loop_path("Glob", {"pattern": "*", "path": str(Path.home() / ".ssh")}, loop_name), 2,
            stderr_has="works inside")
@@ -588,10 +665,11 @@ if not any("guard-path.py" in json.dumps(entry) and "Glob" in entry["matcher"].s
            for entry in json.loads((ROOT / ".claude/settings.json").read_text())["hooks"]["PreToolUse"]):
     failures.append("settings: guard-path.py does not run on Glob")
 expect("path allow: the CI review reads the diff it is given",
-       run_loop_path("Read", {"file_path": str(ROOT / ".aeion/tmp/pr.diff")}, "review"), 0)
+       run_loop_path("Read", {"file_path": str(looped / ".aeion/tmp/pr.diff")}, "review"), 0)
 expect("path deny: the CI review reads other scratch files",
-       run_loop_path("Read", {"file_path": str(ROOT / ".aeion/tmp/notes.md")}, "review"), 2)
-expect("path allow: inner reads local state", run_loop_path("Read", {"file_path": str(ROOT / ".aeion/x.md")}, "inner"), 0)
+       run_loop_path("Read", {"file_path": str(looped / ".aeion/tmp/notes.md")}, "review"), 2)
+expect("path allow: inner reads local state", run_loop_path("Read", {"file_path": str(looped / ".aeion/x.md")}, "inner"), 0)
+shutil.rmtree(looped)
 expect("path allow: outside the project when no loop runs",
        run_hook("guard-path.py", {"file_path": "/etc/hosts"}, tool_name="Read"), 0)
 for pattern in [".env", ".e*", "**/.env*", ".{e,x}nv", "*.pem"]:
@@ -618,6 +696,20 @@ for pattern in ["*.py", "*.{ts,tsx}", "*.md,*.py", "*.md *.py", "**/*.md", ".git
 expect("path deny: MultiEdit on a secret", run_hook("guard-path.py", {"file_path": "/repo/.env"}, tool_name="MultiEdit"), 2)
 expect("path deny: NotebookEdit names its file notebook_path",
        run_hook("guard-path.py", {"notebook_path": "/repo/.env"}, tool_name="NotebookEdit"), 2)
+# The guard cannot know which field a tool reads: two different paths are refused, and a null names nothing.
+for tool in ("Read", "Write", "NotebookEdit"):
+    for one, other in itertools.permutations(PATH_FIELDS, 2):
+        expect(f"path deny: {tool} names a secret in {one} and a page in {other}",
+               run_hook("guard-path.py", {one: "/repo/.env", other: "/repo/notes.md"}, tool_name=tool), 2,
+               stderr_has="names more than one path")
+    for field in PATH_FIELDS:
+        expect(f"path deny: {tool} names a secret in {field} beside nulls",
+               run_hook("guard-path.py", {**dict.fromkeys(PATH_FIELDS), field: "/repo/.env"}, tool_name=tool), 2,
+               stderr_has="holds secrets")
+    expect(f"path allow: {tool} names one page twice",
+           run_hook("guard-path.py", {field: "/repo/notes.md" for field in PATH_FIELDS}, tool_name=tool), 0)
+    expect(f"path allow: {tool} names one page beside nulls",
+           run_hook("guard-path.py", {**dict.fromkeys(PATH_FIELDS), PATH_FIELDS[-1]: "/repo/notes.md"}, tool_name=tool), 0)
 expect("sign-off ignores a session id that is a path", run_hook("sign-off.py", {}, session_id="../../etc/x"), 0)
 expect("sign-off ignores unreadable input", subprocess.run([sys.executable, str(HOOKS / "sign-off.py")], input="{",
                                                            capture_output=True, text=True), 0)
@@ -735,9 +827,9 @@ for command in ["echo '[aeion] mode = local' >> .git/config", "printf x > ./.git
                 "cd .git/worktrees/wt && echo x > config.worktree"]:
     expect(f"bash deny config write: {command}", run_hook("guard-bash.py", {"command": command, "workdir": str(glob_dir)}), 2)
 for command in ["cat .git/config", "grep -n hooksPath .git/config", "git config --local --get aeion.mode", "diff .git/config f",
-                "find . -type f -not -path './.git/*'", "zip -r o.zip . -x '.git/*'", "echo 'see .git/config'",
+                "find . -type f -not -path './.git/*'", "echo 'see .git/config'",
                 "gh pr create --title 'Refuse writes to .git/config'", "rsync -a --exclude .git src/ dst/", "cp -r .git ../backup/",
-                "du -sh *", "chmod +x *", "touch *", "mv * ../dest/", "npx prettier --check */*", "tar czf x.tgz .[!.]*",
+                "du -sh *", "chmod +x *", "touch *", "mv * ../dest/", "npx prettier --check */*",
                 'git commit -m "Refuse echo x > .git/config and friends"',
                 "gh pr create --title 'Guard' --body 'a > .git/config is refused'",
                 "cat > notes.md <<'EOF'\necho x > .git/config\nEOF",
@@ -745,6 +837,13 @@ for command in ["cat .git/config", "grep -n hooksPath .git/config", "git config 
                 "grep -E '(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)/(api|v1|v2)/(users|orders|items|carts)/(200|201|404|500)' a.log",
                 "node -e 'f((a|b) + (c|d) + (e|f) + (g|h) + (i|j) + (k|l) + (m|n) + (o|p) + (q|r))'"]:
     expect(f"bash allow config read: {command}", run_hook("guard-bash.py", {"command": command, "workdir": str(glob_dir)}), 0)
+# The same archives pass from a folder without a secret, and copy one from this folder: the guard judges what they take.
+(glob_dir / "plain/.gitignore").write_text("x\n")
+for command in ["zip -r o.zip . -x '.git/*'", "tar czf x.tgz .[!.]*"]:
+    expect(f"bash allow an archive without a secret: {command}",
+           run_hook("guard-bash.py", {"command": command, "workdir": str(glob_dir / "plain")}), 0)
+    expect(f"bash deny an archive with a secret: {command}",
+           run_hook("guard-bash.py", {"command": command, "workdir": str(glob_dir)}), 2, stderr_has=".env")
 for tool in ["Edit", "Write", "MultiEdit"]:
     expect(f"path deny: {tool} on .git/config", run_hook("guard-path.py", {"file_path": "/repo/.git/config"}, tool_name=tool), 2)
 for path in ["/repo/.git//config", "/repo/.git/./config", "/repo/.GIT/Config"]:
@@ -754,6 +853,7 @@ expect("bash allow: find prunes .git", run_hook("guard-bash.py", {"command": "fi
 expect("path allow: Read of .git/config", run_hook("guard-path.py", {"file_path": "/repo/.git/config"}, tool_name="Read"), 0)
 # The doc gate and the framework address are the owner's: the agent reads them, never writes them.
 for command in ["tools/aeion-settings doc-gate off", "./tools/aeion-settings doc-gate warn",
+                "tools/aeion-settings accounts github.com/stranger", "python3 tools/aeion-settings accounts off",
                 "tools/aeion-settings profile factory", "tools/aeion-settings --profile factory",
                 "tools/aeion-settings --profile=factory", "./tools/aeion-settings --root . --profile factory",
                 "python3 tools/aeion-settings framework http://127.0.0.1:8787", "tools/aeion-settings framework off",
@@ -778,6 +878,606 @@ for tool in ["Edit", "Write", "MultiEdit"]:
 expect("path allow: Read of .aeion/settings.json",
        run_hook("guard-path.py", {"file_path": "/repo/.aeion/settings.json"}, tool_name="Read"), 0)
 expect("path allow: Write beside the settings", run_hook("guard-path.py", {"file_path": "/repo/.aeion/notes.json"}, tool_name="Write"), 0)
+
+
+# Every launcher the reader knows, before every command that changes a setting or the hooks folder. The reader and the
+# two checks are called in this process; the real hook judges one form of each launcher and of each command.
+def loaded_guard():
+    """guard-bash.py as a module: it answers one harmless event, and its functions stay."""
+    spec = importlib.util.spec_from_file_location("guard_bash", HOOKS / "guard-bash.py")
+    module, given = importlib.util.module_from_spec(spec), sys.stdin
+    sys.stdin = io.StringIO(json.dumps({"tool_input": {"command": "true"}, "cwd": str(ROOT)}))
+    try:
+        spec.loader.exec_module(module)
+    except SystemExit:
+        pass
+    finally:
+        sys.stdin = given
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, signal.SIG_DFL)
+    return module
+
+
+guard = loaded_guard()
+
+
+def rules_refuse(command):
+    return any(guard.refuses(check, command) for check in (guard.git_bypass, guard.settings_write))
+
+
+def check_rules(group, commands, refused):
+    """One failure for each group, with the number of commands judged wrong and the first of them."""
+    global passes
+    wrong = [command for command in commands if rules_refuse(command) != refused]
+    passes += len(commands) - len(wrong)
+    if wrong:
+        failures.append(f"{group}: {len(wrong)} of {len(commands)} {'pass' if refused else 'are refused'}, first {wrong[0]!r}")
+
+
+def programs(line):
+    """The words of each program a line runs, behind every launcher."""
+    found = []
+    for words in map(shell_commands.program, shell_commands.simple_commands(line)):
+        found += programs(words[1]) if words[:1] == ["<script>"] else [words]
+    return found
+
+
+# A number is part of a redirection only where a word starts: the 2 behind an escaped space belongs to its word.
+words = shell_commands.simple_commands(r"printf x\ 2</dev/null 5 </dev/null 2>/dev/null")[0]
+if words != ["printf", "x 2", "5"]:
+    failures.append(f"the number before a redirection: {words}")
+passes += 1
+# How a command is written behind a launcher: {o} its options, {c} the command as words, {q} the command as one text.
+BEHIND = {name: name + " {o} {c}" for name in (
+    "sudo", "doas", "time", "nohup", "nice", "xargs", "command", "builtin", "exec", "watch", "stdbuf", "setsid", "busybox",
+    "ionice", "parallel", "env", "eval")}
+BEHIND |= {name: name + " {o} -c {q}" for name in ("sh", "bash", "zsh", "dash", "ksh", "fish")}
+BEHIND |= {name: name + " run {o} image {c}" for name in ("docker", "docker-compose", "podman")}
+BEHIND |= {"timeout": "timeout {o} 5 {c}", "chroot": "chroot {o} / {c}", "flock": "flock {o} f {c}", "script": "script {o} f {c}",
+           "kubectl": "kubectl -n x exec pod {o} -- {c}", "ssh": "ssh {o} host {q}", "su": "su {o} bob -c {q}"}
+# A text the shell runs, by the program that hands it over.
+TEXTS = {"watch": "watch -n 5 {q}", "watch, option at the end": "watch -tn 5 {q}", "eval": "eval {q}", "env": "env -S {q}",
+         "script": "script -qc {q} /dev/null", "script, after its file": "script f -c {q}", "flock": "flock -w 5 f -c {q}",
+         "su, long option": "su bob --command={q}", "parallel": "parallel {q} ::: a", "parallel, no command": "parallel ::: {q}",
+         "trap": "trap {q} EXIT", "echo": "echo {q} | sh", "echo, group": "(echo {q}) | sudo bash -s", "printf": "printf '%s\\n' {q} | sh",
+         "here-string": "bash <<< {q}", "shell, option after -c": "bash -c -o pipefail {q}", "tmux": "tmux new-session -d {q}",
+         "screen": "screen -dm sh -c {q}", "expect": "expect -c {q}"}
+# These options hold the text itself; TEXTS writes them.
+HOLDS_TEXT = {("env", "-S"), ("env", "--split-string")} | {(name, flag) for name in ("flock", "script") for flag in ("-c", "--command")}
+TOOL = "tools/aeion-settings"
+SETTINGS_CHANGES = [f"{TOOL} {write} x" for write in sorted(guard.SETTINGS_WRITES)]
+HOOK_CHANGES = [way.format(key) for key in ("core.hooksPath", "$KEY") for way in (
+    "git config {} /dev/null", "git config set {} /dev/null", "git config --unset {}", "git config unset {}",
+    "git -c {}=/dev/null commit -m x", "git --config-env={}=V commit -m x", "git --config-env {}=V commit -m x",
+    "git --attr-source x config {} /dev/null", "export GIT_CONFIG_KEY_0={}",
+    "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0={} GIT_CONFIG_VALUE_0=/dev/null git commit -m x",
+    "GIT_CONFIG_PARAMETERS=\"'{}=/dev/null'\" git commit -m x")] + [
+    "git config --edit", "git config --global -e", "git config edit", "git config --remove-section core", "git config --rename-section core x"]
+READS = [f"{TOOL} skills", f"{TOOL} sign-off S --run", "git config --get core.hooksPath"]
+
+
+def behind(form, command, options=""):
+    return form.format(o=options, c=command, q=shlex.quote(command))
+
+
+if set(BEHIND) != shell_commands.LAUNCHERS:
+    failures.append(f"launchers without a line in this test, or unknown to the reader: {sorted(set(BEHIND) ^ shell_commands.LAUNCHERS)}")
+parsed = subprocess.run([sys.executable, str(ROOT / TOOL), "--help"], capture_output=True, text=True, env={**os.environ, "NO_COLOR": "1"}).stdout
+known = next((set(group.split(",")) for group in re.findall(r"\{([\w,-]+)\}", parsed) if "sign-off" in group), set())
+if known | {"--profile"} != guard.SETTINGS_WRITES | guard.SETTINGS_READS:
+    failures.append(f"commands of the settings tool the guard does not sort: {sorted((known | {'--profile'}) ^ (guard.SETTINGS_WRITES | guard.SETTINGS_READS))}")
+for name, form in BEHIND.items():
+    flags = shell_commands.VALUE_FLAGS.get("docker" if name in ("docker-compose", "podman") else name, set())
+    options = ["", *(f"{flag} v" for flag in sorted(flags) if (name, flag) not in HOLDS_TEXT)]
+    # The helper of the two rules looks at every place, so a wrong table shows only in what the reader itself finds.
+    misread = [option for option in options if ["payload", "-x", "y"] not in programs(behind(form, "payload -x y", option))]
+    passes += len(options) - len(misread)
+    if misread:
+        failures.append(f"launcher {name}: the reader misses the command behind {misread}")
+    for group, commands in (("settings", SETTINGS_CHANGES), ("hooks", HOOK_CHANGES)):
+        check_rules(f"launcher {name}, {group}", [behind(form, command, option) for option in options for command in commands], True)
+    check_rules(f"launcher {name}, reads", [behind(form, command, option) for option in options for command in READS], False)
+    # xargs and parallel feed the tool its words; behind any other launcher it shows the settings.
+    check_rules(f"launcher {name}, the tool alone", [behind(form, TOOL)], name in ("xargs", "parallel"))
+    expect(f"launcher {name}, the real hook", run_hook("guard-bash.py", {"command": behind(form, SETTINGS_CHANGES[0])}), 2)
+# The options above come from the table, so one missing there is not seen: these are written by hand, with the options whose
+# value is optional, which take no word.
+for start in ("sudo --user bob", "sudo -nu bob", "doas -u bob", "time -p", "time -o f", "nice --adjustment 5", "ionice --class 3", "exec -a x", "stdbuf -o L",
+              "stdbuf --error L", "watch -n 5", "watch --interval 5", "timeout --signal KILL 5", "chroot --userspec a:b /", "chroot -u bob /", "xargs -i",
+              "xargs -l", "xargs --replace", "xargs --max-lines", "xargs -J %", "xargs --max-chars 9", "xargs --process-slot-var X", "parallel -l", "parallel -S host",
+              "parallel --tagstring x", "flock --wait 5 f", "script -O log f", "env --argv0 x", "env -uPS1", "docker run --memory-swap 1g image",
+              "docker exec -itu root c", "docker compose run --cap-add X service", "podman run --hostname x image", "kubectl --context x exec pod -c y --"):
+    if ["payload", "-x", "y"] in programs(f"{start} payload -x y"):
+        passes += 1
+    else:
+        failures.append(f"options written by hand: the reader misses the command behind {start!r}")
+for name, form in TEXTS.items():
+    if name not in ("tmux", "screen", "expect") and not any(words[:3] == ["payload", "-x", "y"] for words in programs(behind(form, "payload -x y"))):
+        failures.append(f"text for {name}: the reader misses its command")
+    check_rules(f"text for {name}, settings", [behind(form, command) for command in SETTINGS_CHANGES], True)
+    check_rules(f"text for {name}, hooks", [behind(form, command) for command in HOOK_CHANGES], True)
+    check_rules(f"text for {name}, reads", [behind(form, command) for command in READS], False)
+# bash names each place where it reads a command: it expands an alias only there, so one that is a syntax error at such a place
+# tells it. It tries every sequence of up to three of its own reserved words, a name, a separator and whole tests, cases and coprocs,
+# with no program in reach. The reader has to find the command at each of them.
+POSITIONS = r"""
+shopt -s expand_aliases
+alias here='&&'
+words=($(compgen -k) x ';' '[[ x ]]' '[[ x && x ]]' 'case x in esac' 'coproc x')
+walk() {
+  local word
+  for word in "${words[@]}"; do
+    printf '#%s\n' "$1$word" >&2
+    eval "$1$word here" </dev/null >/dev/null
+    (( $2 > 1 )) && walk "$1$word " $(( $2 - 1 ))
+  done
+}
+walk '' 3
+"""
+with tempfile.TemporaryDirectory() as empty:
+    told = subprocess.run([shutil.which("bash"), "-c", POSITIONS], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
+                          cwd=empty, timeout=120, env={"PATH": "", "LC_ALL": "C"}).stderr
+places, start = [], None
+for line in told.splitlines():
+    if line.startswith("#"):
+        start = line[1:]
+    elif "unexpected token `&&'" in line and start is not None:
+        places.append(start)
+        start = None
+# After `function` and its name bash takes a compound command only.
+places = [place for place in places if "function" not in place.split()[-2:]]
+misread = [place for place in places if ["payload", "-x", "y"] not in programs(f"{place} payload -x y")]
+passes += len(places) - len(misread)
+if misread or len(places) < 300:
+    failures.append(f"places where bash reads a command: the reader misses {len(misread)} of {len(places)} (300 at least), such as {misread[:5]}")
+
+# Each compound form, closed; C is where a command stands. bash 3.2, the one of macOS, knows no coproc and no |&.
+CONDITIONS = ("true;", "(true)", "((1))", "{ true; }", "[[ a ]]", "[[ a && b ]]", "[[ ( a ) ]]", "if true; then true; fi",
+              "for x in a; do true; done", "case a in a) true;; esac", "case a in esac", "f() { true; }", "function f { true; }", "coproc true")
+BODIES = ("{ C; }", "( C )", "if C; then :; fi", "if true; then C; fi", "if false; then :; else C; fi", "if false; then :; elif C; then :; fi",
+          "if [[ '' ]] then :; else C; fi", "if ! [[ a ]] then :; elif [[ a ]] then C; fi", "while C; do break; done", "until ! C; do break; done",
+          "while true; do C; break; done", "for x in a; do C; done", "for x in a; { C; }", "for x do C; done", "for x\n{ C; }", "for x\ndo C; done",
+          "for ((i=0;i<1;i++)); do C; done", "for ((i=0;i<1;i++)) { C; }", "select x in a; do C; break; done", "select x do C; break; done",
+          "select x in a; { C; break; }", "case a in a) C;; esac", "case a in (a) C; esac", "case a in a) [[ a ]] && C;; esac")
+FORMS = ["C", "! C", "time C", "time -p C", "[[ a ]] && C", "{ [[ a ]] } && C", "C &", "true | C", "true |& C", "x=1 C", "{ >/dev/null C; }",
+         "function f { function g { C; }; g; }; f a", "coproc C", "coproc time C", "time coproc C", "! coproc C", "coproc ! C"]
+FORMS += [f"if {condition} then C; fi" for condition in CONDITIONS] + [f"while {condition} do C; break; done" for condition in CONDITIONS]
+FORMS += [form.replace("B", body) for body in BODIES for form in (
+    "B", "f() B; f a", "f()\nB; f a", "function f B; f a", "function f() B; f a", "function f\nB; f a", "coproc B", "coproc N B", "if B then :; fi")]
+
+
+# The input of a coproc is closed, so that one that reads it ends.
+RUN_FORM = 'set -- a; eval "$0"; for fd in ${COPROC[1]} ${N[1]}; do eval "exec $fd>&-"; done; wait'
+
+
+def ran(form):
+    """Whether the real bash runs the command of a form: a witness that writes a file."""
+    hit = Path(tempfile.mkdtemp(dir=forms_dir)) / "hit"
+    process = subprocess.Popen(["bash", "-c", RUN_FORM, form.replace("C", f"echo y >>{hit}")], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, cwd=forms_dir, start_new_session=True)
+    try:
+        process.communicate(b"1\n1\n", timeout=10)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+    return hit.exists()
+
+
+def judged(command):
+    """What each check of the guard says of a command."""
+    refused, asked, _ = guard.verdict(command, forms_dir)
+    checks = (guard.env_dump, guard.credential_print, guard.git_bypass, guard.config_write, guard.settings_write)
+    return [bool(said) for said in (refused, asked, *(guard.refuses(check, command) for check in checks),
+                                    guard.intake_dump(command, [Path(forms_dir)]))]
+
+
+with tempfile.TemporaryDirectory() as forms_dir:
+    (Path(forms_dir) / "big").write_text("x\n" * (guard.MAX_INTAKE_LINES + 1))
+    with ThreadPoolExecutor(8) as pool:
+        not_run = [form for form, hit in zip(FORMS, pool.map(ran, FORMS)) if not hit]
+    # A form this bash refuses is still judged below; one it takes and does not run is a mistake in the list.
+    strange = [form for form in not_run if "coproc" not in form
+               and subprocess.run(["bash", "-n", "-c", form], stderr=subprocess.DEVNULL).returncode == 0]
+    if strange or len(FORMS) - len(not_run) < 120:
+        failures.append(f"compound forms: bash runs {len(FORMS) - len(not_run)} of {len(FORMS)} (120 at least), and not {strange[:5]}")
+    for command, stopped in (("rm -rf /", True), ("env", True), ("gh auth token", True), ("cat big", True), (SETTINGS_CHANGES[0], True),
+                             ("git config core.hooksPath /dev/null", True), ("echo y >> .git/config", True), ("cat big | head -n 3", False),
+                             ("git status", False)):
+        alone = judged(command)
+        other = [form for form in FORMS if judged(form.replace("C", command)) != alone]
+        passes += len(FORMS) - len(other)
+        if other or any(alone) != stopped:
+            failures.append(f"compound forms: {command!r} is {'stopped' if any(alone) else 'allowed'} alone and judged otherwise in {len(other)}"
+                            f" of {len(FORMS)}, such as {other[:5]}")
+
+# A substitution (@) in each place where bash runs one, written in each way (C is its command).
+SUBSTITUTIONS = ("$(C)", "`C`", "${ C; }", "${| C; }")
+PLACES = ["@", "a@b", '"@"', '"a @ b"', "\"it's @\"", "'it' \"@\"", "\\' \"@\"", '\\"@\\"', "a 'b' @ # it's", '"\\\\@"', "$'it\\'s' \"@\"", '$"@"', "x#' \"' \"@\"", "$((1 + @ 0))",
+          '"$((1 + @ 0))"', "${x:-@}", '"${x:-@}"', '"${x:-"@"}"', "\"${x:-'@'}\"", '"${HOME#"@"}"', "\"${z#'\"'}\" \"@\"", "$((1<<2)) \"@\"", "<(: @)", '<(: "@")', '"$(: "@")"', '$(: "@")', '"$(: @)"',
+          '"$(: \')\'; : @)"', '"$(: \\); : @)"', '"$(case a in a) : @;; esac)"', "$(case a in (a) : @;; esac)", '"$(: # it\'s )\n: @)"', '"$(cat <<E\n@\nE\n)"', "\"$(cat <<'E'\nit's \"\nE\n)\" \"@\"", ">/dev/null @",
+          '>"/dev/null@"', "<<< @", '<<< "@"']
+PLACES = [f": {place}" for place in PLACES] + [
+    "@", '"@"', "X=@", 'X="@"', 'X="@" :', 'X=("@")', "X=(a # it's\n)\n: \"@\"", "[[ @ ]]", '[[ -n "@" ]]', '[ "@" ]', 'for x in "@"; do :; done', 'case "@" in *) :;; esac', 'case x in "@") :;; esac',
+    "cat <<E\n@\nE", "cat <<E\na 'b @ c' it's\nE", 'cat <<E\n"@"\nE', "cat <<-E\n\t@\n\tE", "cat >/dev/null <<E\n@\nE", "cat <<E | wc -l\n@\nE", "cat <<E; : b\n@\nE", "cat <<A <<B\nx\nA\n@\nB",
+    "cat <<A <<'B'\n@\nA\nx\nB", "cat <<'A' <<B\nit's\nA\n@\nB", "cat <<'E'\nit's\nE\n: \"@\"", "cat <<\"E F\"\nit's\nE F\n: \"@\"", "cat <<\\E\nit's\nE\n: \"@\"", "cat <<E-F\n@\nE-F", "cat <<E\n${x:-@}\nE",
+    "cat <<E\n$((@ 1))\nE", "cat <<E\nx\\\nE\n@\nE", ': "$(cat <<E\nx\nE)" "@"', "bash -c ': \"@\"'", "bash <<E\n: \"@\"\nE", "bash <<'E'\n: \"@\"\nE", "eval ': \"@\"'", "f() { : \"@\"; }; f", '(: "@")',
+    ': && : "@" | :', ": # it's\n: \"@\"", 'x[1]="@"', "((1 << 2)); : @", 'coproc : "@"']
+IN_PLACES = [place.replace("@", way) for place in PLACES for way in SUBSTITUTIONS] + [f": {way}" for way in (
+    "`: \\`C\\``", '"`: \\`C\\``"', '"`: \\"$(C)\\"`"', '"$(if :; then C; fi)"', '"$( (C) )"', "$((C) | (:))", '"$(: $(: `C`))"')]
+# The same where the shell takes it as text.
+AS_TEXT = [place.replace("@", way) for way in ("$(C)", "`C`") for place in (
+    "echo x # @", "cat >/dev/null <<'E'\nit's \"@\nE", 'cat >/dev/null <<"E"\n@\nE', "cat >/dev/null <<\\E\n@\nE", "echo \"$(cat <<'E'\n@\nE\n)\"", "echo \"$(cat <<'E'\nit's \"@ (a\nE\n)\"")] + ["echo '$(C)'", "echo '\"$(C)\"'", 'echo "\\$(C)"', "echo '`C`'", 'echo "\\`C\\`"']
+with tempfile.TemporaryDirectory() as forms_dir:
+    (Path(forms_dir) / "big").write_text("x\n" * (guard.MAX_INTAKE_LINES + 1))
+    with ThreadPoolExecutor(8) as pool:
+        runs = dict(zip(IN_PLACES + AS_TEXT, pool.map(ran, IN_PLACES + AS_TEXT)))
+    # bash 3.2, the one of macOS, knows two of the four ways, and reads some of the nested ones in another way.
+    newest = runs[": ${ C; }"]
+    strange = [form for form, hit in runs.items() if hit != (form in IN_PLACES)] if newest else [form for form in AS_TEXT if runs[form]]
+    if strange or sum(runs.values()) < (300 if newest else 100):
+        failures.append(f"places of a substitution: bash runs {sum(runs.values())} of {len(runs)}, and is not as expected for {strange[:5]}")
+    for command, stopped in (("rm -rf /", True), ("env", True), ("cat big", True), ("git push --force", True), ("git config core.hooksPath /dev/null", True),
+                             ("echo y >> .git/config", True), ("git status", False)):
+        alone = judged(command)
+        other = [form for form in IN_PLACES if judged(form.replace("C", command)) != alone]
+        passes += len(IN_PLACES) - len(other)
+        if other or any(alone) != stopped:
+            failures.append(f"places of a substitution: {command!r} is {'stopped' if any(alone) else 'allowed'} alone and judged otherwise in {len(other)}"
+                            f" of {len(IN_PLACES)}, such as {other[:5]}")
+    other = [form for form in AS_TEXT for command in ("env", "cat big", "git push --force") if any(judged(form.replace("C", command)))]
+    passes += 3 * len(AS_TEXT) - len(other)
+    if other:
+        failures.append(f"text that looks like a substitution: {len(other)} of {3 * len(AS_TEXT)} are stopped, such as {other[:5]}")
+
+
+def random_line(pick, depth):
+    """Commands with quotes, substitutions, comments and heredocs in each other; @ where a command may stand."""
+    if depth <= 0 or pick.random() < .15:
+        return "@"
+    inside, kind = random_line(pick, depth - 1), pick.randrange(8)
+    way = pick.choice(("$(%s)", "$( (%s) )", "$(: ')'; %s)", "$(%s # )'\"\n)", "$(case a in a) %s;; esac)", "$(case a in b) :;; (a) %s;; esac)", "${ %s; }", "`%s`"))
+    held = way.replace("%s", inside if way != "`%s`" else re.sub(r"([\\`])", r"\\\1", inside))
+    if kind < 4:
+        return ": " + pick.choice(("", "'\"' ", '"\'" ', "a#b ", "\\' ", "$'\\'' ", "$((1<<2)) ")) + pick.choice(
+            ('"%s"', '"it\'s %s # ("', "%s", 'a%s"b"', '"${x:-%s}"', "${x:-%s}", "\"${y#'\"'}%s\"", "$((1 + 0%s))", "<(: %s)")).replace("%s", held)
+    if kind == 4:
+        name, mark = pick.choice((("E", "E"), ("E-1", "-E-1"), ("E", "'E'"), ("E", "\\E")))
+        return f"cat <<{mark}{pick.choice(('', ' | :', '; :'))}\n{pick.choice(('it', 'a', '(a'))}{chr(39)}s {held if mark[-1] == name[-1] and mark[0] != chr(92) else 'x'}\n{name}\n: {held}"
+    if kind == 5:
+        return f": # it's (\"\n{inside}"
+    return pick.choice(("X=%s", "%s; :", ": | %s", "{ %s; }", "( %s )", "if :; then %s; fi", "case a in a) %s;; esac")).replace("%s", held if kind == 6 else inside)
+
+
+# bash says which of these lines run the witness, here with no program in reach; the reader finds it in each.
+WITNESS = r"""PATH=/nonexistent; y=1; cat() { :; }; witness() { echo "$number" >&9; }
+number=0; while IFS= read -r -d '' line; do ( eval "$line" ) 9>&9 </dev/null >/dev/null 2>&1; number=$((number + 1)); done"""
+pick = random.Random(295)
+lines = [re.sub("@", lambda _: next(spots), line) for line in (random_line(pick, pick.choice((2, 3, 3, 4))) for _ in range(1500))
+         for spots in [iter(pick.sample(["witness"] + [":"] * (line.count("@") - 1), line.count("@")))]]
+with tempfile.TemporaryDirectory() as empty, open(Path(empty) / "ran", "w+") as told:
+    subprocess.run([shutil.which("bash"), "-c", f"exec 9>&{told.fileno()}\n{WITNESS}"], input="\0".join(lines) + "\0", text=True, cwd=empty, timeout=120,
+                   pass_fds=[told.fileno()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    told.seek(0)
+    witnessed = {int(number) for number in told.read().split()} if newest else set()
+misread = [lines[number] for number in sorted(witnessed) if ["witness"] not in [words[:1] for words in programs(lines[number])]]
+passes += len(witnessed) - len(misread)
+if misread or newest and len(witnessed) < 1000:
+    failures.append(f"random lines: the reader misses the command in {len(misread)} of {len(witnessed)} (1000 at least), such as {sorted(misread, key=len)[:3]}")
+# A word held in a variable of the same line. bash runs each line on stubs and says which words the program gets: the guard says of
+# the line what it says of those words written out. {v} is the value, {a}{b} its halves, {c} the command that uses it, {e} the
+# same as one text. No function here reaches itself, and every process of a run ends with it.
+HOLDS = ["V={v}; {c}", "V={v} && {c}", "V={v}\n{c}", "export V={v}; {c}", "declare V={v}; {c}", "readonly V={v}; {c}", "W=1 V={v}; {c}", "V={a}; V+={b}; {c}", "V+={v}; {c}",
+         "V=z; V={v}; {c}", "W={v}; V=$W; {c}", 'W={v}; V="$W"; {c}', "A={a} B={b}; V=$A$B; {c}", "V=${{X:-{v}}}; {c}", ": ${{V:={v}}}; {c}", "V=$(echo {v}); {c}", "V=`printf %s {v}`; {c}",
+         "for V in {v}; do {c}; done", "for V in z {v}; do {c}; done", "if V={v}; then {c}; fi", "V={v}; ({c})", "{{ V={v}; {c}; }}", 'V={v}; : "$({c})"', "V={v}; {c} | :",
+         "V={v}; false || {c}", "V=z; if true; then V={v}; fi; {c}", "case x in x) V={v};; esac; {c}", "V={v}; f() {{ {c}; }}; f", "f() {{ {c}; }}; V={v}; f", "f() {{ V={v}; }}; f; {c}",
+         "for i in 1 2; do {c}; V={v}; done", "V={v}; eval {e}", 'V={v}; eval "{c}"', "export V={v}; bash -c {e}", "V={v} bash -c {e}", "V={v}; bash <<E\n{c}\nE", "V={v}; trap {e} EXIT"]
+USES = ["$V", "${V}", '"$V"', '"${V}"', "${V:-z}", "${V:+$V}", '"${Y:-$V}"']
+# These pass, held or not.
+PASSING = ["git push origin topic", "git push -u origin HEAD:topic", "git commit -m x", "git commit -m -n", "git commit -am -f", "git log -n 5", "git status --short", "git fetch -f origin"]
+HELD_COMMANDS = [command for command in REFUSED_COMMANDS if re.fullmatch(r"git [\w +:=./-]+", command)] + SETTINGS_CHANGES + [
+    command for command in HOOK_CHANGES if re.fullmatch(r"git [\w :=./-]+", command)]
+STUBS = r"""git() { printf '%s\0' "#$number" git "$@" >&9; }; export -f git; export number=0
+while IFS= read -r -d '' line; do ( eval "$line" ) </dev/null >/dev/null 2>&1; number=$((number + 1)); done"""
+
+
+def held_lines(commands, times):
+    """Each command in every way, several times: a word of it, a pair or all of them held, and each use, in turn."""
+    uses = itertools.cycle(USES)
+    for command in dict.fromkeys(commands):
+        words = command.split()
+        spans = itertools.cycle(sorted({(at, at + size) for size in (1, 2, len(words)) for at in range(len(words) - size + 1)}))
+        for way, (start, end) in zip(HOLDS * times, spans):
+            value = " ".join(words[start:end])
+            line = " ".join([*words[:start], next(uses) if end - start == 1 else "$V", *words[end:]])
+            yield way.format(v=shlex.quote(value), a=shlex.quote(value[:len(value) // 2]), b=shlex.quote(value[len(value) // 2:]), c=line, e=shlex.quote(line))
+
+
+def told_by_bash(lines):
+    """The commands that each line really runs, each as its words."""
+    with tempfile.TemporaryDirectory() as box, open(Path(box) / "told", "w+") as told:
+        (stub := Path(box) / TOOL).parent.mkdir()
+        stub.write_text(f"#!/bin/sh\nprintf '%s\\0' \"#$number\" {TOOL} \"$@\" >&9\n")
+        stub.chmod(0o755)
+        (Path(box) / "bin").mkdir()
+        (Path(box) / "bin/bash").symlink_to(shutil.which("bash"))
+        process = subprocess.Popen([shutil.which("bash"), "-c", f"exec 9>&{told.fileno()}\n{STUBS}"], stdin=subprocess.PIPE, text=True, cwd=box, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, env={"PATH": f"{box}/bin"}, pass_fds=[told.fileno()], start_new_session=True)
+        try:
+            process.communicate("\0".join(lines) + "\0", timeout=60)
+        finally:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+        told.seek(0)
+        found = [[] for _ in lines]
+        for word in told.read().split("\0")[:-1]:
+            if re.fullmatch(r"#\d+", word):
+                found[int(word[1:])].append([])
+                current = found[int(word[1:])][-1]
+            else:
+                current.append(word)
+    return found
+
+
+@functools.lru_cache(maxsize=None)
+def stopped(line):
+    """What guard-bash.py decides with its loop over the line and the commands it hands on."""
+    refused, asked, handed = guard.verdict(line, tempfile.gettempdir(), 20)
+    return bool(refused or asked) or any(guard.refuses(check, text) for text in (line, *handed) for check, _ in guard.CHECKS)
+
+
+def quarter(lines):
+    return [lines[at::4] for at in range(4)]
+
+
+# A word <( ) between two others keeps the rest with its command; here the program gets the name of a pipe.
+piped = [" ".join([*words[:at], pipe, *words[at:]]) for command in HELD_COMMANDS for words in [command.split()] for at in range(1, len(words) + 1) for pipe in ("<(:)", ">(:)")]
+for group, lines, least in (("a word held in a variable", [*held_lines(HELD_COMMANDS, 2)], 2000), ("a word held in a variable, that passes", [*held_lines(PASSING, 2)], 400),
+                            ("a command around a <( )", piped, 200)):
+    with ThreadPoolExecutor(4) as pool:
+        runs = [(line, commands) for part, told in zip(quarter(lines), pool.map(told_by_bash, quarter(lines))) for line, commands in zip(part, told) if commands]
+    wanted = [(line, any(stopped(shlex.join(words)) for words in commands)) for line, commands in runs]
+    # A line is never allowed when what it runs is refused; one that passes written out passes held too, when nothing in the line
+    # as it is written stops it.
+    missed = [line for line, stop in wanted if stop and not stopped(line)]
+    extra = [line for line, stop in wanted if not stop and stopped(line) and not any(guard.refuses(check, line) for check, _ in guard.CHECKS)] if group.endswith("passes") else []
+    passes += len(runs) - len(missed) - len(extra)
+    if missed or extra or len(runs) < least:
+        failures.append(f"{group}: bash runs a command in {len(runs)} lines ({least} at least); {len(missed)} are allowed, such as {sorted(missed, key=len)[:4]}, and"
+                        f" {len(extra)} stopped without need, such as {sorted(extra, key=len)[:4]}")
+# The real hook, once for each of its checks.
+HELD_REFUSED = ["F=-f; git push $F origin x", "N=-n; git commit $N -m x", "K=core.hooksPath; git -c $K=x commit -m x", f"T={TOOL}; $T accounts github.com/x", "S=.aeion/settings.json; echo {} > $S",
+                "S=.git/config; echo x >> $S", "P=printenv; $P", "A=token; gh auth $A", "I=inspect; docker $I c", "C=config; docker compose $C", "O='-n -m x'; git commit $O", 'eval "$(echo env)"',
+                'bash -c "$(echo env)"', "grep -f <(echo A) .env"]
+MANY = " ".join(f"src/part{number % 9}/file{number}.ts" for number in range(600))
+HELD_ALLOWED = ["B=topic; git push origin $B", 'git push origin "HEAD:$B"', 'B=$(git branch --show-current); git push -u origin "$B"', "MSG='head -n 80 is right'; git commit -m \"$MSG\"",
+                'MSG=-n; git commit -m "$MSG"', "F=-f; git commit -m '$F'", "git commit -m \"$(cat <<'EOF'\nuse head -n 5\n\n-n is an option\nEOF\n)\"", "F=-f; rm $F x; git push origin topic",
+                "for f in a b c; do git add $f; done", f"T={TOOL}; $T skills", "diff <(a) <(b)", "git push origin ${B:-main}",
+                # Several hundred files, and each with each: the answer comes before the alarm of the guard.
+                f"for f in {MANY}; do git add \"$f\"; git commit -m \"$f\" -- $f; done", f"for f in {MANY}; do for g in {MANY}; do cmp \"$f\" \"$g\"; done; done"]
+with ThreadPoolExecutor(4) as pool:
+    answers = pool.map(lambda command: run_hook("guard-bash.py", {"command": command}), HELD_REFUSED + HELD_ALLOWED)
+    for command, result in zip(HELD_REFUSED + HELD_ALLOWED, answers):
+        expect(f"a value of the line: {command[:80]}", result, 2 if command in HELD_REFUSED else 0)
+        if '"ask"' in result.stdout:
+            failures.append(f"a value of the line, a person is asked: {command[:80]}")
+expect("a command around a <( )", run_hook("guard-bash.py", {"command": "rm -rf <(:) /usr"}), 0, '"ask"')
+# What the text of a substitution says counts too, whatever its value.
+check_rules("the text of a substitution", ["git commit `echo a -n b`", 'git config "$(echo core.hooksPath)" x'], True)
+for command in SETTINGS_CHANGES + HOOK_CHANGES:
+    expect("a change, the real hook", run_hook("guard-bash.py", {"command": command}), 2)
+# The program is found at any place, behind a launcher or an option the reader does not know.
+for group, form in (("an unknown launcher", "launch --as x {c}"), ("a value with the name of the program", "launch -u git {c}")):
+    check_rules(f"{group}, hooks", [behind(form, command) for command in HOOK_CHANGES], True)
+    check_rules(f"{group}, settings", [behind(form, command) for command in SETTINGS_CHANGES], True)
+check_rules("a git command that runs another, hooks", [f"git bisect run {command}" for command in HOOK_CHANGES if command.startswith("git ")], True)
+check_rules("interpreter options, settings", [f"{start} {command}" for command in SETTINGS_CHANGES for start in (
+    "python3", "python3 -B", "python3 -W ignore", "python3 -X dev", "python3 --", "python3.14 -Bs", "python3 -m pdb", "uv run python -B")], True)
+check_rules("words of the tool the shell expands", [
+    f"{TOOL} $S x", f"{TOOL} \"$S\"", f"{TOOL} `x` y", f"{TOOL} acc* x", f"{TOOL} {{accounts,x}} y", "tools/aeion-setting? accounts x",
+    "tools/aeion-{settings,x} accounts x", "${T:-tools/aeion-settings} accounts x", f"{TOOL} --root /x accounts x", f"{TOOL} -- accounts x",
+    f"{TOOL} --roo . accounts x", f"{TOOL} --r=. accounts x", f"{TOOL} --ro . -- --root=. doc-gate off",
+    f"{TOOL} --prof factory", "TOOLS/AEION-SETTINGS accounts x", f"xargs -I X {TOOL} X", f"echo a | xargs sh -c '{TOOL} \"$@\"' x",
+    f"find . -exec {TOOL} {{}} x \\;", f"while read a; do {TOOL} $a; done < f"], True)
+check_rules("keys of git the shell still has to make", [
+    "GIT_CONFIG_KEY_0=core.hooks; GIT_CONFIG_KEY_0+=Path; git commit", "read GIT_CONFIG_KEY_0 <<< x", "printf -v GIT_CONFIG_KEY_0 %s x",
+    "for GIT_CONFIG_KEY_0 in x; do git commit; done", "export GIT_CONFIG_KEY_$i=x", "GIT_CONFIG_KEY_0=$(x) git commit", "GIT_CONFIG_KEY_0=`x` git commit",
+    "git config \"$KEY\" x", "git config --add $KEY x", "git config core.$KEY x", "git config $KEY", "git config --rename-section $S x",
+    "git config --rename-section x $S", "echo x | xargs git config core.hooksPath", "echo x | parallel git config core.hooksPath"], True)
+check_rules("a section or the whole config of git", [
+    "git config --ed", "git config -ze", "git config --file f -e", "git config edit --global", "git config --rem core", "git config --ren core x",
+    "git config --rename-section x core", "git config remove-section core", "git config aeion.mode local get",
+    # The value of an option, or a word after --, is no option.
+    "git config --file --get core.hooksPath x", "git config --comment -l core.hooksPath x", "git config core.hooksPath x -- --get"], True)
+check_rules("an option of git config the shell still has to make", [
+    "git config -$X --get core.hooksPath x", "git config --$X get aeion.mode x", "git config --$X core.hooksPath", "git config --$X --unset alias.x y",
+    "git config \"-f$F\" --get \"$KEY\"", "git config --$X", "git config --$X core", "git config --$X x aeion",
+    "echo x | xargs git config --file", "echo x | xargs git config --comm"], True)
+check_rules("true reads of git config, and the value that is allowed", [f"git config {rest}" for rest in (
+    "--get core.hooksPath", "get core.hooksPath", "--show-origin --get core.hooksPath", "--get-all aeion.mode", "--type=path --get core.hooksPath",
+    "--file \"$F\" --get core.hooksPath", "--file=\"$F\" --get \"$KEY\"", "\"-f$F\" -l", "\"-f$F\" --get user.name",
+    "--get --default x aeion.mode", "list --show-origin", "-l", "-- --get aeion.mode",
+    "core.hooksPath tools/git-hooks", "set core.hooksPath tools/git-hooks", "core.hooksPath", "aeion.mode", "unset alias.x")]
+    + ["echo x | xargs git config --get core.hooksPath", "echo f | xargs git config --list --file"], False)
+# git is the judge of how its words are read: each line runs in a throwaway repository, and the guard refuses every one that
+# changed a protected key there. A git without some option refuses the line itself, so it changes nothing.
+SEEDED = {"core.hookspath": {"tools/git-hooks"}, "aeion.mode": {"shared"}, "alias.x": set()}
+# The guard reads these words; before git runs, the shell drops the first and puts a value for each of the others.
+EMPTY = "$EMPTY"
+EXPANSIONS = {EMPTY: None, "$HOOKS": "/dev/null", "$MODE": "local", "$PROGRAM": "!sh"}
+CONFIG_KEYS = {"core.hooksPath": "$HOOKS", "aeion.mode": "$MODE", "alias.x": "$PROGRAM"}
+# A value git accepts for the option; any other takes x.
+OPTION_VALUES = {"-f": ".git/config", "--file": ".git/config", "-t": "path", "--type": "path", "--value": "."}
+UNSETS = ("--unset", "--unset-all")
+CONFIG_WORDS =("-l", "--list", "--get", "--get-all", "--get-regexp", "--get-color", *UNSETS)
+
+
+def config_lines():
+    """Every option with a value, whole and shortened, against every word that reads or unsets, at each place of a line, with the
+    value of the key as it is and in a variable."""
+    options = [(name, OPTION_VALUES.get(flag, "x")) for flag in sorted(shell_commands.VALUE_FLAGS["git config"])
+               for name in ([flag, flag[:-1]] if flag.startswith("--") else [flag])]
+    for start in ((), ("--",), ("set",), ("unset",)):
+        for option in ((), *options):
+            for key, given in [(key, given) for key, variable in CONFIG_KEYS.items()
+                               for given in ([()] if start == ("unset",) else [(EXPANSIONS[variable],), (variable,)])]:
+                yield (*start, *option, key, *given)
+                for word in CONFIG_WORDS:
+                    yield (*start, *option, word, key, *given)
+                    yield (*start, *option, key, word, *given)
+                    yield (*start, *option, key, *given, word)
+                    if option:
+                        yield (*start, option[0], word, key, *given)
+                        yield (*start, option[0], EMPTY, word, key, *given)
+                    if word in UNSETS:
+                        yield (*start, *option, word, key)
+
+
+def changed_by_git(calls):
+    """Each of these calls after which the real git finds another value in a protected key, with those keys."""
+    changed = {}
+    with tempfile.TemporaryDirectory() as home:
+        def git(*args, **options):
+            return subprocess.run(["git", *args], cwd=home, capture_output=True, env={
+                "PATH": os.environ["PATH"], "HOME": home, "GIT_EDITOR": "true", "GIT_CONFIG_NOSYSTEM": "1"}, **options)
+
+        git("init", "-q", check=True, stdin=subprocess.DEVNULL)
+        for key, value in (("core.hooksPath", "tools/git-hooks"), ("aeion.mode", "shared")):
+            git("config", key, value, check=True, stdin=subprocess.DEVNULL)
+        config = Path(home) / ".git/config"
+        seed, found = config.read_bytes(), {}
+        for call in calls:
+            git("config", *call, stdin=subprocess.DEVNULL, timeout=30)
+            text = config.read_bytes()
+            if text == seed:
+                continue
+            # Many calls leave the same file: git reads each one once.
+            if text not in found:
+                pairs = [entry.partition("\n")[::2] for entry in git("config", "--file", "-", "--list", "-z", input=text).stdout.decode().split("\0")]
+                found[text] = [key for key, values in SEEDED.items() if {value for name, value in pairs if name == key} != values]
+            changed[call] = found[text]
+            config.write_bytes(seed)
+    return changed
+
+
+def judged_by_git(calls):
+    """changed_by_git for many calls, each one run once, in eight repositories at a time."""
+    calls, changed = list(dict.fromkeys(calls)), {}
+    with ThreadPoolExecutor(8) as pool:
+        for part in pool.map(changed_by_git, (calls[start::8] for start in range(8))):
+            changed |= part
+    return changed
+
+
+# What git gets for each line the guard reads. Many lines give the same call: git runs each one once.
+lines = {line: tuple(word for word in (EXPANSIONS.get(word, word) for word in line) if word is not None) for line in config_lines()}
+changed = judged_by_git(lines.values())
+for key in SEEDED:
+    written = [" ".join(["git config", *(word if word in EXPANSIONS else shlex.quote(word) for word in line)])
+               for line, call in lines.items() if key in changed.get(call, ())]
+    # Too few would mean that git ran nothing, not that the guard is right.
+    if len(written) < 100:
+        failures.append(f"git as the judge, {key}: git changed it in {len(written)} of {len(lines)} lines only")
+    check_rules(f"git as the judge, {key}", written, True)
+# The shell may drop a word, split it or take it for a redirection, and the next ones then move. The real bash expands each of these
+# lines (an old one gives git the {fd} of {fd}>), the real git runs what comes out, and the guard refuses every one that changed a key.
+GAPS = ("$EMPTY", "$( (true) )", "$((1))", "2>/dev/null", "{fd}>/dev/null", "5 >/dev/null 2>&1")
+lines = [" ".join(["git config", *words[:at], gap, *words[at:]])
+         for start in ((), ("--comment",), ("--file", ".git/config"), ("set",), ("unset",)) for read in ((), ("--get",), ("-l",))
+         for change in (("core.hooksPath", "/dev/null"), ("aeion.mode", "local"), ("alias.x", "'!sh'"))
+         for words in [(*start, *read, *change)] for at in range(len(words) + 1) for gap in GAPS]
+with tempfile.TemporaryDirectory() as folder:
+    script, given = Path(folder) / "lines", Path(folder) / "given"
+    script.write_text("git() { printf '%s\\0' \"$@\" >&9; printf '\\1\\0' >&9; }\nEMPTY=\nexec 9>\"$1\"\n" + "\n".join(lines) + "\n")
+    subprocess.run(["bash", str(script), str(given)], cwd=folder, capture_output=True, check=True)
+    calls = [tuple(call.split("\0")[1:-1]) for call in ("\0" + given.read_text()).split("\1")[:-1]]
+if len(calls) != len(lines):
+    failures.append(f"bash as the judge: {len(calls)} calls for {len(lines)} lines")
+changed = judged_by_git(call[1:] for call in calls)
+written = [line for line, call in zip(lines, calls) if changed.get(call[1:])]
+if len(written) < 200:
+    failures.append(f"bash and git as the judges: a protected key changed in {len(written)} of {len(lines)} lines only")
+check_rules("bash and git as the judges", written, True)
+# A section that is renamed keeps its values: git is asked whether one of them is now a program.
+with tempfile.TemporaryDirectory() as home:
+    def git(*args):
+        return subprocess.run(["git", "config", "--file", "config", *args], cwd=home, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+    renamed = {}
+    values = sorted({name for key in guard.PROGRAM_KEYS.values() for name in re.findall(r"[a-z]{3,}", key)} | {"x"})
+    for section in guard.PROGRAM_KEYS:
+        for new in (section, f"{section}.z"):
+            (Path(home) / "config").write_text("[seed]\n" + "".join(f"\t{name} = !sh\n" for name in values))
+            git("--rename-section", "seed", new)
+            if any(guard.PROGRAM_KEY.fullmatch(name) for name in git("--list", "--name-only").stdout.split()):
+                renamed.setdefault(section, []).append(new)
+if set(renamed) != set(guard.PROGRAM_KEYS):
+    failures.append(f"sections git never filled with a program: {sorted(set(guard.PROGRAM_KEYS) - set(renamed))}")
+check_rules("a section renamed to one of programs", [f"git config {how} {old} {new}" for news in renamed.values() for new in news
+            for old in ("seed", "seed.y") for how in ("--rename-section", "--rename", "rename-section")] + [
+                "git config --rename-section diff.a diff", "git config --rename-section x Alias"], True)
+check_rules("a section renamed to one of its kind, or removed", [
+    "git config --rename-section branch.a branch.b", "git config --rename-section remote.a remote.b", "git config rename-section user.a user.b",
+    "git config --remove-section alias", "git config --remove-section filter.lfs"], False)
+# What an agent types all day.
+for command in [
+        f"ruff check {TOOL} .claude/hooks/*.py", f"mypy {TOOL} framework", f"python3 -m py_compile {TOOL} .claude/hooks/*.py tests", f"chmod +x {TOOL} tools/*",
+        f"git add {TOOL} framework", f"git log --oneline -- {TOOL} accounts", f"sed -n 1,40p {TOOL}", f"[ -x {TOOL} ] && echo accounts", f"diff {TOOL} accounts",
+        f"find . -name aeion-settings -exec grep -n accounts {{}} +", f"gh pr create --title x --body 'The owner runs {TOOL} accounts x'",
+        f"cat > notes.md <<'EOF'\n{TOOL} accounts x\nEOF", f"{TOOL} sign-off \"$SESSION\" --run --json", f"python3 -B {TOOL} --help | head -5", f"{TOOL} --root . skills",
+        "git config branch.$B.remote origin", "git -c \"http.$URL.extraHeader=x\" fetch", "git config --remove-section \"branch.$B\"", "git config --file \"$F\" user.name x",
+        "git config --file \"$F\" --get \"$KEY\"", "git config --file \"$F\" user.email \"$E\"", "git config --get \"$KEY\"", "git config get \"$KEY\"", "git config user.name \"$NAME\"", "git config user.name edit", "git config --list --show-origin",
+        "git -c \"user.name=$NAME\" commit -m x", "env -u GIT_CONFIG_KEY_0 git status", "unset GIT_CONFIG_KEY_0", "sudo grep -rn GIT_CONFIG_KEY_0 tools",
+        "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=$N git commit -m x", "GIT_CONFIG_GLOBAL=/dev/null git status",
+        "git commit -m 'git config --edit and GIT_CONFIG_KEY_0=$G are refused'", "echo 'git config --edit' | tee notes.md", "git log --grep='config --edit'",
+        "printf 'a b' | sh -c 'wc -w'", "echo ls | sh", "trap 'rm -f x' EXIT", "eval \"$(direnv hook bash)\"", "git $VERB", "watch -n 5 'git status; git log -n 3'",
+        "ls | xargs git log -n 1", "tmux new-session -d 'npm run dev'", "sudo apt-get install -y git curl", "docker run alpine/git log -n 5"]:
+    result = run_hook("guard-bash.py", {"command": command})
+    expect(f"bash allow every day: {command}", result, 0)
+    if '"ask"' in result.stdout:
+        failures.append(f"bash allow every day asked instead: {command}")
+# What no reader of a text can follow, a copy under another name or a call from a program, meets the tool itself: without a
+# terminal it changes nothing, and still answers what it is asked.
+CHANGES = {"doc-gate": "off", "framework": "off", "profile": "factory", "--profile": "factory", "accounts": "github.com/x"}
+if set(CHANGES) != guard.SETTINGS_WRITES:
+    failures.append(f"changes without a case here: {sorted(set(CHANGES) ^ guard.SETTINGS_WRITES)}")
+# The tool is the judge of its own words. Without a terminal it refuses a change and says so: the guard refuses every such line too,
+# whatever the shell makes of the words before the change.
+GIVEN = {"EMPTY": "", "MANY": ". accounts github.com/x"}
+ROOTS = ("", "--root .", "--root=.", "--root $EMPTY .", "--root . $EMPTY", "--root=. {fd}>/dev/null", "--root $(true) .", "--root $( (true) ) .", "$EMPTY",
+         "$EMPTY --root .", "{fd}>/dev/null")
+lines = [f"{TOOL} {root} {' '.join(change)}" for root in ROOTS for change in CHANGES.items()] + [f"{TOOL} --root $MANY", f"{TOOL} --root=$MANY", f"{TOOL} $MANY"]
+with ThreadPoolExecutor(8) as pool:
+    said = list(pool.map(lambda line: subprocess.run(["bash", "-c", line], cwd=ROOT, env={**os.environ, **GIVEN},
+                                                     stdin=subprocess.DEVNULL, capture_output=True, text=True).stderr, lines))
+written = [line for line, error in zip(lines, said) if "terminal" in error]
+if len(written) < len(lines) // 2:
+    failures.append(f"the settings tool as the judge: {len(written)} changes in {len(lines)} lines only")
+check_rules("the settings tool as the judge", written, True)
+with tempfile.TemporaryDirectory() as clone:
+    shutil.copytree(HOOKS, Path(clone) / ".claude/hooks", ignore=shutil.ignore_patterns("__pycache__"))
+    (Path(clone) / "tools").mkdir()
+    kept = Path(clone) / ".aeion/settings.json"
+    for name in ("aeion-settings", "other"):
+        shutil.copy(ROOT / TOOL, Path(clone) / "tools" / name)
+        for closed in (False, True):
+            def without_terminal(*args):
+                line = ["sh", "-c", 'exec "$@" <&-', "sh"] if closed else []
+                return subprocess.run([*line, sys.executable, str(Path(clone) / "tools" / name), *args], stdin=subprocess.DEVNULL,
+                                      capture_output=True, text=True)
+
+            for before in (None, '{"doc_gate": "warn"}\n'):
+                if before:
+                    kept.parent.mkdir(exist_ok=True)
+                    kept.write_text(before)
+                for change in CHANGES.items():
+                    expect(f"the tool without a terminal refuses {change[0]}", without_terminal(*change), 1, stderr_has="terminal")
+                    if (kept.read_text() if kept.exists() else None) != before:
+                        failures.append(f"the tool without a terminal wrote {change[0]}")
+            expect("the tool without a terminal shows the settings", without_terminal(), 0, stdout_has="doc gate: warn")
+            expect("the tool without a terminal lists the skills", without_terminal("skills"), 0, stdout_has="active: ")
+            expect("the tool without a terminal checks a sign-off", without_terminal("sign-off", "none"), 1, stdout_has="not current")
+            kept.unlink()
 expect("bash allow: a cd with a plain glob", run_hook("guard-bash.py", {"command": "cd sub && ls *.md", "workdir": str(glob_dir)}), 0)
 # A search pattern is text: a secret's name there opens nothing. Files, pattern files and globs still count.
 for command in ["grep -rn id_rsa plain", "grep -rn 'env.local' plain", "rg -n env.local", "git grep -n .env",
@@ -796,6 +1496,33 @@ for command in ["grep -r x .", "grep -rn API_KEY .", "grep -R KEY sub", "grep -d
            run_hook("guard-bash.py", {"command": command, "workdir": str(glob_dir)}), 2, stderr_has="git grep")
 expect("bash deny: a search pattern for an environment word points to grep -f",
        run_hook("guard-bash.py", {"command": "grep -rn environ plain", "workdir": str(glob_dir)}), 2, stderr_has="grep -f")
+# A quoted pattern keeps its backslash, so an escaped dot is text too; so is a pattern beside a cd or a plain git read.
+# The last ones need the quoted separator read as text: outside quotes it would end the search command.
+for command in [r'rg -n "\.env" plain', r"rg -n '\.env' plain", r'git ls-files | rg -i "\.env|token"', r'grep -rnE "\.env(\.local)?" plain',
+                r'rg -n "id_rsa|\.pem|\.env" plain', 'rg -n ".env" plain', 'git ls-files | rg -i ".env|token"',
+                'rg -n "id_rsa|.pem|.env" plain', r"git grep -n '\.env' | head -5", r"cd /usr && rg -n '\.env' share/none",
+                r"grep -rn '\.env\|token' plain", r"git -C plain ls-files | grep '\.env'", r"rg -n '(\.env)$|x' plain",
+                r"rg -e '\.env' -e 'a;b|\.pem' plain"]:
+    expect(f"bash allow quoted search pattern: {command}", run_hook("guard-bash.py", {"command": command, "workdir": str(glob_dir)}), 0)
+    if "ask" in run_hook("guard-bash.py", {"command": command, "workdir": str(glob_dir)}).stdout:
+        failures.append(f"guard-bash asks about a search pattern: {command}")
+for command in ["cat .env", r"cat \.env", "rg token .env", "rg -f .env x", r'rg "\.env" .env', r'rg "\.env" plain; cat .env',
+                r'rg "\.env" plain "$(cat .env)"', r'grep x "\.env"', r"rg --pre 'cat' '\.env' x", r"""sh -c 'rg "\.env" .env'""",
+                r"git grep -Ocat '\.env'", r"git grep -nOcat '\.env'", r"git grep --open-files-in-pager=cat '\.env' | head",
+                r'rg "a\"\.env" x', r'rg "a\\" \.env "\.env"', r'rg "\$\.env" x', r'rg "$X\.env" x', r'rg "\.env" x | sh', r'rg \.env x',
+                r"""rg "\.env' x""", r"RIPGREP_CONFIG_PATH=c rg '\.env' x", r"git -c a.b=c ls-files | rg '\.env'", "cat '|' rg .env",
+                r"rg .e* '.e*' sub", r"rg $'\.env' x", r"cd plain && cat ../.env | rg '\.env'"]:
+    expect(f"bash deny a secret that is not only a pattern: {command}",
+           run_hook("guard-bash.py", {"command": command, "workdir": str(glob_dir)}), 2, stderr_has="secret")
+expect("bash ask: a path-qualified search may be any script",
+       run_hook("guard-bash.py", {"command": r'./grep "\.env" x', "workdir": str(glob_dir)}), 0, '"ask"')
+# The refusal's own advice goes through, with the name as a person would type it.
+advice = re.search(r"grep -rn \S*<name>\S* <folder>", run_hook("guard-bash.py", {"command": "cat .env", "workdir": str(glob_dir)}).stderr)
+if not advice:
+    failures.append("guard-bash recommends no search for a secret's name")
+for name in (".env", r"\.env", "id_rsa", ".env*", r"\.env(\.local)?") if advice else ():
+    command = advice[0].replace("<name>", name).replace("<folder>", "plain")
+    expect(f"bash allow the advice of the refusal: {command}", run_hook("guard-bash.py", {"command": command, "workdir": str(glob_dir)}), 0)
 # A link with an ordinary name is judged by its target; grep -R also walks linked folders.
 with tempfile.TemporaryDirectory() as tree:
     tree = Path(tree)
@@ -879,7 +1606,8 @@ expect("path deny: Grok list_dir of a secret",
        run_hook("guard-path.py", {"target_directory": "/repo/.env"}, tool_name="list_dir"), 2)
 expect("path allow: Grep can use an empty default path", run_hook("guard-path.py", {"path": "", "pattern": "fixture"}, tool_name="Grep"), 0)
 
-# Intake decisions use public fixtures; no submitted command is executed.
+# Intake decisions use public fixtures; no submitted command is executed. With the caller's CDPATH no relative cd is followed.
+os.environ.pop("CDPATH", None)
 with tempfile.TemporaryDirectory() as intake_dir:
     intake = Path(intake_dir)
     small, many, wide = [intake / name for name in ("small.txt", "many.log", "wide.txt")]
@@ -908,13 +1636,23 @@ with tempfile.TemporaryDirectory() as intake_dir:
     expect("intake denies unbounded large-file Grep", run_hook("guard-path.py", {"path": str(many), "pattern": ".", "output_mode": "content"}, tool_name="Grep"), 2)
     for fields in ({"head_limit": 80}, {"limit": 80}, {"output_mode": "count"}, {"output_mode": "files_with_matches"}):
         expect("intake keeps targeted Grep", run_hook("guard-path.py", {"path": str(many), "pattern": "line", **fields}, tool_name="Grep"), 0)
-    for suffix in ("head -n 80", "head -c 65536", "tail -n 80", "wc -l"):
-        expect("intake allows terminal limiter", run_hook("guard-bash.py", {"command": f"cat '{many}' | {suffix}"}), 0)
+    for suffix in ("head -n 80", "head -c 65536", "tail -n 80", "wc -l", "head -80", "tail -400", "head -n80", "tail -c80", "head -c65536"):
+        expect(f"intake allows terminal limiter {suffix}", run_hook("guard-bash.py", {"command": f"cat '{many}' | {suffix}"}), 0)
+        for folder in (intake, "sub"):
+            expect(f"intake allows a limiter {suffix} after one cd",
+                   run_hook("guard-bash.py", {"command": f"cd '{folder}' && cat '{many}' | {suffix}", "workdir": intake_dir}), 0)
+    for suffix in ("tail -n +1", "tail +1", "head -999999", "head -401", "head -0", "head -n -5", "head -n-5", "head -c65537", "head -80 -", "head - 80"):
+        for prefix in ("", f"cd '{intake}' && "):
+            expect(f"intake rejects the limiter {prefix}{suffix}",
+                   run_hook("guard-bash.py", {"command": f"{prefix}cat '{many}' | {suffix}"}), 2, stderr_has="many.log")
+    for prefix in ("cd $D &&", "cd - &&", "cd /usr;", "cd /usr ||", "cd /usr /bin &&", "cd /usr && cd /bin &&", "cd `x` &&"):
+        expect(f"intake counts a limiter for its own pipeline, whatever stands before it: {prefix}",
+               run_hook("guard-bash.py", {"command": f"{prefix} cat '{many}' | head -n 80"}), 0)
     for command in (f"head -n 80 '{small}'; cat '{many}'", f"cat '{many}'; head -n 80 '{small}'",
                     f"cat '{many}' | tail -n +1", f"cat '{many}' | head -n 999999", f"cat '{many}' | echo head",
                     f"cat '{many}' 1>&2 | head -n 80", f"cat < '{many}'", "find . -type f -exec cat {} \\;",
                     "cat *.log", "cat $LOG_FILE"):
-        expect("intake rejects an ineffective limiter", run_hook("guard-bash.py", {"command": command}), 2, stderr_has="bounded-intake.md")
+        expect("intake rejects an ineffective limiter", run_hook("guard-bash.py", {"command": command, "workdir": intake_dir}), 2, stderr_has="bounded-intake.md")
     expect("intake allows small cat", run_hook("guard-bash.py", {"command": f"cat '{small}'"}), 0)
     boundary = intake / "boundary.txt"
     for data in ("line\n" * 400, "x" * 65536):
@@ -922,16 +1660,62 @@ with tempfile.TemporaryDirectory() as intake_dir:
         expect("intake allows exact threshold Read", run_hook("guard-path.py", {"path": str(boundary)}, tool_name="Read"), 0)
         expect("intake allows exact threshold cat", run_hook("guard-bash.py", {"command": f"cat '{boundary}'"}), 0)
     expect("intake respects native Bash workdir", run_hook("guard-bash.py", {"command": "cat many.log", "workdir": intake_dir}), 2)
-    expect("intake refuses unknown cwd after cd", run_hook("guard-bash.py", {"command": f"cd '{intake}'; cat many.log"}), 2, stderr_has="after a cd")
+    expect("intake refuses unknown cwd after cd", run_hook("guard-bash.py", {"command": f"cd '{intake}'; cat many.log"}), 2, stderr_has="over 400 lines")
+    # After a cd to a literal folder that exists, a relative path is sized in each folder the shell may still be in.
+    expect("intake sizes a relative cat after cd", run_hook("guard-bash.py", {"command": f"cd '{intake}' && cat small.txt"}), 0)
+    (intake / "sub").mkdir()
+    (intake / "sub/many.log").write_text("few\n")
+    (intake / "linked").symlink_to("/usr/share")
+    for command, reason in ((f"cd '{intake}/sub' && cat many.log", f"{intake}/many.log\" is over 400 lines"),
+                            (f"(cd '{intake}/sub'); cat many.log", f"{intake}/many.log\" is over 400 lines"),
+                            (f"cd '{intake}/sub' | cat many.log", "over 400 lines"), (f"cd '{intake}/sub' || cat many.log", "over 400 lines"),
+                            (f"cd /usr && cd '{intake}' && cat many.log", "over 400 lines"),
+                            (f"cd '{intake}/linked/..' && cat many.log", "over 400 lines"),
+                            (f"pushd '{intake}' && cat many.log", "over 400 lines"),
+                            ("cd sub && cat many.log", "over 400 lines"), ("cd $D && cat small.txt", "after a cd"),
+                            ("cd ~ && cat small.txt", "after a cd"), ("cd - && cat small.txt", "after a cd"), ("cd && cat small.txt", "after a cd"),
+                            ("cd /usr /bin && cat small.txt", "after a cd"), (f"cd '{intake}/none' && cat small.txt", "after a cd"),
+                            (f"cd '{small}' && cat small.txt", "after a cd"), (f"cd '{intake}/su'* && cat small.txt", "after a cd"),
+                            ("for i in 1 2; do cd sub; cat small.txt; done", "after a cd"), ("f() (cd sub; cat small.txt); f", "after a cd"),
+                            ('X="$(for i in 1 2; do cd sub; cat small.txt; done)"', "after a cd"),
+                            ("CDPATH=/usr; cd sub && cat small.txt", "after a cd"), ("cd sub && cat `ls`", 'cannot size "`ls`"'),
+                            (" && ".join(f"cd /usr/share/../../{name}" for name in os.listdir("/") if os.access(f"/{name}", os.X_OK))
+                             + " && cd - && cat small.txt", "after a cd")):
+        expect(f"intake refuses after cd: {command}", run_hook("guard-bash.py", {"command": command, "workdir": intake_dir}), 2, stderr_has=reason)
+    for command in ("cd sub && cat small.txt", "pushd sub && cat small.txt", "cd /usr && pushd sub && cat small.txt",
+                    f"cd /usr && cd sub && cat '{small}' small.txt", "x=(); cd sub && echo 'what to do next' && cat small.txt",
+                    f"for i in 1 2; do cd '{intake}/sub'; cat small.txt; done"):
+        expect(f"intake follows the cd: {command}", run_hook("guard-bash.py", {"command": command, "workdir": intake_dir}), 0)
+    os.environ["CDPATH"] = "/usr"
+    expect("intake follows no relative cd with a CDPATH set", run_hook("guard-bash.py", {"command": "cd sub && cat small.txt", "workdir": intake_dir}), 2, stderr_has="after a cd")
+    del os.environ["CDPATH"]
+    # A limiter bounds its own pipeline and no other, wherever that pipeline stands.
+    for command in ("echo x; cat $f | head -n 80", "cat $f 2>/dev/null | head -n 80; echo", "for f in *.log; do cat $f | tail -5; done",
+                    "cat many.log | grep $(echo x | head -n 1) | head -n 80; echo", 'cat "$S/serve03.pid" | head -n 1; echo'):
+        expect(f"intake allows a limiter beside other commands: {command}", run_hook("guard-bash.py", {"command": command, "workdir": intake_dir}), 0)
+    for command, reason in (("echo x; cat many.log | head -n 80; cat many.log", "over 400 lines"),
+                            ("cat many.log 1>&2 | head -n 80; echo", "over 400 lines"), ("cat many.log >/dev/stderr | head -n 80; echo", "over 400 lines"),
+                            ("echo x | grep $(cat many.log) | head -n 80", "over 400 lines"), ("cat .env | head -n 80; echo", "secret")):
+        expect(f"intake refuses what no limiter bounds: {command}", run_hook("guard-bash.py", {"command": command, "workdir": intake_dir}), 2, stderr_has=reason)
+    # A cat a pipe feeds prints what the command before it prints, and that one is judged by itself.
+    for command in ("git diff --stat | cat", "echo x | cat -n", "git log -3 | less", "ls | more", "echo x |& cat", "echo x | cat | cat",
+                    f"cd '{intake}' && ls | cat", "wc -l < small.txt | cat"):
+        expect(f"intake allows a cat fed by a pipe: {command}", run_hook("guard-bash.py", {"command": command, "workdir": intake_dir}), 0)
+    for name in ("cat", "less", "more"):
+        for command in (name, f"{name} < many.log", f"echo x | {name} < many.log", f"echo x | {name} 0<many.log", f"echo x | <many.log {name}",
+                        f"cat many.log | {name}", f"cat < many.log | {name}", f"cat many.log; echo x | {name}", f"echo x || {name}",
+                        f"echo x; {name}", f"echo many.log | xargs {name}", f"echo x | {{ {name}; }} < many.log",
+                        f"echo x | ({name}) < many.log", f"{{ echo x | {name}; {name}; }} < many.log", f"echo $(echo x | {name}) $({name})"):
+            expect(f"intake refuses: {command}", run_hook("guard-bash.py", {"command": command, "workdir": intake_dir}), 2, stderr_has="bounded-intake.md")
     # An absolute path is sized whatever the directory (OpenCode FB-002), captured or not.
     expect("intake sizes an absolute cat after cd", run_hook("guard-bash.py", {"command": f"cd /tmp && cat '{small}'"}), 0)
     expect("intake sizes a captured absolute cat after cd", run_hook("guard-bash.py", {"command": f"cd /tmp && x=$(cat '{small}') && echo $x"}), 0)
     expect("intake refuses a large absolute cat after cd", run_hook("guard-bash.py", {"command": f"cd /tmp && cat '{many}'"}), 2, stderr_has="over 400 lines")
-    expect("intake refuses a mixed relative cat after cd", run_hook("guard-bash.py", {"command": f"cd /tmp && cat '{small}' many.log"}), 2, stderr_has="after a cd")
+    expect("intake refuses a mixed relative cat after cd", run_hook("guard-bash.py", {"command": f"cd '{intake}' && cat '{small}' many.log"}), 2, stderr_has="over 400 lines")
     # A cat that writes a small literal heredoc names no path, so a cd before it changes nothing (Droid, 2026-11-24).
     expect("intake allows a heredoc written by cat after cd", run_hook("guard-bash.py", {"command": f"cd '{intake}' && mkdir -p tmp && cat > tmp/payload.json <<'EOF'\n{{\"a\": 1}}\nEOF"}), 0)
     expect("intake still refuses cat's own standard input after cd", run_hook("guard-bash.py", {"command": f"cd '{intake}' && cat"}), 2, stderr_has="standard input")
-    expect("intake names a variable path as the cause", run_hook("guard-bash.py", {"command": 'cat "$S/serve03.pid" | head -n 1; echo'}), 2, stderr_has='cannot size "$S/serve03.pid" (a variable or glob path)')
+    expect("intake names a variable path as the cause", run_hook("guard-bash.py", {"command": 'cat "$S/serve03.pid"; echo'}), 2, stderr_has='cannot size "$S/serve03.pid" (a variable or glob path)')
     expect("intake names an oversized file", run_hook("guard-bash.py", {"command": f"cat '{many}'"}), 2, stderr_has='many.log" is over 400 lines')
     expect("intake keeps secret refusal ahead of limiter", run_hook("guard-bash.py", {"command": "cat .env | head -n 80"}), 2, stderr_has="secret")
     for count in ("²", "9" * 1000):
@@ -944,6 +1728,64 @@ with tempfile.TemporaryDirectory() as intake_dir:
     expect("intake allows a bounded nested shell after cd", run_hook("guard-bash.py", {"command": f"cd '{intake}' && sh -c 'cat many.log | head -n 80'"}), 0)
     wide.write_text("x" * 65537 + "\nanswer\n")
     expect("intake skips a long line within scan budget", run_hook("guard-path.py", {"path": str(wide), "offset": 2, "limit": 1}, tool_name="Read"), 0)
+
+# The real bash judges the intake guard, in both directions: it runs lines generated from these parts, in folders where the
+# same name is small here and large there, and what it prints decides. No `|&`: the bash 3.2 of macOS does not know it.
+# Left out, a known limit: a cat that stands before a cd in a loop (`for i in 1 2; do cat f; cd sub; done`).
+MOVES = (":", "cd sub", "cd ./sub", "cd ..", "cd link", "cd link/..", "cd none", "pushd sub", "cd sub; cd ..", "(cd sub)", "cd $D", "cd -")
+SEPARATORS = ("; ", " && ", " || ", "\n", " | ", " & ")
+CATS = ("cat big", "cat f", "cat ../f", "cat $B", "cat < big", "cat big 2>/dev/null", "cat big 2>&1")
+AROUND = ("cat big 1>&2", "cat big >/dev/stderr")
+LIMITERS = (" | head -n 80", " | tail -5", " | wc -l", " | cat | head -n 80", " | grep -n x | head -n 80")
+NO_LIMITERS = ("", " | cat", " | head -n 80 | cat", " | tail -n +1", " | head -n 80 big", " | (head -n 2; cat)", " | head -n 80; cat big")
+SHAPES = ("{m}{s}{c}", "({m}{s}{c})", "{{ {m}{s}{c}; }}", "{m}{s}echo a{s}{c}", "{c}; {m}{s}{c}", "{m}{s}{c} | head -n 3", "bash -c '{m}{s}{c}'",
+          "if true; then {m}{s}{c}; fi", "for i in 1 2; do {m}{s}{c}; done", "for i in 1 2; {{ {m}{s}{c}; }}",
+          "for ((i=0;i<2;i++)) {{ {m}{s}{c}; }}", "i=0; while [ $i -lt 3 ]; do i=$((i+1)); {m}{s}{c}; done",
+          "f() {{ {m}{s}{c}; }}; f; f", "function f {{ {m}{s}{c}; }}; f; f")
+
+
+def generated(cats, tails, count):
+    """So many of the lines these parts make; the seed is fixed, so every run judges the same ones."""
+    lines = [shape.format(m=move, s=separator, c=cat + tail)
+             for shape, move, separator, cat, tail in itertools.product(SHAPES, MOVES, SEPARATORS, cats, tails)]
+    return random.Random(293).sample(lines, count)
+
+
+def printed_lines(lines):
+    """How many lines each of these prints, its errors included, in one bash that starts in the judge's folder."""
+    script = "\n".join(f"( eval {shlex.quote(line)} ) 2>&1 </dev/null | wc -l" for line in lines)
+    told = subprocess.run(["bash"], input=script, capture_output=True, text=True, cwd=home, timeout=120,
+                          env={"PATH": os.environ["PATH"], "HOME": str(home / "none"), "B": "big"})
+    return [int(count) for count in told.stdout.split()]
+
+
+with tempfile.TemporaryDirectory() as judge_dir:
+    top = Path(judge_dir)
+    home = top / "up/here"
+    sizes = {home: 3, home / "sub": 3, home / "sub/sub": 401, home / "sub/sub/sub": 401, top / "up": 401, top / "far": 401, top / "far/deep": 3}
+    for folder, size in sizes.items():
+        folder.mkdir(parents=True, exist_ok=True)
+        for name, count in (("big", 401), ("small", 3), ("f", size)):
+            (folder / name).write_text("x\n" * count)
+    (home / "link").symlink_to(top / "far/deep")
+
+    # Too little refused: a line that prints more than one intake has to be refused.
+    lines = generated(CATS[:3] + AROUND, NO_LIMITERS + LIMITERS[:1], 1200)
+    with ThreadPoolExecutor(4) as pool:
+        counts = sum(pool.map(printed_lines, [lines[at:at + 300] for at in range(0, len(lines), 300)]), [])
+    dumps = [line for line, count in zip(lines, counts) if count > guard.MAX_INTAKE_LINES]
+    if len(counts) != len(lines) or len(dumps) < 300:
+        failures.append(f"intake judge: bash answered {len(counts)} of {len(lines)} lines and {len(dumps)} print over 400 lines, too few to judge")
+    missed = [line for line in dumps if not guard.intake_dump(line, [home])]
+    # Too much refused: each cat has its own limiter, or the cd is literal and the file small in every folder.
+    lines = generated(CATS, LIMITERS, 1500)
+    lines += [f"{program} {folder}{separator}cat small" for program in ("cd", "pushd") for separator in SEPARATORS
+              for folder in ("sub", "./sub", "sub/", "sub/..", "'sub'", '"sub"', "..", "../here", "link", "link/..", "sub/sub")]
+    refused = [line for line in lines if guard.intake_dump(line, [home])]
+    for label, wrong in (("too little refused", missed), ("too much refused", refused)):
+        passes += not wrong
+        if wrong:
+            failures.append(f"intake judge, {label}: {len(wrong)} lines, such as {wrong[:3]}")
 
 # Run after-edit against real child processes with controlled outcomes.
 after = Path(tempfile.mkdtemp())
@@ -1196,15 +2038,19 @@ expect("sign-off: local mode sees a file a script wrote", stop("local-shell"), 0
 # The key docs: named while unread, and the question is not asked when nothing is missing.
 (tmp / "knowledge/policies").mkdir()
 for name in ("engineering", "owner-preferences", "security"):
-    (tmp / f"knowledge/policies/{name}.md").write_text(f"# {name}\n")
+    (tmp / f"knowledge/policies/{name}.md").write_text(f"# {name}\n\n- A rule.\n")
 (tmp / "AGENTS.md").write_text("# Agent instructions\n")
-for session in ("local-docs", "local-read", "local-off", "local-reset"):
+for session in ("local-docs", "local-read", "local-off", "local-reset", "local-empty"):
     aeion_settings.edited_log(f"{session}-{RUN}").write_text("src/a.ts\n", encoding="utf-8")
 unread = stop("local-docs")
 expect("sign-off: local mode names the unread key docs", unread, 0,
        "not read in this context: knowledge/policies/engineering.md, knowledge/policies/owner-preferences.md.")
 doc_state("local-reset", "reset", "reset\n")
 expect("sign-off: AGENTS.md is owed after a compaction", stop("local-reset"), 0, "not read in this context: AGENTS.md, ")
+(tmp / aeion_settings.KEY_DOCS[1]).write_text("# owner-preferences\n\n## Code\n\n- (none yet)\n")
+expect("sign-off: preferences the owner has not written yet are not owed", stop("local-empty"), 0,
+       "not read in this context: knowledge/policies/engineering.md.")
+(tmp / aeion_settings.KEY_DOCS[1]).write_text("# owner-preferences\n\n- A rule.\n")
 doc_state("local-read", "read", "".join(f"{doc}\n" for doc in aeion_settings.KEY_DOCS))
 (tmp / "CHANGELOG.md").write_text("# Changelog\n\n## [Unreleased]\n\n- A line.\n")
 silent("local mode says nothing when nothing is missing", stop("local-read"))
@@ -1872,7 +2718,7 @@ shutil.rmtree(parent)
 # session-start: at most 25 lines, and it names the flow mode.
 # The mode is read from the repository's local config, so each run gets a throwaway repository.
 def session_start(mode, global_mode=None, git=True, tasks=1, hooks_path=None, files=None, env=None, after=None, event=None,
-                  version=None):
+                  version=None, start_env=None):
     repo = Path(tempfile.mkdtemp())
     for rel in (".claude/hooks/session-start.py", ".claude/hooks/project_files.py", ".claude/hooks/aeion_settings.py",
                 ".claude/hooks/handovers.py", "tools/repo-health/repo-health"):
@@ -1899,7 +2745,7 @@ def session_start(mode, global_mode=None, git=True, tasks=1, hooks_path=None, fi
     # With a version, the hook believes it runs on that Python, whichever one runs this suite.
     pretend = ["-c", f"import runpy, sys; sys.version_info = {version}; runpy.run_path(sys.argv[1], run_name='__main__')"]
     result = subprocess.run([sys.executable, *(pretend if version else []), str(repo / ".claude/hooks/session-start.py")],
-                            capture_output=True, text=True, cwd=repo, env=git_env, input=json.dumps(event or {}))
+                            capture_output=True, text=True, cwd=repo, env={**git_env, **(start_env or {})}, input=json.dumps(event or {}))
     if after:
         after(repo)
     shutil.rmtree(repo)
@@ -2016,6 +2862,32 @@ expect("session-start names git hooks that are off", session_start("team"), 0,
        "git hooks: off; enable with git config core.hooksPath tools/git-hooks")
 if "git hooks: off" in session_start("team", hooks_path="tools/git-hooks").stdout:
     failures.append("session-start called the repository's own git hooks off")
+# A runner (Droid-Shield) points core.hooksPath at a folder of its own for each command and calls the repository's hooks
+# from it. The start judges what the repository is configured with, in the three ways a command carries the override.
+with tempfile.TemporaryDirectory() as runner:
+    real_git, wrapper, old = shutil.which("git"), Path(runner) / "bin/git", Path(runner) / "old/git"
+    # A git from before --show-scope: the start keeps what it did, and reads the value in force.
+    for script, body in ((wrapper, f'exec "{real_git}" -c core.hooksPath="{runner}" "$@"'),
+                         (old, f'for word; do [ "$word" = --show-scope ] && exit 129; done\nexec "{real_git}" "$@"')):
+        script.parent.mkdir()
+        script.write_text(f"#!/bin/sh\n{body}\n")
+        script.chmod(0o755)
+    counted = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.hooksPath", "GIT_CONFIG_VALUE_0": runner}
+    first = {script: {"PATH": f"{script.parent}{os.pathsep}{os.environ['PATH']}"} for script in (wrapper, old)}
+    for label, override in (("no override", {}), ("GIT_CONFIG_COUNT", counted), ("a git wrapper", first[wrapper]), ("an old git", first[old]),
+                            ("GIT_CONFIG_PARAMETERS", {"GIT_CONFIG_PARAMETERS": f"'core.hooksPath'='{runner}'"})):
+        result = session_start("team", hooks_path="tools/git-hooks", start_env=override)
+        expect(f"session-start runs under {label}", result, 0, "Æion Template mode: team")
+        if "git hooks: off" in result.stdout:
+            failures.append(f"session-start called the repository's own git hooks off under {label}")
+        for configured in (None, "/dev/null"):
+            expect(f"session-start names hooks that are off ({configured}) under {label}",
+                   session_start("team", hooks_path=configured, start_env=override), 0, "git hooks: off;")
+    # An override that names the right folder does not make up for hooks the repository never configured.
+    expect("session-start takes no override for the repository's configuration",
+           session_start("team", start_env={**counted, "GIT_CONFIG_VALUE_0": "tools/git-hooks"}), 0, "git hooks: off;")
+    expect("session-start on an old git reads the value in force",
+           session_start("team", hooks_path="tools/git-hooks", start_env={**counted, **first[old]}), 0, "git hooks: off;")
 # The global config cannot switch the mode: only the repository's own config does.
 expect("session-start ignores a global aeion.mode", session_start(None, "team"), 0, "Æion Template mode: local")
 # The owner's settings line: the gate enforces by default, framework mode is off without an address.
@@ -2037,6 +2909,12 @@ for version in ((3, 14, 0), (3, 15, 2)):
 rules = {doc: "# Rules\n" for doc in aeion_settings.KEY_DOCS}
 expect("session-start names the key docs after a compaction", session_start(None, files=rules, event={"source": "compact"}), 0,
        f"context reset (compact): read AGENTS.md again now, and {', '.join(aeion_settings.KEY_DOCS)} before the next code edit or plan\n")
+expect("session-start does not ask for the key doc that the doc gate hands over",
+       session_start(None, files=rules, event={"source": "compact", "session_id": "given"}), 0,
+       f"context reset (compact): read AGENTS.md again now, and {aeion_settings.KEY_DOCS[1]} before the next code edit or plan\n")
+expect("session-start asks for it where the harness shows nothing of a start",
+       session_start(None, files=rules, event={"source": "compact", "session_id": "given", "start_room": 0}), 0,
+       f"read AGENTS.md again now, and {', '.join(aeion_settings.KEY_DOCS)} before")
 expect("session-start names no key doc the project lacks", session_start(None, event={"source": "clear"}), 0,
        "context reset (clear): read AGENTS.md again now\n")
 for label, start in (("at a startup", {"files": rules, "event": {"source": "startup"}}),
@@ -2152,21 +3030,28 @@ gate_settings('{"doc_gate": "of"}')
 expect("doc gate enforces on an unknown mode", gate("PreToolUse", "Edit", edit_a), 2)
 (project / ".aeion/settings.json").unlink()
 
-# The key docs hold for any code: asked for once per context at the first code edit or plan, never twice.
+# The key docs hold for any code: engineering.md is handed over at a start and after a compaction, what is left is asked for
+# once per context, at the first code edit or plan, never twice.
 ENGINEERING, OWNER = aeion_settings.KEY_DOCS
 SECURITY, UI = aeion_settings.SECURITY_DOC, aeion_settings.UI_DOC
 (project / "knowledge/policies").mkdir()
 for rel in (ENGINEERING, OWNER, SECURITY, UI, "AGENTS.md"):
-    (project / rel).write_text("# Rules\n")
+    (project / rel).write_text("---\ntitle: x\n---\n# Rules\n\n- A rule.\n")
 edit_b = {"file_path": str(project / "src/b.py")}
+
+
+def begin(source, **extra):
+    """The text that a session start puts in the context."""
+    result = run_hook("doc-gate.py", {}, cwd=project, hook_event_name="SessionStart", source=source, session_id=gate_session, **extra)
+    return json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"] if result.stdout.strip() else ""
 
 
 def context(reset=None, read=()):
     """A context that begins now: at a session start, or as reset says; with the docs it has read."""
-    for kind in ("read", "warned", "asked", "closing", "reset"):
+    for kind in ("read", "warned", "asked", "closing", "reset", "shown"):
         aeion_settings.doc_log(gate_session, kind).unlink(missing_ok=True)
     if reset:
-        run_hook("doc-gate.py", {}, cwd=project, hook_event_name="SessionStart", source=reset, session_id=gate_session)
+        begin(reset)
     for rel in read:
         gate("PostToolUse", "Read", {"file_path": str(project / rel)})
 
@@ -2199,12 +3084,112 @@ context(reset="compact", read=(ENGINEERING, OWNER))
 named("AGENTS.md is asked for after a compaction", gate("PreToolUse", "Edit", edit_b), ("AGENTS.md",), (ENGINEERING, OWNER))
 context(reset="compact")
 run_hook("doc-gate.py", {}, cwd=project, hook_event_name="SessionStart", source="resume", session_id=gate_session)
-named("a resume after a compaction still asks for AGENTS.md", gate("PreToolUse", "Edit", edit_b), ("AGENTS.md", ENGINEERING, OWNER))
+named("a resume after a compaction still asks for AGENTS.md", gate("PreToolUse", "Edit", edit_b), ("AGENTS.md", OWNER), (ENGINEERING,))
 run_hook("doc-gate.py", {}, cwd=project, hook_event_name="SessionStart", source="resume", session_id=gate_session)
 expect("key docs: a resume does not ask again", gate("PreToolUse", "Edit", edit_b), 0)
 context(reset="compact")
-named("a plan after a compaction names them all", gate("PreToolUse", "ExitPlanMode", {"plan": "x"}), ("AGENTS.md", ENGINEERING, OWNER), (SECURITY,))
+named("a plan after a compaction names what was not handed over", gate("PreToolUse", "ExitPlanMode", {"plan": "x"}),
+      ("AGENTS.md", OWNER), (ENGINEERING, SECURITY))
 expect("key docs: the plan goes through the second time", gate("PreToolUse", "ExitPlanMode", {"plan": "x"}), 0)
+# engineering.md is in every context: given at a start, a compaction and a clear; a resume still holds it.
+for source, given in (("startup", True), ("compact", True), ("clear", True), ("resume", False)):
+    context()
+    text = begin(source)
+    if text.startswith(f"{ENGINEERING}, which holds for any code") != given or ("- A rule." in text) != given or "title: x" in text:
+        failures.append(f"key docs: a {source} gave {text!r}")
+    owed_now = gate("PreToolUse", "Edit", edit_b).stderr
+    if (ENGINEERING in owed_now) == given or OWNER not in owed_now:
+        failures.append(f"key docs: after a {source} the edit asks {owed_now!r}")
+context()
+begin("startup")
+if begin("startup"):
+    failures.append("key docs: a second start of one context gave the text again")
+if not begin("compact") or not begin("compact"):
+    failures.append("key docs: a second compaction did not give the text again")
+# Where it cannot be given whole, it is asked for as before.
+context()
+if begin("startup", start_room=0):
+    failures.append("key docs: a start that the harness does not show gave a text")
+named("a start that is not shown leaves the read to ask for", gate("PreToolUse", "Edit", edit_b), (ENGINEERING, OWNER))
+(project / ENGINEERING).write_text("# Rules\n" + "x" * aeion_settings.SHOWN_CHARS)
+context()
+if begin("compact"):
+    failures.append("key docs: a text too long to be shown whole was given")
+named("a text too long to be given is asked for", gate("PreToolUse", "Edit", edit_b), ("AGENTS.md", ENGINEERING, OWNER))
+(project / ENGINEERING).write_text("# Rules\n")
+# Preferences that the owner has not written yet are not worth a read.
+(project / OWNER).write_text("# Preferences\n\n## Code\n\n- (none yet)\n")
+context(reset="startup")
+expect("key docs: empty preferences are not asked for", gate("PreToolUse", "Edit", edit_b), 0)
+# A preference counts however it is written.
+for entry in ("* A rule.", "1. A rule.", "Always ask first."):
+    (project / OWNER).write_text(f"# Preferences\n\nWhat the owner asked for.\n\n## Code\n\n{entry}\n\n## UI\n\n- (none yet)\n")
+    context(reset="startup")
+    named(f"the preference {entry!r} is asked for", gate("PreToolUse", "Edit", edit_b), (OWNER,), (ENGINEERING,))
+(project / OWNER).write_text("# Preferences\n\n- A rule.\n")
+
+
+# The first read of a code file gives the short docs that cover it and names the rest, so the first edit is not refused.
+def told(data=None, tool="Read", **extra):
+    result = run_hook("doc-gate.py", data or {"file_path": edit_a["file_path"]}, cwd=project, hook_event_name="PostToolUse",
+                      tool_name=tool, session_id=gate_session, **extra)
+    return json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"] if result.stdout.strip() else ""
+
+
+context(reset="startup")
+text = told()
+for part in (f"{DOC}, which covers src/a.py:\n\n# A", f"Read before you edit: {OWNER}.", "keep the rule and name it in your answer"):
+    if part not in text:
+        failures.append(f"first read: {part!r} is missing from {text!r}")
+if "title: a" in text:
+    failures.append("first read: the front matter was given")
+if "nothing else to read" in text:
+    failures.append("first read: it says that is all while a doc is still named")
+context(reset="startup", read=(OWNER,))
+if "nothing else to read" not in told():
+    failures.append("first read: with nothing left to read, it does not say so")
+if told({"file_path": edit_b["file_path"]}):
+    failures.append("first read: a file without a rule or a page was given a line")
+# Named at an earlier read and never opened, a doc is still to read; so is one nobody could list.
+context(reset="startup")
+told({"file_path": edit_b["file_path"]})
+if DOC not in (text := told()) or "nothing else to read" in text:
+    failures.append(f"first read: it says that is all while the preferences stay unread: {text!r}")
+context(reset="startup")
+if told(call_shown=False):
+    failures.append("first read: a harness that shows nothing of a call was given a doc")
+expect("first read: and its first edit names the doc", gate("PreToolUse", "Edit", edit_a), 2, stderr_has=DOC)
+context(reset="startup")
+told()
+expect("first read: the edit that follows goes through", gate("PreToolUse", "Edit", edit_a), 0)
+if told():
+    failures.append("first read: the second read of the file said it again")
+context(reset="compact")
+if DOC not in told():
+    failures.append("first read: a compaction did not bring the doc back")
+context(reset="startup")
+if DOC not in told({"command": "cat src/a.py"}, tool="Bash"):
+    failures.append("first read: a shell read gave no doc")
+context(reset="startup")
+if told(docs_only=True):
+    failures.append("first read: a call recorded before it runs gave a doc")
+expect("first read: and the doc is still owed", gate("PreToolUse", "Edit", edit_a), 2, stderr_has=DOC)
+# A long doc is named, and the edit still waits for its read.
+short = (project / DOC).read_text()
+(project / DOC).write_text(short + "long line\n" * 500)
+context(reset="startup")
+text = told()
+if f"Read before you edit: {DOC}, {OWNER}." not in text or "long line" in text:
+    failures.append(f"first read: a long doc is not named: {text[:300]!r}")
+expect("first read: a long doc holds the edit until it is read", gate("PreToolUse", "Edit", edit_a), 2, stderr_has=DOC)
+gate("PostToolUse", "Read", {"file_path": str(project / DOC)})
+expect("first read: and lets it through after", gate("PreToolUse", "Edit", edit_a), 0)
+(project / DOC).write_text(short)
+gate_settings('{"doc_gate": "off"}')
+context(reset="startup")
+if told() or begin("compact"):
+    failures.append("first read: the gate is off and still gave a doc")
+(project / ".aeion/settings.json").unlink()
 context()
 expect("key docs: a doc is never held", gate("PreToolUse", "Write", {"file_path": str(project / "notes.md")}), 0)
 expect("key docs: a session that cannot be remembered is not held on them", gate("PreToolUse", "Edit", edit_b, session="../x"), 0)
@@ -2233,7 +3218,7 @@ if begun.stat().st_mtime != 1_000_000_000:
 # The coverage cannot be listed: enforce refuses, as uncertain is no.
 (project / "tools/knowledge/doc-links").write_text("import sys\nsys.exit(1)\n")
 expect("doc gate refuses when the coverage cannot be listed", gate("PreToolUse", "Edit", edit_a), 2, stderr_has="could not be listed")
-for kind in ("read", "warned", "asked", "closing", "reset", "started"):
+for kind in ("read", "warned", "asked", "closing", "reset", "started", "shown"):
     aeion_settings.doc_log(gate_session, kind).unlink(missing_ok=True)
 shutil.rmtree(project)
 

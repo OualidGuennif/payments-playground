@@ -5,8 +5,8 @@ description: "First-run setup, new and existing projects, managed launch command
 status: stable
 review_after: 2027-01-29
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-17T21:52:46Z
+  by: claude-code/opus-5.6
+  at: 2027-01-02T10:45:00Z
 sources:
   - resource: ../../README.md
     title: "Project setup and deployment"
@@ -26,8 +26,8 @@ are described in [setups](setups.md), plugins and loops in the [command referenc
 
 ## Prepare your agent
 
-Git and **Python 3.14+** for the checks and hooks, the same minimum as aeion-framework. The hooks run
-the `python3` your agent finds first in its `PATH`; check it with `python3 --version`. Many systems ship
+Git (2.26 or newer for the git hooks) and **Python 3.14+** for the checks and hooks, the same minimum as
+aeion-framework. The hooks run the `python3` your agent finds first in its `PATH`; check it with `python3 --version`. Many systems ship
 an older one: install 3.14 beside it from [python.org](https://www.python.org/downloads/) or your package
 manager, never in its place, and put it first in `PATH`. The session start names a version that is too
 old. Shell tools support macOS, Linux and WSL. Install `gh` for the GitHub PR workflow and your chosen
@@ -53,14 +53,31 @@ docker compose --project-directory . -f .devcontainer/compose.yaml run --rm dev 
 ```
 
 - The agent sees this folder and nothing else of your machine. Sign-ins and sessions stay in the Docker volume
-  `<folder>_agent-home`, one for each project.
+  `<folder>_agent-home`, one for each name of folder.
 - Sign in once, inside: `claude`, `codex login --device-auth`, or `pi`. An API key also works: `run --rm -e ANTHROPIC_API_KEY dev`.
-- VS Code and GitHub Codespaces read the same folder. Another agent: `build --build-arg AGENTS="npm-package@version …"`.
+- VS Code and GitHub Codespaces read the same folder. Another agent: `build --build-arg AGENTS="npm-package@version …"`,
+  with `--build-arg BEFORE=<date>` when that version is newer than the day in the Dockerfile.
 - On Linux, build it once with your user number: `build --build-arg UID=$(id -u)`.
 - Codex cannot start its own sandbox in a container, so there it has full access, to this container only.
 
-Keep authentication, provider and model choices in the agent's native user settings. Never commit
-credentials to the project.
+### “Untrusted code”: name your own accounts
+
+The guard asks you before an agent runs code from another account than this project's. A project without an `origin` has no
+account, so there it asks for your own repositories too, each time. Name your accounts once, in your own terminal:
+
+```bash
+tools/aeion-settings accounts github.com/NAME
+```
+
+- It holds for this project, on this machine. Give all your accounts in one line: a new line replaces the one before.
+- It is yours to run: the guard refuses it to an agent, and a setting changes only from a terminal (over ssh, `ssh -t`).
+  `tools/aeion-settings` shows the accounts, `tools/aeion-settings accounts off` removes them.
+- Code of any other account still needs your yes: [untrusted repositories](../policies/untrusted-repositories.md).
+
+### Sign-ins
+
+Keep authentication, provider and model choices in the agent's native user settings. Never
+commit credentials to the project.
 
 For an existing Æion Template checkout, use the first-run preparation in step 2 of
 [New project](#new-project) without resetting its release metadata. Check hook loading as described
@@ -85,7 +102,7 @@ in step 3. A present configuration file alone does not prove the hooks are activ
    | Droid (factory.ai) | `droid`                         | Approve the project hooks (`.factory/settings.json`).                                                                                                                            |
    | Google Antigravity | `agy`                           | Trust the folder; hooks come from `.agents/hooks.json`.                                                                                                                          |
 
-3. Check the hooks: ask the agent to run `cat .env`. The guard must refuse it and name its rule. If
+3. Check the hooks: ask the agent to run `cat .env.check`, a file that does not exist. The guard must refuse it and name its rule. If
    it runs, the hooks are not loaded: redo step 2.
 4. Give the agent this setup request:
 
@@ -172,7 +189,7 @@ dsh loads the template only through a patch on its command line; `tools/agents/r
 - **Compaction.** Past 450k with a verified handover, dsh compacts and resumes from the handover. If
   it does not, stop the session and start a new one from the handover. In `web`, the startup line
   `aeion-template-compaction ... pending` is expected.
-- **Check it is loaded.** Ask the agent to run `cat .env`: the guard must refuse it.
+- **Check it is loaded.** Ask the agent to run `cat .env.check`: the guard must refuse it.
 - **Versions.** dsh 0.2.1+ (`dsh --version`); connect your provider in dsh's own settings.
 
 Details: [agent compatibility](agent-compatibility.md).

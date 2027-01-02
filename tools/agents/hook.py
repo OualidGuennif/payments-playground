@@ -17,8 +17,10 @@ sys.path.insert(0, str(ROOT / 'tools/context'))
 sys.path.insert(0, str(ROOT / '.claude/hooks'))
 import aeion_settings
 import budget
-from project_files import IMAGE_SUFFIXES
+from project_files import IMAGE_SUFFIXES, named_path
 
+# The harnesses this adapter knows; an event of any other is refused.
+PROVIDERS = {'codex', 'opencode', 'pi', 'dsh', 'devin', 'droid', 'antigravity', 'grok'}
 # Devin names its native tools in lowercase; the shared guards use Claude's names.
 DEVIN_TOOLS = {'exec': 'Bash', 'bash': 'Bash', 'shell': 'Bash', 'read': 'Read', 'grep': 'Grep',
                'edit': 'Edit', 'write': 'Write'}
@@ -28,6 +30,10 @@ DROID_KNOWN = {*DROID_TOOLS, 'Bash', 'Read', 'Edit', 'MultiEdit', 'Write', 'Grep
 # Droid's Script runs other tools, and each call it makes reaches this adapter on its own PreToolUse (live 2026-11-23);
 # WaitForScript only watches a Script and TodoWrite keeps the session's own list. Closure judges the inner calls.
 DROID_CLOSURE_SAFE = {'Script', 'WaitForScript', 'TodoWrite'}
+# What a harness does not show the agent: the text of a session start, and that of a finished call. A doc given there would
+# count as read unseen, so the doc gate asks for it instead. Grok's are undocumented, so they count as not shown.
+START_HIDDEN = {'opencode', 'antigravity', 'grok'}
+CALL_HIDDEN = {'antigravity', 'grok'}
 # Droid's Read re-encodes an image, often larger than the file, and resends it with every later call, so the file-size
 # intake check never bounds it: one context epoch admits this many image reads (live 2026-11-24).
 DROID_IMAGE_BUDGET, DROID_IMAGE_BYTES = 4, 65536
@@ -53,6 +59,10 @@ FILTER_KEY = re.compile(r'^(includes?|globs?|(glob|file|include)patterns?)$')
 # Harness parsers trim a patch header and its path, and Codex forgives the marker's case.
 PATCH_HEADER = re.compile(r'\*\*\*\s*(add file|update file|delete file|move to)\s*:(.*)', re.I)
 PATCH_OTHER_HEADER = re.compile(r'\*\*\*\s*[a-z][a-z ]*:', re.I)
+
+
+# How much of a guard's own reason reaches the harness.
+REASON_LENGTH = 1500
 
 
 class GuardRefusal(ValueError):
@@ -173,12 +183,28 @@ def script(root, name, event):
     result = subprocess.run([sys.executable, str(root / '.claude/hooks' / name)], cwd=root,
                             input=json.dumps(event), capture_output=True, text=True, timeout=4)
     if result.returncode == 2:
-        raise GuardRefusal((result.stderr or 'Æion Template check refused this action')[:1500])
+        raise GuardRefusal((result.stderr or 'Æion Template check refused this action')[:REASON_LENGTH])
     if result.returncode:
         raise ValueError('Æion Template checker failed')
     if name == 'session-start.py':
         return {'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': result.stdout.strip()}}
     return json.loads(result.stdout) if result.stdout.lstrip().startswith('{') else {}
+
+
+def question(answer):
+    """A guard's question to a person, as the refusal that says why: no adapter can put it to one. Empty when there is none."""
+    decision = answer.get('hookSpecificOutput', {})
+    if decision.get('permissionDecision') != 'ask':
+        return ''
+    reason = decision.get('permissionDecisionReason')
+    reason = ' ' + reason[:REASON_LENGTH] if isinstance(reason, str) and reason.strip() else ''
+    return 'This command requires an explicit human decision; the adapter does not auto-approve it.' + reason
+
+
+def path_guard(root, event):
+    asked = question(script(root, 'guard-path.py', event))
+    if asked:
+        raise GuardRefusal(asked)
 
 
 # The tools whose files the doc gate checks before an edit; apply_patch once per file it names.
@@ -221,7 +247,10 @@ def edit_paths(event, provider=None):
     if provider == 'antigravity':
         paths = event['antigravity_paths']
     else:
-        path = data.get('file_path', data.get('filePath', data.get('path')))
+        try:
+            path = named_path(data)
+        except ValueError as error:
+            raise GuardRefusal(f'Blocked by tools/agents/hook.py: {error} (knowledge/policies/security.md).') from None
         paths = [path] if path is not None else []
     if not paths and event.get('tool_name') in {'Read', 'Edit', 'Write'}:
         raise ValueError('the native file tool requires its supported path field')
@@ -377,13 +406,6 @@ def grok_event(event):
         if event.get('hook_event_name') == 'PreToolUse':
             raise ValueError('the Grok pre-tool payload requires a tool_input object')
         data = {}
-    else:
-        data = dict(data)
-    # The guards read file_path. Grok's read_file and list_dir use their own names.
-    if 'file_path' not in data and isinstance(data.get('target_file'), str):
-        data['file_path'] = data['target_file']
-    if 'file_path' not in data and isinstance(data.get('target_directory'), str):
-        data['file_path'] = data['target_directory']
     mapped = GROK_TOOLS.get(tool, tool)
     # An unknown tool that carries a command string is a shell call until proven otherwise.
     if mapped not in GROK_KNOWN and isinstance(data.get('command'), str):
@@ -692,7 +714,7 @@ def antigravity_stop(root, event, context_reason=None):
 
 
 def handle(root, provider, event):
-    if provider not in {'codex', 'opencode', 'pi', 'dsh', 'devin', 'droid', 'antigravity', 'grok'} or not isinstance(event, dict):
+    if provider not in PROVIDERS or not isinstance(event, dict):
         raise ValueError('invalid provider or event')
     if provider == 'grok':
         event = grok_event(event)
@@ -729,7 +751,7 @@ def handle(root, provider, event):
             and event.get('source') not in CONTINUED:
         mint_nonce(root, provider)
     session = key(provider, event, root)
-    normalized = {**event, 'session_id': session}
+    normalized = {**event, 'session_id': session, 'call_shown': provider not in CALL_HIDDEN}
     moved = None
     with budget.locked(root, session) as file:
         state = json.loads(file.read_text()) if file.exists() else {'epoch': 0, 'state': 'RUNNING', 'profile': provider}
@@ -757,6 +779,9 @@ def handle(root, provider, event):
                 state['warning_pending'] = True
         budget.atomic(file, json.dumps(state, sort_keys=True) + '\n')
         if name == 'PreCompact':
+            # OpenCode compacts whatever this answers and sends no start after it: what was read is forgotten here.
+            if provider == 'opencode':
+                script(root, 'doc-gate.py', {**normalized, 'hook_event_name': 'SessionStart', 'source': 'compact', 'start_room': 0})
             # The work after Droid's verified 450k handover was allowed, so its compaction owes no closure; the
             # resume names the files that work changed.
             if provider == 'droid' and not budget.ready(root, session, state) \
@@ -933,8 +958,8 @@ def handle(root, provider, event):
                     or (state['state'] == 'HANDOVER_REQUIRED' and budget.ready(root, session, state))):
                 measured['aeion'] = {'compact': True}
     if name == 'SessionStart':
-        # The doc gate forgets what was read when the context no longer holds it.
-        script(root, 'doc-gate.py', normalized)
+        if provider in START_HIDDEN:
+            normalized['start_room'] = 0
         result = script(root, 'session-start.py', normalized)
         pointer = 'Handover' if handover.is_file() else 'Handover (created at the first refused compaction)'
         context = (f'Æion Template {provider} checkpoint profile. {pointer}: {handover.relative_to(root)}. '
@@ -957,6 +982,11 @@ def handle(root, provider, event):
         if provider == 'dsh':
             context += f' {DSH_STOP}'
         context += '\n' + result.get('hookSpecificOutput', {}).get('additionalContext', '')
+        # The doc gate forgets what was read when the context no longer holds it, then gives engineering.md in the room left.
+        # Last, so that nothing which fails above can keep a text already counted as read.
+        room = {'start_room': aeion_settings.SHOWN_CHARS - len(context), **normalized}
+        given = script(root, 'doc-gate.py', room).get('hookSpecificOutput', {}).get('additionalContext', '')
+        context += f'\n\n{given}' if given else ''
         result['hookSpecificOutput'] = {'hookEventName': name, 'additionalContext': context}
         # SessionStart only delivers a top-level systemMessage; additionalContext is not read.
         if provider == 'grok':
@@ -972,24 +1002,25 @@ def handle(root, provider, event):
             if not isinstance(data, dict) or not isinstance(data.get('command'), str) or not data['command'].strip():
                 raise ValueError('the native Bash tool requires a nonempty command string')
             result = script(root, 'guard-bash.py', normalized)
-            if result.get('hookSpecificOutput', {}).get('permissionDecision') == 'ask':
-                return fail(provider, name, 'This command requires an explicit human decision; the adapter does not auto-approve it.')
+            refusal = question(result)
+            if refusal:
+                return fail(provider, name, refusal)
             # An unknown tool routed here may also name a file; that path still meets the path guard.
             for path in edit_paths(event, provider):
-                script(root, 'guard-path.py', {'tool_name': 'Edit', 'tool_input': {**data, 'file_path': path}})
+                path_guard(root, {'tool_name': 'Edit', 'tool_input': {**data, 'file_path': path}})
             remember_before_call(root, normalized, event, provider, measured)
             return alert(result, measured)
         # A file filter under any harness's name picks the files a search reads, so each meets the Grep glob check.
         globs = event.get('antigravity_globs', []) if provider == 'antigravity' else filter_globs(event.get('tool_input'), FILTER_KEY)
         for pattern in globs:
-            script(root, 'guard-path.py', {'tool_name': 'Grep', 'tool_input': {'glob': pattern}})
+            path_guard(root, {'tool_name': 'Grep', 'tool_input': {'glob': pattern}})
         paths = edit_paths(event, provider)
         if not paths and event.get('tool_name') == 'Grep':
-            script(root, 'guard-path.py', normalized)
+            path_guard(root, normalized)
         for path in paths:
             tool = 'Edit' if event.get('tool_name') == 'apply_patch' else event.get('tool_name')
             data = {**event['tool_input'], 'file_path': path}
-            script(root, 'guard-path.py', {'tool_name': tool, 'tool_input': data})
+            path_guard(root, {'tool_name': tool, 'tool_input': data})
             # Each file a patch or an edit touches meets the doc gate, as a native Edit does.
             if tool in GATED_TOOLS:
                 script(root, 'doc-gate.py', {**normalized, 'tool_name': tool,

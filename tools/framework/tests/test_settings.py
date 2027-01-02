@@ -4,6 +4,7 @@ session-start line, against a local stand-in for the aeion-framework readiness p
 import json
 import os
 from pathlib import Path
+import pty
 import shutil
 import socket
 import stat
@@ -14,6 +15,9 @@ import threading
 import time
 import unittest
 from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import isolated_git  # noqa: E402, F401
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / ".claude/hooks"))
@@ -44,11 +48,17 @@ class SettingsTests(unittest.TestCase):
         (self.root / ".aeion").mkdir(exist_ok=True)
         (self.root / settings.SETTINGS).write_text(text, encoding="utf-8")
 
-    def cli(self, *args, env=None):
+    def cli(self, *args, env=None, terminal=True):
+        """The tool as the owner runs it, in a terminal, or without one, as an agent's command does."""
         environment = {k: v for k, v in os.environ.items()
                        if k not in ("AEION_FRAMEWORK_URL", "AEION_FRAMEWORK_SNAPSHOT", "AEION_FRAMEWORK_TOKEN", "AEION_PROFILE")}
-        return subprocess.run([sys.executable, str(CLI), "--root", str(self.root), *args], capture_output=True, text=True,
-                              stdin=subprocess.DEVNULL, env={**environment, **(env or {})}, timeout=30)
+        ends = os.openpty() if terminal else ()
+        try:
+            return subprocess.run([sys.executable, str(CLI), "--root", str(self.root), *args], capture_output=True, text=True,
+                                  stdin=ends[1] if ends else subprocess.DEVNULL, env={**environment, **(env or {})}, timeout=30)
+        finally:
+            for end in ends:
+                os.close(end)
 
     def test_off_says_when_the_specification_of_the_project_still_applies(self):
         spec = {"project": {"id": "PROJECT-900"}, "release": {"version": "0.1.0"}, "nodes": [], "edges": []}
@@ -306,6 +316,24 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(self.cli("doc-gate", "never").returncode, 2)
         self.assertEqual(sorted(p.name for p in (self.root / ".aeion").iterdir()), ["settings.json"])
 
+    def test_the_owner_names_their_own_accounts(self):
+        self.write(json.dumps({"doc_gate": "warn"}))
+        self.assertEqual(settings.own_accounts(self.root), set())
+        result = self.cli("accounts", "https://github.com/Me/", "github.com/my-team")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(settings.own_accounts(self.root), {"github.com/me", "github.com/my-team"})
+        self.assertIn("accounts: github.com/me, github.com/my-team", self.cli().stdout)
+        # An address without a name, a whole forge or a repository is not an account; nothing is saved.
+        for wrong in ("github.com", "github.com/", "me", "github.com/me/app", "*", "github.com/*"):
+            self.assertEqual(self.cli("accounts", "github.com/other", wrong).returncode, 1, wrong)
+        self.assertEqual(settings.own_accounts(self.root), {"github.com/me", "github.com/my-team"})
+        self.assertEqual(self.cli("accounts", "off").returncode, 0)
+        self.assertEqual(json.loads((self.root / settings.SETTINGS).read_text()), {"doc_gate": "warn"})
+        # One malformed entry, and none counts.
+        for value in ("github.com/me", ["github.com/me", "*"], ["github.com/me", 1], {"github.com/me": True}):
+            self.write(json.dumps({"accounts": value}))
+            self.assertEqual(settings.own_accounts(self.root), set(), value)
+
     def test_connect_saves_a_ready_service_and_prints_the_mcp_line(self):
         result = self.cli("framework", self.service.url + "/")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -331,9 +359,39 @@ class SettingsTests(unittest.TestCase):
             self.assertIn("refused", result.stderr)
             self.assertFalse((self.root / settings.SETTINGS).exists(), args)
         # Without a terminal, no address is ever guessed.
-        result = self.cli("framework")
+        result = self.cli("framework", terminal=False)
         self.assertEqual(result.returncode, 2)
         self.assertFalse((self.root / settings.SETTINGS).exists())
+
+    def test_a_ready_service_is_not_saved_without_a_terminal(self):
+        self.service.set("/health/ready", 200, {"status": "ready", "version": "1.1.11"})
+        result = self.cli("framework", self.service.url, terminal=False)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("terminal", result.stderr)
+        self.assertFalse((self.root / settings.SETTINGS).exists())
+
+    def test_save_asks_for_a_terminal_and_for_nothing_else(self):
+        # What it guarantees is a terminal on standard input, whoever opened it: here, this test.
+        code = "import sys; sys.path.insert(0, sys.argv[1]); import aeion_settings; aeion_settings.save(sys.argv[2], {'doc_gate': 'warn'})"
+        command = [sys.executable, "-c", code, str(ROOT / ".claude/hooks"), str(self.root)]
+        saved = self.root / settings.SETTINGS
+        (self.root / "answers").write_text("yes\n")
+        with open(self.root / "answers") as answers:
+            for name, given in (("nothing", {"stdin": subprocess.DEVNULL}), ("a pipe", {"input": "yes\n"}), ("a file", {"stdin": answers}),
+                                ("a closed input", {"preexec_fn": lambda: os.close(0)})):
+                with self.subTest(given=name):
+                    result = subprocess.run(command, capture_output=True, text=True, timeout=30, **given)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("from their own terminal", result.stderr)
+                    self.assertFalse(saved.exists())
+        ours, theirs = pty.openpty()
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=30, stdin=theirs)
+        finally:
+            os.close(ours)
+            os.close(theirs)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(saved.read_text()), {"doc_gate": "warn"})
 
     def test_session_start_names_a_ready_service(self):
         repo = self.root / "repo"

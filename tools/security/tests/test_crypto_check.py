@@ -6,9 +6,13 @@ Run with: python3 tools/security/tests/test_crypto_check.py
 """
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import isolated_git  # noqa: E402, F401
 
 TOOL = Path(__file__).resolve().parents[1] / "crypto-check"
 GIT = ("git", "-c", "user.name=t", "-c", "user.email=t@example.invalid")
@@ -80,6 +84,7 @@ class CryptoCheck(unittest.TestCase):
 
     def test_strong_algorithms_and_python_none_pass(self):
         for line in ("hashlib.sha256(token).hexdigest()", "hashlib.sha512(data)", 'jwt.encode(c, k, algorithm="ES256")',
+                     'jwt.encode(c, k, algorithm="ES384")',
                      'jwt.encode(c, k, algorithm="EdDSA")', "def sign(data, algorithm=None):", "argon2.hash(password)",
                      'jwt.decode(token, key, algorithms=["ES256", "EdDSA"])', 'status = "none"',
                      'payload = {"algorithm": None}', "def verify(token, algorithm: Optional[str] = None):",
@@ -90,6 +95,13 @@ class CryptoCheck(unittest.TestCase):
             with self.subTest(line=line):
                 result = self.added("src/app.py", line)
                 self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_no_message_advises_a_curve_that_ends_in_2027(self):
+        for line in ("hashlib.sha1(data)", 'jwt.encode(c, k, algorithm="RS256")'):  # crypto-check: test sample
+            with self.subTest(line=line):
+                output = self.added("src/sign.py", line).stdout
+                self.assertIn("ES384", output)
+                self.assertNotRegex(output, "Ed25519|ES256")
 
     def test_a_declared_non_security_use_passes(self):
         result = self.added("src/cache.py", "key = hashlib.md5(path).hexdigest()  # crypto-check: cache key, not security")  # crypto-check: test sample

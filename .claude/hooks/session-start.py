@@ -85,7 +85,11 @@ else:
         if branch == "main":
             lines.append("branch: main; team work happens on develop (git switch develop)")
         # The pre-commit checks and the pre-push review gate run only when git uses the repository's hooks.
-        hooks = out("git", "config", "--path", "--get", "core.hooksPath")
+        # A runner may override the setting for each command (scope "command") and call the repository's hooks itself, so
+        # the configured value is judged. A git older than 2.26 names no scope: there, the value in force.
+        scoped = [line.partition("\t") for line in out("git", "config", "--show-scope", "--path", "--get-all", "core.hooksPath")]
+        hooks = ([value for scope, _, value in scoped if scope != "command"][-1:] if scoped
+                 else out("git", "config", "--path", "--get", "core.hooksPath"))
         if not hooks or (ROOT / hooks[0]).resolve() != (ROOT / "tools/git-hooks").resolve():
             lines.append("git hooks: off; enable with git config core.hooksPath tools/git-hooks")
     # Uncommitted changes: one you cannot explain is not yours.
@@ -124,7 +128,8 @@ if prof == "factory" or prof_problem:
 lines.append(settings_line)
 # After a compaction the rules are a summary at best. AGENTS.md first: it holds for answers and plans, not only edits.
 if isinstance(event, dict) and event.get("source") in ("compact", "clear") and gate != "off":
-    key = [doc for doc in aeion_settings.KEY_DOCS if (ROOT / doc).is_file()]
+    given = [aeion_settings.KEY_DOCS[0]] if session and aeion_settings.handed_over(ROOT, event) else []
+    key = [doc for doc in aeion_settings.KEY_DOCS if (ROOT / doc).is_file() and doc not in given]
     lines.append(f"context reset ({event['source']}): read AGENTS.md again now"
                  + (f", and {', '.join(key)} before the next code edit or plan" if key else ""))
 if prof == "factory":
